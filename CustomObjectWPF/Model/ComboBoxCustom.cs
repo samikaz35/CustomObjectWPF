@@ -2180,6 +2180,10 @@ public class ComboBoxCustom : Control
         // la laisserait sur un cache périmé.
         _itemsCache.Clear();
         _itemsCache.AddRange(materiel);
+        // Remplacement de source (L4B-04) : cartes à
+        // reconstruire, élagage complet armé.
+        InvaliderCartesUIA();
+        _retraitsDepuisElagageUIA = true;
         RafraichirVueDediee(forcer: true);
         StabiliserOffsetApresChangement();
 
@@ -2299,6 +2303,21 @@ public class ComboBoxCustom : Control
             _itemsCache.Clear();
             _itemsCache.AddRange(MaterializeItems(ItemsSource, out _sourceEchouee));
         }
+        // Drapeaux cartes/élagage (L4B-04) : append pur =
+        // Add appliqué en fin de cache (l'index de départ
+        // égale le compte d'avant) — les cartes UIA
+        // s'étendront sans reconstruction. Tout le reste
+        // (insertion médiane : les rangs d'occurrence
+        // bougent ; retrait/remplacement/déplacement ;
+        // re-matérialisation) invalide l'extension, et
+        // tout sauf un Add appliqué arme l'élagage complet
+        // des peers.
+        bool appendPur = applique
+            && e.Action == NotifyCollectionChangedAction.Add
+            && e.NewStartingIndex == oldCount;
+        if (!appendPur) InvaliderCartesUIA();
+        if (!applique || e.Action != NotifyCollectionChangedAction.Add)
+            _retraitsDepuisElagageUIA = true;
         // Re-matérialisation complète = remplacement : Refresh
         // forcé (vue cohérente) ; incrémental liste fermée :
         // différé (voir RafraichirVueDediee).
@@ -2780,6 +2799,11 @@ public class ComboBoxCustom : Control
         // courante avec une vue vide — la prochaine
         // lecture reconstruit sur la vue stabilisée.
         _versionCacheUIA++;
+        // Une carte étendue pendant l'état transitoire du
+        // Refresh ne doit pas survivre (L4B-04) : la
+        // re-pose invalide l'extension comme elle
+        // invalidait la carte par version.
+        InvaliderCartesUIA();
         // Sélection interne périmée après Refresh (R-08) :
         // le Reset laisse un changement natif pendant
         // (Deselect de nettoyage de conteneur) dont l'End
@@ -3158,6 +3182,16 @@ public class ComboBoxCustom : Control
         {
             object? current = SelectedItem;
             if (current == null || _dernierIndexSynchronise < 0) return;
+            // Mémo d'index d'abord (L4B-04) : l'item choisi
+            // encore à son index synchronisé, par identité
+            // de référence, prouve sa présence en O(1) sans
+            // code consommateur (EgalSur rend vrai sur même
+            // référence) ; le balayage complet ne part que
+            // si le mémo est périmé — même détection de
+            // disparition, même réparation.
+            int indexMemo = _dernierIndexSynchronise;
+            if (indexMemo < _itemsCache.Count
+                && ReferenceEquals(_itemsCache[indexMemo], current)) return;
             if (IndexOfItem(current) >= 0) return;
             SyncSelection(null, current, -1, null);
         }
@@ -4672,6 +4706,7 @@ public class ComboBoxCustom : Control
         if (_listBox == null) return;
         string filtre = _editBox?.Text ?? string.Empty;
         _versionCacheUIA++;
+        InvaliderCartesUIA();
         InvaliderEnfantsUIA();
         // Le setter Filter rafraîchit déjà la vue
         // (CollectionView.Filter appelle Refresh) : le
@@ -4717,6 +4752,7 @@ public class ComboBoxCustom : Control
             // Même re-pose de version après Refresh que
             // RafraichirVueDediee (VAL-65 it.2).
             _versionCacheUIA++;
+            InvaliderCartesUIA();
             // Réparation interne après le Refresh du setter
             // (même filet que RafraichirVueDediee) : un
             // changement natif pendant (Deselect de
@@ -4739,6 +4775,7 @@ public class ComboBoxCustom : Control
         // re-salissait la vue à chaque fermeture.
         if (_vueDediee.Filter == null) return;
         _versionCacheUIA++;
+        InvaliderCartesUIA();
         InvaliderEnfantsUIA();
         bool etaitEnSynchro = _isSyncingSelection;
         _isSyncingSelection = true;
@@ -4764,6 +4801,7 @@ public class ComboBoxCustom : Control
         }
         _vueSale = false; // le setter Filter a rafraîchi la vue
         _versionCacheUIA++; // re-pose après Refresh (VAL-65 it.2)
+        InvaliderCartesUIA();
         ReparerInterneApresRefresh();
         // Aucun re-tampon de verdicts à faire (VAL-65
         // it.5) : la validité du cache de verdicts est
@@ -5387,6 +5425,20 @@ public class ComboBoxCustom : Control
     // librairie. Bornent la part IsEnabled des marches UIA
     // (pompe1, traversées client) au journal.
     internal static long DiagAppelsEstSelectionnableUIA;
+
+    // Compteurs diag journal-seul (piège L4B-04 passes,
+    // 2026-12-10) : reconstructions/extensions des cartes
+    // UIA, élagages complets/sautés, marches GetChildrenCore.
+    // Lus par réflexion par le piège harnais ; aucun effet
+    // de bord sur les chemins jugés.
+    internal static long DiagReconstructionsOccurrencesUIA;
+    internal static long DiagExtensionsOccurrencesUIA;
+    internal static long DiagReconstructionsIndicesUIA;
+    internal static long DiagExtensionsIndicesUIA;
+    internal static long DiagElagagesCompletsUIA;
+    internal static long DiagElagagesSautesUIA;
+    internal static long DiagMarchesGetChildrenUIA;
+    internal static long DiagEnfantsMaterialisesUIA;
     internal static long DiagTentativesRealisation;
     internal static long DiagRealisationsNouvelles;
     internal static long DiagSondesStyle;
@@ -5694,9 +5746,85 @@ public class ComboBoxCustom : Control
     private int _versionCacheUIA;
     private int _versionIndicesVisibles = -1;
 
+    // Cartes UIA incrémentales en append (L4B-04,
+    // 2026-12-10) : chaque Add bumpait _versionCacheUIA et
+    // la pose de sélection reconstruisait occurrences et
+    // indices visibles en O(n) — 4 passes linéaires par
+    // pose sous auditeurs réels. Quand toutes les
+    // mutations depuis la construction sont des ajouts en
+    // fin de cache (posé par le handler qui applique la
+    // mutation, jamais déduit par comparaison de préfixe),
+    // les cartes s'étendent sur la seule tranche ajoutée :
+    // les rangs d'occurrence et les positions des items
+    // existants ne bougent pas en append. Toute autre
+    // mutation, re-matérialisation, changement de filtre
+    // ou re-pose de version après Refresh invalide
+    // l'extension (reconstruction complète, comme avant).
+    // L'extension des indices exige en plus un filtre nul
+    // à la construction et à la lecture : avec filtre,
+    // un verdict PassesFilter périmé (texte d'item muté
+    // par INPC) ne doit pas survivre à une extension —
+    // reconstruction complète comme avant.
+    private int _compteIndicesVisiblesUIA;
+    private bool _indicesSansFiltreUIA;
+    private bool _indicesInvalidees = true;
+    private int _compteOccurrencesUIA;
+    private Dictionary<object, int>? _comptesOccurrencesUIA;
+    private int _compteNulsOccurrencesUIA;
+    private bool _occurrencesInvalidees = true;
+
+    // Retraits depuis le dernier élagage complet des peers
+    // d'items (L4B-04) : l'élagage ne balaye que si un
+    // retrait/remplacement/déplacement/re-matérialisation
+    // a eu lieu ; en croissance seule, aucun peer ne peut
+    // être disparu ni tronqué (les comptes ne font que
+    // croître) et seul le nettoyage hors-plage court.
+    private bool _retraitsDepuisElagageUIA;
+
+    internal bool RetraitsDepuisElagageUIA => _retraitsDepuisElagageUIA;
+
+    internal void MarquerElagageFaitUIA() => _retraitsDepuisElagageUIA = false;
+
+    // Invalide l'extension append des cartes UIA (toute
+    // mutation non-append, filtre, Refresh stabilisé).
+    private void InvaliderCartesUIA()
+    {
+        _indicesInvalidees = true;
+        _occurrencesInvalidees = true;
+    }
+
     private void AssurerIndicesVisiblesUIA()
     {
         if (_indicesVisiblesCache != null && _versionIndicesVisibles == _versionCacheUIA) return;
+        // Extension append (L4B-04) : filtre nul des deux
+        // côtés => tout est visible, les positions
+        // existantes sont inchangées, seule la tranche
+        // ajoutée s'écrit. La liste est remplacée, pas
+        // mutée : un foreach client (FindItemByProperty)
+        // peut tenir l'ancienne référence pendant du code
+        // consommateur réentrant — l'ancien code
+        // remplaçait aussi l'objet à chaque reconstruction,
+        // jamais de throw d'énumération.
+        if (!_indicesInvalidees && _indicesVisiblesCache != null && _positionsVisiblesCache != null
+            && _indicesSansFiltreUIA && _vueDediee.Filter == null
+            && _positionsVisiblesCache.Length == _compteIndicesVisiblesUIA
+            && _compteIndicesVisiblesUIA <= _itemsCache.Count)
+        {
+            int ancienCompte = _compteIndicesVisiblesUIA;
+            var indicesEtendus = new List<int>(_indicesVisiblesCache);
+            Array.Resize(ref _positionsVisiblesCache, _itemsCache.Count);
+            for (int i = ancienCompte; i < _itemsCache.Count; i++)
+            {
+                _positionsVisiblesCache[i] = indicesEtendus.Count + 1;
+                indicesEtendus.Add(i);
+            }
+            _indicesVisiblesCache = indicesEtendus;
+            _compteIndicesVisiblesUIA = _itemsCache.Count;
+            _versionIndicesVisibles = _versionCacheUIA;
+            DiagExtensionsIndicesUIA++;
+            return;
+        }
+        DiagReconstructionsIndicesUIA++;
         var indices = new List<int>();
         var positions = new int[_itemsCache.Count];
         for (int i = 0; i < _itemsCache.Count; i++)
@@ -5720,6 +5848,9 @@ public class ComboBoxCustom : Control
         _indicesVisiblesCache = indices;
         _positionsVisiblesCache = positions;
         _versionIndicesVisibles = _versionCacheUIA;
+        _compteIndicesVisiblesUIA = _itemsCache.Count;
+        _indicesSansFiltreUIA = _vueDediee.Filter == null;
+        _indicesInvalidees = false;
     }
 
     /// <summary>Indices des items visibles (filtre de la vue dédiée appliqué) (UIA). Liste cachée en lecture seule : ne pas muter.</summary>
@@ -5783,20 +5914,52 @@ public class ComboBoxCustom : Control
             || _versionOccurrencesReference != _versionCacheUIA
             || _occurrencesReferenceCache.Length != _itemsCache.Count)
         {
-            var occurrences = new int[_itemsCache.Count];
-            var comptes = new System.Collections.Generic.Dictionary<object, int>(
-                System.Collections.Generic.ReferenceEqualityComparer.Instance);
-            int compteNuls = 0;
-            for (int i = 0; i < _itemsCache.Count; i++)
+            // Extension append (L4B-04) : les rangs des
+            // items existants ne bougent pas en append ; la
+            // tranche ajoutée continue les comptes par
+            // référence persistés à la construction.
+            if (!_occurrencesInvalidees && _occurrencesReferenceCache != null
+                && _comptesOccurrencesUIA != null
+                && _occurrencesReferenceCache.Length == _compteOccurrencesUIA
+                && _compteOccurrencesUIA <= _itemsCache.Count)
             {
-                object? item = _itemsCache[i];
-                if (item == null) { occurrences[i] = compteNuls++; continue; }
-                comptes.TryGetValue(item, out int compte);
-                occurrences[i] = compte;
-                comptes[item] = compte + 1;
+                var occurrencesEtendues = _occurrencesReferenceCache;
+                Array.Resize(ref occurrencesEtendues, _itemsCache.Count);
+                for (int i = _compteOccurrencesUIA; i < _itemsCache.Count; i++)
+                {
+                    object? item = _itemsCache[i];
+                    if (item == null) { occurrencesEtendues[i] = _compteNulsOccurrencesUIA++; continue; }
+                    _comptesOccurrencesUIA.TryGetValue(item, out int compte);
+                    occurrencesEtendues[i] = compte;
+                    _comptesOccurrencesUIA[item] = compte + 1;
+                }
+                _occurrencesReferenceCache = occurrencesEtendues;
+                _compteOccurrencesUIA = _itemsCache.Count;
+                _versionOccurrencesReference = _versionCacheUIA;
+                DiagExtensionsOccurrencesUIA++;
             }
-            _occurrencesReferenceCache = occurrences;
-            _versionOccurrencesReference = _versionCacheUIA;
+            else
+            {
+                DiagReconstructionsOccurrencesUIA++;
+                var occurrences = new int[_itemsCache.Count];
+                var comptes = new System.Collections.Generic.Dictionary<object, int>(
+                    System.Collections.Generic.ReferenceEqualityComparer.Instance);
+                int compteNuls = 0;
+                for (int i = 0; i < _itemsCache.Count; i++)
+                {
+                    object? item = _itemsCache[i];
+                    if (item == null) { occurrences[i] = compteNuls++; continue; }
+                    comptes.TryGetValue(item, out int compte);
+                    occurrences[i] = compte;
+                    comptes[item] = compte + 1;
+                }
+                _occurrencesReferenceCache = occurrences;
+                _comptesOccurrencesUIA = comptes;
+                _compteNulsOccurrencesUIA = compteNuls;
+                _compteOccurrencesUIA = _itemsCache.Count;
+                _versionOccurrencesReference = _versionCacheUIA;
+                _occurrencesInvalidees = false;
+            }
         }
         return index >= 0 && index < _occurrencesReferenceCache.Length
             ? _occurrencesReferenceCache[index]
@@ -6189,6 +6352,7 @@ public class ComboBoxCustom : Control
             // construite avant l'attache (vue vide)
             // restait figée à la version courante.
             _versionCacheUIA++;
+            InvaliderCartesUIA();
             // Nom UIA gardé des items : la liste interne est une
             // ListeSuggestions dont le peer replie sur le texte affiché
             // résolu.
@@ -8148,6 +8312,12 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     private readonly Dictionary<int, ComboBoxItemCustomAutomationPeer> _peersHorsPlage = new();
     private int _versionPeersItems = -1;
 
+    // Borne du raccourci d'élagage (L4B-04) : au-delà de
+    // ce compte de peers hors plage, l'élagage complet
+    // court quand même — le raccourci ne doit jamais
+    // laisser un dictionnaire croître sans borne.
+    private const int BornePeersHorsPlage = 256;
+
     // Rend vrai si l'élagage a retiré ou tronqué au
     // moins une entrée (l'élagage proactif s'en sert
     // pour décider de lâcher le cache d'enfants).
@@ -8156,11 +8326,36 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         int version = Controle.VersionCacheUIA;
         if (_versionPeersItems == version) return false;
         _versionPeersItems = version;
+        // Raccourci croissance seule (L4B-04) : sans
+        // retrait depuis le dernier élagage complet, les
+        // comptes d'occurrences ne font que croître —
+        // aucun peer disparu, aucune troncature possible,
+        // aucun nul périmé. Seul le nettoyage hors-plage
+        // (petit dictionnaire, borné) peut retirer. Le
+        // balayage complet repart dès qu'un retrait arme
+        // le drapeau, à la première demande UIA ou au
+        // tick proactif déjà planifié aux mêmes points :
+        // la rétention reste bornée sans dépendre d'un
+        // prochain appel UIA.
+        if (!Controle.RetraitsDepuisElagageUIA && _peersHorsPlage.Count <= BornePeersHorsPlage)
+        {
+            ComboBoxCustom.DiagElagagesSautesUIA++;
+            var horsPlageValidesSeuls = new List<int>();
+            foreach (int index in _peersHorsPlage.Keys)
+                if (index >= 0 && index < Controle.NombreItemsUIA) horsPlageValidesSeuls.Add(index);
+            foreach (int index in horsPlageValidesSeuls) _peersHorsPlage.Remove(index);
+            return horsPlageValidesSeuls.Count > 0;
+        }
+        ComboBoxCustom.DiagElagagesCompletsUIA++;
         // Instantané de l'épheméron (les clés mortes n'y
         // figurent déjà plus) : l'énumération ne doit
         // pas courir pendant les Remove/Add ci-dessous.
         var entrees = new List<KeyValuePair<object, ComboBoxItemCustomAutomationPeer?[]>>(_peersParItem);
-        if (entrees.Count == 0 && _peersItemsNuls.Count == 0 && _peersHorsPlage.Count == 0) return false;
+        if (entrees.Count == 0 && _peersItemsNuls.Count == 0 && _peersHorsPlage.Count == 0)
+        {
+            Controle.MarquerElagageFaitUIA();
+            return false;
+        }
         // Items encore présents (références) et compte
         // d'occurrences par item, en un balayage.
         var comptes = new Dictionary<object, int>(
@@ -8207,6 +8402,7 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         foreach (int index in _peersHorsPlage.Keys)
             if (index >= 0 && index < Controle.NombreItemsUIA) horsPlageValides.Add(index);
         foreach (int index in horsPlageValides) _peersHorsPlage.Remove(index);
+        Controle.MarquerElagageFaitUIA();
         return disparus.Count > 0 || tronques.Count > 0
             || nulsDisparus.Count > 0 || horsPlageValides.Count > 0;
     }
@@ -8661,6 +8857,7 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
     {
+        ComboBoxCustom.DiagMarchesGetChildrenUIA++;
         // Enfants : le champ d'édition en mode éditable (précédent
         // ComboBoxAutomationPeer.GetChildrenCore, qui insère le
         // TextBox avant les items de base), puis les peers d'items
@@ -8707,6 +8904,7 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
                 // lisible sur le bouton lui-même.
             }
         }
+        ComboBoxCustom.DiagEnfantsMaterialisesUIA += enfants.Count;
         return enfants;
     }
 

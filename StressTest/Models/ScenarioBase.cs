@@ -567,6 +567,33 @@ public sealed class ContexteScenario
         Journal("L4B04-PIEGE seuils pré-enregistrés : S1 variante sélection/100 total sync <= 3000 ms ET <= 15 % de la variante sélection/1 ⇒ mécanisme « tempête d'invalidations par itération » prouvé, levier = coalescence des invalidations de sélection pendant les rafales d'Add ; S2 variante /100 >= 15000 ms ⇒ coût non lié au nombre de sélections, chercher un coût librairie par Add/sélection (surlignage/résolution) ; entre les deux = zone grise, lire les blocs ; S3 pose sync moyenne du bloc 9000-9999 >= 3x celle du bloc 0-999 ⇒ coût super-linéaire par pose (balayage/résolution O(n) par pose), pose plate + pompe finale dominante ⇒ tempête différée côté client ; S4 invalidations UIA reçues >= 2 par pose en moyenne ⇒ cible de coalescence nommée (proxy harnais, GetChildrenCore non comptable sans toucher la librairie).");
         Journal($"L4B04-PIEGE auditeurs : StructureChanged={AutomationPeer.ListenerExists(AutomationEvents.StructureChanged)}, PropertyChanged={AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)} (avant branchement du compteur du piège)");
 
+        // Compteurs librairie du piège passes (L4B-04,
+        // 2026-12-10) : marches GetChildrenCore, enfants
+        // matérialisés, reconstructions/extensions des
+        // cartes occurrences/indices, élagages
+        // complets/sautés. Lus par réflexion (même patron
+        // que les compteurs 194) ; -1 si illisibles.
+        (long Marches, long Enfants, long ReconstrOcc, long ExtOcc, long ReconstrIdx, long ExtIdx, long ElagComplets, long ElagSautes) LireCompteursLibrairie()
+        {
+            try
+            {
+                var t = typeof(CustomObjectWPF.Model.ComboBoxCustom);
+                long Lire(string nom) => t.GetField(nom,
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+                    ?.GetValue(null) is long v ? v : -1;
+                return (Lire("DiagMarchesGetChildrenUIA"), Lire("DiagEnfantsMaterialisesUIA"),
+                    Lire("DiagReconstructionsOccurrencesUIA"), Lire("DiagExtensionsOccurrencesUIA"),
+                    Lire("DiagReconstructionsIndicesUIA"), Lire("DiagExtensionsIndicesUIA"),
+                    Lire("DiagElagagesCompletsUIA"), Lire("DiagElagagesSautesUIA"));
+            }
+            catch { return (-1, -1, -1, -1, -1, -1, -1, -1); }
+        }
+
+        string DeltaCompteurs(
+            (long Marches, long Enfants, long ReconstrOcc, long ExtOcc, long ReconstrIdx, long ExtIdx, long ElagComplets, long ElagSautes) avant,
+            (long Marches, long Enfants, long ReconstrOcc, long ExtOcc, long ReconstrIdx, long ExtIdx, long ElagComplets, long ElagSautes) apres)
+            => $"marches GetChildren +{apres.Marches - avant.Marches} (enfants +{apres.Enfants - avant.Enfants}), reconstr. occ +{apres.ReconstrOcc - avant.ReconstrOcc}/ext +{apres.ExtOcc - avant.ExtOcc}, reconstr. idx +{apres.ReconstrIdx - avant.ReconstrIdx}/ext +{apres.ExtIdx - avant.ExtIdx}, élagages complets +{apres.ElagComplets - avant.ElagComplets}/sautés +{apres.ElagSautes - avant.ElagSautes}";
+
         // Une variante = source + combo frais, boucle synchrone
         // comme la phase jugée (aucune pompe pendant la boucle),
         // chronos Add/pose accumulés par timestamps, échantillon
@@ -593,6 +620,7 @@ public sealed class ContexteScenario
                 Journal($"L4B04-PIEGE variante {nom} : compteur UIA {compteurs.Etat}");
                 long ticksAdd = 0, ticksPose = 0;
                 long blocAddTicks = 0, blocPoseTicks = 0;
+                var compteursLibBloc = LireCompteursLibrairie();
                 int blocSel = 0, blocInval = 0, blocStruct = 0;
                 long blocLayouts = 0;
                 double poseBlocPremierUs = -1, poseBlocDernierUs = -1;
@@ -615,7 +643,9 @@ public sealed class ContexteScenario
                         double poseUs = blocPoseTicks * 1000000.0 / Stopwatch.Frequency / 1000.0;
                         if (poseBlocPremierUs < 0) poseBlocPremierUs = poseUs;
                         poseBlocDernierUs = poseUs;
-                        Journal($"L4B04-PIEGE {nom} bloc {i - 999}-{i} : Add moy {addUs:F1} µs/it, pose moy {poseUs:F1} µs/it, SelectionChanged +{selectionsChangees - blocSel}, inval. UIA +{compteurs.Invalidees - blocInval}, struct. UIA +{compteurs.Structures - blocStruct}, LayoutUpdated +{layouts - blocLayouts}, écoulé sync {chronoSync.ElapsedMilliseconds} ms");
+                        var compteursLibApres = LireCompteursLibrairie();
+                        Journal($"L4B04-PIEGE {nom} bloc {i - 999}-{i} : Add moy {addUs:F1} µs/it, pose moy {poseUs:F1} µs/it, SelectionChanged +{selectionsChangees - blocSel}, inval. UIA +{compteurs.Invalidees - blocInval}, struct. UIA +{compteurs.Structures - blocStruct}, LayoutUpdated +{layouts - blocLayouts}, écoulé sync {chronoSync.ElapsedMilliseconds} ms ; compteurs librairie : {DeltaCompteurs(compteursLibBloc, compteursLibApres)}");
+                        compteursLibBloc = compteursLibApres;
                         blocSel = selectionsChangees;
                         blocInval = compteurs.Invalidees;
                         blocStruct = compteurs.Structures;
@@ -645,6 +675,124 @@ public sealed class ContexteScenario
         (long syncA, long addA, long poseA, long pompeA, double ratioA) = await VarianteAsync("A sélection/1 (rejeu jugé)", 1);
         (long syncB, long addB, long poseB, long pompeB, double ratioB) = await VarianteAsync("B sélection/100", 100);
         (long syncC, long addC, long poseC, long pompeC, double ratioC) = await VarianteAsync("C Add seuls (contrôle)", 0);
+
+        // Variantes D/F/G (rapport L4B-04, 2026-12-10) :
+        // source préchargée de 10 000 items, auditeurs
+        // réels. D = poses réelles entre deux peers
+        // connectés (alternance 9998/9999 : la pose du
+        // même index est un no-op DP qui ne mesurerait
+        // rien), versions stables. F = poses 0..9999 sans
+        // Add (peer neuf par pose, versions stables :
+        // isole la marche de connexion). G = Add + pose
+        // alternée 0/1 (peers connectés, versions bumpées
+        // par les Add : isole les reconstructions).
+        // Budget 20 s par variante, journalisé si atteint.
+        Journal("L4B04-PIEGE seuils D/F/G pré-enregistrés : T1 F ou G >= 3x D (pose moyenne par pose, blocs comparables) ⇒ famille dominante nommée (F = marche de connexion, G = reconstructions occurrences/indices/élagage) ; T2 après correctif complet (connexion à la création + passes restantes) : variante A pose moyenne bloc 9000-9999 <= 100 µs/it ⇒ mécanisme fermé ; sinon la passe restante est nommée par les compteurs (marches GetChildren par pose > 0, reconstructions par pose > 0, élagages complets par pose > 0) ; T3 compteurs attendus après correctif : A reconstructions occurrences/indices O(1) sur la rafale (extensions), élagages complets = 0 pendant la rafale, marches GetChildren = 0 pendant les poses ; D/F/G plats.");
+
+        async Task<(double PoseUsDernierBloc, long SyncMs, int Poses, bool BudgetDepasse)> VariantePosesAsync(string nom, int mode)
+        {
+            var source = new System.Collections.ObjectModel.ObservableCollection<string>();
+            for (int i = 0; i < 10000; i++) source.Add("Item " + i);
+            var combo = new CustomObjectWPF.Model.ComboBoxCustom { Width = 280, ItemsSource = source };
+            Zone.Children.Add(combo);
+            var compteurs = new CompteursUiaPiege();
+            try
+            {
+                await PomperAsync();
+                combo.ApplyTemplate();
+                AutomationPeer? peer = UIElementAutomationPeer.CreatePeerForElement(combo);
+                compteurs.Brancher(combo, "L4B04-PIEGE");
+                // Réchauffement : matérialiser les enfants une
+                // fois (cartes construites, peers connectés
+                // pour D/G) avant les poses mesurées.
+                var compteursChaudAvant = LireCompteursLibrairie();
+                try { peer?.GetChildren(); } catch { }
+                combo.SelectedIndex = mode == 2 ? 0 : 9999;
+                await PomperAsync();
+                var compteursChaudApres = LireCompteursLibrairie();
+                Journal($"L4B04-PIEGE {nom} réchauffement : {DeltaCompteurs(compteursChaudAvant, compteursChaudApres)}");
+                long blocPoseTicks = 0, blocAddTicks = 0;
+                int posesBloc = 0, posesTotal = 0;
+                double poseDernierBlocUs = -1;
+                bool budgetDepasse = false;
+                var compteursLibBloc = LireCompteursLibrairie();
+                var chrono = Stopwatch.StartNew();
+                void Pose(int index)
+                {
+                    long t0 = Stopwatch.GetTimestamp();
+                    combo.SelectedIndex = index;
+                    long t1 = Stopwatch.GetTimestamp();
+                    blocPoseTicks += t1 - t0;
+                    posesBloc++;
+                    posesTotal++;
+                }
+                void CloreBloc()
+                {
+                    double poseUs = posesBloc > 0 ? blocPoseTicks * 1000000.0 / Stopwatch.Frequency / posesBloc : -1;
+                    double addUs = posesBloc > 0 ? blocAddTicks * 1000000.0 / Stopwatch.Frequency / posesBloc : 0;
+                    poseDernierBlocUs = poseUs;
+                    var apres = LireCompteursLibrairie();
+                    Journal($"L4B04-PIEGE {nom} bloc poses {posesTotal - posesBloc}-{posesTotal - 1} : pose moy {poseUs:F1} µs/pose{(mode == 2 ? $", Add moy {addUs:F1} µs/it" : "")}, écoulé {chrono.ElapsedMilliseconds} ms ; compteurs librairie : {DeltaCompteurs(compteursLibBloc, apres)}");
+                    compteursLibBloc = apres;
+                    blocPoseTicks = 0;
+                    blocAddTicks = 0;
+                    posesBloc = 0;
+                }
+                if (mode == 0)
+                {
+                    for (int k = 0; k < 5000 && !budgetDepasse; k++)
+                    {
+                        Pose(9998);
+                        Pose(9999);
+                        if (posesBloc >= 1000) CloreBloc();
+                        if (chrono.ElapsedMilliseconds > 20000) budgetDepasse = true;
+                    }
+                }
+                else if (mode == 1)
+                {
+                    for (int i = 0; i < 10000 && !budgetDepasse; i++)
+                    {
+                        Pose(i);
+                        if (posesBloc >= 1000) CloreBloc();
+                        if (chrono.ElapsedMilliseconds > 20000) budgetDepasse = true;
+                    }
+                }
+                else
+                {
+                    for (int i = 0; i < 10000 && !budgetDepasse; i++)
+                    {
+                        long t0 = Stopwatch.GetTimestamp();
+                        source.Add("Item " + (10000 + i));
+                        long t1 = Stopwatch.GetTimestamp();
+                        blocAddTicks += t1 - t0;
+                        Pose(i % 2 == 0 ? 1 : 0);
+                        if (posesBloc >= 1000) CloreBloc();
+                        if (chrono.ElapsedMilliseconds > 20000) budgetDepasse = true;
+                    }
+                }
+                if (posesBloc > 0) CloreBloc();
+                chrono.Stop();
+                Journal($"L4B04-PIEGE {nom} synthèse : {posesTotal} poses en {chrono.ElapsedMilliseconds} ms sync, pose dernier bloc {poseDernierBlocUs:F1} µs/pose, budget dépassé={budgetDepasse}");
+                return (poseDernierBlocUs, chrono.ElapsedMilliseconds, posesTotal, budgetDepasse);
+            }
+            finally
+            {
+                compteurs.Debrancher();
+                Zone.Children.Remove(combo);
+            }
+        }
+
+        (double poseD, long syncD, int posesD, bool budgetD) = await VariantePosesAsync("D poses peers connectés (9998/9999)", 0);
+        (double poseF, long syncF, int posesF, bool budgetF) = await VariantePosesAsync("F poses 0..9999 sans Add", 1);
+        (double poseG, long syncG, int posesG, bool budgetG) = await VariantePosesAsync("G Add + poses 0/1", 2);
+        string lectureDFG = poseD > 0 && poseF >= 3 * poseD && poseG >= 3 * poseD
+            ? "T1 : F et G >= 3x D ⇒ marche de connexion ET reconstructions contribuent (lire les compteurs par bloc pour la part de chaque passe)"
+            : poseD > 0 && poseF >= 3 * poseD
+                ? "T1 : F >= 3x D, G plat ⇒ marche de connexion dominante (pièces connexion à la création / connecter avant de garder)"
+                : poseD > 0 && poseG >= 3 * poseD
+                    ? "T1 : G >= 3x D, F plat ⇒ reconstructions dominantes (occurrences/indices/élagage par version)"
+                    : "T1 : ni F ni G >= 3x D ⇒ poses plates à versions stables et peers connectés ; le coût de A vient de la combinaison Add+pose (lire les compteurs de A par bloc)";
+        Journal($"L4B04-PIEGE lecture D/F/G pré-enregistrée : {lectureDFG} ; D={poseD:F1} µs/pose ({posesD} poses, {syncD} ms), F={poseF:F1} µs/pose ({posesF} poses, {syncF} ms), G={poseG:F1} µs/pose ({posesG} poses, {syncG} ms) ; budgets dépassés D={budgetD} F={budgetF} G={budgetG}.");
         Journal($"L4B04-PIEGE synthèse : A sync={syncA} ms (Add {addA} + poses {poseA}, pompe {pompeA}, ratio pose {ratioA:F2}) ; B sync={syncB} ms (Add {addB} + poses {poseB}, pompe {pompeB}, ratio pose {ratioB:F2}) ; C sync={syncC} ms (Add {addC}, pompe {pompeC})");
         string lecture = syncB <= 3000 && syncB * 100 <= syncA * 15
             ? "S1 : variante /100 effondrée ⇒ tempête d'invalidations par itération prouvée, levier coalescence des invalidations de sélection pendant les rafales d'Add"
