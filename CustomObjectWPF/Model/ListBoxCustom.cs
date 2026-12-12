@@ -3162,11 +3162,64 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
                 AutomationPeer? peerPresentateur =
                     FrameworkElementAutomationPeer.CreatePeerForElement(presentateur);
                 List<AutomationPeer>? enfantsVide = peerPresentateur?.GetChildren();
-                if (enfantsVide != null) enfants.AddRange(enfantsVide);
+                if (enfantsVide != null)
+                {
+                    enfants.AddRange(enfantsVide);
+                }
+                else
+                {
+                    // Présentateur transparent (journal 280,
+                    // piège EMP-08 : peerPresentateur=null,
+                    // enfantsListe vide alors que le
+                    // présentateur visible porte un StackPanel
+                    // avec bouton) : un ContentPresenter dont
+                    // le contenu est un UIElement ne crée pas
+                    // de peer propre (transparence native
+                    // WPF) - la marche UIA de base descend
+                    // alors dans ses enfants visuels, ce que
+                    // notre GetChildrenCore (items seulement)
+                    // ne fait jamais. Répliquer la descente
+                    // visuelle bornée : chaque enfant visuel
+                    // avec peer est exposé, sinon on descend
+                    // dans ses propres enfants visuels.
+                    int visitesVide = 0;
+                    AjouterPeersVisuels(presentateur, enfants, profondeur: 0, ref visitesVide);
+                }
             }
         }
         catch { /* enfants items conservés */ }
         return enfants;
+    }
+
+    // Descente visuelle bornée pour l'état vide transparent
+    // (EMP-08) : gardée par nœud (un OnCreateAutomationPeer
+    // consommateur qui lève ne doit ni casser la lecture ni
+    // faire perdre les autres enfants), profondeur et
+    // visites bornées contre un arbre visuel hostile.
+    private static void AjouterPeersVisuels(
+        DependencyObject noeud, List<AutomationPeer> enfants, int profondeur, ref int visites)
+    {
+        if (profondeur > 32 || visites > 512) return;
+        int compte;
+        try { compte = VisualTreeHelper.GetChildrenCount(noeud); }
+        catch { return; }
+        for (int i = 0; i < compte; i++)
+        {
+            DependencyObject enfant;
+            try { enfant = VisualTreeHelper.GetChild(noeud, i); }
+            catch { continue; }
+            visites++;
+            AutomationPeer? peer = null;
+            if (enfant is UIElement element)
+            {
+                try { peer = UIElementAutomationPeer.CreatePeerForElement(element); }
+                catch { peer = null; }
+            }
+            if (peer != null)
+                enfants.Add(peer);
+            else
+                AjouterPeersVisuels(enfant, enfants, profondeur + 1, ref visites);
+        }
     }
 
     /// <inheritdoc/>
