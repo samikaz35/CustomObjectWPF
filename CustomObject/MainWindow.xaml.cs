@@ -455,7 +455,7 @@ champ.Text = ""Bonjour"";
 champ.Watermark = ""Tape ton nom..."";
 champ.InputMask = @""\d{3}-\d{3}-\d{4}"";
 champ.TextChanged += (s, e) => VerifierChamp(champ.IsValid);
-champ.PasteRefused += (s, e) => AvertirCollageRefuse(e); // collage refusé en entier par un plafond (v59)";
+champ.PasteRefused += (s, e) => AvertirCollageRefuse(e); // collage refusé en entier par un plafond";
                     break;
                 case "PasswordBoxCustom":
                     code_PasswordBoxCustom.Text = "<PasswordBoxCustom PasswordChanged=\"MotDePasse_PasswordChanged\" PasswordChar=\"•\" PasswordChanged=\"MotDePasse_PasswordChanged\" MaxLength=\"0\"\n                          Watermark=\"Mot de passe\" WatermarkColor=\"#FF808080\"\n                          CornerRadius=\"10\" FocusedBorderBrush=\"DarkBlue\"\n                          CustomRegex=\"(?=.*[A-Z])(?=.*\\d).{10,}\"\n                          BadgeText=\"3\" BadgePosition=\"TopRight\" BadgeBackground=\"#FFE53935\" BadgeForeground=\"White\"\n                          Neon=\"True\" NeonColor=\"Cyan\" NeonRadius=\"20\" />";
@@ -467,7 +467,7 @@ champ.PasteRefused += (s, e) => AvertirCollageRefuse(e); // collage refusé en e
                     break;
                 case "SearchBoxCustom":
                     code_SearchBoxCustom.Text = "<SearchBoxCustom Text=\"\" Watermark=\"Rechercher...\" WatermarkColor=\"#FF808080\"\n                        IconColor=\"Black\" IconHoverColor=\"DarkBlue\" ClearIconColor=\"Red\"\n                        ClearIconHoverColor=\"DarkRed\" SearchIconHoverBackground=\"LightBlue\"\n                        ClearIconHoverBackground=\"LightCoral\" SearchIcon=\"Images/loupe.png\"\n                        ClearIcon=\"Images/x.png\" CornerRadius=\"10\" FocusedBorderBrush=\"DarkBlue\"\n                        Neon=\"True\" NeonColor=\"Cyan\" NeonRadius=\"20\"\n                        ItemsSource=\"{Binding Documents}\" DisplayMemberPath=\"Nom\" FilterMode=\"Contains\"\n                        MaxSuggestions=\"5\" MaxDropDownHeight=\"200\" IsDropDownOpen=\"False\"\n                        SuggestionBackground=\"White\" SuggestionForeground=\"Black\"\n                        SelectedSuggestionBackground=\"#FF00D1FF\" SelectedSuggestionForeground=\"Black\"\n                        DropdownBackground=\"LightYellow\" DropdownBorderBrush=\"Red\"\n                        DropdownBorderThickness=\"3\" DropdownCornerRadius=\"0\"\n                        SuggestionHoverBackground=\"Orange\" SuggestionHoverForeground=\"DarkRed\"\n                        ScrollBarThumbBrush=\"#FFC8C8C8\" ScrollBarTrackBrush=\"#FFF0F0F0\" ScrollBarHoverBrush=\"#FFA8A8A8\" ScrollBarPressedBrush=\"#FF808080\"\n                        ScrollBarWidth=\"12\" ScrollBarCornerRadius=\"6\" ScrollBarOpacity=\"1\" ShowArrowButtons=\"False\"\n                        ScrollBarTrackCornerRadius=\"6\" ScrollBarArrowBackground=\"Transparent\" ScrollBarArrowHoverBackground=\"#FFA8A8A8\" ScrollBarArrowForeground=\"#FFC8C8C8\" WheelScrollEnabled=\"True\"\n                        BadgeText=\"3\" BadgePosition=\"TopRight\" BadgeBackground=\"#FFE53935\" BadgeForeground=\"White\"\n                        Search=\"Recherche_Search\" SearchIconClicked=\"Recherche_SearchIconClicked\"\n                        SuggestionChosen=\"Recherche_SuggestionChosen\" DropDownOpened=\"Recherche_DropDownOpened\" DropDownClosed=\"Recherche_DropDownClosed\" PasteRefused=\"Recherche_PasteRefused\" />";
-                    codeCS_SearchBoxCustom.Text = "var recherche = new SearchBoxCustom();\nrecherche.Watermark = \"Rechercher...\";\nrecherche.ItemsSource = new[] { \"Rapport.docx\", \"Budget.xlsx\" };\nrecherche.Search += (s, e) => LancerRecherche(recherche.Text);\nrecherche.SearchIconClicked += (s, e) => LancerRecherche(recherche.Text);\nrecherche.SuggestionChosen += (s, e) => LancerRecherche(e.Suggestion?.ToString() ?? \"\");\nrecherche.DropDownOpened += (s, e) => Journal(\"\"); // liste ouverte (v59)\nrecherche.DropDownClosed += (s, e) => ValiderRecherche(recherche.Text); // valider à la fermeture (v59)\nrecherche.PasteRefused += (s, e) => AvertirCollageRefuse(e); // collage refusé en entier par un plafond (v59)";
+                    codeCS_SearchBoxCustom.Text = "var recherche = new SearchBoxCustom();\nrecherche.Watermark = \"Rechercher...\";\nrecherche.ItemsSource = new[] { \"Rapport.docx\", \"Budget.xlsx\" };\nrecherche.Search += (s, e) => LancerRecherche(recherche.Text);\nrecherche.SearchIconClicked += (s, e) => LancerRecherche(recherche.Text);\nrecherche.SuggestionChosen += (s, e) => LancerRecherche(e.Suggestion?.ToString() ?? \"\");\nrecherche.DropDownOpened += (s, e) => Journal(\"\"); // liste ouverte\nrecherche.DropDownClosed += (s, e) => ValiderRecherche(recherche.Text); // valider à la fermeture\nrecherche.PasteRefused += (s, e) => AvertirCollageRefuse(e); // collage refusé en entier par un plafond";
                     break;
                 case "NumericUpDownCustom":
                     code_NumericUpDownCustom.Text = @"<NumericUpDownCustom Value=""{Binding Quantite}"" Minimum=""0"" Maximum=""100"" Increment=""1"" Format=""C2""
@@ -488,7 +488,7 @@ combo.SelectedItem = ""Code"";
 combo.SelectedIndex = 0; // ou combo.SelectedValue = 20 avec SelectedValuePath = ""Id"" (v56)
 combo.Text = ""Images""; // texte bindable (v58) : éditable = frappe, sinon choix par texte
 combo.SelectionChanged += (s, e) => AfficherChoix(combo.SelectedItem);
-combo.PasteRefused += (s, e) => AvertirCollageRefuse(e); // collage refusé en entier par un plafond (v59)";
+combo.PasteRefused += (s, e) => AvertirCollageRefuse(e); // collage refusé en entier par un plafond";
                     break;
                 case "RadioButtonCustom":
                     code_RadioButtonCustom.Text = @"<RadioButtonCustom Content=""Petit"" GroupName=""Taille"" IsChecked=""True""
@@ -630,7 +630,7 @@ auto.FilterMode = AutoCompleteFilterMode.Contains;
 auto.SuggestionSelected += (s, e) => AfficherChoix(e.Suggestion);
 auto.DropDownOpened += (s, e) => Journal(""); // liste ouverte (v58)
 auto.DropDownClosed += (s, e) => ValiderAuto(auto.Text); // valider à la fermeture (v58)
-auto.PasteRefused += (s, e) => AvertirCollageRefuse(e); // collage refusé en entier par un plafond (v59)";
+auto.PasteRefused += (s, e) => AvertirCollageRefuse(e); // collage refusé en entier par un plafond";
                     break;
                 case "SegmentedControlCustom":
                     code_SegmentedControlCustom.Text = @"<SegmentedControlCustom ItemsSource=""{Binding Periodes}"" SelectedIndex=""1""
@@ -3946,7 +3946,7 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             txtSearchJournal.Text = string.Format("Ouvertures : {0} · Fermetures : {1} — dernier : {2}", _searchJournalOuvertures, _searchJournalFermetures, _searchJournalDernier);
         }
 
-        // PasteRefused (nouveau v59) : journal du refus sur
+        // PasteRefused : journal du refus sur
         // chaque carte concernée + bouton qui met un texte
         // géant (10 000 001 caractères) dans le presse-papiers
         // pour déclencher le refus GlobalLimit.

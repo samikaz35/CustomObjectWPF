@@ -8,7 +8,7 @@
         xmlns:media="clr-namespace:System.Windows.Media.Imaging;assembly=PresentationCore"
         xmlns:local="clr-namespace:Vitrine"
         mc:Ignorable="d"
-        Title="Vitrine CustomObjectWPF — v59" Language="fr-FR" Width="1020" Height="860"
+        Title="Vitrine CustomObjectWPF — v0.1.62" Language="fr-FR" Width="1020" Height="860"
         Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}">
     <Window.Resources>
         <!-- ===== Couleurs de la coquille (thème sombre / clair, v37) ===== -->
@@ -1007,7 +1007,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="IsMoveToPointEnabled (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="IsMoveToPointEnabled" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Ce que fait un clic sur la piste. Faux (défaut, comme le Slider de WPF) : la valeur avance d'un pas de LargeChange (10 ici) vers le point cliqué. Vrai : elle saute directement au point cliqué. Coche la case et clique loin sur la piste pour comparer. Le glissement de la pastille et les flèches du clavier ne changent pas." Style="{StaticResource Description}" />
                             <SliderCustom x:Name="sliderMoveToPoint" Value="40" LargeChange="10" Width="320" Height="42" />
                             <TextBlock FontSize="13" Foreground="{DynamicResource ThemeForeground}" Margin="0,6,0,0" Text="{Binding Value, ElementName=sliderMoveToPoint, StringFormat='{}{0}'}" />
@@ -1229,7 +1229,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="WheelScrollEnabled (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="WheelScrollEnabled" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="L'arbitrage molette maison de la liste : vrai par défaut, la molette défile la liste en tunnel (lignes par cran, Shift+molette horizontal, relais à la page aux bouts). Ici, faux : la liste défile par le natif WPF (bulle seule) — Shift+molette ne défile plus en horizontal et, aux bouts, la page relaie par son propre arbitrage. Défaut : vrai." Style="{StaticResource Description}" />
                             <ListBoxCustom Width="320" Height="140" FontSize="14" WheelScrollEnabled="False">
                                 <ListBoxItem Content="Élément 1" />
@@ -1303,7 +1303,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="PasteRefused (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="PasteRefused" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Un collage refusé EN ENTIER par un plafond de la librairie lève PasteRefused : plafond global de texte dépassé (e.Reason = GlobalLimit) ou contenu illisible (FormatRefused). Rien n'est collé, et ton code peut avertir l'utilisateur au lieu d'un silence. La troncature à MaxLength reste celle du TextBox de WPF : elle ne lève pas l'événement. Vaut aussi pour le dépôt (glisser-déposer) : e.IsDragDrop le distingue. Essaie : clique « Préparer un collage géant » (10 000 001 caractères), clique dans le champ, puis Ctrl+V — le journal montre la raison, la taille tentée et le plafond." Style="{StaticResource Description}" />
                             <TextBoxCustom x:Name="champRefusDemo" Watermark="Colle ici (Ctrl+V)..." Width="320" Height="42" FontSize="16" PasteRefused="ChampRefusDemo_PasteRefused" />
                             <Button Content="Préparer un collage géant" Click="PreparerCollageGeant_Click" Width="220" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
@@ -1533,7 +1533,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Le champ tel quel, avec un mot de passe déjà tapé : les points sont noirs et bien visibles. Password n'est pas bindable (v59, comme le PasswordBox natif) : lis-le en code, réagis à PasswordChanged, ou prends une copie SecurePassword." Style="{StaticResource Description}" />
+                            <TextBlock Text="Le champ tel quel, avec un mot de passe déjà tapé : les points sont noirs et bien visibles. Password n'est pas bindable (comme le PasswordBox natif) : lis-le en code, réagis à PasswordChanged, ou prends une copie SecurePassword." Style="{StaticResource Description}" />
                             <!-- v59 (lot 3) : Password="secret" ci-dessous est une pose
                                  littérale de démo (valeur fictive). Password est une
                                  propriété CLR non bindable, comme le PasswordBox natif :
@@ -1605,7 +1605,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Le champ tel quel. Clique l'œil à droite pour voir le mot de passe, clique encore pour le cacher. Password n'est pas bindable (v59, comme le PasswordBox natif) : lis-le en code, réagis à PasswordChanged, ou prends une copie SecurePassword." Style="{StaticResource Description}" />
+                            <TextBlock Text="Le champ tel quel. Clique l'œil à droite pour voir le mot de passe, clique encore pour le cacher. Password n'est pas bindable (comme le PasswordBox natif) : lis-le en code, réagis à PasswordChanged, ou prends une copie SecurePassword." Style="{StaticResource Description}" />
                             <PasswordRevealCustom Password="secret123" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
@@ -1958,7 +1958,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="DropDownOpened / DropDownClosed (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="DropDownOpened / DropDownClosed" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La liste des suggestions s'ouvre et se ferme : DropDownOpened part à l'ouverture, DropDownClosed à la fermeture (choix, Échap, clic ailleurs, perte de focus). Branche-toi sur DropDownClosed pour valider le texte à la fermeture. Ici, les compteurs suivent les ouvertures et fermetures. Tape « rap » pour ouvrir la liste, ou clique le bouton." Style="{StaticResource Description}" />
                             <SearchBoxCustom x:Name="searchJournalDemo" Watermark="Rechercher un document..." CornerRadius="10" Width="320" Height="42" FontSize="16" DropDownOpened="SearchJournalDemo_DropDownOpened" DropDownClosed="SearchJournalDemo_DropDownClosed" />
                             <Button Content="Ouvrir la liste" Tag="searchJournalDemo" Click="OuvrirListe_Click" Width="160" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
@@ -1967,7 +1967,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="PasteRefused (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="PasteRefused" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Un collage refusé EN ENTIER par un plafond de la librairie lève PasteRefused : plafond global de texte dépassé (e.Reason = GlobalLimit) ou contenu illisible (FormatRefused). Rien n'est collé, et ton code peut avertir l'utilisateur au lieu d'un silence. La troncature à MaxLength reste celle du TextBox de WPF : elle ne lève pas l'événement. Vaut aussi pour le dépôt (glisser-déposer) : e.IsDragDrop le distingue. Essaie : clique « Préparer un collage géant » (10 000 001 caractères), clique dans le champ, puis Ctrl+V — le journal montre la raison, la taille tentée et le plafond." Style="{StaticResource Description}" />
                             <SearchBoxCustom x:Name="searchRefusDemo" Watermark="Colle ici (Ctrl+V)..." CornerRadius="10" Width="320" Height="42" FontSize="16" PasteRefused="SearchRefusDemo_PasteRefused" />
                             <Button Content="Préparer un collage géant" Click="PreparerCollageGeant_Click" Width="220" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
@@ -2041,7 +2041,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="WheelScrollEnabled (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="WheelScrollEnabled" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="L'arbitrage molette maison de la liste de suggestions : vrai par défaut, la molette défile les suggestions en tunnel (lignes par cran, Shift+molette horizontal). Ici, faux : les suggestions défilent par le natif WPF (bulle seule) et l'événement est consommé aux bouts — la page derrière la liste ne défile pas. Essaie : clique dans le champ, la liste s'ouvre (80 px de haut), roule la molette dedans. Défaut : vrai." Style="{StaticResource Description}" />
                             <SearchBoxCustom x:Name="searchMoletteDemo" Watermark="Clique dedans : la liste défile..." MaxDropDownHeight="80" WheelScrollEnabled="False" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
@@ -2373,21 +2373,21 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Molette fermé + focusé (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Molette fermé + focusé" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Comme le ComboBox WPF : quand la liste est fermée et que le contrôle a le focus clavier, la molette change le choix — molette bas = suivant, molette haut = précédent, borné aux extrémités sans rebouclage, et la page derrière ne défile pas. Sans focus, la molette défile la page comme avant. Essaie : clique dans le champ (ou Tab jusqu'à lui), puis roule la molette sans ouvrir la liste ; clique ensuite ailleurs dans la page et roule encore : c'est la page qui défile." Style="{StaticResource Description}" />
                             <ComboBoxCustom x:Name="comboDemo17" SelectedItem="Images" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="WheelScrollEnabled (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="WheelScrollEnabled" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="L'arbitrage molette maison de la liste déroulée : vrai par défaut, la molette défile la liste ouverte en tunnel (lignes par cran, Shift+molette horizontal). Ici, faux : la liste ouverte défile par le natif WPF (bulle seule, molette verticale seulement) et consomme l'événement aux bouts. Le changement de choix à la molette fermé + focusé (carte précédente) reste actif dans les deux cas : c'est le comportement natif, pas notre arbitrage. Essaie : ouvre la liste (12 documents, 100 px de haut) et roule la molette." Style="{StaticResource Description}" />
                             <ComboBoxCustom x:Name="comboDemo18" MaxDropDownHeight="100" WheelScrollEnabled="False" Placeholder="Choisir un document..." Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="PasteRefused (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="PasteRefused" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Un collage refusé EN ENTIER par un plafond de la librairie lève PasteRefused : plafond global de texte dépassé (e.Reason = GlobalLimit) ou contenu illisible (FormatRefused). En mode éditable, c'est le champ d'édition qui reçoit le collage, l'événement part du ComboBox (il remonte : un ancêtre peut aussi l'observer). Rien n'est collé. Essaie : clique « Préparer un collage géant » (10 000 001 caractères), clique dans le champ, puis Ctrl+V — le journal montre la raison, la taille tentée et le plafond." Style="{StaticResource Description}" />
                             <ComboBoxCustom x:Name="comboRefusDemo" IsEditable="True" Placeholder="Colle ici (Ctrl+V)..." Width="320" Height="42" FontSize="16" PasteRefused="ComboRefusDemo_PasteRefused" />
                             <Button Content="Préparer un collage géant" Click="PreparerCollageGeant_Click" Width="220" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
@@ -3303,7 +3303,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="HeaderTemplate (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="HeaderTemplate" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le modèle d'affichage du Header (comme HeaderedContentControl de WPF). Ici, chaque en-tête reçoit une étoile dorée devant le texte. null (défaut) = affichage standard : le texte tel quel (ou ToString() pour un objet)." Style="{StaticResource Description}" />
                             <ExpanderCustom Header="Détails du projet" Width="420" HorizontalAlignment="Left">
                                 <ExpanderCustom.HeaderTemplate>
@@ -3320,7 +3320,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="HeaderTemplateSelector (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="HeaderTemplateSelector" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Choisis le modèle selon le Header, en code : une classe DataTemplateSelector décide. Ici, un en-tête court (8 caractères ou moins) reste simple, un en-tête long passe en gras violet. null (défaut) = pas de sélecteur : HeaderTemplate ou affichage standard." Style="{StaticResource Description}" />
                             <StackPanel>
                                 <StackPanel.Resources>
@@ -3343,7 +3343,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="HeaderStringFormat (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="HeaderStringFormat" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le format d'affichage quand le Header est une valeur formatable (nombre, date...), comme HeaderedContentControl.HeaderStringFormat. Ici, le Header est le nombre 1234.5 et le format « Total : {0:N2} $ » l'affiche formaté. null (défaut) = pas de format (ToString() simple)." Style="{StaticResource Description}" />
                             <ExpanderCustom HeaderStringFormat="Total : {0:N2} $" Width="420" HorizontalAlignment="Left">
                                 <ExpanderCustom.Header>
@@ -4196,7 +4196,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Clavier : Tab, flèches et Suppr (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Clavier : Tab, flèches et Suppr" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Les pastilles se naviguent au clavier. Tab arrive sur une seule pastille (la dernière focalisée, sinon la première) : pas un arrêt par pastille. Flèche gauche en début de champ (ou champ vide) : le focus va à la dernière pastille. Gauche/droite : pastille précédente/suivante ; droite depuis la dernière revient au champ. Suppr ou Backspace sur une pastille focalisée retire son tag. Entrée, F2, Échap ou une lettre reviennent au champ (la lettre se tape). Virgule et point-virgule valident le tag en cours, comme Entrée. Essaie : clique dans le champ, flèche gauche, puis navigue." Style="{StaticResource Description}" />
                             <TagBoxCustom Width="420" HorizontalAlignment="Left">
                                 <TagBoxCustom.Tags>
@@ -4209,7 +4209,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="WheelScrollEnabled (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="WheelScrollEnabled" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="L'arbitrage molette maison de la zone des pastilles : vrai par défaut, la molette défile les pastilles en tunnel (lignes par cran, Shift+molette horizontal, relais à la page aux bouts). Ici, faux : la zone défile par le natif WPF (bulle seule, molette verticale seulement). La zone est limitée à 90 px de haut avec beaucoup de pastilles : roule la molette dessus. Défaut : vrai." Style="{StaticResource Description}" />
                             <TagBoxCustom x:Name="tagMoletteDemo" Watermark="Pastilles..." Height="90" WheelScrollEnabled="False" Width="420" HorizontalAlignment="Left">
                                 <TagBoxCustom.Tags>
@@ -4696,7 +4696,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="PasteRefused (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="PasteRefused" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Un collage refusé EN ENTIER par un plafond de la librairie lève PasteRefused : plafond global de texte dépassé (e.Reason = GlobalLimit) ou contenu illisible (FormatRefused). Rien n'est collé, et ton code peut avertir l'utilisateur au lieu d'un silence. La troncature à MaxLength reste celle du TextBox de WPF : elle ne lève pas l'événement. Vaut aussi pour le dépôt (glisser-déposer) : e.IsDragDrop le distingue. Essaie : clique « Préparer un collage géant » (10 000 001 caractères), clique dans le champ, puis Ctrl+V — le journal montre la raison, la taille tentée et le plafond." Style="{StaticResource Description}" />
                             <AutoCompleteBoxCustom x:Name="autoRefusDemo" Watermark="Colle ici (Ctrl+V)..." Width="320" Height="42" FontSize="16" PasteRefused="AutoRefusDemo_PasteRefused" />
                             <Button Content="Préparer un collage géant" Click="PreparerCollageGeant_Click" Width="220" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
@@ -4705,7 +4705,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="WheelScrollEnabled (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="WheelScrollEnabled" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="L'arbitrage molette maison de la liste de suggestions : vrai par défaut, la molette défile les suggestions en tunnel (lignes par cran, Shift+molette horizontal). Ici, faux : les suggestions défilent par le natif WPF (bulle seule) et l'événement est consommé aux bouts — la page derrière la liste ne défile pas. Essaie : tape « a » pour ouvrir la liste, puis roule la molette dedans. Défaut : vrai." Style="{StaticResource Description}" />
                             <AutoCompleteBoxCustom x:Name="autoMoletteDemo" Watermark="Tape une ville..." MaxDropDownHeight="80" WheelScrollEnabled="False" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
@@ -5074,7 +5074,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="WheelScrollEnabled (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="WheelScrollEnabled" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="L'arbitrage molette maison de la zone : vrai par défaut, la molette défile la zone la plus proche du curseur, relaie à la page aux bouts et Shift+molette défile en horizontal. Ici, faux : c'est le défilement natif WPF qui s'applique (bulle seule) — la molette défile toujours la zone, mais Shift+molette ne fait rien et, aux bouts, c'est l'arbitrage de la page qui relaie. Essaie Shift+molette ici, puis sur la carte « Par défaut »." Style="{StaticResource Description}" />
                             <ScrollViewerCustom Height="160" WheelScrollEnabled="False">
                                 <StackPanel>
@@ -6022,7 +6022,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Scrollbar (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Scrollbar" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Les barres de défilement de l'éditeur et de l'aperçu Markdown se personnalisent avec les mêmes propriétés que ScrollViewerCustom et ListBoxCustom (un seul design de scrollbar dans la librairie) : ScrollBarThumbBrush (pastille), ScrollBarTrackBrush (piste), ScrollBarHoverBrush et ScrollBarPressedBrush (survol et drag), ScrollBarWidth (largeur, 12 par défaut), ScrollBarCornerRadius et ScrollBarTrackCornerRadius (coins arrondis), ScrollBarOpacity, ShowArrowButtons (flèches haut/bas) et les fonds des flèches (ScrollBarArrowBackground, ScrollBarArrowHoverBackground, ScrollBarArrowForeground). Ici : pastille violette, largeur 16, flèches affichées — fais défiler le texte pour les voir. Le détail de chaque propriété est sur la page Scrollbar (lien « Propriétés partagées » en haut de cette page)." Style="{StaticResource Description}" />
                             <RichTextBoxCustom Text="Ligne 1 du texte de démonstration.&#10;Ligne 2 du texte de démonstration.&#10;Ligne 3 du texte de démonstration.&#10;Ligne 4 du texte de démonstration.&#10;Ligne 5 du texte de démonstration.&#10;Ligne 6 du texte de démonstration.&#10;Ligne 7 du texte de démonstration.&#10;Ligne 8 du texte de démonstration.&#10;Ligne 9 du texte de démonstration.&#10;Ligne 10 du texte de démonstration.&#10;Ligne 11 du texte de démonstration.&#10;Ligne 12 du texte de démonstration.&#10;Ligne 13 du texte de démonstration.&#10;Ligne 14 du texte de démonstration.&#10;Ligne 15 du texte de démonstration.&#10;Ligne 16 du texte de démonstration.&#10;Ligne 17 du texte de démonstration.&#10;Ligne 18 du texte de démonstration.&#10;Ligne 19 du texte de démonstration.&#10;Ligne 20 du texte de démonstration.&#10;Ligne 21 du texte de démonstration.&#10;Ligne 22 du texte de démonstration.&#10;Ligne 23 du texte de démonstration.&#10;Ligne 24 du texte de démonstration.&#10;Ligne 25 du texte de démonstration.&#10;Ligne 26 du texte de démonstration.&#10;Ligne 27 du texte de démonstration.&#10;Ligne 28 du texte de démonstration.&#10;Ligne 29 du texte de démonstration.&#10;Ligne 30 du texte de démonstration." Width="400" Height="140" ScrollBarThumbBrush="#FF7F0799" ScrollBarWidth="16" ShowArrowButtons="True" />
                         </StackPanel>
@@ -6217,7 +6217,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="AllowXamlPaste (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="AllowXamlPaste" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Autorise le collage et le dépôt de XAML (formats Xaml et XamlPackage). Faux par défaut : le XAML collé instancierait des types arbitraires, donc ces formats sont retirés avant le collage — le texte et le RTF restent acceptés. Les plafonds de sécurité s'appliquent toujours, même à vrai : texte 10 000 000 de caractères, RTF 20 000 000 (au-delà, repli sur le texte brut), image 16 000 000 de pixels, XAML 20 000 000. Un format dont la taille est illisible est refusé. La frappe au clavier n'est pas plafonnée. Essaie : clique « Copier un fragment XAML », puis colle (Ctrl+V) dans le champ — case décochée, rien ne se colle ; case cochée, le texte rouge et le bouton arrivent." Style="{StaticResource Description}" />
                             <CheckBoxCustom Content="AllowXamlPaste" IsChecked="{Binding AllowXamlPaste, ElementName=rtbXamlDemo, Mode=TwoWay}" FontSize="14" />
                             <Button Content="Copier un fragment XAML" Width="220" Height="36" HorizontalAlignment="Left" Margin="0,10,0,0" Click="BtnCopierXamlDemo_Click" />
@@ -6227,7 +6227,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="MaxPasteTextChars (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="MaxPasteTextChars" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Plafond du texte inséré par un collage ou un dépôt, en caractères (retours de paragraphe inclus). Défaut 10 000 000, le plafond de sécurité de la librairie : la valeur est coercée dans [0, 10 000 000], on peut resserrer, jamais relever (insérer plus de 10M de caractères formate des minutes). Au-delà du plafond, le collage est refusé en entier avant insertion (PasteRefused GlobalLimit) : borne inférieure prouvée, mesure du contenu dans un document détaché sans formatage, puis mesure différée en dernier filet — une édition tapée juste après le collage n'est jamais annulée à la place du collage. 0 refuse tout collage insérant du texte. Ne concerne ni la frappe ni Document. Essaie : « Plafond 100 », copie un texte de plus de 100 caractères, colle-le (Ctrl+V) dans le champ — refusé, le journal montre le plafond ; « Plafond 10 000 000 » restaure le défaut." Style="{StaticResource Description}" />
                             <StackPanel Orientation="Horizontal">
                                 <Button Content="Plafond 100" Width="150" Height="32" Margin="0,0,8,0" Click="BtnPlafond100_Click" />
@@ -6240,7 +6240,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="PasteRefused (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="PasteRefused" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Un collage refusé EN ENTIER par un plafond lève PasteRefused, exactement une fois par tentative : capacité d'un champ plain dépassée (FieldCapacity : colle 11 caractères ou plus dans la combo taille de la barre d'outils, MaxLength 10), plafond dépassé (GlobalLimit : collage géant dans l'éditeur), format bloqué ou illisible (FormatRefused : XAML seul avec AllowXamlPaste décoché, carte précédente). Un collage assaini qui insère un repli (texte brut à la place d'un RTF refusé) ne lève rien : seul le refus entier le lève. Essaie : « Préparer un collage géant », clique dans l'éditeur, Ctrl+V — le journal montre la raison, la taille tentée et le plafond." Style="{StaticResource Description}" />
                             <RichTextBoxCustom x:Name="richRefusDemo" ShowToolbar="True" Text="Colle ici (Ctrl+V), ou 11 caractères et plus dans la combo taille de la barre d'outils." Height="120" Margin="0,8,0,0" PasteRefused="RichRefusDemo_PasteRefused" />
                             <Button Content="Préparer un collage géant" Click="PreparerCollageGeant_Click" Width="220" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
@@ -6261,7 +6261,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="WheelScrollEnabled (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="WheelScrollEnabled" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="L'arbitrage molette maison du texte (éditeur, aperçu et listes de la barre d'outils) : vrai par défaut, la molette défile le texte en tunnel et, aux bouts, est relayée une fois à la page. Ici, faux : le texte défile par le natif WPF (bulle seule, molette verticale seulement, aucun relais maison) — aux bouts, c'est l'arbitrage de la page qui prend le relais. Défaut : vrai." Style="{StaticResource Description}" />
                             <RichTextBoxCustom x:Name="richMoletteDemo" Width="400" Height="150" WheelScrollEnabled="False" Text="Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;" />
                         </StackPanel>
@@ -6680,8 +6680,8 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Data JSON (nouveau v59)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Carte de vérification (v59) : SetDataValue écrit maintenant du JSON ({&quot;format&quot;:&quot;CustomObjectWPF.Data;v1&quot;,...}) — les valeurs contenant ; ou = et les espaces de début/fin survivent à l'aller-retour sans échappement maison. L'ancien format écrit en XAML (groupe=menu;priorite=1, échappements v57 compris) reste lu exactement comme avant. Clique le bouton : la note « a;b=c », la clé « a=b » et la ville «  Québec  » sont écrites en JSON puis relues ; la chaîne brute affichée est le JSON." Style="{StaticResource Description}" />
+                            <TextBlock Text="Data JSON" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Carte de vérification : SetDataValue écrit maintenant du JSON ({&quot;format&quot;:&quot;CustomObjectWPF.Data;v1&quot;,...}) — les valeurs contenant ; ou = et les espaces de début/fin survivent à l'aller-retour sans échappement maison. L'ancien format écrit en XAML (groupe=menu;priorite=1, échappements v57 compris) reste lu exactement comme avant. Clique le bouton : la note « a;b=c », la clé « a=b » et la ville «  Québec  » sont écrites en JSON puis relues ; la chaîne brute affichée est le JSON." Style="{StaticResource Description}" />
                             <ButtonCustom x:Name="btnDataEchapDemo" Content="Bouton de démonstration" Width="220" Height="42" />
                             <Button Content="Écrire puis relire" Width="200" Height="36" HorizontalAlignment="Left" Margin="0,10,0,0" Click="BtnDataEchap_Click" />
                             <TextBlock x:Name="txtDataEchap" Text="Clique « Écrire puis relire »." FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap" Margin="0,10,0,0" />
