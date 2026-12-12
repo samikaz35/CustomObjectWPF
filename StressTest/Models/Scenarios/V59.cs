@@ -622,14 +622,26 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
         await ctx.PomperAsync();
         ctx.Verifier(!champ.IsValid, "TextBox masque : IsValid devrait être faux");
         ctx.VerifierEgal(Visibility.Visible, erreur!.Visibility, "TextBox invalide : message d'erreur");
-        ctx.VerifierEgal(Brushes.Red, bordure!.BorderBrush, "TextBox invalide : bordure rouge");
+        // Contrat v61 (push 255, nommé) : le défaut d'erreur
+        // n'est plus le rouge pur Brushes.Red mais le rouge
+        // classique gelé #FFE53935 (ValidationHelper.
+        // DefaultErrorBrush) ; la chaîne héritée
+        // ErrorBorderBrush reste prioritaire quand elle est
+        // posée (prouvée VALSTATE-11). Attente alignée sur
+        // la couleur exacte du nouveau défaut, pas affaiblie.
+        ctx.VerifierEgal(ValidationHelper.DefaultErrorBrush, bordure!.BorderBrush, "TextBox invalide : bordure rouge classique #FFE53935 (défaut v61)");
         champ.Text = "123";
         await ctx.PomperAsync();
         ctx.Verifier(champ.IsValid, "TextBox masque : IsValid devrait être vrai");
-        ctx.VerifierEgal(Visibility.Collapsed, erreur.Visibility, "TextBox valide : message masqué");
+        // Contrat v61 : InputMask actif arme la réserve dès le
+        // départ — valide = Hidden (place gardée, aucun saut),
+        // plus Collapsed (le saut historique corrigé).
+        ctx.VerifierEgal(Visibility.Hidden, erreur.Visibility, "TextBox valide : message masqué, réserve gardée (Hidden)");
         ctx.VerifierEgal(Brushes.Gray, bordure.BorderBrush, "TextBox valide : bordure normale");
         champ.InputMask = null;
         champ.Text = "";
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(Visibility.Collapsed, erreur.Visibility, "masque retiré : validation éteinte, bloc Collapsed (aucun espace)");
 
         // Focus : bordure FocusedBorderBrush (preuve structurelle + runtime).
         bool triggerFocus = champ.Template!.Triggers.OfType<Trigger>()

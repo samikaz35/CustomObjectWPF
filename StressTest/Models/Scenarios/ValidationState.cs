@@ -37,22 +37,29 @@ namespace StressTest.Models.Scenarios;
 // absolus avec marge sur le coût dominant nommé ; resserrage
 // seulement après mesure au journal (leçon TXT-05/TXT-07).
 
-/// <summary>Accès uniforme aux 11 contrôles couverts par ValidationState.</summary>
+/// <summary>Accès uniforme aux 11 contrôles couverts par ValidationState.
+/// Mesures de hauteur : VerticalAlignment=Top partout où un contrôle
+/// est ajouté directement à la Zone (une Grid) — sans cela le
+/// contrôle est étiré à la hauteur de la cellule (339 px au journal
+/// 291) et ActualHeight ne bouge jamais, réserve ou non : la
+/// réserve existait, la mesure était contrainte par le parent
+/// (VALSTATE-01/06/11). Le formulaire en StackPanel mesurait déjà
+/// la hauteur naturelle et passait.</summary>
 internal static class ValStateAide
 {
     internal static readonly (string Nom, Func<Control> Fabrique)[] Controles =
     {
-        ("TextBoxCustom", () => new TextBoxCustom { Width = 300 }),
-        ("PasswordBoxCustom", () => new PasswordBoxCustom { Width = 300 }),
-        ("PasswordRevealCustom", () => new PasswordRevealCustom { Width = 300 }),
-        ("NumericUpDownCustom", () => new NumericUpDownCustom { Width = 300 }),
-        ("ComboBoxCustom", () => new ComboBoxCustom { Width = 300 }),
-        ("DatePickerCustom", () => new DatePickerCustom { Width = 300 }),
-        ("TimePickerCustom", () => new TimePickerCustom { Width = 300 }),
-        ("AutoCompleteBoxCustom", () => new AutoCompleteBoxCustom { Width = 300 }),
-        ("SearchBoxCustom", () => new SearchBoxCustom { Width = 300 }),
-        ("FilePickerCustom", () => new FilePickerCustom { Width = 300 }),
-        ("TagBoxCustom", () => new TagBoxCustom { Width = 300 }),
+        ("TextBoxCustom", () => new TextBoxCustom { Width = 300, VerticalAlignment = VerticalAlignment.Top }),
+        ("PasswordBoxCustom", () => new PasswordBoxCustom { Width = 300, VerticalAlignment = VerticalAlignment.Top }),
+        ("PasswordRevealCustom", () => new PasswordRevealCustom { Width = 300, VerticalAlignment = VerticalAlignment.Top }),
+        ("NumericUpDownCustom", () => new NumericUpDownCustom { Width = 300, VerticalAlignment = VerticalAlignment.Top }),
+        ("ComboBoxCustom", () => new ComboBoxCustom { Width = 300, VerticalAlignment = VerticalAlignment.Top }),
+        ("DatePickerCustom", () => new DatePickerCustom { Width = 300, VerticalAlignment = VerticalAlignment.Top }),
+        ("TimePickerCustom", () => new TimePickerCustom { Width = 300, VerticalAlignment = VerticalAlignment.Top }),
+        ("AutoCompleteBoxCustom", () => new AutoCompleteBoxCustom { Width = 300, VerticalAlignment = VerticalAlignment.Top }),
+        ("SearchBoxCustom", () => new SearchBoxCustom { Width = 300, VerticalAlignment = VerticalAlignment.Top }),
+        ("FilePickerCustom", () => new FilePickerCustom { Width = 300, VerticalAlignment = VerticalAlignment.Top }),
+        ("TagBoxCustom", () => new TagBoxCustom { Width = 300, VerticalAlignment = VerticalAlignment.Top }),
     };
 
     internal static void Poser(Control c, ValidationState? etat, string? message)
@@ -226,11 +233,11 @@ public sealed class ValStateMessageHostile : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
-        var champ = new TextBoxCustom { Width = 320, ValidationState = ValidationState.Error, ValidationMessage = "Court" };
+        var champ = new TextBoxCustom { Width = 320, VerticalAlignment = VerticalAlignment.Top, ValidationState = ValidationState.Error, ValidationMessage = "Court" };
         ctx.Zone.Children.Add(champ);
         double hCourt = await ValStateAide.HauteurAsync(ctx, champ);
 
-        string hostile = string.Concat(Enumerable.Repeat("mot\n\u0001\u0007 ", 12500)); // 100 000 caractères
+        string hostile = string.Concat(Enumerable.Repeat("mot\n\u0001\u0007 abc", 10000)); // 10 car. x 10 000 = 100 000 caractères (journal 291 : 7 x 12 500 = 87 500)
         ctx.Verifier(hostile.Length == 100000, "préparation : message hostile de 100 000 caractères");
         long duree = ctx.Chronometrer("Pose message hostile", () => champ.ValidationMessage = hostile);
         double hHostile = await ValStateAide.HauteurAsync(ctx, champ);
@@ -268,7 +275,7 @@ public sealed class ValStateBoucleEtats : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
-        var champ = new TextBoxCustom { Width = 320, ValidationState = ValidationState.Normal, ValidationMessage = "A" };
+        var champ = new TextBoxCustom { Width = 320, VerticalAlignment = VerticalAlignment.Top, ValidationState = ValidationState.Normal, ValidationMessage = "A" };
         ctx.Zone.Children.Add(champ);
         double hRef = await ValStateAide.HauteurAsync(ctx, champ);
 
@@ -416,7 +423,17 @@ public sealed class ValStateUia : ScenarioBase
         champ.ValidationState = ValidationState.Error;
         await ctx.PomperAsync();
         ctx.Verifier(ValStateAide.HelpText(champ) == "Aide de l'app", "HelpText posé par l'app doit gagner sur le message");
-        AutomationProperties.SetHelpText(champ, null);
+        // Retrait de l'aide : ClearValue, jamais
+        // SetHelpText(null) ni SetHelpText("") — le
+        // validateur natif de HelpText refuse la chaîne
+        // vide et la pose null retombe sur le défaut vide,
+        // donc lève ArgumentException (crash journal 291,
+        // ValidationState.cs:419). Après retrait, le
+        // message de validation redevient le HelpText.
+        champ.ClearValue(AutomationProperties.HelpTextProperty);
+        await ctx.PomperAsync();
+        ctx.Verifier(ValStateAide.HelpText(champ) == "Format refusé",
+            $"aide retirée : HelpText « {ValStateAide.HelpText(champ)} », attendu le message « Format refusé » de retour");
 
         // ItemStatus = badge, inchangé par la validation.
         AutomationPeer? peer = UIElementAutomationPeer.CreatePeerForElement(champ);
@@ -458,7 +475,7 @@ public sealed class ValStateArmement : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
-        var champ = new TextBoxCustom { Width = 320 };
+        var champ = new TextBoxCustom { Width = 320, VerticalAlignment = VerticalAlignment.Top };
         ctx.Zone.Children.Add(champ);
         double hEteint = await ValStateAide.HauteurAsync(ctx, champ);
         TextBlock? bloc = ValStateAide.Bloc(champ);
@@ -492,7 +509,7 @@ public sealed class ValStateArmement : ScenarioBase
         ctx.Verifier(bloc.Text == "Format invalide", $"masque invalide : message « {bloc.Text} », attendu « Format invalide »");
 
         // PasswordBox : CustomRegex enfin rendu.
-        var pwd = new PasswordBoxCustom { Width = 300, CustomRegex = "[0-9]+" };
+        var pwd = new PasswordBoxCustom { Width = 300, VerticalAlignment = VerticalAlignment.Top, CustomRegex = "[0-9]+" };
         ctx.Zone.Children.Add(pwd);
         double hPwd = await ValStateAide.HauteurAsync(ctx, pwd);
         ctx.Verifier(pwd.EffectiveValidationState == ValidationState.Normal, "CustomRegex actif, vide : effectif attendu Normal");
@@ -527,11 +544,16 @@ public sealed class ValStatePoliceLignes : ScenarioBase
         var champ = new TextBoxCustom
         {
             Width = 320,
+            VerticalAlignment = VerticalAlignment.Top,
             FontSize = 12,
             ValidationState = ValidationState.Error,
             ValidationMessage = "Première ligne du message, deuxième ligne du message, troisième ligne du message qui déborde largement"
         };
         ctx.Zone.Children.Add(champ);
+        // Pomper avant de chercher la partie : le template
+        // n'est appliqué qu'au premier layout (journal 291 :
+        // PART_ErrorText introuvable en 3 ms, avant layout).
+        await ctx.PomperAsync();
         TextBlock? bloc = ValStateAide.Bloc(champ);
         ctx.Verifier(bloc != null, "PART_ErrorText introuvable");
 
@@ -594,7 +616,7 @@ public sealed class ValStateRtl : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
-        var champ = new TextBoxCustom { Width = 320, ValidationState = ValidationState.Error, ValidationMessage = "Message RTL" };
+        var champ = new TextBoxCustom { Width = 320, VerticalAlignment = VerticalAlignment.Top, ValidationState = ValidationState.Error, ValidationMessage = "Message RTL" };
         ctx.Zone.Children.Add(champ);
         double hLtr = await ValStateAide.HauteurAsync(ctx, champ);
         TextBlock? bloc = ValStateAide.Bloc(champ);
@@ -636,7 +658,7 @@ public sealed class ValStateThemes : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
-        var champ = new TextBoxCustom { Width = 320, ValidationState = ValidationState.Error, ValidationMessage = "Erreur thème" };
+        var champ = new TextBoxCustom { Width = 320, VerticalAlignment = VerticalAlignment.Top, ValidationState = ValidationState.Error, ValidationMessage = "Erreur thème" };
         ctx.Zone.Children.Add(champ);
         double hRef = await ValStateAide.HauteurAsync(ctx, champ);
         Border? bordure = ValStateAide.Bordure(champ);
@@ -686,7 +708,7 @@ public sealed class ValStateTemplateSansPartie : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
-        var nombre = new NumericUpDownCustom { Width = 300 };
+        var nombre = new NumericUpDownCustom { Width = 300, VerticalAlignment = VerticalAlignment.Top };
         var racine = new FrameworkElementFactory(typeof(Grid));
         var bordure = new FrameworkElementFactory(typeof(Border)) { Name = "PART_GlowBorder" };
         bordure.SetValue(Border.BorderBrushProperty, Brushes.Gray);
@@ -729,7 +751,7 @@ public sealed class ValStateCompatibiliteTextBox : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
-        var champ = new TextBoxCustom { Width = 320, InputMask = "[0-9]+", Text = "abc", ShowErrorMessage = false };
+        var champ = new TextBoxCustom { Width = 320, VerticalAlignment = VerticalAlignment.Top, InputMask = "[0-9]+", Text = "abc", ShowErrorMessage = false };
         ctx.Zone.Children.Add(champ);
         double hSansMessage = await ValStateAide.HauteurAsync(ctx, champ);
         TextBlock? bloc = ValStateAide.Bloc(champ);

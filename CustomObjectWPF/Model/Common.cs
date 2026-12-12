@@ -2776,6 +2776,80 @@ public enum ValidationMessagePosition
 // muette en navigation UIA.
 internal sealed class ValidationTextBlock : Controls.TextBlock
 {
+    // Réserve armée par ValidationHelper.UpdateValidation :
+    // nombre de lignes réservées (0 = éteint). Le bloc suit
+    // lui-même sa police (correctif journal 291,
+    // VALSTATE-07) : changer FontSize du champ ne relance
+    // aucun RefreshValidation (aucun callback sur la police
+    // des 11 contrôles), donc sans ce suivi la réserve
+    // restait à l'ancienne ligne et MaxHeight rognait le
+    // message à la nouvelle police. FontSize du bloc est
+    // lié au champ par TemplateBinding dans les templates
+    // de la librairie ; un template consommateur en
+    // TextBlock plain garde l'ancien comportement
+    // (réserve recalculée à la prochaine pose d'état).
+    // TextBlock.OnPropertyChanged est scellé : suivi par
+    // descripteurs AddValueChanged, abonnement borné entre
+    // Loaded et Unloaded (clé forte du descripteur, même
+    // patron que ListBoxCustom) et réserve réappliquée au
+    // Loaded (police changée hors arbre rattrapée).
+    internal int LignesReserve;
+
+    private static readonly System.ComponentModel.DependencyPropertyDescriptor? DescripteurTaille =
+        System.ComponentModel.DependencyPropertyDescriptor.FromProperty(FontSizeProperty, typeof(ValidationTextBlock));
+    private static readonly System.ComponentModel.DependencyPropertyDescriptor? DescripteurFamille =
+        System.ComponentModel.DependencyPropertyDescriptor.FromProperty(FontFamilyProperty, typeof(ValidationTextBlock));
+    private static readonly System.ComponentModel.DependencyPropertyDescriptor? DescripteurStyle =
+        System.ComponentModel.DependencyPropertyDescriptor.FromProperty(FontStyleProperty, typeof(ValidationTextBlock));
+    private static readonly System.ComponentModel.DependencyPropertyDescriptor? DescripteurPoids =
+        System.ComponentModel.DependencyPropertyDescriptor.FromProperty(FontWeightProperty, typeof(ValidationTextBlock));
+    private static readonly System.ComponentModel.DependencyPropertyDescriptor? DescripteurEtirement =
+        System.ComponentModel.DependencyPropertyDescriptor.FromProperty(FontStretchProperty, typeof(ValidationTextBlock));
+
+    private bool _abonnePolice;
+
+    public ValidationTextBlock()
+    {
+        Loaded += SurCharge;
+        Unloaded += SurDecharge;
+    }
+
+    private void SurCharge(object sender, RoutedEventArgs e)
+    {
+        if (!_abonnePolice)
+        {
+            _abonnePolice = true;
+            DescripteurTaille?.AddValueChanged(this, SurPoliceChangee);
+            DescripteurFamille?.AddValueChanged(this, SurPoliceChangee);
+            DescripteurStyle?.AddValueChanged(this, SurPoliceChangee);
+            DescripteurPoids?.AddValueChanged(this, SurPoliceChangee);
+            DescripteurEtirement?.AddValueChanged(this, SurPoliceChangee);
+        }
+        ReappliquerReserve();
+    }
+
+    private void SurDecharge(object sender, RoutedEventArgs e)
+    {
+        if (!_abonnePolice) return;
+        _abonnePolice = false;
+        DescripteurTaille?.RemoveValueChanged(this, SurPoliceChangee);
+        DescripteurFamille?.RemoveValueChanged(this, SurPoliceChangee);
+        DescripteurStyle?.RemoveValueChanged(this, SurPoliceChangee);
+        DescripteurPoids?.RemoveValueChanged(this, SurPoliceChangee);
+        DescripteurEtirement?.RemoveValueChanged(this, SurPoliceChangee);
+    }
+
+    private void SurPoliceChangee(object? sender, EventArgs e) => ReappliquerReserve();
+
+    private void ReappliquerReserve()
+    {
+        if (LignesReserve <= 0) return;
+        double reserve = ValidationHelper.HauteurReservePure(
+            ValidationHelper.HauteurLigne(this), LignesReserve);
+        if (Math.Abs(MinHeight - reserve) > 0.01) MinHeight = reserve;
+        if (Math.Abs(MaxHeight - reserve) > 0.01) MaxHeight = reserve;
+    }
+
     protected override AutomationPeer OnCreateAutomationPeer()
         => new ValidationTextAutomationPeer(this);
 }
@@ -3016,8 +3090,15 @@ public static class ValidationHelper
     // sur une sonde « Ag » (montante + descendante). Jamais
     // de levée : repli FontSize × 1,4 borné, puis 16.
     internal static double HauteurLigne(Controls.Control hote)
+        => HauteurLigneCore(hote, hote.FontSize, hote.FontFamily, hote.FontStyle, hote.FontWeight, hote.FontStretch);
+
+    internal static double HauteurLigne(ValidationTextBlock bloc)
+        => HauteurLigneCore(bloc, bloc.FontSize, bloc.FontFamily, bloc.FontStyle, bloc.FontWeight, bloc.FontStretch);
+
+    private static double HauteurLigneCore(FrameworkElement hote, double taillePolice,
+        FontFamily? famille, FontStyle style, FontWeight poids, FontStretch etirement)
     {
-        double taille = hote.FontSize;
+        double taille = taillePolice;
         if (!double.IsFinite(taille) || taille <= 0) taille = 12.0;
         try
         {
@@ -3026,8 +3107,8 @@ public static class ValidationHelper
             catch { /* DPI illisible : 1.0, la métrique reste en DIPs */ }
             if (!double.IsFinite(dpi) || dpi <= 0) dpi = 1.0;
             var typeface = new Typeface(
-                hote.FontFamily ?? new FontFamily("Segoe UI"),
-                hote.FontStyle, hote.FontWeight, hote.FontStretch);
+                famille ?? new FontFamily("Segoe UI"),
+                style, poids, etirement);
             var sonde = new FormattedText(
                 "Ag", CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
                 typeface, taille, Media.Brushes.Black, dpi);
@@ -3091,8 +3172,19 @@ public static class ValidationHelper
         ValidationMessagePosition position, int lignes, Brush? pinceauMessage, bool icone)
     {
         // Éteint : hauteur zéro, visuel historique inchangé.
+        // Court-circuit (journal 291, PERF-09) : validation
+        // éteinte et bloc déjà replié vide = rien à poser.
+        // RefreshValidation part à chaque frappe/pose des
+        // contrôles couverts ; sans ce garde, chaque pose
+        // repayait les poses DP du bloc éteint même quand la
+        // fonctionnalité n'a jamais été armée.
+        if ((!espaceArme || effectif == null)
+            && bloc.Visibility == Visibility.Collapsed
+            && bloc.Text.Length == 0 && bloc.MinHeight == 0)
+            return;
         if (!espaceArme || effectif == null)
         {
+            if (bloc is ValidationTextBlock blocEteint) blocEteint.LignesReserve = 0;
             bloc.Text = string.Empty;
             bloc.MinHeight = 0;
             bloc.MaxHeight = double.PositiveInfinity;
@@ -3109,6 +3201,7 @@ public static class ValidationHelper
         // visible. MinHeight = MaxHeight : la rangée mesure
         // exactement la réserve, message visible ou non.
         double reserve = HauteurReservePure(HauteurLigne(hote), bornees);
+        if (bloc is ValidationTextBlock blocArme) blocArme.LignesReserve = bornees;
         bloc.MinHeight = reserve;
         bloc.MaxHeight = reserve;
         bloc.Foreground = PinceauHelper.Transfere(pinceauMessage) ?? RougeValidation;
@@ -3125,19 +3218,19 @@ public static class ValidationHelper
         {
             string texte = TexteAfficheValidation(messageAffiche);
             string glyphe = GlypheValidation(effectif.Value, icone);
-            if (glyphe.Length == 0)
+            // Text d'abord (correctif journal 291) : poser le
+            // message par Inlines.Clear()+Run laissait la
+            // propriété Text à sa valeur précédente (vide) —
+            // le message se voyait mais bloc.Text lisait «  »
+            // (VALSTATE-04/08, SEC-20 : les consommateurs et
+            // les scénarios historiques lisent Text). Poser
+            // Text crée le Run du message et fixe la
+            // propriété à exactement le message ; le glyphe
+            // s'insère ensuite AVANT ce Run, en conteneur
+            // inline Raw-only, sans toucher à Text.
+            bloc.Text = texte;
+            if (glyphe.Length > 0)
             {
-                bloc.Text = texte;
-            }
-            else
-            {
-                // Glyphe en conteneur inline : le Text du bloc
-                // reste exactement le message (un Run préfixé
-                // changerait Text, lu par les consommateurs et
-                // les scénarios existants). Le glyphe vit dans
-                // un ValidationTextBlock Raw-only : absent des
-                // vues Control/Content comme le message.
-                bloc.Inlines.Clear();
                 var iconeBloc = new ValidationTextBlock
                 {
                     Text = glyphe,
@@ -3146,11 +3239,14 @@ public static class ValidationHelper
                     FontFamily = bloc.FontFamily,
                     Margin = new Thickness(0, 0, 4, 0)
                 };
-                bloc.Inlines.Add(new System.Windows.Documents.InlineUIContainer(iconeBloc)
+                var conteneur = new System.Windows.Documents.InlineUIContainer(iconeBloc)
                 {
                     BaselineAlignment = BaselineAlignment.Center
-                });
-                bloc.Inlines.Add(new System.Windows.Documents.Run(texte));
+                };
+                if (bloc.Inlines.FirstInline != null)
+                    bloc.Inlines.InsertBefore(bloc.Inlines.FirstInline, conteneur);
+                else
+                    bloc.Inlines.Add(conteneur);
             }
             bloc.Visibility = Visibility.Visible;
         }
