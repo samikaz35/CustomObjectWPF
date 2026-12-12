@@ -39,10 +39,10 @@ namespace CustomObjectWPF.Model;
 /// active, sinon MainWindow, sinon sans propriétaire) ;
 /// boutons OK / OKCancel / YesNo / YesNoCancel (énumération
 /// WPF native) plus RetryCancel / AbortRetryIgnore /
-/// CancelTryContinue (absents de l'énumération WPF — ils
-/// existent en Win32/WinForms ; exposés en constantes
-/// MessageBoxCustom.RetryCancel etc., valeurs castées dans
-/// les énumérations natives, résultats = IDs Win32) ;
+/// CancelTryContinue (membres natifs net10 seulement,
+/// absents en net6/net8 ; exposés en constantes
+/// MessageBoxCustom.RetryCancel etc. aux valeurs Win32
+/// castées, résultats = IDs Win32) ;
 /// icônes None /
 /// Information / Question / Warning / Error avec leurs sons
 /// système ; bouton par défaut focalisé au départ et activé
@@ -121,13 +121,27 @@ public class MessageBoxCustom : Window
 
     #region Ensembles de boutons hors énumération WPF
 
-    /// <summary>Boutons Retry/Cancel (absent de MessageBoxButton WPF ; valeur castée 4).</summary>
-    public const MessageBoxButton RetryCancel = (MessageBoxButton)4;
+    // Journal 284 : les valeurs sont celles de Win32, pas
+    // l'ordre de déclaration WPF — OK=0, OKCancel=1,
+    // AbortRetryIgnore=2, YesNoCancel=3, YesNo=4,
+    // RetryCancel=5, CancelTryContinue=6. Le lot MSGTHEME
+    // avait supposé 2=YesNoCancel, 3=YesNo, 4=RetryCancel,
+    // 5=AbortRetryIgnore : YesNo (4) affichait Retry/Cancel
+    // (MSG-01 bouton Yes absent, MSG-02 focus sur Retry,
+    // MSG-06 Invoke Yes introuvable), YesNoCancel (3)
+    // affichait Yes/No sans Cancel. Les membres
+    // AbortRetryIgnore/RetryCancel/CancelTryContinue
+    // n'existent dans l'énumération WPF qu'à partir de
+    // net10 ; la librairie cible aussi net6/net8 sans #if,
+    // d'où les constantes castées, aux valeurs Win32 —
+    // identiques aux membres natifs net10 quand ils existent.
+    /// <summary>Boutons Retry/Cancel (valeur Win32 5, castée ; membre natif net10 seulement).</summary>
+    public const MessageBoxButton RetryCancel = (MessageBoxButton)5;
 
-    /// <summary>Boutons Abort/Retry/Ignore (absent de MessageBoxButton WPF ; valeur castée 5).</summary>
-    public const MessageBoxButton AbortRetryIgnore = (MessageBoxButton)5;
+    /// <summary>Boutons Abort/Retry/Ignore (valeur Win32 2, castée ; membre natif net10 seulement).</summary>
+    public const MessageBoxButton AbortRetryIgnore = (MessageBoxButton)2;
 
-    /// <summary>Boutons Cancel/TryAgain/Continue (absent de MessageBoxButton WPF ; valeur castée 6).</summary>
+    /// <summary>Boutons Cancel/TryAgain/Continue (valeur Win32 6, castée ; membre natif net10 seulement).</summary>
     public const MessageBoxButton CancelTryContinue = (MessageBoxButton)6;
 
     /// <summary>Résultat Abort (ID Win32 3, casté dans MessageBoxResult).</summary>
@@ -451,9 +465,34 @@ public class MessageBoxCustom : Window
     public MessageBoxResult ShowModal()
     {
         _affiche = true;
+        // Journal 284 (MSG-03 Gel 59 s) : fermer le
+        // propriétaire pendant l'affichage ne fermait PAS
+        // la boîte modale (le propriétaire désactivé par la
+        // modalité, son Close programmatique ne cascade pas
+        // sur la boîte possédée en ShowDialog). Parité
+        // native : la fermeture du propriétaire ferme la
+        // boîte et rend le résultat d'Échap. Écoute du
+        // Closed du propriétaire résolu, désabonnement
+        // propre à la sortie — premier choix gagne déjà en
+        // place (PoserResultatEchapSiAbsent/Choisir).
+        Window? proprietaire = Owner;
+        if (proprietaire != null && !ReferenceEquals(proprietaire, this))
+            proprietaire.Closed += SurProprietaireFerme;
         try { ShowDialog(); }
-        finally { PoserResultatEchapSiAbsent(); }
+        finally
+        {
+            if (proprietaire != null)
+                proprietaire.Closed -= SurProprietaireFerme;
+            PoserResultatEchapSiAbsent();
+        }
         return _resultat;
+    }
+
+    private void SurProprietaireFerme(object? sender, EventArgs e)
+    {
+        PoserResultatEchapSiAbsent();
+        try { Close(); }
+        catch (InvalidOperationException) { /* déjà fermée */ }
     }
 
     private static MessageBoxResult ShowCore(Window? owner, bool ownerExplicite, string messageBoxText, string? caption,
@@ -591,17 +630,17 @@ public class MessageBoxCustom : Window
             throw new InvalidEnumArgumentException(nameof(defaultResult), (int)defaultResult, typeof(MessageBoxResult));
     }
 
-    // Valeurs : 0-3 = énumération WPF native, 4-6 = constantes
-    // MessageBoxCustom (RetryCancel, AbortRetryIgnore,
-    // CancelTryContinue — hors énumération WPF, voir constantes).
+    // Valeurs Win32 (journal 284, voir constantes) :
+    // 0 OK, 1 OKCancel, 2 AbortRetryIgnore, 3 YesNoCancel,
+    // 4 YesNo, 5 RetryCancel, 6 CancelTryContinue.
     private static MessageBoxResult[]? EnsembleBoutons(MessageBoxButton button) => (int)button switch
     {
         0 => new[] { MessageBoxResult.OK },
         1 => new[] { MessageBoxResult.OK, MessageBoxResult.Cancel },
-        2 => new[] { MessageBoxResult.Yes, MessageBoxResult.No, MessageBoxResult.Cancel },
-        3 => new[] { MessageBoxResult.Yes, MessageBoxResult.No },
-        4 => new[] { Retry, MessageBoxResult.Cancel },
-        5 => new[] { Abort, Retry, Ignore },
+        2 => new[] { Abort, Retry, Ignore },
+        3 => new[] { MessageBoxResult.Yes, MessageBoxResult.No, MessageBoxResult.Cancel },
+        4 => new[] { MessageBoxResult.Yes, MessageBoxResult.No },
+        5 => new[] { Retry, MessageBoxResult.Cancel },
         6 => new[] { MessageBoxResult.Cancel, TryAgain, Continue },
         _ => null,
     };
@@ -983,4 +1022,15 @@ public class MessageBoxCustomAutomationPeer : WindowAutomationPeer
     /// <inheritdoc/>
     protected override string GetNameCore() => ((MessageBoxCustom)Owner).Title ?? "";
 
+    // Journal 284 (MSG-10) : GetPattern(Window) rendait
+    // null sur le peer alors que WindowAutomationPeer
+    // implémente IWindowProvider — le pattern est exposé
+    // explicitement ici (parité native fenêtre modale :
+    // IsModal, Maximizable/Minimizable faux, Close, tous
+    // fournis par l'implémentation de base).
+    /// <inheritdoc/>
+    public override object? GetPattern(PatternInterface patternInterface)
+        => patternInterface == PatternInterface.Window
+            ? this
+            : base.GetPattern(patternInterface);
 }

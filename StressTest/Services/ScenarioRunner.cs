@@ -191,6 +191,28 @@ public sealed class ScenarioRunner
 
     private async Task ExecuterUnAsync(ScenarioBase s, CancellationToken annulationGlobale)
     {
+        // Journal 284 : sérialisation inter-processus des
+        // scénarios presse-papiers / premier plan / dépôt
+        // (ressource globale à la machine, 4 shards
+        // parallèles) — voir RessourceGlobaleMachine.
+        // Acquisition avant tout chrono : l'attente n'entre
+        // pas dans la durée jugée. Libération sur le même
+        // thread (interface) après le verdict complet.
+        IDisposable? ressourceGlobale = RessourceGlobaleMachine.Concerne(s.Id)
+            ? await RessourceGlobaleMachine.AcquerirAsync(s.Id, _journal.Journaliser)
+            : null;
+        try
+        {
+            await ExecuterUnInterneAsync(s, annulationGlobale);
+        }
+        finally
+        {
+            ressourceGlobale?.Dispose();
+        }
+    }
+
+    private async Task ExecuterUnInterneAsync(ScenarioBase s, CancellationToken annulationGlobale)
+    {
         _scenarioEnCours = s;
         _exceptionsScenario = 0;
         _premiereExceptionScenario = null;

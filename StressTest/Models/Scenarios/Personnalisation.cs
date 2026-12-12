@@ -445,7 +445,14 @@ public sealed class Perso05Storyboards : ScenarioBase
         Storyboard.SetTarget(animValeur, slider);
         Storyboard.SetTargetProperty(animValeur, new PropertyPath(Slider.ValueProperty));
         sbValeur.Children.Add(animValeur);
-        sbValeur.Begin();
+        // Journal 284 (PERSO-05 Crash) : Begin() sans objet
+        // contenant n'applique pas le Storyboard en mode
+        // interactif — le piège GetCurrentState(slider)
+        // levait « Storyboard was not applied to this object
+        // for interactive control ». Begin(slider, true)
+        // rend l'horloge interrogeable ; assertions finales
+        // inchangées.
+        sbValeur.Begin(slider, true);
         await ctx.AttendreAsync(400);
         double enCours = slider.Value;
         // Interaction pendant l'animation : pose manuelle (l'animation gagne tant qu'elle court).
@@ -454,7 +461,12 @@ public sealed class Perso05Storyboards : ScenarioBase
         ctx.Journal($"Slider animé : Value en cours ≈ {enCours:0.#}, après pose manuelle pendant l'animation : {slider.Value:0.#}.");
         await ctx.AttendreAsync(900);
         await AttendreFinAnimationAsync(ctx, () => Math.Abs(slider.Value - 100) < 0.5, "Value");
-        ctx.Journal($"Slider après animation : Value={slider.Value:0.#} (100 attendu, HoldEnd), horloge={sbValeur.GetCurrentState(slider)}, temps={sbValeur.GetCurrentTime(slider)}.");
+        // Piège journal-seul : ne doit jamais crasher le
+        // scénario (journal 284).
+        string etatHorloge;
+        try { etatHorloge = $"{sbValeur.GetCurrentState(slider)}, temps={sbValeur.GetCurrentTime(slider)}"; }
+        catch (Exception ex) { etatHorloge = $"illisible ({ex.GetType().Name} : {ex.Message})"; }
+        ctx.Journal($"Slider après animation : Value={slider.Value:0.#} (100 attendu, HoldEnd), horloge={etatHorloge}.");
         ctx.Verifier(Math.Abs(slider.Value - 100) < 0.5,
             $"L'animation de Value devrait se terminer à 100, obtenu {slider.Value}.");
 

@@ -346,6 +346,8 @@ public sealed class Msg01MatriceBoutons : ScenarioBase
                     {
                         await MsgAide.PomperLegerAsync(ctx);
                         ButtonCustom? bouton = MsgAide.BoutonPour(boite, cible);
+                        if (bouton == null)
+                            ctx.Journal($"MSG-01 piège : {boutons} boutons présents = [{string.Join(", ", MsgAide.Descendants<ButtonCustom>(boite).Select(b => $"{b.Content}/Tag={b.Tag}/{(int)boutons}"))}].");
                         ctx.Verifier(bouton != null, $"{boutons} : bouton {cible} absent.");
                         ctx.VerifierEgal(libelleAttendu, bouton!.Content as string, $"{boutons}/{cible} libellé FR");
                         MsgAide.InvoquerBouton(ctx, boite, cible);
@@ -699,6 +701,25 @@ public sealed class Msg07Reentrance : ScenarioBase
 
         ctx.Etape("MSG-07 : récursion de Show bornée à 16");
         MsgAide.SonderTemplate(ctx);
+        // Journal 284 : profondeur obtenue 15/16 — le Gel
+        // MSG-03 juste avant (même shard) avait abandonné
+        // sa boîte modale ouverte, qui consommait un niveau
+        // de ProfondeurMax. Le correctif librairie MSG-03
+        // (fermeture du propriétaire) supprime la cause ;
+        // par isolation du harnais, on nomme et on ferme
+        // ici toute boîte résiduelle avant de mesurer la
+        // borne — l'assertion (16) est inchangée.
+        int residuelles = Application.Current?.Windows.OfType<MessageBoxCustom>().Count(b => b.IsLoaded) ?? 0;
+        if (residuelles > 0)
+        {
+            ctx.Journal($"MSG-07 piège : {residuelles} boîte(s) résiduelle(s) d'un scénario précédent — fermeture avant mesure de la borne.");
+            MsgAide.FermerToutes();
+            for (int i = 0; i < 40 && (Application.Current?.Windows.OfType<MessageBoxCustom>().Any(b => b.IsLoaded) ?? false); i++)
+            {
+                await Task.Delay(50);
+                await MsgAide.PomperLegerAsync(ctx);
+            }
+        }
         Exception? erreurReponse = null;
         bool affichageRendu = false;
         Task repondeur = ctx.Zone.Dispatcher.InvokeAsync(async () =>
@@ -901,7 +922,12 @@ public sealed class Msg10Uia : ScenarioBase
                 ctx.VerifierEgal("MessageBoxCustom", peer.GetClassName(), "Classe UIA de la boîte");
                 ctx.Verifier(peer.GetAutomationControlType() == AutomationControlType.Window,
                     $"ControlType UIA = {peer.GetAutomationControlType()} (Window attendu).");
-                ctx.Verifier(peer.GetPattern(PatternInterface.Window) != null, "Pattern Window absent.");
+                object? patternFenetre = peer.GetPattern(PatternInterface.Window);
+                ctx.Verifier(patternFenetre is IWindowProvider, "Pattern Window absent (IWindowProvider attendu).");
+                var fenetreUia = (IWindowProvider)patternFenetre!;
+                ctx.Verifier(fenetreUia.IsModal, "Pattern Window : IsModal faux sur une boîte modale.");
+                ctx.Verifier(!fenetreUia.Maximizable && !fenetreUia.Minimizable,
+                    $"Pattern Window : Maximizable={fenetreUia.Maximizable}, Minimizable={fenetreUia.Minimizable} (faux attendus).");
                 ctx.Verifier(!peer.IsOffscreen(), "La boîte est signalée hors écran.");
 
                 ButtonCustom? oui = MsgAide.BoutonPour(boite, MessageBoxResult.Yes);
