@@ -206,3 +206,7 @@ Journal 293 : 440/440 OK, Crash 0 · Gel 0 · Lent 0 · Anomalie 0, filet Dispat
 ## Preuve ×5 master — journal 294 (439/440, PERF-09 Lent seul), relance
 
 Journal 294 : 439/440, seul échec PERF-09 Lent 56611 ms (plafond 21000, segment poses 29434 > 8000), signature hôte complète non journalisée ; comptage strict : compteur remis à 0, continuité notée 294 en attente décision Samuel. Code jugé 5f7197e inchangé. Relance documentation seule.
+
+## Preuve ×5 master — journal 295 (439/440, PERF-09 Lent seul), relance
+
+Journal 295 : 439/440, seul échec PERF-09 Lent. Comptage strict : compteur 0, continuité 294,295 en attente décision Samuel (continuité par substance nommée). Code jugé 5f7197e inchangé. Relance documentation seule.
