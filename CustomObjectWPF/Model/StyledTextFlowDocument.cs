@@ -322,7 +322,12 @@ internal static class StyledTextFlowDocument
                 Foreground = couleur ?? PinceauLien,
                 ToolTip = uri.AbsoluteUri
             };
-            lien.RequestNavigate += OuvrirLien;
+            // Aucun handler par lien : ce document ne vit que
+            // dans la surface de RichTextBoxCustom, dont
+            // l'entonnoir unique traite le clic (validation au
+            // clic -> LinkClicked -> ouverture si non annulée).
+            // Un handler par lien poserait Handled avant le
+            // contrôle et LinkClicked ne partirait jamais.
             return lien;
         }
         if (couleur != null) wpf.Foreground = couleur;
@@ -339,22 +344,6 @@ internal static class StyledTextFlowDocument
 
     private static bool EstSchemaAutorise(Uri uri)
         => uri.Scheme is "http" or "https" or "mailto";
-
-    // Clic sur un lien StyledText : même garde de schéma que
-    // MarkdownRenderer (http/https/mailto seulement, revérifiée
-    // au clic) ; un échec d'ouverture ne plante pas l'app.
-    private static void OuvrirLien(object sender, RequestNavigateEventArgs e)
-    {
-        try
-        {
-            if (e.Uri is { IsAbsoluteUri: true } && EstSchemaAutorise(e.Uri))
-                Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
-        }
-        catch
-        {
-        }
-        e.Handled = true;
-    }
 
     private static bool EssayerPinceau(string hex, out Brush? pinceau)
     {

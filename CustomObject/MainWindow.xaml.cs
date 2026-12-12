@@ -174,7 +174,7 @@ namespace Vitrine
             Ajouter("RangeSliderCustom", "DragCompleted", "Minimum", "Maximum", "LowerValue", "UpperValue", "FillBrush", "TrackBrush", "ThumbBrush", "ThumbSize", "Orientation", "CornerRadius", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ValueTooltip", "ValueTooltipFormat", "ValueTooltipBackground", "ValueTooltipForeground", "ValueTooltipCombined", "ShowValuesLabel", "SmallChange", "LargeChange", "BadgeBorderBrush", "BadgeBorderThickness");
             Ajouter("PaginationCustom", "CurrentPage", "TotalPages", "ShowFirstLastButtons", "ShowPreviousNextButtons", "MaxVisiblePages", "SelectedBackground", "SelectedForeground", "CornerRadius", "ButtonSpacing", "Neon", "PageChanged", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "PageButtonWidth", "PageButtonHeight", "PageButtonBackground", "PageButtonForeground", "PageButtonBorderBrush", "NeonColor", "NeonRadius", "BadgeBorderBrush", "BadgeBorderThickness");
             Ajouter("DividerCustom", "CornerRadius", "Thickness", "LineBrush", "LineStyle", "LinePattern", "Text", "TextForeground", "Spacing", "Orientation", "TextSpacing", "TextCornerRadius", "TextBackground", "TextLineGap");
-            Ajouter("RichTextBoxCustom", "PasteRefused", "SilentUpdate", "Text", "Document", "ShowToolbar", "MarkdownPreview", "MarkdownBlockEditingEnabled", "Zoom", "SearchText", "WordCount", "CharacterCount", "IsReadOnly", "SpellCheckEnabled", "UiLanguage", "CornerRadius", "FocusedBorderBrush", "Watermark", "WatermarkColor", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ToolbarBackground", "ToolbarButtonBackground", "ToolbarButtonHoverBackground", "ToolbarButtonPressedBackground", "ToolbarButtonActiveBackground", "ToolbarButtonForeground", "ToolbarButtonCornerRadius", "ShowStatusBar", "ToolbarDropDownBackground", "ToolbarDropDownForeground", "ToolbarDropDownBorderBrush", "AllowXamlPaste", "MaxPasteTextChars", "Selection", "CaretPosition", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground", "WheelScrollEnabled", "BadgeBorderBrush", "BadgeBorderThickness");
+            Ajouter("RichTextBoxCustom", "PasteRefused", "SilentUpdate", "Text", "Document", "ShowToolbar", "MarkdownPreview", "MarkdownBlockEditingEnabled", "Zoom", "SearchText", "WordCount", "CharacterCount", "IsReadOnly", "SpellCheckEnabled", "UiLanguage", "CornerRadius", "FocusedBorderBrush", "Watermark", "WatermarkColor", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ToolbarBackground", "ToolbarButtonBackground", "ToolbarButtonHoverBackground", "ToolbarButtonPressedBackground", "ToolbarButtonActiveBackground", "ToolbarButtonForeground", "ToolbarButtonCornerRadius", "ShowStatusBar", "ToolbarDropDownBackground", "ToolbarDropDownForeground", "ToolbarDropDownBorderBrush", "AllowXamlPaste", "MaxPasteTextChars", "Selection", "CaretPosition", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground", "WheelScrollEnabled", "BadgeBorderBrush", "BadgeBorderThickness", "LinkClicked", "SelectedText", "HasSelection", "SelectionIsBold", "SelectionIsItalic", "SelectionIsUnderline", "SelectionIsStrikethrough");
             Ajouter("Themes", "Theme", "ThemeManager", "ApplyTheme", "RegisterTheme", "CloneTheme", "ThemeChanged", "ThemeChanging", "ThemeChangingEventArgs");
             Ajouter("MessageBoxCustom", "MessageBoxCustom", "Show", "ShowModal", "MessageText", "Buttons", "MessageIcon", "DefaultResult", "Options", "Result", "MessageBackground", "MessageForeground", "ButtonBackground", "ButtonForeground", "ButtonBorderBrush", "UiLanguage", "RetryCancel", "AbortRetryIgnore", "CancelTryContinue");
             Ajouter("Data", "Data", "GetDataValue", "SetDataValue", "FindByData", "DataChanged", "FindByDataName", "GetAllData", "HasDataValue", "RemoveDataValue", "ClearDataValues");
@@ -685,7 +685,7 @@ separateur.CornerRadius = new CornerRadius(14); // pastille de texte (v58) ; nul
                       ToolbarDropDownForeground=""Black"" ToolbarDropDownBorderBrush=""#FFABADB3""
                       ScrollBarThumbBrush=""#FFC8C8C8"" ScrollBarTrackBrush=""#FFF0F0F0"" ScrollBarHoverBrush=""#FFA8A8A8"" ScrollBarPressedBrush=""#FF808080""
                       ScrollBarWidth=""12"" ScrollBarCornerRadius=""6"" ScrollBarOpacity=""1"" ShowArrowButtons=""False""
-                      ScrollBarTrackCornerRadius=""6"" ScrollBarArrowBackground=""Transparent"" ScrollBarArrowHoverBackground=""#FFA8A8A8"" ScrollBarArrowForeground=""#FFC8C8C8"" WheelScrollEnabled=""True"" PasteRefused=""MonTexte_PasteRefused""
+                      ScrollBarTrackCornerRadius=""6"" ScrollBarArrowBackground=""Transparent"" ScrollBarArrowHoverBackground=""#FFA8A8A8"" ScrollBarArrowForeground=""#FFC8C8C8"" WheelScrollEnabled=""True"" PasteRefused=""MonTexte_PasteRefused"" LinkClicked=""MonTexte_LinkClicked""
                       StyledText=""[bold]Vu[/bold] le [color=#FF0000]10 décembre[/color]"" />";
                     codeCS_RichTextBoxCustom.Text = @"var monTexte = new RichTextBoxCustom();
 monTexte.Text = ""Hello world"";
@@ -703,6 +703,9 @@ int mots = monTexte.WordCount; // read-only
 monTexte.StyledText = ""[bold]Vu[/bold] le [color=#FF0000]10 décembre[/color]""; // vue stylée : tous les styles de la barre (v60)
 string sauvegarde = monTexte.StyledText; // à stocker telle quelle (JSON, base de données) ; reposer la chaîne restaure les styles
 monTexte.MarkdownText = ""# Ma note""; // vue Markdown standard du même document (v60) : police/couleur/taille/souligné n'y survivent pas (pertes documentées)
+monTexte.LinkClicked += (s, e) => { e.Handled = true; Router(e.Uri); }; // v61 : e.Uri + e.Text ; Handled = true empêche l'ouverture du navigateur
+string selection = monTexte.SelectedText; // v61 : sélection de la zone visible (aperçu = texte rendu), "" si rien
+monTexte.ToggleBold(); // v61 : barre externe — bascule comme Ctrl+B ; ApplyColor(Colors.Red), ApplyFontSize(20), ApplyAlignment(TextAlignment.Center)...
 string markdown = monTexte.MarkdownText; // forme canonique : titres en #, listes renumérotées, tableaux réémis avec alignements
 monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);
 monTexte.PasteRefused += (s, e) => AvertirCollageRefuse(e); // collage refusé en entier par un plafond (v59)
@@ -3680,6 +3683,109 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
 
         // ===== StyledText / MarkdownText (v60) : sauvegarde JSON =====
 
+        // IMPL-RTB début
+        // RichTextBoxCustom — LinkClicked : observer, laisser ouvrir.
+        private void RichTextLiens_LinkClicked(object sender, LinkClickedEventArgs e)
+        {
+            if (lienCliqueTexte == null) return;
+            lienCliqueTexte.Text = $"Lien cliqué : « {e.Text} » → {e.Uri}";
+            // e.Handled reste false : le navigateur s'ouvre comme avant.
+        }
+
+        // RichTextBoxCustom — LinkClicked intercepté : confirmer / router.
+        private void RichTextLiensIntercepte_LinkClicked(object sender, LinkClickedEventArgs e)
+        {
+            e.Handled = true; // la librairie n'ouvre rien : on décide ici
+            if (lienIntercepteTexte == null) return;
+            if (e.Uri.Scheme == "mailto")
+            {
+                lienIntercepteTexte.Text = $"Courriel intercepté dans l'app : {e.Uri}";
+                return;
+            }
+            var reponse = MessageBox.Show(
+                $"Ouvrir « {e.Text} » ?\n\nDestination réelle : {e.Uri}",
+                "Confirmer l'ouverture", MessageBoxButton.OKCancel);
+            if (reponse == MessageBoxResult.OK)
+                System.Diagnostics.Process.Start(
+                    new System.Diagnostics.ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+            else
+                lienIntercepteTexte.Text = "Ouverture refusée par l'utilisateur.";
+        }
+
+        // RichTextBoxCustom — LinkClicked depuis un Document posé en XAML.
+        private void RichTextLiensDocument_LinkClicked(object sender, LinkClickedEventArgs e)
+        {
+            e.Handled = true;
+            if (lienDocumentTexte == null) return;
+            lienDocumentTexte.Text = $"Reçu : « {e.Text} » → {e.Uri}";
+        }
+
+        // RichTextBoxCustom — SelectedText lu à chaque changement de sélection.
+        private void RichTextSelection_SelectionChanged(object sender, EventArgs e)
+        {
+            if (richTextSelection == null || selectionTexte == null) return;
+            selectionTexte.Text = richTextSelection.HasSelection
+                ? $"Sélection : « {richTextSelection.SelectedText} »"
+                : "Sélection : (rien)";
+        }
+
+        // RichTextBoxCustom — barre externe : bascules + état coché.
+        private void BoutonGrasExterne_Click(object sender, RoutedEventArgs e)
+            => richTextBarreExterne?.ToggleBold();
+
+        private void BoutonItaliqueExterne_Click(object sender, RoutedEventArgs e)
+            => richTextBarreExterne?.ToggleItalic();
+
+        private void BoutonSouligneExterne_Click(object sender, RoutedEventArgs e)
+            => richTextBarreExterne?.ToggleUnderline();
+
+        private void BoutonBarreExterne_Click(object sender, RoutedEventArgs e)
+            => richTextBarreExterne?.ToggleStrikethrough();
+
+        private void RichTextBarreExterne_SelectionChanged(object sender, EventArgs e)
+        {
+            if (richTextBarreExterne == null) return;
+            // true = tout, false = rien, null = mixte (bouton décoché :
+            // un clic uniformise).
+            if (boutonGrasExterne != null)
+                boutonGrasExterne.IsChecked = richTextBarreExterne.SelectionIsBold == true;
+            if (boutonItaliqueExterne != null)
+                boutonItaliqueExterne.IsChecked = richTextBarreExterne.SelectionIsItalic == true;
+            if (boutonSouligneExterne != null)
+                boutonSouligneExterne.IsChecked = richTextBarreExterne.SelectionIsUnderline == true;
+            if (boutonBarreExterne != null)
+                boutonBarreExterne.IsChecked = richTextBarreExterne.SelectionIsStrikethrough == true;
+        }
+
+        // RichTextBoxCustom — Apply* : couleurs, police, taille, alignement, listes.
+        private void BoutonCouleurRouge_Click(object sender, RoutedEventArgs e)
+            => richTextApply?.ApplyColor(Colors.Red);
+
+        private void BoutonCouleurBleu_Click(object sender, RoutedEventArgs e)
+            => richTextApply?.ApplyColor(Colors.Blue);
+
+        private void BoutonDerniereCouleur_Click(object sender, RoutedEventArgs e)
+            => richTextApply?.ApplyColor();
+
+        private void BoutonSurligner_Click(object sender, RoutedEventArgs e)
+            => richTextApply?.ApplyHighlight();
+
+        private void BoutonPolice_Click(object sender, RoutedEventArgs e)
+            => richTextApply?.ApplyFontFamily("Georgia");
+
+        private void BoutonTaille_Click(object sender, RoutedEventArgs e)
+            => richTextApply?.ApplyFontSize(20);
+
+        private void BoutonCentrer_Click(object sender, RoutedEventArgs e)
+            => richTextApply?.ApplyAlignment(TextAlignment.Center);
+
+        private void BoutonPuces_Click(object sender, RoutedEventArgs e)
+            => richTextApply?.ToggleBulletedList();
+
+        private void BoutonNumeros_Click(object sender, RoutedEventArgs e)
+            => richTextApply?.ToggleNumberedList();
+        // IMPL-RTB fin
+
         private void BtnJsonSerialiser_Click(object sender, RoutedEventArgs e)
         {
             if (styJsonDemo == null || txtJsonDemo == null) return;
@@ -4922,6 +5028,7 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             "Jpy9hdbmOBSATOwNfcQoBqwZ8l4fMRMk3zMfiFiYTc8Vm6tUAZ2ZhEwRpjNBBNElIb1+KCCjp898LkCWwYjpiZagzTFsJ2jBu2mC" +
             "7wRRiWnI7jvg3WBWt4fK43X9uSeOJR5PhBCBV8vwlF36kzwKq4SUFxioeo5YjbZ5g9NBS9hOQAclYkk3iAC1hd5WQCkYCVsLKGWy" +
             "zxeUwfYCSrEd1h7LKf9dcvH3AgghhBBCCJnzBeGkBg4KruUmAAAAAElFTkSuQmCC";
+
 
         #endregion
 

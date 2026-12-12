@@ -1526,6 +1526,120 @@ public class RichTextBoxCustom : Control
     /// <summary>Position du curseur de la zone visible (lecture seule, même boîte que Selection).</summary>
     public TextPointer? CaretPosition => BoiteRecherche()?.CaretPosition;
 
+    /// <summary>
+    /// Texte de la sélection courante de la zone visible
+    /// (aperçu rendu en mode Markdown, sinon éditeur — même
+    /// boîte que Selection). "" quand rien n'est sélectionné
+    /// ou que le contrôle n'est pas encore chargé. Jamais
+    /// null. Lecture seulement : pour réagir, écouter
+    /// SelectionChanged puis lire cette propriété. En aperçu,
+    /// c'est le texte RENDU sélectionné (ce que l'utilisateur
+    /// voit et ce que Ctrl+C copierait), pas le morceau de
+    /// source Markdown correspondant. Pendant l'édition d'un
+    /// bloc, la sélection du champ d'édition du bloc n'y est
+    /// pas reflétée (l'aperçu reste la boîte visible).
+    /// Propriété CLR (pas une DependencyProperty) : la
+    /// sélection change à chaque déplacement du curseur.
+    /// Lire SelectedText alloue une chaîne de la taille de la
+    /// sélection : le lire au besoin, pas à chaque
+    /// SelectionChanged sur une sélection géante. Appelable
+    /// depuis n'importe quel thread (renvoi synchrone TPL-10 ;
+    /// Dispatcher en arrêt = "").
+    /// </summary>
+    public string SelectedText
+        => RenvoiUI.Executer(this,
+            () => BoiteRecherche()?.Selection?.Text ?? string.Empty,
+            string.Empty, "RichTextBoxCustom.SelectedText");
+
+    /// <summary>
+    /// Vrai si la zone visible (même boîte que SelectedText)
+    /// a une sélection non vide. Faux quand le contrôle n'est
+    /// pas encore chargé. Appelable depuis n'importe quel
+    /// thread (TPL-10).
+    /// </summary>
+    public bool HasSelection
+        => RenvoiUI.Executer(this,
+            () => BoiteRecherche()?.Selection is { IsEmpty: false },
+            false, "RichTextBoxCustom.HasSelection");
+
+    /// <summary>
+    /// État gras de la sélection de la zone visible (même
+    /// boîte que SelectedText) : true = tout est gras,
+    /// false = rien n'est gras (ou contrôle pas encore
+    /// chargé), null = mixte. Sert à cocher un bouton de
+    /// barre d'outils externe (voir ToggleBold). Appelable
+    /// depuis n'importe quel thread (TPL-10).
+    /// </summary>
+    public bool? SelectionIsBold
+        => RenvoiUI.Executer<bool?>(this, () =>
+        {
+            TextSelection? sel = BoiteRecherche()?.Selection;
+            if (sel == null) return false;
+            object valeur = sel.GetPropertyValue(TextElement.FontWeightProperty);
+            if (valeur is FontWeight poids) return poids == FontWeights.Bold;
+            return null; // UnsetValue : mixte
+        }, false, "RichTextBoxCustom.SelectionIsBold");
+
+    /// <summary>
+    /// État italique de la sélection de la zone visible :
+    /// true = tout est en italique (Italic ou Oblique),
+    /// false = rien (ou pas encore chargé), null = mixte.
+    /// Voir ToggleItalic. Appelable depuis n'importe quel
+    /// thread (TPL-10).
+    /// </summary>
+    public bool? SelectionIsItalic
+        => RenvoiUI.Executer<bool?>(this, () =>
+        {
+            TextSelection? sel = BoiteRecherche()?.Selection;
+            if (sel == null) return false;
+            object valeur = sel.GetPropertyValue(TextElement.FontStyleProperty);
+            if (valeur is FontStyle style)
+                return style == FontStyles.Italic || style == FontStyles.Oblique;
+            return null; // UnsetValue : mixte
+        }, false, "RichTextBoxCustom.SelectionIsItalic");
+
+    /// <summary>
+    /// État souligné de la sélection de la zone visible :
+    /// true = tout est souligné, false = rien (ou pas encore
+    /// chargé), null = mixte. Voir ToggleUnderline.
+    /// Appelable depuis n'importe quel thread (TPL-10).
+    /// </summary>
+    public bool? SelectionIsUnderline
+        => RenvoiUI.Executer<bool?>(this,
+            () => EtatDecorationSelection(TextDecorationLocation.Underline),
+            false, "RichTextBoxCustom.SelectionIsUnderline");
+
+    /// <summary>
+    /// État barré de la sélection de la zone visible :
+    /// true = tout est barré, false = rien (ou pas encore
+    /// chargé), null = mixte. Voir ToggleStrikethrough.
+    /// Appelable depuis n'importe quel thread (TPL-10).
+    /// </summary>
+    public bool? SelectionIsStrikethrough
+        => RenvoiUI.Executer<bool?>(this,
+            () => EtatDecorationSelection(TextDecorationLocation.Strikethrough),
+            false, "RichTextBoxCustom.SelectionIsStrikethrough");
+
+    // État d'une décoration (souligné/barré) sur la sélection
+    // de la zone visible : collection uniforme -> présence ;
+    // UnsetValue (segments différents) -> null (mixte) ; pas
+    // de boîte -> false. Même lecture que la barre interne
+    // (DecorationPresente), étendue au cas mixte.
+    private bool? EtatDecorationSelection(TextDecorationLocation emplacement)
+    {
+        TextSelection? sel = BoiteRecherche()?.Selection;
+        if (sel == null) return false;
+        object valeur = sel.GetPropertyValue(Inline.TextDecorationsProperty);
+        if (valeur is TextDecorationCollection decos)
+        {
+            foreach (TextDecoration deco in decos)
+                if (deco.Location == emplacement) return true;
+            return false;
+        }
+        if (valeur == null) return false;
+        return null; // UnsetValue : mixte
+    }
+
     #endregion
 
     #region Événements
@@ -1583,6 +1697,48 @@ public class RichTextBoxCustom : Control
     {
         add => AddHandler(PasteRefusedEvent, value);
         remove => RemoveHandler(PasteRefusedEvent, value);
+    }
+
+    /// <summary>
+    /// Levé quand un vrai lien (Hyperlink) dont l'URL est
+    /// autorisée est cliqué dans la surface du contrôle :
+    /// lien Markdown de l'aperçu, lien StyledText ([link=]),
+    /// ou lien d'un Document posé par l'hôte. Validation au
+    /// clic : URL absolue, schéma http, https ou mailto
+    /// seulement, longueur ≤ 8 192, aucun caractère de
+    /// contrôle, mailto sans paramètre attach. Un texte qui
+    /// ressemble à une adresse (https://… tapé en texte brut)
+    /// ne déclenche jamais rien : aucune auto-détection.
+    /// e.Uri donne la destination réelle, e.Text le libellé
+    /// visible (borné à 8 192 caractères, e.IsTextTruncated
+    /// dit s'il a été coupé). Poser e.Handled = true empêche
+    /// l'ouverture du navigateur par défaut : l'application
+    /// prend le relais (routeur interne, confirmation...).
+    /// Sans handler, ou Handled = false, le lien s'ouvre dans
+    /// le navigateur comme avant. Si un handler lève une
+    /// exception, elle se propage telle quelle et le
+    /// navigateur n'est pas ouvert (échec fermé) : le handler
+    /// doit protéger son propre code. Événement de geste :
+    /// non retenu pendant un scope SilentUpdate. Remonte
+    /// (Bubble) : un ancêtre peut l'observer. Ne part pas
+    /// pour un document rendu par MarkdownRenderer.Render
+    /// posé dans un autre contrôle (ce chemin garde son
+    /// ouverture directe). En XAML :
+    /// LinkClicked="MonEditeur_LinkClicked".
+    /// En code : monEditeur.LinkClicked += (s, e) => { e.Handled = true; Router(e.Uri); };
+    /// </summary>
+    public static readonly RoutedEvent LinkClickedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(LinkClicked),
+            RoutingStrategy.Bubble,
+            typeof(LinkClickedEventHandler),
+            typeof(RichTextBoxCustom));
+
+    /// <summary>LinkClicked.</summary>
+    public event LinkClickedEventHandler LinkClicked
+    {
+        add => AddHandler(LinkClickedEvent, value);
+        remove => RemoveHandler(LinkClickedEvent, value);
     }
 
     #endregion
@@ -2056,16 +2212,19 @@ public class RichTextBoxCustom : Control
             finally { SortirFenetrePose(); }
         };
 
-        // Garde des liens : les liens créés par le rendu Markdown
-        // portent déjà leur handler (allowlist http/https/mailto,
-        // Handled = true). Ce handler-ci reçoit les RequestNavigate
-        // des liens venus d'un Document externe (posé par l'app
-        // hôte) : même allowlist, sinon le clic ne lance rien. Sans
-        // lui, un hôte Frame/NavigationWindow ou un pattern «
-        // RequestNavigate -> Process.Start » contournerait la garde
-        // du rendu Markdown.
+        // Entonnoir unique des liens : dans la surface du
+        // contrôle, aucun Hyperlink ne porte de handler
+        // d'ouverture par lien (le rendu d'aperçu interne et la
+        // construction StyledText n'en abonnent pas) — tous les
+        // RequestNavigate (aperçu Markdown, document StyledText,
+        // Document posé par l'hôte) remontent jusqu'ici.
+        // Lien_RequestNavigate valide l'URL au clic, lève
+        // LinkClicked, puis ouvre le navigateur si le handler
+        // n'a pas posé Handled. Sans cet entonnoir, un hôte
+        // Frame/NavigationWindow ou un pattern « RequestNavigate
+        // -> Process.Start » contournerait la garde.
         AddHandler(Hyperlink.RequestNavigateEvent,
-            new RequestNavigateEventHandler(LienExterne_RequestNavigate));
+            new RequestNavigateEventHandler(Lien_RequestNavigate));
 
         // Déchargement : les popups de la barre (couleurs en
         // StaysOpen=true, recherche, débordement) et le suivi de
@@ -2635,7 +2794,7 @@ public class RichTextBoxCustom : Control
                 // depuis un StyledText posé avant elle.
                 canonique = StyledTextSerializer.Serialize(
                     StyledTextFlowDocument.LireModele(
-                        MarkdownRenderer.Render(MarkdownParser.Parse(
+                        MarkdownRenderer.RenderInterne(MarkdownParser.Parse(
                             TronquerStyledText(_markdownEnAttente, MaxPasteTextChars)))));
             }
             else if (_styledEnAttente != null)
@@ -2747,7 +2906,10 @@ public class RichTextBoxCustom : Control
         string canoniqueModele;
         try
         {
-            nouveauDoc = MarkdownRenderer.Render(MarkdownParser.Parse(tronquee));
+            // RenderInterne : ce document devient celui de
+            // l'éditeur — ses liens passent par l'entonnoir
+            // unique (LinkClicked), sans handler par lien.
+            nouveauDoc = MarkdownRenderer.RenderInterne(MarkdownParser.Parse(tronquee));
             modeleNouveau = StyledTextFlowDocument.LireModele(nouveauDoc);
             canoniqueModele = MarkdownSerializer.Serialize(modeleNouveau);
         }
@@ -2970,7 +3132,7 @@ public class RichTextBoxCustom : Control
         {
             return MarkdownSerializer.Serialize(
                 StyledTextFlowDocument.LireModele(
-                    MarkdownRenderer.Render(MarkdownParser.Parse(source))));
+                    MarkdownRenderer.RenderInterne(MarkdownParser.Parse(source))));
         }
         catch (Exception)
         {
@@ -5466,22 +5628,166 @@ public class RichTextBoxCustom : Control
     /// conservée : après l'édition d'un bloc au milieu d'un long
     /// document, on ne repart pas en haut.
     /// </summary>
-    // Clic sur un lien d'un Document externe : même politique que
-    // le rendu Markdown (http/https/mailto seulement, AbsoluteUri
-    // échappée, aucun Arguments, échec absorbé). Handled = true
-    // toujours : la librairie possède la politique de liens dans
-    // sa surface.
-    private static void LienExterne_RequestNavigate(object sender, RequestNavigateEventArgs e)
+    // Entonnoir unique des liens de la surface du contrôle.
+    // Handled = true toujours : la librairie possède la
+    // politique de liens dans sa surface (un hôte
+    // Frame/NavigationWindow ne navigue jamais à sa place).
+    // Séquence : (1) validation de l'URL au clic — échec =
+    // rien d'autre (pas de LinkClicked, pas d'ouverture) ;
+    // (2) copies Uri + libellé borné ; (3) levée de
+    // LinkClicked ; (4) ouverture du navigateur seulement si
+    // Handled est resté faux. Si un handler LinkClicked lève,
+    // l'exception se propage telle quelle et l'étape (4) n'a
+    // pas lieu (échec fermé). Aucun état du document n'est
+    // tenu à travers la levée : seuls Uri (immuable) et la
+    // chaîne du libellé survivent au handler, donc un handler
+    // qui pose Document = null ou retire le contrôle ne peut
+    // pas casser l'entonnoir.
+    private void Lien_RequestNavigate(object sender, RequestNavigateEventArgs e)
     {
+        e.Handled = true;
+        Uri? uri = e.Uri;
+        if (uri == null || !UriLienAutorisee(uri)) return;
+        Hyperlink? lien = LienDepuisSource(e.OriginalSource);
+        if (lien == null) return;
+        string texte = TexteLienBorne(lien, out bool tronque);
+        var args = new LinkClickedEventArgs(LinkClickedEvent, uri, texte, tronque);
+        RaiseEvent(args);
+        if (!args.Handled) OuvrirLienNavigateur(uri);
+    }
+
+    // Validation d'une URL de lien au clic, même règle que le
+    // parseur Markdown (EssayerUriAutorisee) appliquée à l'Uri
+    // déjà parsée : absolue, schéma http/https/mailto,
+    // longueur bornée (forme absolue ET forme d'origine),
+    // aucun caractère de contrôle brut (C0/DEL) dans la forme
+    // d'origine (TryCreate les échapperait, mais une URL
+    // légitime n'en contient jamais), mailto sans paramètre
+    // attach (un client courriel pourrait l'interpréter
+    // comme une pièce jointe locale). Couvre les Hyperlink
+    // d'un Document posé par l'hôte : les parseurs de la
+    // librairie ne créent jamais de lien hostile, mais la
+    // librairie ne réécrit pas le document de l'hôte — la
+    // validation au clic est la défense en profondeur.
+    private static bool UriLienAutorisee(Uri uri)
+    {
+        if (!uri.IsAbsoluteUri) return false;
+        if (uri.Scheme is not ("http" or "https" or "mailto")) return false;
+        string absolue = uri.AbsoluteUri;
+        string origine = uri.OriginalString;
+        if (absolue.Length > 8192 || origine.Length > 8192) return false;
+        foreach (char c in origine)
+        {
+            if (c < 0x20 || c == 0x7F) return false;
+        }
+        if (uri.Scheme == "mailto" && ContientParametreAttach(absolue)) return false;
+        return true;
+    }
+
+    // Vrai si la requête mailto (après '?') contient un
+    // paramètre nommé « attach » (séparateurs '&' et ';',
+    // casse ignorée) — même règle que le parseur Markdown.
+    private static bool ContientParametreAttach(string url)
+    {
+        int question = url.IndexOf('?');
+        if (question < 0) return false;
+        ReadOnlySpan<char> requete = url.AsSpan(question + 1);
+        while (true)
+        {
+            int separateur = requete.IndexOfAny('&', ';');
+            ReadOnlySpan<char> parametre = separateur < 0 ? requete : requete.Slice(0, separateur);
+            int egal = parametre.IndexOf('=');
+            ReadOnlySpan<char> nom = egal < 0 ? parametre : parametre.Slice(0, egal);
+            if (nom.Equals("attach", StringComparison.OrdinalIgnoreCase)) return true;
+            if (separateur < 0) return false;
+            requete = requete.Slice(separateur + 1);
+        }
+    }
+
+    // Retrouve le Hyperlink cliqué depuis la source d'origine
+    // du RequestNavigate (le lien lui-même ou un Inline
+    // imbriqué : Run, Span...). Remonte les parents logiques ;
+    // null si la source n'est dans aucun lien (RequestNavigate
+    // ne vient normalement que d'un Hyperlink).
+    private static Hyperlink? LienDepuisSource(object? source)
+    {
+        DependencyObject? courant = source as DependencyObject;
+        while (courant != null)
+        {
+            if (courant is Hyperlink lien) return lien;
+            courant = courant switch
+            {
+                TextElement element => element.Parent,
+                FrameworkContentElement element => element.Parent,
+                _ => LogicalTreeHelper.GetParent(courant)
+            };
+        }
+        return null;
+    }
+
+    // Libellé visible du lien, borné à 8 192 caractères (même
+    // borne que les URL) : un Hyperlink d'hôte couvrant des
+    // centaines de milliers de caractères ne doit pas allouer
+    // une chaîne géante au clic. Lecture par segments
+    // GetTextInRun, arrêt dès la borne dépassée.
+    private static string TexteLienBorne(Hyperlink lien, out bool tronque)
+    {
+        tronque = false;
+        var sb = new StringBuilder();
+        TextPointer pointeur = lien.ContentStart;
+        TextPointer fin = lien.ContentEnd;
+        const int PlafondPas = 100_000;
+        for (int pas = 0; pas < PlafondPas && pointeur.CompareTo(fin) < 0; pas++)
+        {
+            TextPointerContext contexte =
+                pointeur.GetPointerContext(LogicalDirection.Forward);
+            if (contexte == TextPointerContext.Text)
+            {
+                string segment = pointeur.GetTextInRun(LogicalDirection.Forward);
+                int restant = 8192 - sb.Length;
+                if (segment.Length > restant)
+                {
+                    sb.Append(segment, 0, restant);
+                    tronque = true;
+                    return sb.ToString();
+                }
+                sb.Append(segment);
+            }
+            TextPointer? suivant =
+                pointeur.GetNextContextPosition(LogicalDirection.Forward);
+            if (suivant == null) break;
+            pointeur = suivant;
+        }
+        return sb.ToString();
+    }
+
+    // Compteur de tentatives d'ouverture de lien et mode
+    // simulé (test, patron des pièges PiegeMax04 : champs
+    // internes lus/posés par réflexion depuis StressTest).
+    // En mode simulé, aucune navigation réelle n'a lieu : le
+    // compteur compte les ouvertures que l'entonnoir aurait
+    // faites — c'est la preuve des scénarios LNK en CI.
+    internal static int CompteurTentativesOuvertureLien;
+    // Posé par réflexion depuis StressTest (jamais assigné en
+    // code librairie : CS0649 assumé et documenté ici).
+#pragma warning disable CS0649
+    internal static bool OuvertureLienSimulee;
+#pragma warning restore CS0649
+
+    // Ouverture du navigateur par défaut (AbsoluteUri
+    // échappée, aucun Arguments, échec absorbé : un navigateur
+    // indisponible ne plante pas l'app).
+    private static void OuvrirLienNavigateur(Uri uri)
+    {
+        CompteurTentativesOuvertureLien++;
+        if (OuvertureLienSimulee) return;
         try
         {
-            if (e.Uri != null && e.Uri.IsAbsoluteUri && e.Uri.Scheme is "http" or "https" or "mailto")
-                Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
         }
         catch
         {
         }
-        e.Handled = true;
     }
 
     // Cache du dernier rendu d'aperçu (optimisation 2026-12-04,
@@ -6906,8 +7212,12 @@ public class RichTextBoxCustom : Control
             }
             return;
         }
-        // Rendu via les pièces publiques : le même parseur et le
-        // même renderer que les consommateurs de la librairie. La
+        // Rendu via le même parseur et le même renderer que les
+        // consommateurs de la librairie, mais par la variante
+        // interne sans handler d'ouverture par lien : dans la
+        // surface du contrôle, l'entonnoir unique
+        // (Lien_RequestNavigate) possède le clic et lève
+        // LinkClicked avant toute ouverture. La
         // correspondance bloc rendu ↔ source se reconstruit en
         // zippant les blocs du modèle et ceux du document rendu (un
         // Block WPF par bloc du modèle, dans l'ordre).
@@ -6923,7 +7233,7 @@ public class RichTextBoxCustom : Control
             _apercuTronque = modele.Truncated;
             RefreshStatusBar();
         }
-        FlowDocument rendu = MarkdownRenderer.Render(modele);
+        FlowDocument rendu = MarkdownRenderer.RenderInterne(modele);
         _blocsApercu = new List<BlocSource>(modele.Blocks.Count);
         int indexBloc = 0;
         foreach (Block blocRendu in rendu.Blocks)
@@ -7858,6 +8168,278 @@ public class RichTextBoxCustom : Control
         }
         _innerBox.Focus();
     }
+
+    // ----- Formatage externe (barre d'outils de l'application) -----
+    // Toutes ces méthodes passent par le même chemin gardé que
+    // la barre interne (AppliquerProprieteCaractere et les
+    // bascules privées) : un seul mécanisme, aucun
+    // contournement par le code ou par UIA. Gardes communes
+    // (PeutFormater) : retour false sans rien faire si le
+    // contrôle n'est pas chargé, si IsReadOnly est vrai, en
+    // aperçu Markdown (le formatage y est désactivé, comme les
+    // boutons de la barre : formater le rendu serait perdu au
+    // prochain rendu, formater l'éditeur caché serait
+    // invisible), ou pendant une édition de bloc (le champ
+    // d'édition est un TextBox plain, sans formatage). Après
+    // application, l'éditeur reprend le focus (comme la barre
+    // interne) et la barre interne, si visible, se
+    // resynchronise. Un appel = une unité Undo. Les noms
+    // Toggle* disent la vérité du mécanisme (bascule, comme
+    // Ctrl+B natif) ; Apply* pose la valeur donnée. Les
+    // lectures SelectionIs* donnent l'état pour cocher les
+    // boutons d'une barre externe.
+
+    private bool PeutFormater()
+        => _innerBox != null && !IsReadOnly && !MarkdownPreview && !_editionEnCours;
+
+    /// <summary>
+    /// Bascule le gras sur la sélection de l'éditeur (même
+    /// mécanisme que le bouton Gras de la barre interne et que
+    /// Ctrl+B) : sélection mixte ou normale → gras partout ;
+    /// déjà tout gras → normal. Curseur seul (sélection vide) :
+    /// arme/désarme le gras pour le prochain texte tapé, comme
+    /// la barre interne. Retourne false sans rien faire si le
+    /// contrôle n'est pas chargé, si IsReadOnly est vrai, en
+    /// aperçu Markdown ou pendant une édition de bloc.
+    /// Refocalise l'éditeur après application. Une bascule =
+    /// une unité Undo. Appelable depuis n'importe quel thread
+    /// (renvoi synchrone TPL-10 ; Dispatcher en arrêt = false).
+    /// </summary>
+    public bool ToggleBold()
+        => RenvoiUI.Executer(this, () =>
+        {
+            if (!PeutFormater()) return false;
+            BasculerGras();
+            return true;
+        }, false, "RichTextBoxCustom.ToggleBold");
+
+    /// <summary>
+    /// Bascule l'italique sur la sélection de l'éditeur (même
+    /// contrat que ToggleBold).
+    /// </summary>
+    public bool ToggleItalic()
+        => RenvoiUI.Executer(this, () =>
+        {
+            if (!PeutFormater()) return false;
+            BasculerItalique();
+            return true;
+        }, false, "RichTextBoxCustom.ToggleItalic");
+
+    /// <summary>
+    /// Bascule le souligné sur la sélection de l'éditeur :
+    /// si tout est déjà souligné, le souligné est retiré
+    /// partout ; sinon il est ajouté aux segments qui ne l'ont
+    /// pas (les autres décorations sont conservées). Même
+    /// contrat de gardes et de retour que ToggleBold.
+    /// </summary>
+    public bool ToggleUnderline()
+        => RenvoiUI.Executer(this, () =>
+        {
+            if (!PeutFormater()) return false;
+            BasculerSouligne();
+            return true;
+        }, false, "RichTextBoxCustom.ToggleUnderline");
+
+    /// <summary>
+    /// Bascule le barré sur la sélection de l'éditeur (même
+    /// contrat que ToggleUnderline).
+    /// </summary>
+    public bool ToggleStrikethrough()
+        => RenvoiUI.Executer(this, () =>
+        {
+            if (!PeutFormater()) return false;
+            BasculerBarre();
+            return true;
+        }, false, "RichTextBoxCustom.ToggleStrikethrough");
+
+    /// <summary>
+    /// Applique à la sélection la dernière couleur de texte
+    /// choisie (mémoire du contrôle : dernière couleur
+    /// appliquée par la barre interne ou par
+    /// ApplyColor(Color) ; noir au départ). Pas de bascule :
+    /// retirer une couleur de texte n'a pas d'équivalent
+    /// Word. Retourne false sans rien faire sous les mêmes
+    /// gardes que ToggleBold. Une application = une unité
+    /// Undo (aucune si la sélection porte déjà uniformément
+    /// cette couleur). Appelable depuis n'importe quel thread
+    /// (TPL-10).
+    /// </summary>
+    public bool ApplyColor()
+        => RenvoiUI.Executer(this, () => AppliquerCouleurTexteExterne(_derniereCouleurTexte),
+            false, "RichTextBoxCustom.ApplyColor");
+
+    /// <summary>
+    /// Applique la couleur de texte donnée à la sélection et
+    /// la mémorise comme dernière couleur choisie (la barre
+    /// interne et ApplyColor() la réutilisent). Même contrat
+    /// de gardes, de retour et d'Undo que ApplyColor().
+    /// </summary>
+    public bool ApplyColor(Media.Color couleur)
+        => RenvoiUI.Executer(this, () => AppliquerCouleurTexteExterne(couleur),
+            false, "RichTextBoxCustom.ApplyColor");
+
+    private bool AppliquerCouleurTexteExterne(Media.Color couleur)
+    {
+        if (!PeutFormater()) return false;
+        _derniereCouleurTexte = couleur;
+        if (_barreCouleurTexte != null)
+            _barreCouleurTexte.Fill = PinceauHelper.Gele(couleur);
+        // Garde même-valeur : appliquer la couleur déjà portée
+        // uniformément créerait une unité Undo fantôme.
+        if (_innerBox!.Selection.GetPropertyValue(TextElement.ForegroundProperty)
+                is SolidColorBrush actuel && actuel.Color == couleur)
+        {
+            _innerBox.Focus();
+            RefreshBarreOutils();
+            return true;
+        }
+        AppliquerCouleurTexteDirecte();
+        return true;
+    }
+
+    /// <summary>
+    /// Bascule le surlignage de la sélection avec la dernière
+    /// couleur de surligneur choisie (mémoire du contrôle ;
+    /// jaune au départ) — même comportement que le bouton
+    /// Surligneur de la barre interne : sélection déjà
+    /// surlignée uniformément de cette couleur → fond retiré ;
+    /// sinon → couleur appliquée. Retourne false sans rien
+    /// faire sous les mêmes gardes que ToggleBold. Une
+    /// bascule = une unité Undo. Appelable depuis n'importe
+    /// quel thread (TPL-10).
+    /// </summary>
+    public bool ApplyHighlight()
+        => RenvoiUI.Executer(this, () =>
+        {
+            if (!PeutFormater()) return false;
+            BasculerSurligneur();
+            return true;
+        }, false, "RichTextBoxCustom.ApplyHighlight");
+
+    /// <summary>
+    /// Applique la couleur de surlignage donnée à la
+    /// sélection (pose, sans bascule) et la mémorise comme
+    /// dernière couleur de surligneur. Pour retirer un
+    /// surlignage, appeler ApplyHighlight() quand c'est la
+    /// couleur courante. Même contrat de gardes, de retour et
+    /// d'Undo que ApplyHighlight().
+    /// </summary>
+    public bool ApplyHighlight(Media.Color couleur)
+        => RenvoiUI.Executer(this, () =>
+        {
+            if (!PeutFormater()) return false;
+            _dernierSurligneur = couleur;
+            if (_barreSurligneur != null)
+                _barreSurligneur.Fill = PinceauHelper.Gele(couleur);
+            if (_innerBox!.Selection.GetPropertyValue(TextElement.BackgroundProperty)
+                    is SolidColorBrush actuel && actuel.Color == couleur)
+            {
+                _innerBox.Focus();
+                RefreshBarreOutils();
+                return true;
+            }
+            FermerPopupsCouleur();
+            _innerBox.Selection.ApplyPropertyValue(
+                TextElement.BackgroundProperty, PinceauHelper.Gele(couleur));
+            _innerBox.Focus();
+            RefreshBarreOutils();
+            return true;
+        }, false, "RichTextBoxCustom.ApplyHighlight");
+
+    /// <summary>
+    /// Applique la police nommée à la sélection (nom de
+    /// famille, ex. "Georgia"). Retourne false sans rien
+    /// faire si le nom est nul, vide, plus long que 256
+    /// caractères ou refusé par WPF, et sous les mêmes gardes
+    /// que ToggleBold. Une application = une unité Undo.
+    /// Appelable depuis n'importe quel thread (TPL-10).
+    /// </summary>
+    public bool ApplyFontFamily(string nomPolice)
+        => RenvoiUI.Executer(this, () =>
+        {
+            if (!PeutFormater()) return false;
+            if (string.IsNullOrWhiteSpace(nomPolice) || nomPolice.Length > 256)
+                return false;
+            FontFamily police;
+            try { police = new FontFamily(nomPolice); }
+            catch (Exception) { return false; }
+            AppliquerProprieteCaractere(TextElement.FontFamilyProperty, police);
+            return true;
+        }, false, "RichTextBoxCustom.ApplyFontFamily");
+
+    /// <summary>
+    /// Applique la taille de police donnée (en points WPF) à
+    /// la sélection. La valeur est ramenée dans [6, 200],
+    /// comme la saisie manuelle de la combo taille de la barre
+    /// interne ; NaN ou infinie retourne false sans rien
+    /// faire. Mêmes gardes et retour que ToggleBold ; aucune
+    /// unité Undo si la sélection porte déjà uniformément
+    /// cette taille. Appelable depuis n'importe quel thread
+    /// (TPL-10).
+    /// </summary>
+    public bool ApplyFontSize(double taille)
+        => RenvoiUI.Executer(this, () =>
+        {
+            if (!PeutFormater()) return false;
+            if (!double.IsFinite(taille)) return false;
+            double bornee = Math.Clamp(taille, 6, 200);
+            if (_innerBox!.Selection.GetPropertyValue(TextElement.FontSizeProperty)
+                    is double actuelle && actuelle == bornee)
+            {
+                _innerBox.Focus();
+                RefreshBarreOutils();
+                return true;
+            }
+            AppliquerProprieteCaractere(TextElement.FontSizeProperty, bornee);
+            return true;
+        }, false, "RichTextBoxCustom.ApplyFontSize");
+
+    /// <summary>
+    /// Applique l'alignement donné aux paragraphes touchés
+    /// par la sélection (même mécanisme que les boutons
+    /// d'alignement de la barre interne). Retourne false sans
+    /// rien faire pour une valeur hors de l'énumération et
+    /// sous les mêmes gardes que ToggleBold. Une application
+    /// = une unité Undo (aucune si déjà aligné ainsi).
+    /// Appelable depuis n'importe quel thread (TPL-10).
+    /// </summary>
+    public bool ApplyAlignment(TextAlignment alignement)
+        => RenvoiUI.Executer(this, () =>
+        {
+            if (!PeutFormater()) return false;
+            if (!Enum.IsDefined(alignement)) return false;
+            _alignementEnAttente = null;
+            AppliquerAlignement(alignement);
+            return true;
+        }, false, "RichTextBoxCustom.ApplyAlignment");
+
+    /// <summary>
+    /// Bascule la liste à puces sur les paragraphes touchés
+    /// par la sélection (même mécanisme que le bouton Puces
+    /// de la barre interne). Retourne false sans rien faire
+    /// sous les mêmes gardes que ToggleBold. Une bascule =
+    /// une unité Undo. Appelable depuis n'importe quel thread
+    /// (TPL-10).
+    /// </summary>
+    public bool ToggleBulletedList()
+        => RenvoiUI.Executer(this, () =>
+        {
+            if (!PeutFormater()) return false;
+            BasculerPuces();
+            return true;
+        }, false, "RichTextBoxCustom.ToggleBulletedList");
+
+    /// <summary>
+    /// Bascule la liste numérotée sur les paragraphes touchés
+    /// par la sélection (même contrat que ToggleBulletedList).
+    /// </summary>
+    public bool ToggleNumberedList()
+        => RenvoiUI.Executer(this, () =>
+        {
+            if (!PeutFormater()) return false;
+            BasculerNumeros();
+            return true;
+        }, false, "RichTextBoxCustom.ToggleNumberedList");
 
     /// <summary>
     /// Sélectionne la prochaine occurrence de SearchText après le

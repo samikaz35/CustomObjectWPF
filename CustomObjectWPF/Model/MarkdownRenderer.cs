@@ -84,10 +84,28 @@ public static class MarkdownRenderer
     /// <paramref name="document"/> est nul (erreur de
     /// programmeur).</exception>
     public static FlowDocument Render(MarkdownDocument document, MarkdownOptions? options = null)
+        => RenderCore(document, options, abonnerOuvertureLien: true);
+
+    // Rendu interne pour la surface de RichTextBoxCustom
+    // (aperçu Markdown) : mêmes Hyperlink, mais SANS le handler
+    // d'ouverture par lien. Dans la surface du contrôle, un
+    // seul entonnoir traite le clic (validation au clic ->
+    // événement LinkClicked -> ouverture si non annulée) ; le
+    // handler par lien poserait Handled avant que le contrôle
+    // voie l'événement et LinkClicked ne partirait jamais
+    // pour les liens Markdown. Le Render public garde
+    // l'ouverture par lien : un document rendu par un
+    // consommateur et posé dans un autre contrôle ouvre ses
+    // liens comme avant.
+    internal static FlowDocument RenderInterne(MarkdownDocument document, MarkdownOptions? options = null)
+        => RenderCore(document, options, abonnerOuvertureLien: false);
+
+    private static FlowDocument RenderCore(MarkdownDocument document, MarkdownOptions? options,
+        bool abonnerOuvertureLien)
     {
         ArgumentNullException.ThrowIfNull(document);
 
-        var effectives = new OptionsEffectives(options ?? new MarkdownOptions());
+        var effectives = new OptionsEffectives(options ?? new MarkdownOptions(), abonnerOuvertureLien);
         var doc = new FlowDocument
         {
             // Épinglage d'héritage (STY-10, push 237) :
@@ -589,7 +607,12 @@ public static class MarkdownRenderer
             // un autre hôte), l'infobulle montre l'URL réelle.
             ToolTip = uri.AbsoluteUri
         };
-        hyperlien.RequestNavigate += OuvrirLien;
+        // Handler d'ouverture par lien seulement hors surface
+        // RichTextBoxCustom (voir RenderInterne) : dans le
+        // contrôle, l'entonnoir unique du contrôle possède le
+        // clic et lève LinkClicked avant toute ouverture.
+        if (options.AbonnerOuvertureLien)
+            hyperlien.RequestNavigate += OuvrirLien;
         return hyperlien;
     }
 
@@ -635,8 +658,9 @@ public static class MarkdownRenderer
         private static readonly Brush RegleDefaut = PinceauHelper.Gele(Color.FromRgb(0xCC, 0xCC, 0xCC));
         private static readonly FontFamily PoliceCodeDefaut = new("Consolas");
 
-        public OptionsEffectives(MarkdownOptions options)
+        public OptionsEffectives(MarkdownOptions options, bool abonnerOuvertureLien = true)
         {
+            AbonnerOuvertureLien = abonnerOuvertureLien;
             Lien = options.LinkBrush ?? LienDefaut;
             FondBlocCode = options.CodeBlockBackground ?? FondBlocCodeDefaut;
             FondCodeInline = options.InlineCodeBackground ?? FondCodeInlineDefaut;
@@ -651,6 +675,11 @@ public static class MarkdownRenderer
                 : 8;
         }
 
+        // Vrai : chaque Hyperlink créé porte le handler
+        // d'ouverture OuvrirLien (rendu public autonome).
+        // Faux : aucun handler par lien (surface
+        // RichTextBoxCustom, entonnoir unique du contrôle).
+        public bool AbonnerOuvertureLien { get; }
         public Brush Lien { get; }
         public Brush FondBlocCode { get; }
         public Brush FondCodeInline { get; }

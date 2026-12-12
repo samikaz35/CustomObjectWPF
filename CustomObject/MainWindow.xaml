@@ -5805,6 +5805,84 @@
                             <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="140" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=mdTableau, Mode=OneWay}" />
                         </StackPanel>
                     </Border>
+                    <!-- IMPL-RTB début -->
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="LinkClicked (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Clique un lien dans l'aperçu : l'événement te donne l'adresse (e.Uri) et le texte visible du lien (e.Text), puis le navigateur s'ouvre comme d'habitude. Seuls les vrais liens comptent : le texte brut qui ressemble à une adresse (troisième ligne) ne déclenche rien, il n'y a aucune auto-détection. Seuls http, https et mailto sont acceptés, revérifiés au clic." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="richTextLiens" MarkdownPreview="True" Width="400" Height="130" Text="Visite [le site d'exemple](https://exemple.com) ou écris à [l'équipe](mailto:equipe@exemple.com).&#10;&#10;https://ceci-est-du-texte-brut.com" LinkClicked="RichTextLiens_LinkClicked" />
+                            <TextBlock x:Name="lienCliqueTexte" Margin="0,8,0,0" TextWrapping="Wrap" Text="Aucun lien cliqué pour l'instant." />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="LinkClicked intercepté — e.Handled (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Avec e.Handled = true, c'est ton app qui décide : le navigateur ne s'ouvre pas tout seul. Ici, on demande confirmation avant d'ouvrir, et un lien mailto: est traité dans l'app au lieu d'ouvrir le courriel. C'est aussi là qu'on attrape un libellé trompeur : le texte dit « Cliquez ici », e.Uri dit la vérité." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="richTextLiensIntercepte" MarkdownPreview="True" Width="400" Height="110" Text="[Cliquez ici](https://exemple.com/page) pour la démo, ou [écris-nous](mailto:equipe@exemple.com)." LinkClicked="RichTextLiensIntercepte_LinkClicked" />
+                            <TextBlock x:Name="lienIntercepteTexte" Margin="0,8,0,0" TextWrapping="Wrap" Text="Clique un lien." />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="LinkClicked — Document posé en XAML (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Un lien peut aussi venir d'un Document que tu poses toi-même. Même règle, revérifiée au clic : seuls http, https et mailto déclenchent LinkClicked. Le lien javascript: posé ici ne déclenche rien et n'ouvre rien — schéma refusé au clic." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="richTextLiensDocument" Width="400" Height="100" LinkClicked="RichTextLiensDocument_LinkClicked">
+                                <RichTextBoxCustom.Document>
+                                    <FlowDocument>
+                                        <Paragraph>
+                                            <Run Text="Lien valide : " />
+                                            <Hyperlink NavigateUri="https://exemple.com">exemple.com</Hyperlink>
+                                        </Paragraph>
+                                        <Paragraph>
+                                            <Run Text="Lien refusé : " />
+                                            <Hyperlink NavigateUri="javascript:alert(1)">ne fait rien</Hyperlink>
+                                        </Paragraph>
+                                    </FlowDocument>
+                                </RichTextBoxCustom.Document>
+                            </RichTextBoxCustom>
+                            <TextBlock x:Name="lienDocumentTexte" Margin="0,8,0,0" TextWrapping="Wrap" Text="Clique un lien." />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="SelectedText / HasSelection (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Sélectionne du texte : SelectedText donne exactement ce qui est sélectionné dans la zone visible (dans l'aperçu, c'est le texte rendu que tu vois, pas la source Markdown). Rien de sélectionné = texte vide, jamais null. Lecture seulement : on écoute SelectionChanged, puis on lit SelectedText. Lis-le quand tu en as besoin — sur une sélection géante, chaque lecture alloue une grande chaîne." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="richTextSelection" Width="400" Height="90" Text="Sélectionne une partie de cette phrase pour la voir ci-dessous." SelectionChanged="RichTextSelection_SelectionChanged" />
+                            <TextBlock x:Name="selectionTexte" Margin="0,8,0,0" TextWrapping="Wrap" Text="Sélection : (rien)" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ToggleBold / ToggleItalic / ToggleUnderline / ToggleStrikethrough — barre externe (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ta propre barre d'outils, sans toucher au Document : les boutons appellent ToggleBold() / ToggleItalic() / ToggleUnderline() / ToggleStrikethrough() — des bascules, comme Ctrl+B (sélection mixte : le premier clic uniformise). Leur état coché suit SelectionIsBold / SelectionIsItalic / SelectionIsUnderline / SelectionIsStrikethrough (true = tout, false = rien, null = mixte). Les boutons sont Focusable=False : le clic ne vole pas le focus du champ. En lecture seule ou en aperçu Markdown, les méthodes ne font rien et retournent false. Ctrl+Z annule une bascule à la fois." Style="{StaticResource Description}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <ToggleButton x:Name="boutonGrasExterne" Content="Gras" Width="80" Height="32" Margin="0,0,6,0" Focusable="False" Click="BoutonGrasExterne_Click" />
+                                <ToggleButton x:Name="boutonItaliqueExterne" Content="Italique" Width="80" Height="32" Margin="0,0,6,0" Focusable="False" Click="BoutonItaliqueExterne_Click" />
+                                <ToggleButton x:Name="boutonSouligneExterne" Content="Souligné" Width="90" Height="32" Margin="0,0,6,0" Focusable="False" Click="BoutonSouligneExterne_Click" />
+                                <ToggleButton x:Name="boutonBarreExterne" Content="Barré" Width="70" Height="32" Focusable="False" Click="BoutonBarreExterne_Click" />
+                            </StackPanel>
+                            <RichTextBoxCustom x:Name="richTextBarreExterne" Width="400" Height="90" Text="Sélectionne un bout de cette phrase et mets-le en gras, en italique, souligné ou barré." SelectionChanged="RichTextBarreExterne_SelectionChanged" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ApplyColor / ApplyHighlight / ApplyFontFamily / ApplyFontSize / ApplyAlignment / listes (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le reste de la barre externe : ApplyColor(couleur) pose la couleur et la mémorise, ApplyColor() réapplique la dernière couleur choisie (noir au départ). ApplyHighlight(couleur) pose le surlignage, ApplyHighlight() le bascule comme le bouton interne (jaune au départ). ApplyFontFamily(&quot;Georgia&quot;), ApplyFontSize(20) (bornée de 6 à 200), ApplyAlignment(TextAlignment.Center), ToggleBulletedList() et ToggleNumberedList(). Mêmes gardes partout : lecture seule ou aperçu = false, rien ne bouge. Sélectionne du texte, puis essaie les boutons." Style="{StaticResource Description}" />
+                            <WrapPanel Margin="0,0,0,8">
+                                <Button Content="Rouge" Width="70" Height="32" Margin="0,0,6,6" Focusable="False" Click="BoutonCouleurRouge_Click" />
+                                <Button Content="Bleu" Width="70" Height="32" Margin="0,0,6,6" Focusable="False" Click="BoutonCouleurBleu_Click" />
+                                <Button Content="Dernière couleur" Width="130" Height="32" Margin="0,0,6,6" Focusable="False" Click="BoutonDerniereCouleur_Click" />
+                                <Button Content="Surligner" Width="90" Height="32" Margin="0,0,6,6" Focusable="False" Click="BoutonSurligner_Click" />
+                                <Button Content="Georgia" Width="80" Height="32" Margin="0,0,6,6" Focusable="False" Click="BoutonPolice_Click" />
+                                <Button Content="Taille 20" Width="80" Height="32" Margin="0,0,6,6" Focusable="False" Click="BoutonTaille_Click" />
+                                <Button Content="Centrer" Width="80" Height="32" Margin="0,0,6,6" Focusable="False" Click="BoutonCentrer_Click" />
+                                <Button Content="Puces" Width="70" Height="32" Margin="0,0,6,6" Focusable="False" Click="BoutonPuces_Click" />
+                                <Button Content="Numéros" Width="80" Height="32" Margin="0,0,6,6" Focusable="False" Click="BoutonNumeros_Click" />
+                            </WrapPanel>
+                            <RichTextBoxCustom x:Name="richTextApply" Width="400" Height="110" Text="Sélectionne un bout de cette phrase, puis applique une couleur, un surlignage, une police, une taille, un alignement ou une liste." />
+                        </StackPanel>
+                    </Border>
+                    <!-- IMPL-RTB fin -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ShowToolbar (nouveau v58)" Style="{StaticResource TitrePropriete}" />

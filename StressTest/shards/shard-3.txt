@@ -1,4 +1,4 @@
-# Shard 3/4 — 97 scénarios (dénominateur 388, push 251 lot correctif journal 286)
+# Shard 3/4 — 106 scénarios (dénominateur 425, push 252 RTB)
 # Un ID par ligne ; l'ordre d'exécution suit le registre.
 UIA-03
 UIA-05
@@ -97,3 +97,12 @@ MSG-09
 THC-01
 THC-05
 THC-09
+LNK-03
+LNK-07
+LNK-11
+LNK-15
+LNK-19
+FMT-04
+FMT-08
+FMT-12
+FMT-16

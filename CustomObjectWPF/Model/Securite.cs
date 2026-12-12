@@ -4523,6 +4523,66 @@ public class PasteRefusedEventArgs : RoutedEventArgs
 public delegate void PasteRefusedEventHandler(object sender, PasteRefusedEventArgs e);
 
 /// <summary>
+/// Arguments de l'événement LinkClicked de RichTextBoxCustom :
+/// un vrai lien (Hyperlink) dont l'URL est autorisée vient
+/// d'être cliqué dans la surface du contrôle. Uri et Text sont
+/// des copies prises avant la levée : le handler peut modifier
+/// ou retirer le contrôle sans affecter l'entonnoir. Poser
+/// Handled = true empêche l'ouverture du navigateur par
+/// défaut (l'application prend le relais) ; Handled = false
+/// (ou aucun handler) conserve l'ouverture habituelle. Si le
+/// handler lève une exception, elle se propage telle quelle
+/// et le navigateur n'est pas ouvert (échec fermé).
+/// </summary>
+public class LinkClickedEventArgs : RoutedEventArgs
+{
+    /// <summary>Crée les arguments du clic de lien.</summary>
+    public LinkClickedEventArgs(RoutedEvent routedEvent, Uri uri, string text,
+        bool isTextTruncated)
+        : base(routedEvent)
+    {
+        Uri = uri;
+        Text = text;
+        IsTextTruncated = isTextTruncated;
+    }
+
+    /// <summary>
+    /// Destination du lien : absolue, schéma http, https ou
+    /// mailto, validée au clic (longueur ≤ 8 192, aucun
+    /// caractère de contrôle, mailto sans paramètre attach).
+    /// Jamais null.
+    /// </summary>
+    public Uri Uri { get; }
+
+    /// <summary>
+    /// Texte visible du lien (libellé). "" si le lien ne
+    /// contient pas de texte. Borné à 8 192 caractères : un
+    /// libellé plus long est coupé et IsTextTruncated vaut
+    /// true.
+    /// </summary>
+    public string Text { get; }
+
+    /// <summary>Vrai si le libellé dépassait 8 192 caractères et a été coupé dans Text.</summary>
+    public bool IsTextTruncated { get; }
+
+    /// <summary>
+    /// Appelle le handler typé directement (jamais DynamicInvoke :
+    /// une exception du handler reste l'exception d'origine, pas
+    /// emballée en TargetInvocationException — leçon VAL-13).
+    /// </summary>
+    protected override void InvokeEventHandler(Delegate genericHandler, object genericTarget)
+    {
+        if (genericHandler is LinkClickedEventHandler handler)
+            handler(genericTarget, this);
+        else
+            base.InvokeEventHandler(genericHandler, genericTarget);
+    }
+}
+
+/// <summary>Handler de l'événement LinkClicked.</summary>
+public delegate void LinkClickedEventHandler(object sender, LinkClickedEventArgs e);
+
+/// <summary>
 /// Détail interne d'un refus de collage (raison + tailles),
 /// partagé entre CollageTextePlain et les surfaces du
 /// RichTextBox.

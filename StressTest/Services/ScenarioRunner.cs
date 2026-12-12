@@ -74,7 +74,11 @@ public sealed class ScenarioRunner
         "STP-04", "EMP-02", "EMP-03", "EMP-04", "EMP-10",
         // v61 MSGTHEME : arguments/configure hostiles et
         // handler ThemeChanging qui lève — filet 0 exigé.
-        "MSG-11", "THC-03"
+        "MSG-11", "THC-03",
+        // v61 RTB : liens hostiles (schémas, handlers qui
+        // lèvent, URI piégées) — filet Dispatcher 0 exigé.
+        "LNK-03", "LNK-04", "LNK-06", "LNK-07", "LNK-09",
+        "LNK-10", "LNK-15", "LNK-18"
     };
 
     public ScenarioRunner(JournalService journal)
