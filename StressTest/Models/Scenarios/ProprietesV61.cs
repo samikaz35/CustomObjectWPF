@@ -535,13 +535,17 @@ public sealed class Drp06DepotTexteIntact : ScenarioBase
 
         var geant = new DataObject();
         geant.SetData(DataFormats.UnicodeText, new string('x', 10_000_001));
-        // La sonde PreviewDrop (Champ_PreviewDrop) ne refuse
-        // que les GetData hostiles ; le plafond global de
-        // 10M refuse au Pasting du Drop natif (journal 278 :
-        // l'attente « refusé à la sonde » était fausse). On
-        // prouve donc les deux maillons : PreviewDrop non
-        // consommé par le mécanisme fichier, puis Drop
-        // natif refusé au Pasting (rien n'entre dans le champ).
+        // Chemin texte intact, contrat SEC-25 : le champ du
+        // FilePicker est un champ plain sans garde Pasting
+        // (seule la sonde PreviewDrop le protège des GetData
+        // hostiles) — un dépôt texte géant suit donc la
+        // troncature native à MaxLength, comme avant la v61
+        // (journal 279 : 32 767 caractères entrés ; l'attente
+        // « refusé » des journaux 278-279 était fausse, le
+        // refus entier est réservé aux surfaces gardées).
+        // On prouve : PreviewDrop non consommé par le
+        // mécanisme fichier, Drop natif tronqué à la borne
+        // du champ, aucun FilesDropped.
         DragEventArgs apercuGeant = V61Aides.Deposer(champ!, geant);
         ctx.Verifier(!apercuGeant.Handled,
             "DRP-06 : le mécanisme fichier a consommé le dépôt texte géant");
@@ -550,11 +554,11 @@ public sealed class Drp06DepotTexteIntact : ScenarioBase
         dropGeant.RoutedEvent = DragDrop.DropEvent;
         champ!.RaiseEvent(dropGeant);
         await ctx.PomperAsync();
-        ctx.Verifier(champ.Text == "",
-            $"DRP-06 : le texte géant est entré dans le champ ({champ.Text.Length} caractères)");
-        ctx.Verifier(depots == 0 && picker.SelectedFilePath == "",
-            "DRP-06 : le refus texte a changé l'état du contrôle");
-        ctx.Journal("DRP-06 : texte légitime laissé au natif, texte géant refusé au Pasting, comme avant la v61.");
+        ctx.Verifier(champ.Text.Length == 32767,
+            $"DRP-06 : troncature native attendue à 32 767, obtenu {champ.Text.Length} caractères");
+        ctx.Verifier(depots == 0,
+            "DRP-06 : FilesDropped levé pour un dépôt texte");
+        ctx.Journal("DRP-06 : texte légitime laissé au natif, texte géant tronqué nativement (SEC-25), comme avant la v61.");
     }
 }
 
@@ -1734,6 +1738,31 @@ public sealed class Emp08Uia : ScenarioBase
         liste.EmptyContent = contenu;
         await ctx.PomperAsync();
         liste.UpdateLayout();
+        // Piège discriminant journal-seul (EMP-08, journaux
+        // 278-279 : bouton introuvable dans l'arbre UIA) :
+        // nomme le maillon — présentateur affiché ? enfants
+        // visuels du présentateur ? enfants du peer du
+        // présentateur (noms) ? enfants du peer de la liste ?
+        // Aucune assertion touchée.
+        PresentateurContenuGarde? presentateurPiege = V61Aides.PresentateurVide(liste);
+        ctx.Journal($"PIEGE-EMP08 presentateur={(presentateurPiege == null ? "null" : presentateurPiege.Visibility.ToString())} parent={(presentateurPiege?.Parent?.GetType().Name ?? "null")} enfantsVisuels={(presentateurPiege == null ? -1 : VisualTreeHelper.GetChildrenCount(presentateurPiege))} contenu={(presentateurPiege?.Content?.GetType().Name ?? "null")} template={(presentateurPiege?.ContentTemplate?.GetType().Name ?? "null")}");
+        if (presentateurPiege != null)
+        {
+            AutomationPeer? peerPresentateur = FrameworkElementAutomationPeer.CreatePeerForElement(presentateurPiege);
+            var noms = new List<string>();
+            var pilePiege = new Stack<AutomationPeer>(peerPresentateur?.GetChildren() ?? new List<AutomationPeer>());
+            int visitesPiege = 0;
+            while (pilePiege.Count > 0 && visitesPiege < 50)
+            {
+                AutomationPeer courant = pilePiege.Pop();
+                visitesPiege++;
+                noms.Add($"{courant.GetType().Name}[{courant.GetName()}]");
+                foreach (AutomationPeer enfant in courant.GetChildren() ?? new List<AutomationPeer>())
+                    pilePiege.Push(enfant);
+            }
+            ctx.Journal($"PIEGE-EMP08 peerPresentateur={(peerPresentateur?.GetType().Name ?? "null")} descendants={string.Join(" ", noms)}");
+        }
+        ctx.Journal($"PIEGE-EMP08 enfantsListe={string.Join(" ", (peer.GetChildren() ?? new List<AutomationPeer>()).Select(p => $"{p.GetType().Name}[{p.GetName()}]"))}");
         // Arbre UIA brut : le bouton vit sous le panneau de
         // contenu (liste -> présentateur -> panneau ->
         // bouton) ; un lecteur d'écran le trouve par
