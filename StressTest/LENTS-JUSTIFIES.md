@@ -238,3 +238,7 @@ Journal 301 : 440/440 OK. Compteur strict 1/5. Code jugé 5f7197e inchangé. Rel
 ## Preuve ×5 master — journal 302 (440/440, 100 %), relance 3/5
 
 Journal 302 : 440/440 OK. Compteur strict 2/5. Code jugé 5f7197e inchangé. Relance documentation seule.
+
+## Preuve ×5 master — journal 303 (439/440, PERF-09 Lent seul), relance
+
+Journal 303 : 439/440, seul échec PERF-09 Lent. Comptage strict compteur 0 (était 2/5). Code jugé 5f7197e inchangé. Relance documentation seule.
