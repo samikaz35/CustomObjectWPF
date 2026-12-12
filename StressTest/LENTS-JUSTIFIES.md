@@ -326,3 +326,7 @@ Journal 323 : 436/440, échecs Lent HORM-18 142358 ms, PERF-09 49708 ms, STY-15 
 ## Preuve ×5 master — journal 324 (440/440, 100 %), relance 2/5
 
 Journal 324 : 440/440 OK. Compteur strict 1/5. Code jugé 5f7197e inchangé. Relance documentation seule.
+
+## Preuve ×5 master — journal 325 (440/440, 100 %), relance 3/5
+
+Journal 325 : 440/440 OK. Compteur strict 2/5. Code jugé 5f7197e inchangé. Relance documentation seule.
