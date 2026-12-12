@@ -11,7 +11,7 @@ namespace StressTest.Services;
 internal static class MarqueurPush
 {
     /// <summary>Numéro du push courant (incrémenté à chaque push).</summary>
-    internal const int PushCourant = 240;
+    internal const int PushCourant = 241;
 
     /// <summary>Ligne d'en-tête journalisée en tête de chaque journal (format stable, grep-able).</summary>
     internal static string Ligne => $"=== Push {PushCourant} · journal StressTest ===";

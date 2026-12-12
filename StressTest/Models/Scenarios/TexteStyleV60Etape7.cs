@@ -1378,14 +1378,116 @@ public sealed class StyInteractions : ScenarioBase
     {
         rtb.SearchText = recherche;
         var decalages = new HashSet<int>();
+
+        // Piège discriminant journal-seul (push 241, STY-25) :
+        // aux journaux 273/274/275, la recherche en tableau
+        // compte 1 occurrence distincte au lieu de 4, et le
+        // correctif du push 240 (symboles de structure de
+        // tableau rendus "" dans MarqueurSymbole + garde
+        // CompareTo du cache PointerVersIndex) n'a pas
+        // changé le compte. Branches pré-enregistrées :
+        // B1 (mesure harnais) : offsets symboles et cellules
+        //   avancent sur 4 occurrences distinctes,
+        //   Selection.Text = recherche à chaque fois, mais
+        //   DecalageSelection (longueur du TextRange
+        //   ContentStart → Selection.Start) se répète : la
+        //   normalisation TextRange sur tableau fausse la
+        //   mesure ; correction sincère du harnais (compter
+        //   par offset symboles), librairie intacte.
+        // B2 (FindNext librairie) : les offsets symboles
+        //   répètent la même occurrence : mécanisme dans
+        //   OccurrenceReconnue / IndexDepuisPointer /
+        //   PointerVersIndex sur structure tableau.
+        // B3 (bornes librairie) : Selection.Text !=
+        //   recherche dès l'itération 2 : bornes
+        //   PointerVersIndex / SelectionnerOccurrence en
+        //   tableau.
+        // B4 (document/carte) : le compte de recherche dans
+        //   le texte du document entier != 4 : construction
+        //   du document tableau ou marche de carte.
+        // Journal-seul : verdict, assertions et logique de
+        // comptage inchangés ; temps du piège exclu.
+        var chronoPiegeSty25 = System.Diagnostics.Stopwatch.StartNew();
+        RichTextBox? internePiege = TxtAide.BoiteInterne(rtb);
+        TextPointer? debutPrecedent = null;
+        try
+        {
+            ctx.Journal("PIEGE-STY25 seuils pré-enregistrés : B1 offsets symboles+cellules avancent sur 4 occurrences et Selection.Text=recherche mais DecalageSelection se répète -> mesure harnais faussée par normalisation TextRange, correction sincère par offset symboles ; B2 offsets symboles répètent la même occurrence -> FindNext librairie ; B3 Selection.Text!=recherche dès i=2 -> bornes librairie ; B4 compte document entier != 4 -> document/carte ; journal-seul, temps exclu");
+            if (internePiege?.Document != null)
+            {
+                string texteEntier = new TextRange(
+                    internePiege.Document.ContentStart,
+                    internePiege.Document.ContentEnd).Text;
+                int compteEntier = 0;
+                for (int pos = texteEntier.IndexOf(recherche, StringComparison.OrdinalIgnoreCase);
+                     pos >= 0;
+                     pos = texteEntier.IndexOf(recherche, pos + 1, StringComparison.OrdinalIgnoreCase))
+                    compteEntier++;
+                ctx.Journal($"PIEGE-STY25 document entier : longueur={texteEntier.Length} occurrences « {recherche} »={compteEntier} texte=<{texteEntier.Replace("\r", "\\r").Replace("\n", "\\n").Replace("\t", "\\t")}>");
+            }
+        }
+        catch (Exception ex)
+        {
+            ctx.Journal($"PIEGE-STY25 échec du piège (journal-seul, verdict inchangé) : {ex.GetType().Name} {ex.Message}");
+        }
+
         for (int i = 0; i < 8; i++)
         {
-            if (!rtb.FindNext()) break;
-            if (TxtAide.TexteSelection(rtb) != recherche) break;
-            if (!decalages.Add(TxtAide.DecalageSelection(rtb))) break;
+            bool trouve = rtb.FindNext();
+            string texteSelection = TxtAide.TexteSelection(rtb);
+            int decalage = TxtAide.DecalageSelection(rtb);
+            try
+            {
+                if (internePiege?.Document != null)
+                {
+                    TextPointer debut = internePiege.Selection.Start;
+                    TextPointer fin = internePiege.Selection.End;
+                    int offsetSymboles = internePiege.Document.ContentStart.GetOffsetToPosition(debut);
+                    int offsetSymbolesFin = internePiege.Document.ContentStart.GetOffsetToPosition(fin);
+                    string comparePrecedent = debutPrecedent == null
+                        ? "n/a"
+                        : debut.CompareTo(debutPrecedent).ToString();
+                    (int ligne, int colonne) = CelluleDe(debut);
+                    ctx.Journal($"PIEGE-STY25 i={i} FindNext={trouve} Selection.Text=<{texteSelection.Replace("\r", "\\r").Replace("\n", "\\n").Replace("\t", "\\t")}> DecalageSelection={decalage} offsetSymboles={offsetSymboles} offsetSymbolesFin={offsetSymbolesFin} cellule=(ligne {ligne}, colonne {colonne}) CompareToPrecedent={comparePrecedent} selectionVide={internePiege.Selection.IsEmpty}");
+                    debutPrecedent = debut;
+                }
+            }
+            catch (Exception ex)
+            {
+                ctx.Journal($"PIEGE-STY25 échec du piège à i={i} (journal-seul, verdict inchangé) : {ex.GetType().Name} {ex.Message}");
+            }
+            if (!trouve) break;
+            if (texteSelection != recherche) break;
+            if (!decalages.Add(decalage)) break;
         }
+        chronoPiegeSty25.Stop();
+        ctx.ExclureTempsJournalSeul(chronoPiegeSty25.ElapsedMilliseconds, "piège STY-25 discriminant recherche tableau (push 241)");
         ctx.Journal($"recherche « {recherche} » : {decalages.Count} occurrences distinctes");
         return decalages.Count;
+    }
+
+    // Cellule (ligne, colonne) contenant un pointeur, par
+    // remontée des ancêtres TableCell/TableRow (piège
+    // STY-25, journal-seul) ; (-1, -1) hors tableau.
+    private static (int Ligne, int Colonne) CelluleDe(TextPointer pointeur)
+    {
+        DependencyObject? courant = pointeur.Parent;
+        TableCell? cellule = null;
+        TableRow? rangee = null;
+        while (courant != null)
+        {
+            if (cellule == null && courant is TableCell c) cellule = c;
+            if (rangee == null && courant is TableRow r) rangee = r;
+            courant = courant is FrameworkContentElement fce
+                ? fce.Parent
+                : courant is FrameworkElement fe ? fe.Parent : null;
+        }
+        if (cellule == null || rangee == null) return (-1, -1);
+        int colonne = rangee.Cells.IndexOf(cellule);
+        int ligne = -1;
+        if (rangee.Parent is TableRowGroup groupe)
+            ligne = groupe.Rows.IndexOf(rangee);
+        return (ligne, colonne);
     }
 }
 
