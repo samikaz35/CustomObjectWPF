@@ -3280,12 +3280,21 @@ public sealed class StyAdjacents : ScenarioBase
     private static int CompterOccurrences(ContexteScenario ctx, RichTextBoxCustom rtb, string recherche)
     {
         rtb.SearchText = recherche;
+        // Même clé symboles que STY-25 (voir
+        // TexteStyleV60Etape7.CompterOccurrences) : le
+        // décalage caractères d'un TextRange traversant un
+        // tableau est aligné sur la fin de rangée par WPF
+        // et écrase les occurrences d'une même rangée
+        // (journal 276, lecture B1). Assertions inchangées.
+        RichTextBox? interne = TxtAide.BoiteInterne(rtb);
         var decalages = new HashSet<int>();
         for (int i = 0; i < 6; i++)
         {
             if (!rtb.FindNext()) break;
             if (TxtAide.TexteSelection(rtb) != recherche) break;
-            if (!decalages.Add(TxtAide.DecalageSelection(rtb))) break; // retour au début
+            int cle = interne?.Document?.ContentStart
+                .GetOffsetToPosition(interne.Selection.Start) ?? -1;
+            if (!decalages.Add(cle)) break; // retour au début
         }
         ctx.Journal($"recherche « {recherche} » : {decalages.Count} occurrences distinctes");
         return decalages.Count;
@@ -3433,7 +3442,15 @@ public sealed class StyTableaux : ScenarioBase
             geant.Append("\n|");
             for (int c = 0; c < 10; c++) geant.Append(" v").Append(r).Append(" |");
         }
-        rtb.Text = geant.ToString();
+        // Segment pose texte (STY-15, journal 274) : la
+        // durée jugée du géant inclut la pose synchrone de
+        // la source (construction du document interne,
+        // carte des bords, compteurs) que le piège v3 ne
+        // mesure pas (il pose Text hors chrono) — ce
+        // segment journal-seul la sépare du rendu aperçu
+        // au prochain journal. Chronometrer ne fait que
+        // journaliser : aucune assertion touchée.
+        long dureePoseGeant = ctx.Chronometrer("pose texte géant", () => rtb.Text = geant.ToString());
         long dureeGeant = ctx.Chronometrer("aperçu géant", () => rtb.MarkdownPreview = true);
         await ctx.PomperAsync();
         Table? tableGeante = StyAide.PremierTableau(TxtAide.BoiteApercu(rtb)?.Document);
