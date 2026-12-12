@@ -314,3 +314,7 @@ Journal 320 : 438/440, Lent PERF-09 12510 ms et STY-15 48415 ms. Comptage strict
 ## Preuve ×5 master — journal 321 (440/440, 100 %), relance 2/5
 
 Journal 321 : 440/440 OK. Compteur strict 1/5. Code jugé 5f7197e inchangé. Relance documentation seule.
+
+## Preuve ×5 master — journal 322 (439/440, STY-15 Lent seul), relance
+
+Journal 322 : 439/440, seul échec STY-15 Lent 39712 ms. Comptage strict compteur 0. Code jugé 5f7197e inchangé. Relance documentation seule.
