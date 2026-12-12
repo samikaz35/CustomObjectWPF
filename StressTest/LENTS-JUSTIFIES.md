@@ -210,3 +210,7 @@ Journal 294 : 439/440, seul échec PERF-09 Lent 56611 ms (plafond 21000, segment
 ## Preuve ×5 master — journal 295 (439/440, PERF-09 Lent seul), relance
 
 Journal 295 : 439/440, seul échec PERF-09 Lent. Comptage strict : compteur 0, continuité 294,295 en attente décision Samuel (continuité par substance nommée). Code jugé 5f7197e inchangé. Relance documentation seule.
+
+## Preuve ×5 master — journal 296 (440/440, 100 %), relance 2/5
+
+Journal 296 : 440/440 OK. Compteur strict 1/5 (continuité PERF-09 294,295 en attente décision Samuel). Code jugé 5f7197e inchangé. Relance documentation seule.
