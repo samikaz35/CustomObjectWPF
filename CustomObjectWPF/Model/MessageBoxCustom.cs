@@ -95,7 +95,16 @@ public class MessageBoxCustom : Window
     private ScrollViewer? _defilement;
     private TextBlock? _texte;
     private ButtonCustom?[] _boutons = new ButtonCustom?[3];
+    // Journal 282 : le résultat vit d'abord dans un champ plain,
+    // posé une seule fois (premier choix gagne). La DP Result
+    // (lecture seule) le reflète pour le binding, mais aucun
+    // chemin de fermeture (propriétaire fermé sans Closing,
+    // Invoke UIA en file après fermeture forcée, exception de
+    // la machinerie DialogCancel native après Close) ne peut
+    // plus le perdre ni l'écraser : Show rend le champ.
+    private MessageBoxResult _resultat = MessageBoxResult.None;
     private bool _resultatPose;
+    private bool _affiche;
     private bool _sonJoue;
 
     static MessageBoxCustom()
@@ -148,6 +157,11 @@ public class MessageBoxCustom : Window
         PreviewKeyDown += SurToucheApercu;
         Loaded += SurCharge;
         Closing += SurFermeture;
+        // Journal 282 (MSG-03) : Closing n'est PAS levé quand le
+        // propriétaire ferme la boîte possédée (doc Microsoft
+        // Window.Closing) — Closed l'est, et ShowModal repose
+        // le résultat d'Échap après ShowDialog par ceinture.
+        Closed += SurFermetureDefinitive;
     }
 
     #region Dependency Properties
@@ -350,7 +364,7 @@ public class MessageBoxCustom : Window
     public static readonly DependencyProperty ResultProperty = ResultPropertyKey.DependencyProperty;
 
     /// <summary>Résultat de la boîte (bouton choisi, ou le résultat d'Échap). Lecture seule.</summary>
-    public MessageBoxResult Result => (MessageBoxResult)GetValue(ResultProperty);
+    public MessageBoxResult Result => _resultatPose ? _resultat : (MessageBoxResult)GetValue(ResultProperty);
 
     private static object CoerceTexte(DependencyObject d, object baseValue)
         => baseValue as string ?? "";
@@ -429,8 +443,10 @@ public class MessageBoxCustom : Window
     /// </summary>
     public MessageBoxResult ShowModal()
     {
-        ShowDialog();
-        return Result;
+        _affiche = true;
+        try { ShowDialog(); }
+        finally { PoserResultatEchapSiAbsent(); }
+        return _resultat;
     }
 
     private static MessageBoxResult ShowCore(Window? owner, bool ownerExplicite, string messageBoxText, string? caption,
@@ -506,13 +522,22 @@ public class MessageBoxCustom : Window
                     Trace.TraceWarning("MessageBoxCustom.Show : le rappel de personnalisation a levé {0} : {1} — ignoré, la boîte s'affiche.", ex.GetType().Name, ex.Message);
                 }
             }
-            boite.ShowModal();
-            return boite.Result;
+            return boite.ShowModal();
         }
         catch (Exception ex)
         {
-            Trace.TraceWarning("MessageBoxCustom.Show : échec d'affichage ({0} : {1}) — résultat None.", ex.GetType().Name, ex.Message);
+            // Journal 282 : une exception de la machinerie de
+            // fermeture APRÈS le choix (commande DialogCancel
+            // native, Invoke en file sur boîte fermée) ne doit
+            // jamais jeter le résultat déjà posé — seul un échec
+            // avant tout affichage rend None.
+            Trace.TraceWarning("MessageBoxCustom.Show : échec d'affichage ({0} : {1}).", ex.GetType().Name, ex.Message);
             try { boite?.Close(); } catch { /* déjà fermée */ }
+            if (boite != null && boite._affiche)
+            {
+                boite.PoserResultatEchapSiAbsent();
+                return boite._resultat;
+            }
             return MessageBoxResult.None;
         }
         finally
@@ -636,7 +661,13 @@ public class MessageBoxCustom : Window
                 bouton.Content = Libelle(ensemble[i], langue);
                 bouton.Tag = ensemble[i];
                 bouton.IsDefault = ensemble[i] == defaut;
-                bouton.IsCancel = echap != MessageBoxResult.None && ensemble[i] == echap;
+                // Journal 282 : IsCancel natif retiré — Button.OnClick
+                // exécute Window.DialogCancelCommand APRÈS le Click,
+                // donc après Choisir+Close : poser DialogResult sur
+                // une boîte déjà fermée lève et jetait le résultat.
+                // Échap reste géré par SurToucheApercu (Preview),
+                // parité native inchangée pour l'utilisateur.
+                bouton.IsCancel = false;
             }
             else
             {
@@ -778,21 +809,31 @@ public class MessageBoxCustom : Window
 
     private void Choisir(MessageBoxResult resultat)
     {
+        // Premier choix gagne : un Invoke UIA en file (asynchrone,
+        // priorité Input) qui arrive après une fermeture forcée,
+        // ou un second clic, ne réécrit jamais le résultat.
+        if (_resultatPose) return;
         _resultatPose = true;
+        _resultat = resultat;
         SetValue(ResultPropertyKey, resultat);
-        Close();
+        try { Close(); }
+        catch (InvalidOperationException) { /* déjà fermée : le résultat est posé */ }
     }
 
-    private void SurFermeture(object? sender, CancelEventArgs e)
+    // Fermeture sans bouton (X, propriétaire fermé, fermeture
+    // forcée) : même résultat qu'Échap, posé une seule fois.
+    private void PoserResultatEchapSiAbsent()
     {
-        // Fermeture sans bouton (X, propriétaire fermé) :
-        // même résultat qu'Échap.
-        if (!_resultatPose)
-        {
-            MessageBoxResult[] ensemble = EnsembleBoutons(Buttons) ?? new[] { MessageBoxResult.OK };
-            SetValue(ResultPropertyKey, ResultatEchap(ensemble));
-        }
+        if (_resultatPose) return;
+        _resultatPose = true;
+        MessageBoxResult[] ensemble = EnsembleBoutons(Buttons) ?? new[] { MessageBoxResult.OK };
+        _resultat = ResultatEchap(ensemble);
+        SetValue(ResultPropertyKey, _resultat);
     }
+
+    private void SurFermeture(object? sender, CancelEventArgs e) => PoserResultatEchapSiAbsent();
+
+    private void SurFermetureDefinitive(object? sender, EventArgs e) => PoserResultatEchapSiAbsent();
 
     private void SurToucheApercu(object sender, KeyEventArgs e)
     {

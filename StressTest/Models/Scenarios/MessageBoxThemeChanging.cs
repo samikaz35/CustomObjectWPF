@@ -26,10 +26,35 @@ namespace StressTest.Models.Scenarios;
 // chien de garde ferme toutes les boîtes après 10 s sans réponse
 // (un scénario modal qui bloque = Gel), et le finally du
 // répondeur ferme aussi. Aucune attente humaine.
+//
+// Correctif journal 282 (erreur de mesure, intention préservée) :
+// le répondeur ne pompe plus avec ctx.PomperAsync — son
+// échantillonneur arme des références fortes sur tout l'arbre
+// et, quand sa pompe Background reste en attente après la
+// fermeture modale, son watchdog ré-arme pendant le scénario
+// suivant et retient ses contrôles (PERF-10 : 67 vivantes,
+// PERF-12 : 75/75 — rétention du harnais, pas fuite librairie).
+// Pompe légère à la place, Invoke UIA drainé (priorité Input)
+// avant toute fermeture forcée, et répondeur attendu (borné)
+// avant de rendre le résultat : aucun async void ne survit
+// au scénario.
 
 /// <summary>Helpers partagés des scénarios MSG.</summary>
 internal static class MsgAide
 {
+    /// <summary>
+    /// Pompe légère du répondeur modal : draine Background puis
+    /// Input (l'Invoke UIA du peer bouton est asynchrone, en file
+    /// à priorité Input — journal 282 : FermerToutes fermait la
+    /// boîte avant le clic en file, résultat d'Échap au lieu du
+    /// bouton invoqué). Aucun échantillonneur, aucune rétention.
+    /// </summary>
+    public static async Task PomperLegerAsync(ContexteScenario ctx)
+    {
+        await ctx.Zone.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background);
+        await ctx.Zone.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Input);
+    }
+
     /// <summary>Attend la boîte modale ouverte (borné : 100 × 50 ms).</summary>
     public static async Task<MessageBoxCustom?> AttendreBoiteAsync(ContexteScenario ctx)
     {
@@ -39,7 +64,8 @@ internal static class MsgAide
                 .OfType<MessageBoxCustom>()
                 .LastOrDefault(b => b.IsLoaded);
             if (boite != null) return boite;
-            await ctx.AttendreAsync(50);
+            await Task.Delay(50);
+            await PomperLegerAsync(ctx);
         }
         return null;
     }
@@ -65,7 +91,7 @@ internal static class MsgAide
         Func<MessageBoxResult> afficher, Func<MessageBoxCustom, Task> repondre)
     {
         Exception? erreurReponse = null;
-        _ = ctx.Zone.Dispatcher.BeginInvoke(new Action(async () =>
+        Task repondeur = ctx.Zone.Dispatcher.InvokeAsync(async () =>
         {
             try
             {
@@ -78,8 +104,15 @@ internal static class MsgAide
                 await repondre(boite);
             }
             catch (Exception ex) { erreurReponse = ex; }
-            finally { FermerToutes(); }
-        }), DispatcherPriority.Background);
+            finally
+            {
+                // Drainer l'Invoke UIA en file (Input) avant la
+                // fermeture forcée : le clic doit poser le
+                // résultat, pas le filet (journal 282).
+                try { await PomperLegerAsync(ctx); } catch { /* fermeture au mieux */ }
+                FermerToutes();
+            }
+        }, DispatcherPriority.Background).Task.Unwrap();
 
         var chien = new DispatcherTimer(DispatcherPriority.Background, ctx.Zone.Dispatcher)
         {
@@ -99,7 +132,12 @@ internal static class MsgAide
         MessageBoxResult resultat;
         try { resultat = afficher(); }
         finally { chien.Stop(); FermerToutes(); }
-        await ctx.PomperAsync();
+        // Attendre le répondeur (borné) : aucun travail modal ne
+        // survit au scénario (journal 282, rétention PERF).
+        Task fini = await Task.WhenAny(repondeur, Task.Delay(3000));
+        if (!ReferenceEquals(fini, repondeur))
+            ctx.Journal("Répondeur MSG encore en attente après 3 s (piège journal 282).");
+        await PomperLegerAsync(ctx);
         if (erreurReponse != null)
         {
             if (erreurReponse is AnomalieException anomalie) throw anomalie;
@@ -226,7 +264,7 @@ public sealed class Msg01MatriceBoutons : ScenarioBase
                         b => b.UiLanguage = "fr-FR"),
                     async boite =>
                     {
-                        await ctx.PomperAsync();
+                        await MsgAide.PomperLegerAsync(ctx);
                         ButtonCustom? bouton = MsgAide.BoutonPour(boite, cible);
                         ctx.Verifier(bouton != null, $"{boutons} : bouton {cible} absent.");
                         ctx.VerifierEgal(libelleAttendu, bouton!.Content as string, $"{boutons}/{cible} libellé FR");
@@ -274,7 +312,7 @@ public sealed class Msg02EntreeEchap : ScenarioBase
                 async boite =>
                 {
                     boite.Activate();
-                    await ctx.PomperAsync();
+                    await MsgAide.PomperLegerAsync(ctx);
                     ButtonCustom? boutonDefaut = MsgAide.BoutonPour(boite, defaut);
                     ctx.Verifier(boutonDefaut != null && boutonDefaut.IsKeyboardFocused,
                         $"{boutons} : le focus initial n'est pas sur le bouton par défaut {defaut} (focus={Keyboard.FocusedElement?.GetType().Name}).");
@@ -287,7 +325,7 @@ public sealed class Msg02EntreeEchap : ScenarioBase
                 () => MessageBoxCustom.Show($"Échap {boutons}", "MSG-02", boutons),
                 async boite =>
                 {
-                    await ctx.PomperAsync();
+                    await MsgAide.PomperLegerAsync(ctx);
                     MsgAide.EnvoyerTouche(boite, Key.Escape);
                 });
             ctx.VerifierEgal(echap, rEchap, $"{boutons} : Échap");
@@ -300,7 +338,7 @@ public sealed class Msg02EntreeEchap : ScenarioBase
             async boite =>
             {
                 boite.Activate();
-                await ctx.PomperAsync();
+                await MsgAide.PomperLegerAsync(ctx);
                 ButtonCustom? boutonNo = MsgAide.BoutonPour(boite, MessageBoxResult.No);
                 ctx.Verifier(boutonNo != null && boutonNo.IsKeyboardFocused,
                     "Le focus initial n'est pas sur le bouton par défaut explicite (No).");
@@ -308,7 +346,7 @@ public sealed class Msg02EntreeEchap : ScenarioBase
                 ButtonCustom? boutonYes = MsgAide.BoutonPour(boite, MessageBoxResult.Yes);
                 boutonYes!.Focus();
                 Keyboard.Focus(boutonYes);
-                await ctx.PomperAsync();
+                await MsgAide.PomperLegerAsync(ctx);
                 MsgAide.EnvoyerTouche(boutonYes, Key.Enter);
             });
         ctx.VerifierEgal(MessageBoxResult.Yes, rDefaut, "Entrée sur bouton focalisé Yes");
@@ -339,7 +377,7 @@ public sealed class Msg03Proprietaire : ScenarioBase
             () => MessageBoxCustom.Show("Propriétaire par défaut", "MSG-03"),
             async boite =>
             {
-                await ctx.PomperAsync();
+                await MsgAide.PomperLegerAsync(ctx);
                 ctx.Verifier(boite.Owner != null, "Propriétaire par défaut absent alors que le harnais a une fenêtre.");
                 ctx.Verifier(ReferenceEquals(boite.Owner, fenetreHarnais),
                     $"Propriétaire par défaut = {boite.Owner?.Title}, fenêtre du harnais attendue.");
@@ -357,7 +395,7 @@ public sealed class Msg03Proprietaire : ScenarioBase
                 () => MessageBoxCustom.Show(proprietaire, "Propriétaire explicite", "MSG-03"),
                 async boite =>
                 {
-                    await ctx.PomperAsync();
+                    await MsgAide.PomperLegerAsync(ctx);
                     ctx.Verifier(ReferenceEquals(boite.Owner, proprietaire), "Propriétaire explicite non honoré.");
                     MsgAide.InvoquerBouton(ctx, boite, MessageBoxResult.OK);
                 });
@@ -367,9 +405,9 @@ public sealed class Msg03Proprietaire : ScenarioBase
                 () => MessageBoxCustom.Show(proprietaire, "Fermeture du propriétaire", "MSG-03", MessageBoxButton.OKCancel),
                 async boite =>
                 {
-                    await ctx.PomperAsync();
+                    await MsgAide.PomperLegerAsync(ctx);
                     proprietaire.Close();
-                    await ctx.PomperAsync();
+                    await MsgAide.PomperLegerAsync(ctx);
                 });
             ctx.VerifierEgal(MessageBoxResult.Cancel, r, "Résultat après fermeture du propriétaire (= Échap)");
         }
@@ -404,7 +442,7 @@ public sealed class Msg04TexteGeant : ScenarioBase
             () => MessageBoxCustom.Show(geant, new string('T', 5000), MessageBoxButton.OKCancel),
             async boite =>
             {
-                await ctx.PomperAsync();
+                await MsgAide.PomperLegerAsync(ctx);
                 TextBlock? texte = MsgAide.Partie<TextBlock>(boite, "PART_MessageText");
                 ctx.Verifier(texte != null, "PART_MessageText absent.");
                 ctx.Verifier(texte!.Text.Length <= 50_100,
@@ -429,7 +467,7 @@ public sealed class Msg04TexteGeant : ScenarioBase
             () => MessageBoxCustom.Show(hostile, "MSG-04 PLAIN"),
             async boite =>
             {
-                await ctx.PomperAsync();
+                await MsgAide.PomperLegerAsync(ctx);
                 TextBlock? texte = MsgAide.Partie<TextBlock>(boite, "PART_MessageText");
                 ctx.Verifier(texte != null && texte.Text.Contains("<Button"),
                     "Le XAML du texte n'est pas affiché littéralement (interprétation ?).");
@@ -468,13 +506,13 @@ public sealed class Msg05ThemeEnDirect : ScenarioBase
                 () => MessageBoxCustom.Show("Le fond doit suivre le thème", "MSG-05"),
                 async boite =>
                 {
-                    await ctx.PomperAsync();
+                    await MsgAide.PomperLegerAsync(ctx);
                     Border? fond = MsgAide.Descendants<Border>(boite).FirstOrDefault();
                     ctx.Verifier(fond?.Background is SolidColorBrush, "Fond de la boîte illisible.");
                     Color avant = ((SolidColorBrush)fond!.Background).Color;
                     ctx.VerifierEgal(Colors.White, avant, "Fond sous Light");
                     ThemeManager.ApplyTheme("Dark");
-                    await ctx.PomperAsync();
+                    await MsgAide.PomperLegerAsync(ctx);
                     Color apres = ((SolidColorBrush)fond.Background).Color;
                     Color attendu = ((SolidColorBrush)ThemeManager.Dark.Background).Color;
                     ctx.VerifierEgal(attendu, apres, "Fond après bascule Dark boîte ouverte");
@@ -504,23 +542,28 @@ public sealed class Msg06ThreadArrierePlan : ScenarioBase
     {
         ctx.Etape("MSG-06 : Show en Task.Run");
         Exception? erreurReponse = null;
-        _ = ctx.Zone.Dispatcher.BeginInvoke(new Action(async () =>
+        Task repondeur = ctx.Zone.Dispatcher.InvokeAsync(async () =>
         {
             try
             {
                 MessageBoxCustom? boite = await MsgAide.AttendreBoiteAsync(ctx);
                 if (boite == null) { erreurReponse = new AnomalieException("Boîte d'arrière-plan jamais apparue."); return; }
-                await ctx.PomperAsync();
+                await MsgAide.PomperLegerAsync(ctx);
                 MsgAide.InvoquerBouton(ctx, boite, MessageBoxResult.Yes);
             }
             catch (Exception ex) { erreurReponse = ex; }
-            finally { MsgAide.FermerToutes(); }
-        }), DispatcherPriority.Background);
+            finally
+            {
+                try { await MsgAide.PomperLegerAsync(ctx); } catch { /* au mieux */ }
+                MsgAide.FermerToutes();
+            }
+        }, DispatcherPriority.Background).Task.Unwrap();
 
         Task<MessageBoxResult> tache = Task.Run(() =>
             MessageBoxCustom.Show("Depuis l'arrière-plan", "MSG-06", MessageBoxButton.YesNo));
         Task terminee = await Task.WhenAny(tache, Task.Delay(15000));
         MsgAide.FermerToutes();
+        await Task.WhenAny(repondeur, Task.Delay(3000));
         ctx.Verifier(ReferenceEquals(terminee, tache), "Show d'arrière-plan sans retour après 15 s.");
         if (erreurReponse != null)
             throw erreurReponse is AnomalieException a ? a : new AnomalieException($"Répondeur MSG-06 : {erreurReponse.Message}");
@@ -550,36 +593,57 @@ public sealed class Msg07Reentrance : ScenarioBase
         void Configurer(MessageBoxCustom boite)
         {
             ouvertes++;
+            int numero = ouvertes;
             boite.Loaded += (_, _) =>
             {
                 // Récursion hostile : chaque boîte en ouvre une autre.
-                MessageBoxCustom.Show(null, "imbriquée", "MSG-07", MessageBoxButton.OK,
+                // Piège journal 282 (journal seul) : nomme si le
+                // Loaded part et ce que le Show imbriqué rend.
+                ctx.Journal($"MSG-07 piège : Loaded boîte {numero}, Show imbriqué…");
+                MessageBoxResult imbrique = MessageBoxCustom.Show(null, "imbriquée", "MSG-07", MessageBoxButton.OK,
                     MessageBoxImage.None, MessageBoxResult.None, MessageBoxOptions.None, Configurer);
+                ctx.Journal($"MSG-07 piège : Show imbriqué boîte {numero} rendu {imbrique}, ouvertes={ouvertes}.");
             };
         }
 
         ctx.Etape("MSG-07 : récursion de Show bornée à 16");
         Exception? erreurReponse = null;
-        _ = ctx.Zone.Dispatcher.BeginInvoke(new Action(async () =>
+        Task repondeur = ctx.Zone.Dispatcher.InvokeAsync(async () =>
         {
             try
             {
+                // Journal 282 : laisser la chaîne Loaded → Show
+                // imbriqué atteindre la borne avant de fermer la
+                // première boîte (fermer l'externe d'abord coupait
+                // la récursion à 1). Borné : 40 × 50 ms, puis on
+                // ferme ce qui est là et l'assertion juge.
+                for (int i = 0; i < 40 && ouvertes < 16; i++)
+                {
+                    await Task.Delay(50);
+                    await MsgAide.PomperLegerAsync(ctx);
+                }
+                ctx.Journal($"MSG-07 piège : répondeur commence les fermetures, ouvertes={ouvertes}.");
                 for (int i = 0; i < 40; i++)
                 {
                     MessageBoxCustom? boite = await MsgAide.AttendreBoiteAsync(ctx);
                     if (boite == null) break;
-                    await ctx.PomperAsync();
+                    await MsgAide.PomperLegerAsync(ctx);
                     MsgAide.InvoquerBouton(ctx, boite, MessageBoxResult.OK);
-                    await ctx.AttendreAsync(50);
+                    await Task.Delay(50); await MsgAide.PomperLegerAsync(ctx);
                 }
             }
             catch (Exception ex) { erreurReponse = ex; }
-            finally { MsgAide.FermerToutes(); }
-        }), DispatcherPriority.Background);
+            finally
+            {
+                try { await MsgAide.PomperLegerAsync(ctx); } catch { /* au mieux */ }
+                MsgAide.FermerToutes();
+            }
+        }, DispatcherPriority.Background).Task.Unwrap();
 
         MessageBoxResult r = MessageBoxCustom.Show(null, "externe", "MSG-07", MessageBoxButton.OK,
             MessageBoxImage.None, MessageBoxResult.None, MessageBoxOptions.None, Configurer);
-        await ctx.PomperAsync();
+        await Task.WhenAny(repondeur, Task.Delay(5000));
+        await MsgAide.PomperLegerAsync(ctx);
         if (erreurReponse != null)
             throw erreurReponse is AnomalieException a ? a : new AnomalieException($"Répondeur MSG-07 : {erreurReponse.Message}");
         ctx.Journal($"MSG-07 : boîtes créées = {ouvertes} (borne 16 attendue).");
@@ -633,11 +697,11 @@ public sealed class Msg08CtrlC : ScenarioBase
                 async boite =>
                 {
                     boite.Activate();
-                    await ctx.PomperAsync();
+                    await MsgAide.PomperLegerAsync(ctx);
                     ctx.Verifier(boite.IsActive, "La boîte n'est pas au premier plan (SendInput irait ailleurs).");
                     SendInput(4, new[] { Touche(0x11, false), Touche(0x43, false), Touche(0x43, true), Touche(0x11, true) },
                         Marshal.SizeOf<Input>());
-                    await ctx.AttendreAsync(300);
+                    await Task.Delay(300); await MsgAide.PomperLegerAsync(ctx);
                     string copie = "";
                     try { copie = Clipboard.GetText(); } catch { /* relu ci-dessous */ }
                     ctx.Journal($"MSG-08 : presse-papiers = [{copie.Replace("\r", "\\r").Replace("\n", "\\n")}]");
@@ -683,7 +747,7 @@ public sealed class Msg09Rtl : ScenarioBase
                 MessageBoxImage.None, MessageBoxResult.None, MessageBoxOptions.RightAlign),
             async boite =>
             {
-                await ctx.PomperAsync();
+                await MsgAide.PomperLegerAsync(ctx);
                 TextBlock? texte = MsgAide.Partie<TextBlock>(boite, "PART_MessageText");
                 Grid? racine = MsgAide.Partie<Grid>(boite, "PART_Root");
                 ctx.Verifier(texte != null && texte.TextAlignment == TextAlignment.Right,
@@ -699,7 +763,7 @@ public sealed class Msg09Rtl : ScenarioBase
                 MessageBoxImage.None, MessageBoxResult.None, MessageBoxOptions.RtlReading),
             async boite =>
             {
-                await ctx.PomperAsync();
+                await MsgAide.PomperLegerAsync(ctx);
                 TextBlock? texte = MsgAide.Partie<TextBlock>(boite, "PART_MessageText");
                 Grid? racine = MsgAide.Partie<Grid>(boite, "PART_Root");
                 ctx.Verifier(racine != null && racine.FlowDirection == FlowDirection.RightToLeft,
@@ -734,7 +798,7 @@ public sealed class Msg10Uia : ScenarioBase
                 MessageBoxImage.Question, MessageBoxResult.None, MessageBoxOptions.None, b => b.UiLanguage = "fr-FR"),
             async boite =>
             {
-                await ctx.PomperAsync();
+                await MsgAide.PomperLegerAsync(ctx);
                 AutomationPeer? peer = UIElementAutomationPeer.CreatePeerForElement(boite);
                 ctx.Verifier(peer != null, "Peer de la boîte absent.");
                 ctx.VerifierEgal("Titre UIA", peer!.GetName(), "Nom UIA de la boîte (= titre)");
@@ -813,7 +877,7 @@ public sealed class Msg11ArgumentsHostiles : ScenarioBase
                 _ => throw new InvalidOperationException("rappel hostile MSG-11")),
             async boite =>
             {
-                await ctx.PomperAsync();
+                await MsgAide.PomperLegerAsync(ctx);
                 ctx.Verifier(boite.IsLoaded, "La boîte ne s'est pas affichée malgré le rappel hostile.");
                 MsgAide.InvoquerBouton(ctx, boite, MessageBoxResult.Cancel);
             });
@@ -850,7 +914,7 @@ public sealed class Msg12IconesPinceaux : ScenarioBase
                 () => MessageBoxCustom.Show($"Icône {icone}", "MSG-12", MessageBoxButton.OK, icone),
                 async boite =>
                 {
-                    await ctx.PomperAsync();
+                    await MsgAide.PomperLegerAsync(ctx);
                     Grid? hote = MsgAide.Partie<Grid>(boite, "PART_IconHost");
                     ctx.Verifier(hote != null, "PART_IconHost absent.");
                     if (icone == MessageBoxImage.None)
@@ -878,7 +942,7 @@ public sealed class Msg12IconesPinceaux : ScenarioBase
                 }),
             async boite =>
             {
-                await ctx.PomperAsync();
+                await MsgAide.PomperLegerAsync(ctx);
                 Border? fond = MsgAide.Descendants<Border>(boite).FirstOrDefault();
                 ctx.Verifier(fond?.Background is SolidColorBrush fb && fb.Color == Colors.Red,
                     $"Fond surchargé non appliqué : {fond?.Background}.");

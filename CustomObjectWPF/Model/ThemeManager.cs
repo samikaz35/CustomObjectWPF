@@ -649,6 +649,15 @@ public static class ThemeManager
     // déchirés entre deux bascules).
     private static readonly object _verrouApply = new();
     private static bool _emissionEnCours;
+    // Journal 282 (THC-04) : bascule en cours d'émission
+    // (Changing puis Changed). La déduplication réentrante
+    // compare à CETTE bascule, pas à Current : pendant
+    // ThemeChanging, Current vaut encore l'ancien thème, donc
+    // comparer à Current avalait exactement la demande
+    // ping-pong de retour à l'ancien thème (2 événements au
+    // lieu de la borne 100). Pendant ThemeChanged, la bascule
+    // en cours == Current : comportement inchangé.
+    private static (Theme Theme, string? Nom)? _basculeEnCours;
     private static readonly Queue<(Theme Theme, string? Nom, bool Vetoable)> _fileReentrance = new();
     private const int BorneReentrance = 100;
 
@@ -671,8 +680,10 @@ public static class ThemeManager
         {
             if (_emissionEnCours)
             {
-                if (ReferenceEquals(Current, theme)
-                    && string.Equals(name, CurrentName, StringComparison.OrdinalIgnoreCase))
+                Theme? themeEnCours = _basculeEnCours?.Theme ?? Current;
+                string? nomEnCours = _basculeEnCours?.Nom ?? CurrentName;
+                if (ReferenceEquals(themeEnCours, theme)
+                    && string.Equals(name, nomEnCours, StringComparison.OrdinalIgnoreCase))
                     return true;
                 _fileReentrance.Enqueue((theme, name, vetoable));
                 return true;
@@ -688,6 +699,7 @@ public static class ThemeManager
             int bascules = 0;
             while (true)
             {
+                lock (_verrouApply) { _basculeEnCours = (courant.Theme, courant.Nom); }
                 // ThemeChanging (nouveau v61) : avant
                 // l'installation, seulement sur les bascules
                 // vetoables (ApplyTheme publics). Veto ou
@@ -754,6 +766,7 @@ public static class ThemeManager
             lock (_verrouApply)
             {
                 _emissionEnCours = false;
+                _basculeEnCours = null;
                 _fileReentrance.Clear();
             }
         }

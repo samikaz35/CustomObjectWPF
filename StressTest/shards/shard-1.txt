@@ -1,4 +1,4 @@
-# Shard 1/4 — 97 scénarios (dénominateur 388, push 244 MSGTHEME)
+# Shard 1/4 — 97 scénarios (dénominateur 388, push 248 lot correctif journal 282)
 # Un ID par ligne ; l'ordre d'exécution suit le registre.
 UIA-02
 UIA-06
