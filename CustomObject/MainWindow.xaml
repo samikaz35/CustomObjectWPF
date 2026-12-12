@@ -1423,6 +1423,85 @@
                             <TextBoxCustom Watermark="jean@email.com" InputMask="[^@\s]+@[^@\s]+\.[^@\s]+" ErrorMessage="Ce courriel n'a pas l'air valide" Width="320" MinHeight="42" FontSize="16" />
                         </StackPanel>
                     </Border>
+<!-- IMPL-VALIDATION début -->
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ValidationState + ValidationMessage (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le verdict de TON application, affiché comme un formulaire HTML : bordure rouge + message sous le champ. ValidationState null (défaut) = validation éteinte, aucun espace. Dès qu'un état est posé (Normal, Error ou Success), l'espace du message est réservé immédiatement et ne change plus de hauteur : rien ne saute, les champs en dessous ne bougent pas. La librairie ne décide jamais à ta place : « champ requis », c'est ton code qui pose Error. Essaie : laisse le champ vide et clique « Valider », puis tape un nom et revalide." Style="{StaticResource Description}" />
+                            <TextBoxCustom x:Name="champValidationDemo" Watermark="Ton nom" ValidationState="Normal" Width="320" MinHeight="42" FontSize="16" />
+                            <Button Content="Valider" Click="ValiderDemo_Click" Width="160" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ValidationState = Success, avec et sans message (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Success = bordure verte, avec un message « ✓ » ou bordure seule si ValidationMessage est vide. En bas, l'état Normal armé : l'espace du message est réservé (fond teinté juste pour le rendre visible dans cette carte ; en vrai, il est transparent) — c'est lui qui empêche le saut quand l'erreur arrive." Style="{StaticResource Description}" />
+                            <TextBoxCustom Text="jean@email.com" ValidationState="Success" ValidationMessage="Courriel accepté" Width="320" MinHeight="42" FontSize="16" />
+                            <TextBoxCustom Text="jean@email.com" ValidationState="Success" Width="320" MinHeight="42" FontSize="16" Margin="0,8,0,0" />
+                            <Border Background="#FFF0F0F0" CornerRadius="8" Padding="6" Margin="0,8,0,0" HorizontalAlignment="Left">
+                                <TextBoxCustom Watermark="Normal armé : espace réservé" ValidationState="Normal" Width="320" MinHeight="42" FontSize="16" />
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ValidationMessageLines (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="La hauteur réservée, en lignes : 1 par défaut, bornée entre 1 et 5. Un message plus long est tronqué avec « … », il ne fait jamais grandir le champ. En haut, le même long message avec 1 ligne ; en bas, avec 3 lignes (la réserve de 3 lignes existe dès le départ)." Style="{StaticResource Description}" />
+                            <TextBoxCustom Text="abc" ValidationState="Error" ValidationMessage="Ce message est volontairement très long : il explique en détail pourquoi la valeur est refusée, avec des exemples, des précisions et encore du texte pour déborder." ValidationMessageLines="1" Width="320" MinHeight="42" FontSize="16" />
+                            <TextBoxCustom Text="abc" ValidationState="Error" ValidationMessage="Ce message est volontairement très long : il explique en détail pourquoi la valeur est refusée, avec des exemples, des précisions et encore du texte pour déborder." ValidationMessageLines="3" Width="320" MinHeight="42" FontSize="16" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ValidationErrorBrush / ValidationSuccessBrush / ValidationMessageForeground (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Tes couleurs à toi : orange pour l'erreur, bleu pour le succès, et une couleur de texte de message séparée. Sans rien poser, les défauts sont le rouge classique #FFE53935 et le vert #FF43A047, gelés — la librairie ne branche pas les couleurs au thème toute seule. Si tu veux suivre le thème, lie toi-même {DynamicResource ThemeError} sur ValidationErrorBrush." Style="{StaticResource Description}" />
+                            <TextBoxCustom Text="abc" ValidationState="Error" ValidationMessage="Erreur en orange maison" ValidationErrorBrush="DarkOrange" Width="320" MinHeight="42" FontSize="16" />
+                            <TextBoxCustom Text="abc" ValidationState="Success" ValidationMessage="Succès en bleu maison, texte violet" ValidationSuccessBrush="RoyalBlue" ValidationMessageForeground="Purple" Width="320" MinHeight="42" FontSize="16" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ShowValidationIcon + ValidationMessagePosition (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le glyphe « ⚠ » / « ✓ » devant le message (vrai par défaut : la couleur seule ne suffit pas, daltonisme et impression noir et blanc). ShowValidationIcon=False le retire. ValidationMessagePosition=Above met le message au-dessus du champ au lieu d'en dessous ; la hauteur réservée est la même." Style="{StaticResource Description}" />
+                            <TextBoxCustom Text="abc" ValidationState="Error" ValidationMessage="Sans glyphe" ShowValidationIcon="False" Width="320" MinHeight="42" FontSize="16" />
+                            <TextBoxCustom Text="abc" ValidationState="Error" ValidationMessage="Message au-dessus du champ" ValidationMessagePosition="Above" Width="320" MinHeight="42" FontSize="16" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="InputMask + ValidationState : l'erreur interne gagne (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le masque (règle interne) et ton verdict vivent ensemble dans EffectiveValidationState, en lecture seule. Clique « Forcer Success » pendant que le téléphone est invalide : l'erreur du masque gagne quand même — on ne peut pas verdir un champ que son propre masque refuse. Tape un vrai numéro, puis force Success : là, ça passe au vert. EffectiveValidationState sert par exemple à activer un bouton « Envoyer » seulement quand aucun champ n'est en Error." Style="{StaticResource Description}" />
+                            <TextBoxCustom x:Name="champMasqueValidationDemo" Text="abc" InputMask="\d{3}-\d{3}-\d{4}" ErrorMessage="Format : 514-555-1234" Width="320" MinHeight="42" FontSize="16" />
+                            <Button Content="Forcer Success" Click="ForcerSuccessDemo_Click" Width="180" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                            <TextBlock x:Name="txtEffectifDemo" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Formulaire complet (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Cinq champs, cinq règles — toutes dans le code de cette page, aucune dans la librairie : nom requis, courriel au format du masque, âge sans négatifs (la librairie accepte la valeur, la page la refuse), pays requis, date pas dans le passé. Le bouton « Envoyer » s'active seulement quand aucun EffectiveValidationState n'est Error. Clique « Envoyer » avec des erreurs : le focus part sur le premier champ fautif — c'est la page qui décide, la librairie ne vole jamais le focus." Style="{StaticResource Description}" />
+                            <TextBlock Text="Nom (requis)" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,4,0,2" />
+                            <TextBoxCustom x:Name="formNom" Watermark="Ton nom" ValidationState="Normal" TextChanged="Formulaire_Change" Width="320" MinHeight="42" FontSize="16" />
+                            <TextBlock Text="Courriel (masque)" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,2" />
+                            <TextBoxCustom x:Name="formCourriel" Watermark="jean@email.com" InputMask="[^@\s]+@[^@\s]+\.[^@\s]+" ErrorMessage="Ce courriel n'a pas l'air valide" TextChanged="Formulaire_Change" Width="320" MinHeight="42" FontSize="16" />
+                            <TextBlock Text="Âge (négatifs refusés par la page)" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,2" />
+                            <NumericUpDownCustom x:Name="formAge" Value="0" ValidationState="Normal" ValueChanged="Formulaire_Change" Width="320" MinHeight="42" FontSize="16" />
+                            <TextBlock Text="Pays (requis)" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,2" />
+                            <ComboBoxCustom x:Name="formPays" ValidationState="Normal" Loaded="FormPays_Loaded" SelectionChanged="Formulaire_Change" Width="320" MinHeight="42" FontSize="16" />
+                            <TextBlock Text="Date de rendez-vous (pas dans le passé)" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,2" />
+                            <DatePickerCustom x:Name="formDate" ValidationState="Normal" SelectedDateChanged="Formulaire_Change" Width="320" MinHeight="42" FontSize="16" />
+                            <Button x:Name="btnEnvoyerForm" Content="Envoyer" Click="EnvoyerForm_Click" Width="180" Height="34" HorizontalAlignment="Left" Margin="0,12,0,0" />
+                            <TextBlock x:Name="txtFormResultat" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel FlowDirection="RightToLeft">
+                            <TextBlock Text="Validation en RTL (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le même champ en FlowDirection=RightToLeft : le message et son glyphe partent de la droite, la hauteur réservée est identique. Rien à coder de spécial, l'alignement suit la direction du texte." Style="{StaticResource Description}" />
+                            <TextBoxCustom Text="abc" ValidationState="Error" ValidationMessage="Message en RTL" Width="320" MinHeight="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+                    <!-- IMPL-VALIDATION fin -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
@@ -1486,6 +1565,15 @@
                             <TextBlock x:Name="txtRegexBoxResultat" Text="Tape un mot de passe puis clique sur Vérifier." FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,10,0,0" />
                         </StackPanel>
                     </Border>
+<!-- IMPL-VALIDATION début -->
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="CustomRegex enfin visible + ValidationState (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Avant la v61, CustomRegex calculait IsValid mais rien ne s'affichait : l'utilisateur ne voyait pas l'erreur. Maintenant le verdict du regex passe par le mécanisme de validation partagé : bordure rouge + message sous le champ, espace réservé dès que le regex est posé (aucun saut). Ici, chiffres seulement : tape des lettres. Le message ne contient jamais le mot de passe." Style="{StaticResource Description}" />
+                            <PasswordBoxCustom Watermark="Chiffres seulement" CustomRegex="[0-9]+" Width="320" MinHeight="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+                    <!-- IMPL-VALIDATION fin -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
@@ -2119,6 +2207,15 @@
                             <NumericUpDownCustom Value="25" Suffix="kg" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
+<!-- IMPL-VALIDATION début -->
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ValidationState : « pas de négatifs » (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le principe en exemple : la librairie accepte la valeur négative (elle n'impose aucune règle), et c'est le code de cette page qui pose Error avec son message. Descends sous zéro avec les flèches ou tape -5 : bordure rouge, sans que rien ne saute. Remonte à zéro ou plus : l'erreur disparaît." Style="{StaticResource Description}" />
+                            <NumericUpDownCustom x:Name="nombreValidationDemo" Value="0" ValidationState="Normal" ValueChanged="NombreValidationDemo_ValueChanged" Width="320" MinHeight="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+                    <!-- IMPL-VALIDATION fin -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
@@ -2297,6 +2394,15 @@
                             <TextBlock x:Name="txtRefusCombo" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
+<!-- IMPL-VALIDATION début -->
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ValidationState : sélection requise (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="« Choisis un pays » tant que rien n'est sélectionné : c'est la page qui pose Error, la librairie affiche. Choisis un pays : Success. L'espace du message est réservé dès le départ, la page ne saute pas quand l'erreur apparaît ou disparaît." Style="{StaticResource Description}" />
+                            <ComboBoxCustom x:Name="comboValidationDemo" ValidationState="Error" ValidationMessage="Choisis un pays" Loaded="ComboValidationDemo_Loaded" SelectionChanged="ComboValidationDemo_SelectionChanged" Width="320" MinHeight="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+                    <!-- IMPL-VALIDATION fin -->
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
@@ -2727,6 +2833,15 @@
                             </StackPanel>
                         </StackPanel>
                     </Border>
+<!-- IMPL-VALIDATION début -->
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ValidationState : date passée refusée (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="La page refuse les dates dans le passé : choisis hier dans le calendrier, bordure rouge + message sous le champ (hors du popup, bien sûr). Choisis demain : Success. La librairie, elle, accepte toutes les dates — la règle vit dans ton code." Style="{StaticResource Description}" />
+                            <DatePickerCustom x:Name="dateValidationDemo" ValidationState="Normal" SelectedDateChanged="DateValidationDemo_SelectedDateChanged" Width="320" MinHeight="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+                    <!-- IMPL-VALIDATION fin -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />

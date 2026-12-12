@@ -3072,7 +3072,7 @@ internal static class UiaHelper
             // aucun peer : on écarte la branche entière,
             // sans descendre (le texte de pastille est
             // dans son sous-arbre).
-            if (peer is BadgeBorderAutomationPeer or BadgeTextAutomationPeer) continue;
+            if (peer is BadgeBorderAutomationPeer or BadgeTextAutomationPeer or ValidationTextAutomationPeer) continue;
             if (peer != null) peers.Add(peer);
             else Collecter(enfant, peers);
         }
@@ -3099,7 +3099,7 @@ internal static class UiaHelper
         if (enfants == null) return new List<AutomationPeer>();
         try
         {
-            enfants.RemoveAll(peer => peer is BadgeBorderAutomationPeer or BadgeTextAutomationPeer);
+            enfants.RemoveAll(peer => peer is BadgeBorderAutomationPeer or BadgeTextAutomationPeer or ValidationTextAutomationPeer);
         }
         catch
         {

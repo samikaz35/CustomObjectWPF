@@ -186,6 +186,23 @@ namespace Vitrine
             Ajouter("Hover", "HoverBackground", "HoverBorderBrush", "ButtonHoverBackground", "ItemHoverBackground", "BorderHover", "HeaderHoverBackground", "HoverBrush", "ShowButtonsOnHover", "RevealOnHover", "PresetSwatchHoverBorderBrush", "SuggestionHoverBackground", "ToolbarButtonHoverBackground", "ScrollBarHoverBrush");
             Ajouter("Scrollbar", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
             Ajouter("Generator", "XAML", "C#", "Properties", "Editor");
+            // IMPL-VALIDATION début
+            foreach (string controleValidation in new[]
+            {
+                "TextBoxCustom", "PasswordBoxCustom", "PasswordRevealCustom", "NumericUpDownCustom",
+                "ComboBoxCustom", "DatePickerCustom", "TimePickerCustom", "AutoCompleteBoxCustom",
+                "SearchBoxCustom", "FilePickerCustom", "TagBoxCustom"
+            })
+            {
+                foreach (string proprieteValidation in new[]
+                {
+                    "ValidationState", "ValidationMessage", "EffectiveValidationState",
+                    "ValidationMessagePosition", "ValidationMessageLines", "ValidationErrorBrush",
+                    "ValidationSuccessBrush", "ValidationMessageForeground", "ShowValidationIcon"
+                })
+                    index.Add(new EntreeRecherche(controleValidation, proprieteValidation));
+            }
+            // IMPL-VALIDATION fin
             return index;
         }
 
@@ -5029,6 +5046,176 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             "7wRRiWnI7jvg3WBWt4fK43X9uSeOJR5PhBCBV8vwlF36kzwKq4SUFxioeo5YjbZ5g9NBS9hOQAclYkk3iAC1hd5WQCkYCVsLKGWy" +
             "zxeUwfYCSrEd1h7LKf9dcvH3AgghhBBCCJnzBeGkBg4KruUmAAAAAElFTkSuQmCC";
 
+        // IMPL-VALIDATION début
+        // ValidationState (v61) : les règles vivent ici, dans la
+        // page — la librairie affiche seulement le verdict posé.
+        private void ValiderDemo_Click(object sender, RoutedEventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(champValidationDemo.Text))
+            {
+                champValidationDemo.ValidationState = ValidationState.Error;
+                champValidationDemo.ValidationMessage = "Ce champ est requis";
+            }
+            else
+            {
+                champValidationDemo.ValidationState = ValidationState.Success;
+                champValidationDemo.ValidationMessage = "Nom accepté";
+            }
+        }
+
+        private void ForcerSuccessDemo_Click(object sender, RoutedEventArgs e)
+        {
+            champMasqueValidationDemo.ValidationState = ValidationState.Success;
+            champMasqueValidationDemo.ValidationMessage = "Success forcé par la page";
+            txtEffectifDemo.Text = "EffectiveValidationState relu : " + champMasqueValidationDemo.EffectiveValidationState
+                + (champMasqueValidationDemo.IsValid ? " (masque satisfait)" : " (le masque refuse : Error interne gagne)");
+        }
+
+        private void NombreValidationDemo_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (e.NewValue < 0)
+            {
+                nombreValidationDemo.ValidationState = ValidationState.Error;
+                nombreValidationDemo.ValidationMessage = "Les négatifs ne sont pas acceptés ici";
+            }
+            else
+            {
+                nombreValidationDemo.ValidationState = ValidationState.Success;
+                nombreValidationDemo.ValidationMessage = "Valeur acceptée";
+            }
+        }
+
+        private void ComboValidationDemo_Loaded(object sender, RoutedEventArgs e)
+        {
+            if (comboValidationDemo.ItemsSource == null)
+                comboValidationDemo.ItemsSource = new[] { "Canada", "France", "Belgique", "Suisse" };
+        }
+
+        private void ComboValidationDemo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (comboValidationDemo.SelectedItem == null)
+            {
+                comboValidationDemo.ValidationState = ValidationState.Error;
+                comboValidationDemo.ValidationMessage = "Choisis un pays";
+            }
+            else
+            {
+                comboValidationDemo.ValidationState = ValidationState.Success;
+                comboValidationDemo.ValidationMessage = "Pays choisi : " + comboValidationDemo.SelectedItem;
+            }
+        }
+
+        private void DateValidationDemo_SelectedDateChanged(object sender, RoutedPropertyChangedEventArgs<DateTime?> e)
+        {
+            if (e.NewValue == null)
+            {
+                dateValidationDemo.ValidationState = ValidationState.Normal;
+                dateValidationDemo.ValidationMessage = null;
+            }
+            else if (e.NewValue.Value.Date < DateTime.Today)
+            {
+                dateValidationDemo.ValidationState = ValidationState.Error;
+                dateValidationDemo.ValidationMessage = "Cette date est dans le passé";
+            }
+            else
+            {
+                dateValidationDemo.ValidationState = ValidationState.Success;
+                dateValidationDemo.ValidationMessage = "Date acceptée";
+            }
+        }
+
+        private void FormPays_Loaded(object sender, RoutedEventArgs e)
+        {
+            if (formPays.ItemsSource == null)
+                formPays.ItemsSource = new[] { "Canada", "France", "Belgique", "Suisse" };
+            ValiderFormulaire();
+        }
+
+        private void Formulaire_Change(object sender, RoutedEventArgs e) => ValiderFormulaire();
+
+        // Les cinq règles du formulaire, toutes côté page. Le
+        // bouton Envoyer suit les EffectiveValidationState.
+        private void ValiderFormulaire()
+        {
+            if (formNom == null || btnEnvoyerForm == null) return;
+            formNom.ValidationState = string.IsNullOrWhiteSpace(formNom.Text) ? ValidationState.Error : ValidationState.Success;
+            formNom.ValidationMessage = string.IsNullOrWhiteSpace(formNom.Text) ? "Ce champ est requis" : "Nom accepté";
+            // Courriel : requis (règle de la page) + format du masque interne.
+            if (string.IsNullOrWhiteSpace(formCourriel.Text))
+            {
+                formCourriel.ValidationState = ValidationState.Error;
+                formCourriel.ValidationMessage = "Ce champ est requis";
+            }
+            else
+            {
+                formCourriel.ValidationState = null;
+                formCourriel.ValidationMessage = null;
+            }
+            if (formAge.Value < 0)
+            {
+                formAge.ValidationState = ValidationState.Error;
+                formAge.ValidationMessage = "Les négatifs ne sont pas acceptés ici";
+            }
+            else
+            {
+                formAge.ValidationState = ValidationState.Success;
+                formAge.ValidationMessage = "Âge accepté";
+            }
+            if (formPays.SelectedItem == null)
+            {
+                formPays.ValidationState = ValidationState.Error;
+                formPays.ValidationMessage = "Choisis un pays";
+            }
+            else
+            {
+                formPays.ValidationState = ValidationState.Success;
+                formPays.ValidationMessage = "Pays choisi : " + formPays.SelectedItem;
+            }
+            if (formDate.SelectedDate == null)
+            {
+                formDate.ValidationState = ValidationState.Error;
+                formDate.ValidationMessage = "Choisis une date";
+            }
+            else if (formDate.SelectedDate.Value.Date < DateTime.Today)
+            {
+                formDate.ValidationState = ValidationState.Error;
+                formDate.ValidationMessage = "Cette date est dans le passé";
+            }
+            else
+            {
+                formDate.ValidationState = ValidationState.Success;
+                formDate.ValidationMessage = "Date acceptée";
+            }
+            bool toutValide = formNom.EffectiveValidationState != ValidationState.Error
+                && formCourriel.EffectiveValidationState != ValidationState.Error
+                && formAge.EffectiveValidationState != ValidationState.Error
+                && formPays.EffectiveValidationState != ValidationState.Error
+                && formDate.EffectiveValidationState != ValidationState.Error;
+            btnEnvoyerForm.IsEnabled = toutValide;
+        }
+
+        private void EnvoyerForm_Click(object sender, RoutedEventArgs e)
+        {
+            ValiderFormulaire();
+            Control? fautif = null;
+            if (formNom.EffectiveValidationState == ValidationState.Error) fautif = formNom;
+            else if (formCourriel.EffectiveValidationState == ValidationState.Error) fautif = formCourriel;
+            else if (formAge.EffectiveValidationState == ValidationState.Error) fautif = formAge;
+            else if (formPays.EffectiveValidationState == ValidationState.Error) fautif = formPays;
+            else if (formDate.EffectiveValidationState == ValidationState.Error) fautif = formDate;
+            if (fautif != null)
+            {
+                // Recette app : envoyer le focus au premier champ
+                // fautif. La librairie ne le fait jamais seule.
+                txtFormResultat.Text = "Formulaire refusé : corrige le champ en rouge.";
+                fautif.Focus();
+            }
+            else
+            {
+                txtFormResultat.Text = "Formulaire envoyé. Merci " + formNom.Text + " !";
+            }
+        }
+        // IMPL-VALIDATION fin
 
         #endregion
 

@@ -21,8 +21,8 @@
                               exact, sinon le champ reste vide)
            PART_ClearButton : Button X (taille/visibilité en code)
            PART_ClearImage  : Image du X (teintée en code)
-           PART_ErrorText   : TextBlock du message d'erreur (texte
-                              posé en code par ValidateText)
+           PART_ErrorText   : TextBlock du message de validation
+                              (rangée réservée, rendu par ValidationHelper)
            PART_ClearButtonBorder : Border du sous-template du
                               bouton X (fond de survol en code) -->
 
@@ -51,12 +51,18 @@
                             </Border>
                         </ControlTemplate>
                     </ControlTemplate.Resources>
+                    <!-- Validation (v61) : grille à 3 rangées (message /
+                         champ / message). La rangée du message garde sa
+                         hauteur dès que la validation est posée (état non
+                         null ou InputMask actif) : aucun saut de layout,
+                         fini le Collapsed -> Visible historique. -->
                     <Grid>
                         <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
-                        <Grid x:Name="PART_FieldGrid">
+                        <Grid x:Name="PART_FieldGrid" Grid.Row="1">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
@@ -95,19 +101,30 @@
                                        Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                             </Button>
                         </Grid>
-                        <TextBlock x:Name="PART_ErrorText" Grid.Row="1" Margin="8,2,8,0"
-                                   Visibility="Collapsed" IsHitTestVisible="False" TextWrapping="Wrap"
-                                   FontSize="{TemplateBinding FontSize}">
-                            <TextBlock.Foreground>
-                                <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
-                                    <Binding Path="ErrorForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
-                                    <Binding Source="{x:Static Brushes.Red}"/>
-                                </MultiBinding>
-                            </TextBlock.Foreground>
-                        </TextBlock>
+                        <!-- Message de validation : hauteur réservée, texte,
+                             pinceau et visibilité posés en code par
+                             ValidationHelper (Hidden = place gardée). Peer
+                             Raw-only : le HelpText du champ porte le message. -->
+                        <local:ValidationTextBlock x:Name="PART_ErrorText" Grid.Row="2" Margin="8,2,8,0"
+                                                   Visibility="Collapsed" IsHitTestVisible="False" TextWrapping="Wrap"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   FontSize="{TemplateBinding FontSize}"/>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <!-- Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie. -->
+                        <!-- Validation (v61) : bordure de succès. Avant le
+                             trigger focus : le focus clavier gagne sur le
+                             vert (confirmation douce). -->
+                        <Trigger Property="EffectiveValidationState" Value="Success">
+                            <Setter TargetName="PART_GlowBorder" Property="BorderBrush">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="ValidationSuccessBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Source="{x:Static local:ValidationHelper.DefaultSuccessBrush}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
                             <Setter TargetName="PART_GlowBorder" Property="BorderBrush">
                                 <Setter.Value>
@@ -139,19 +156,28 @@
                                 </Setter.Value>
                             </Setter>
                         </Trigger>
-                        <!-- Message d'erreur : invalide ET ShowErrorMessage. -->
-                        <MultiTrigger>
-                            <MultiTrigger.Conditions>
-                                <Condition Property="IsValid" Value="False"/>
-                                <Condition Property="ShowErrorMessage" Value="True"/>
-                            </MultiTrigger.Conditions>
-                            <Setter TargetName="PART_ErrorText" Property="Visibility" Value="Visible"/>
-                        </MultiTrigger>
                         <!-- Champ vide : le texte d'aide apparaît. -->
                         <Trigger Property="Text" Value="">
                             <Setter TargetName="PART_Watermark" Property="Visibility" Value="Visible"/>
                         </Trigger>
                         <!-- Désactivé : champ estompé. -->
+                        <!-- Validation (v61) : bordure d'erreur effective
+                             (verdict de l'app ou masque invalide). Chaîne :
+                             ValidationErrorBrush, sinon ErrorBorderBrush
+                             hérité, sinon rouge classique gelé. Après le
+                             trigger IsValid (qui garde l'épaisseur héritée) :
+                             ce pinceau gagne. -->
+                        <Trigger Property="EffectiveValidationState" Value="Error">
+                            <Setter TargetName="PART_GlowBorder" Property="BorderBrush">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="ValidationErrorBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="ErrorBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Source="{x:Static local:ValidationHelper.DefaultErrorBrush}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="PART_FieldGrid" Property="Opacity" Value="0.5"/>
                         </Trigger>

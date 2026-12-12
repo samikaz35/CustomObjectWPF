@@ -78,7 +78,10 @@ public sealed class ScenarioRunner
         // v61 RTB : liens hostiles (schémas, handlers qui
         // lèvent, URI piégées) — filet Dispatcher 0 exigé.
         "LNK-03", "LNK-04", "LNK-06", "LNK-07", "LNK-09",
-        "LNK-10", "LNK-15", "LNK-18"
+        "LNK-10", "LNK-15", "LNK-18",
+        // v61 VALIDATION : messages/valeurs hostiles,
+        // bascules en masse — filet Dispatcher 0 exigé.
+        "VALSTATE-02", "VALSTATE-03", "VALSTATE-14"
     };
 
     public ScenarioRunner(JournalService journal)

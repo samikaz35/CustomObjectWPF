@@ -44,7 +44,7 @@ namespace CustomObjectWPF.Model;
 [TemplatePart(Name = "PART_ContentHost", Type = typeof(ScrollViewer))]
 [TemplatePart(Name = "PART_ClearButton", Type = typeof(Button))]
 [TemplatePart(Name = "PART_ClearImage", Type = typeof(Image))]
-[TemplatePart(Name = "PART_ErrorText", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_ErrorText", Type = typeof(ValidationTextBlock))]
 public class TextBoxCustom : Controls.TextBox
 {
 
@@ -385,7 +385,7 @@ public class TextBoxCustom : Controls.TextBox
             nameof(ErrorBorderBrush),
             typeof(Brush),
             typeof(TextBoxCustom),
-            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ErrorBorderBrushProperty)));
+            new PropertyMetadata(null, OnValidationPropertyChanged, FreezableHelper.CoercerPour(() => ErrorBorderBrushProperty)));
 
     /// <summary>
     /// Épaisseur de la bordure quand le texte est invalide (nouveau
@@ -412,7 +412,7 @@ public class TextBoxCustom : Controls.TextBox
             nameof(ErrorForeground),
             typeof(Brush),
             typeof(TextBoxCustom),
-            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ErrorForegroundProperty)));
+            new PropertyMetadata(null, OnValidationPropertyChanged, FreezableHelper.CoercerPour(() => ErrorForegroundProperty)));
 
     /// <summary>
     /// Affiche ou non le message d'erreur sous le champ. Vrai par défaut.
@@ -424,7 +424,7 @@ public class TextBoxCustom : Controls.TextBox
             nameof(ShowErrorMessage),
             typeof(bool),
             typeof(TextBoxCustom),
-            new PropertyMetadata(true));
+            new PropertyMetadata(true, OnValidationPropertyChanged));
 
 
     /// <summary>Identifie la propriété de dépendance Neon.</summary>
@@ -450,6 +450,137 @@ public class TextBoxCustom : Controls.TextBox
             typeof(Media.Color),
             typeof(TextBoxCustom),
             new PropertyMetadata(Media.Colors.Cyan, OnNeonPropertyChanged));
+
+    // Validation (nouveau v61) : verdict de l'app + message,
+    // mécanisme partagé ValidationHelper (Common.cs), miroir
+    // du Badge. ValidationState null = éteint (aucun espace) ;
+    // état non null = espace du message alloué immédiatement,
+    // hauteur constante ensuite (aucun saut de layout).
+    /// <summary>
+    /// Verdict de validation posé par l'application : Normal,
+    /// Error ou Success. null (défaut) = validation éteinte :
+    /// aucun espace réservé, aucune bordure spéciale. Dès
+    /// qu'un état non null est posé, l'espace du message est
+    /// alloué immédiatement et ne change plus de hauteur
+    /// entre Normal, Error et Success. La librairie ne
+    /// produit jamais ce verdict : les règles (« champ
+    /// requis », « pas de négatifs ») restent à l'app ; elle
+    /// combine seulement ce verdict avec ses règles internes
+    /// opt-in existantes dans EffectiveValidationState.
+    /// </summary>
+    public static readonly DependencyProperty ValidationStateProperty =
+        DependencyProperty.Register(
+            nameof(ValidationState),
+            typeof(ValidationState?),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(null, OnValidationPropertyChanged, ValidationHelper.CoercerEtat));
+
+    /// <summary>
+    /// Message affiché dans la rangée réservée quand l'état
+    /// effectif est Error ou Success. null ou vide (défaut) =
+    /// bordure seule (sauf message interne du masque/regex en
+    /// Error). Un message plus long que ValidationMessageLines
+    /// lignes est tronqué « … » : la hauteur ne grandit
+    /// jamais. L'affichage est borné à 1 000 caractères
+    /// (la propriété, elle, n'est jamais modifiée).
+    /// </summary>
+    public static readonly DependencyProperty ValidationMessageProperty =
+        DependencyProperty.Register(
+            nameof(ValidationMessage),
+            typeof(string),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(null, OnValidationPropertyChanged));
+
+    /// <summary>
+    /// État réellement rendu : verdict de l'app combiné aux
+    /// règles internes existantes (Error interne gagne sur
+    /// Success de l'app ; un Succès ne vient jamais d'une
+    /// règle interne seule). null = validation éteinte.
+    /// Lecture seule : l'app le lit (ex. bouton « Envoyer »
+    /// actif seulement si aucun champ n'est en Error).
+    /// </summary>
+    private static readonly DependencyPropertyKey EffectiveValidationStatePropertyKey =
+        DependencyProperty.RegisterReadOnly(
+            nameof(EffectiveValidationState),
+            typeof(ValidationState?),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>Identifie la propriété de dépendance EffectiveValidationState.</summary>
+    public static readonly DependencyProperty EffectiveValidationStateProperty =
+        EffectiveValidationStatePropertyKey.DependencyProperty;
+
+    /// <summary>
+    /// Position du message par rapport au champ : Below
+    /// (défaut, sous le champ) ou Above (au-dessus). La
+    /// hauteur réservée est la même dans les deux cas.
+    /// </summary>
+    public static readonly DependencyProperty ValidationMessagePositionProperty =
+        DependencyProperty.Register(
+            nameof(ValidationMessagePosition),
+            typeof(ValidationMessagePosition),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(ValidationMessagePosition.Below, OnValidationPropertyChanged, ValidationHelper.CoercerPosition));
+
+    /// <summary>
+    /// Hauteur réservée du message, en lignes de la police du
+    /// champ. Défaut 1, borné [1, 5] : au-delà, le message
+    /// est tronqué « … », jamais de croissance.
+    /// </summary>
+    public static readonly DependencyProperty ValidationMessageLinesProperty =
+        DependencyProperty.Register(
+            nameof(ValidationMessageLines),
+            typeof(int),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(1, OnValidationPropertyChanged, ValidationHelper.CoercerLignes));
+
+    /// <summary>
+    /// Couleur d'erreur (bordure + message). null (défaut) =
+    /// rouge classique gelé #FFE53935. Aucun câblage
+    /// automatique au thème : pour suivre le thème, lier
+    /// soi-même {DynamicResource ThemeError}.
+    /// </summary>
+    public static readonly DependencyProperty ValidationErrorBrushProperty =
+        DependencyProperty.Register(
+            nameof(ValidationErrorBrush),
+            typeof(Brush),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(null, OnValidationPropertyChanged, FreezableHelper.CoercerPour(() => ValidationErrorBrushProperty)));
+
+    /// <summary>
+    /// Couleur de succès (bordure + message). null (défaut) =
+    /// vert classique gelé #FF43A047. Pour suivre le thème,
+    /// lier soi-même {DynamicResource ThemeSuccess}.
+    /// </summary>
+    public static readonly DependencyProperty ValidationSuccessBrushProperty =
+        DependencyProperty.Register(
+            nameof(ValidationSuccessBrush),
+            typeof(Brush),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(null, OnValidationPropertyChanged, FreezableHelper.CoercerPour(() => ValidationSuccessBrushProperty)));
+
+    /// <summary>
+    /// Couleur du texte du message. null (défaut) = le
+    /// pinceau de l'état effectif (erreur ou succès).
+    /// </summary>
+    public static readonly DependencyProperty ValidationMessageForegroundProperty =
+        DependencyProperty.Register(
+            nameof(ValidationMessageForeground),
+            typeof(Brush),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(null, OnValidationPropertyChanged, FreezableHelper.CoercerPour(() => ValidationMessageForegroundProperty)));
+
+    /// <summary>
+    /// Affiche le glyphe d'état (« ⚠ » en Error, « ✓ » en
+    /// Success) devant le message. Vrai par défaut : la
+    /// couleur seule ne doit pas porter l'information.
+    /// </summary>
+    public static readonly DependencyProperty ShowValidationIconProperty =
+        DependencyProperty.Register(
+            nameof(ShowValidationIcon),
+            typeof(bool),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(true, OnValidationPropertyChanged));
 
     // Badge (pastille sur un coin, comme le Neon) : les 6 DPs sont
     // declares ici, le rendu est factorise dans BadgeHelper (Common.cs).
@@ -623,6 +754,84 @@ public class TextBoxCustom : Controls.TextBox
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
         set => SetValue(BadgeBorderThicknessProperty, value);
+    }
+
+    /// <summary>Verdict de validation de l'app (null = éteint).</summary>
+    [Category("Validation")]
+    [Description("Verdict de validation posé par l'application : Normal, Error ou Success. null = validation éteinte, aucun espace réservé.")]
+    public ValidationState? ValidationState
+    {
+        get => (ValidationState?)GetValue(ValidationStateProperty);
+        set => SetValue(ValidationStateProperty, value);
+    }
+
+    /// <summary>Message affiché quand l'état effectif est Error ou Success.</summary>
+    [Category("Validation")]
+    [Description("Message affiché dans la rangée réservée quand l'état effectif est Error ou Success. null = bordure seule.")]
+    public string? ValidationMessage
+    {
+        get => (string?)GetValue(ValidationMessageProperty);
+        set => SetValue(ValidationMessageProperty, value);
+    }
+
+    /// <summary>État effectif rendu (app + règles internes). Lecture seule.</summary>
+    [Category("Validation")]
+    [Description("État réellement rendu : verdict de l'app combiné aux règles internes. Lecture seule.")]
+    public ValidationState? EffectiveValidationState
+        => (ValidationState?)GetValue(EffectiveValidationStateProperty);
+
+    /// <summary>Position du message (Below par défaut, ou Above).</summary>
+    [Category("Validation")]
+    [Description("Position du message par rapport au champ : Below (défaut) ou Above.")]
+    public ValidationMessagePosition ValidationMessagePosition
+    {
+        get => (ValidationMessagePosition)GetValue(ValidationMessagePositionProperty);
+        set => SetValue(ValidationMessagePositionProperty, value);
+    }
+
+    /// <summary>Hauteur réservée du message, en lignes (1 par défaut, borné [1, 5]).</summary>
+    [Category("Validation")]
+    [Description("Hauteur réservée du message, en lignes de la police du champ. Borné [1, 5], troncature au-delà.")]
+    public int ValidationMessageLines
+    {
+        get => (int)GetValue(ValidationMessageLinesProperty);
+        set => SetValue(ValidationMessageLinesProperty, value);
+    }
+
+    /// <summary>Couleur d'erreur (null = rouge classique #FFE53935).</summary>
+    [Category("Validation")]
+    [Description("Couleur d'erreur (bordure + message). null = rouge classique gelé #FFE53935.")]
+    public Brush? ValidationErrorBrush
+    {
+        get => (Brush?)GetValue(ValidationErrorBrushProperty);
+        set => SetValue(ValidationErrorBrushProperty, value);
+    }
+
+    /// <summary>Couleur de succès (null = vert classique #FF43A047).</summary>
+    [Category("Validation")]
+    [Description("Couleur de succès (bordure + message). null = vert classique gelé #FF43A047.")]
+    public Brush? ValidationSuccessBrush
+    {
+        get => (Brush?)GetValue(ValidationSuccessBrushProperty);
+        set => SetValue(ValidationSuccessBrushProperty, value);
+    }
+
+    /// <summary>Couleur du texte du message (null = pinceau de l'état).</summary>
+    [Category("Validation")]
+    [Description("Couleur du texte du message. null = le pinceau de l'état effectif.")]
+    public Brush? ValidationMessageForeground
+    {
+        get => (Brush?)GetValue(ValidationMessageForegroundProperty);
+        set => SetValue(ValidationMessageForegroundProperty, value);
+    }
+
+    /// <summary>Affiche le glyphe « ⚠ »/« ✓ » devant le message (vrai par défaut).</summary>
+    [Category("Validation")]
+    [Description("Affiche le glyphe d'état devant le message. Vrai par défaut.")]
+    public bool ShowValidationIcon
+    {
+        get => (bool)GetValue(ShowValidationIconProperty);
+        set => SetValue(ShowValidationIconProperty, value);
     }
 
     /// <summary>NeonRadius.</summary>
@@ -935,6 +1144,7 @@ public class TextBoxCustom : Controls.TextBox
         SizeChanged -= OnFieldSizeChanged;
         _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
         _errorTextBlock = GetTemplateChild("PART_ErrorText") as Controls.TextBlock;
+        RefreshValidation();
         _clearButton = GetTemplateChild("PART_ClearButton") as Controls.Button;
         _clearImage = GetTemplateChild("PART_ClearImage") as Controls.Image;
         // Réapplication du template : oublier la bordure de survol
@@ -1077,6 +1287,80 @@ public class TextBoxCustom : Controls.TextBox
         RefreshBadge();
     }
 
+    #region Validation (nouveau v61)
+
+    private static void OnValidationPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is TextBoxCustom control) control.RefreshValidation();
+    }
+
+    // Message de validation effectif servi en HelpText UIA
+    // (borné, sans glyphe), recalculé par RefreshValidation.
+    // Le peer le rend quand l'app n'a pas posé d'aide
+    // (priorité : aide de l'app > message).
+    private string _messageValidationUia = string.Empty;
+
+    /// <summary>Message de validation effectif (pour le peer UIA : HelpText).</summary>
+    internal string MessageValidationUia => _messageValidationUia;
+
+    // Garde de réentrance (même patron que ValidateText de
+    // TextBoxCustom) : poser EffectiveValidationState peut
+    // déclencher un handler consommateur qui repose un état
+    // ou un texte, donc RefreshValidation en pleine passe.
+    // La réentrance devient une passe unique sur l'état
+    // courant, après la passe en cours.
+    private bool _enRefreshValidation;
+    private bool _refreshValidationEnAttente;
+
+    private void RefreshValidation()
+    {
+        if (_enRefreshValidation)
+        {
+            _refreshValidationEnAttente = true;
+            return;
+        }
+        _enRefreshValidation = true;
+        try
+        {
+            do
+            {
+                _refreshValidationEnAttente = false;
+                RefreshValidationUneFois();
+            }
+            while (_refreshValidationEnAttente);
+        }
+        finally
+        {
+            _enRefreshValidation = false;
+        }
+    }
+
+    private void RefreshValidationUneFois()
+    {
+        var (effectif, messageAffiche, messageUia, espaceArme) = ValidationHelper.Calculer(
+            ValidationState, ValidationMessage,
+            regleInterneActive: _maskRegex != null || _maskInvalid,
+            regleInterneInvalide: !IsValid,
+            messageInterne: _dernierMessageErreur,
+            afficherMessageInterne: ShowErrorMessage);
+        ValidationState? ancienEffectif = EffectiveValidationState;
+        string ancienUia = _messageValidationUia;
+        if (ancienEffectif != effectif) SetValue(EffectiveValidationStatePropertyKey, effectif);
+        _messageValidationUia = messageUia == null ? string.Empty : ValidationHelper.TexteUiaValidation(messageUia);
+        Brush pinceau = ValidationHelper.PinceauMessage(
+            effectif, ValidationMessageForeground, ValidationErrorBrush, ValidationSuccessBrush,
+            legacyErrorForeground: ErrorForeground, legacyErrorBorderBrush: ErrorBorderBrush);
+        ValidationHelper.UpdateValidation(
+            _errorTextBlock, this, effectif, messageAffiche, espaceArme,
+            ValidationMessagePosition, ValidationMessageLines, pinceau, ShowValidationIcon);
+        // Notification UIA seulement sur changement du HelpText
+        // effectif (aide de l'app prioritaire) : revalider à
+        // chaque frappe ne spamme pas le lecteur d'écran.
+        if (ancienEffectif != effectif || !string.Equals(ancienUia, _messageValidationUia, StringComparison.Ordinal))
+            ValidationHelper.NotifierUia(this, ancienUia, _messageValidationUia);
+    }
+
+    #endregion
     // Applique le texte, les couleurs et la position (RA6.1 : rien
     // si la pastille n'existe pas encore — le template n'est pas
     // applique, ex. : BadgeText pose avant le chargement ; la pose
@@ -1227,6 +1511,11 @@ public class TextBoxCustom : Controls.TextBox
     {
         FreezableHelper.TransfertHeriteSurChangement(this, e);
         base.OnPropertyChanged(e);
+        // La réserve du message suit la police du champ.
+        if (e.Property == FontSizeProperty || e.Property == FontFamilyProperty
+            || e.Property == FontStyleProperty || e.Property == FontWeightProperty
+            || e.Property == FontStretchProperty)
+            RefreshValidation();
         if (e.Property == LanguageProperty) NommerBoutonEffacerUIA();
         if (e.Property == IsReadOnlyProperty) RefreshClearButton();
         else if (e.Property == PaddingProperty || e.Property == BorderThicknessProperty)
@@ -1503,23 +1792,17 @@ public class TextBoxCustom : Controls.TextBox
         // message ne produit aucun effet visible mais coûte la
         // machinerie DP à chaque caractère.
         bool ancienValid = IsValid;
-        string ancienMessage = _dernierMessageErreur;
         if (ancienValid != valid) SetValue(IsValidPropertyKey, valid);
         _dernierMessageErreur = message;
-        if (_errorTextBlock != null && _errorTextBlock.Text != message)
-            _errorTextBlock.Text = message;
-        // Notification UIA (audit v59, équipe A) : sans elle,
-        // un lecteur d'écran ne savait pas que le message
-        // d'erreur (texte d'aide du peer, repli quand le
-        // champ est invalide) a changé. WPF n'expose pas
-        // IsDataValidForForm aux peers (sources vérifiées) :
-        // le HelpText est le canal.
-        if (ancienValid != valid || ancienMessage != message)
-        {
-            AutomationPeer? peer = UIElementAutomationPeer.FromElement(this);
-            UiaHelper.LeverProprieteConnecteeUia(peer, 
-                AutomationElementIdentifiers.HelpTextProperty, ancienMessage, message);
-        }
+        // Rendu + notification UIA par le mécanisme partagé
+        // (ValidationHelper, v61) : le message passe par la
+        // rangée réservée (fini le saut Collapsed -> Visible)
+        // et le HelpText effectif — aide de l'app prioritaire,
+        // sinon message de validation — n'est notifié que sur
+        // changement réel (ancien canal : WPF n'expose pas
+        // IsDataValidForForm aux peers, le HelpText est le
+        // canal, audit v59 équipe A).
+        RefreshValidation();
     }
 
     #endregion
@@ -1591,8 +1874,13 @@ public class TextBoxCustomAutomationPeer : TextBoxAutomationPeer, IValueProvider
         // l'aide utile pour un lecteur d'écran — avant, l'invalidité
         // n'existait qu'en couleur de bordure et en texte visuel
         // sous le champ, invisibles à UIA.
-        if (string.IsNullOrEmpty(aide) && Owner is TextBoxCustom champ && !champ.IsValid)
-            return champ.MessageErreurActuel;
+        // Message de validation effectif (masque interne et/ou
+        // verdict de l'app) : même canal, priorité inchangée.
+        if (string.IsNullOrEmpty(aide) && Owner is TextBoxCustom champ)
+        {
+            try { return champ.MessageValidationUia; }
+            catch { return string.Empty; }
+        }
         return aide;
     }
 

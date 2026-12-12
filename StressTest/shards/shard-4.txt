@@ -1,4 +1,4 @@
-# Shard 4/4 — 106 scénarios (dénominateur 425, push 254)
+# Shard 4/4 — 110 scénarios (dénominateur 440, push 255 VALIDATION)
 # Un ID par ligne ; l'ordre d'exécution suit le registre.
 UIA-07
 UIA-09
@@ -106,3 +106,7 @@ FMT-05
 FMT-09
 FMT-13
 FMT-17
+VALSTATE-03
+VALSTATE-07
+VALSTATE-11
+VALSTATE-15

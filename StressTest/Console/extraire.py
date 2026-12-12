@@ -1161,29 +1161,22 @@ travail("RegexValidation.g.cs",
     ("methode", "TextBoxCustom.cs", "private void ValiderUneFois()",
      [("private void ValiderUneFois()", "public void ValidateText()"),
       ("bool ancienValid = IsValid;\n"
-       "        string ancienMessage = _dernierMessageErreur;\n"
        "        if (ancienValid != valid) SetValue(IsValidPropertyKey, valid);\n"
        "        _dernierMessageErreur = message;\n"
-       "        if (_errorTextBlock != null && _errorTextBlock.Text != message)\n"
-       "            _errorTextBlock.Text = message;\n"
-       "        // Notification UIA (audit v59, équipe A) : sans elle,\n"
-       "        // un lecteur d'écran ne savait pas que le message\n"
-       "        // d'erreur (texte d'aide du peer, repli quand le\n"
-       "        // champ est invalide) a changé. WPF n'expose pas\n"
-       "        // IsDataValidForForm aux peers (sources vérifiées) :\n"
-       "        // le HelpText est le canal.\n"
-       "        if ((ancienValid != valid || ancienMessage != message)\n"
-       "            && AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged))\n"
-       "        {\n"
-       "            AutomationPeer? peer = UIElementAutomationPeer.FromElement(this);\n"
-       "            peer?.RaisePropertyChangedEvent(\n"
-       "                AutomationElementIdentifiers.HelpTextProperty, ancienMessage, message);\n"
-       "        }",
+       "        // Rendu + notification UIA par le mécanisme partagé\n"
+       "        // (ValidationHelper, v61) : le message passe par la\n"
+       "        // rangée réservée (fini le saut Collapsed -> Visible)\n"
+       "        // et le HelpText effectif — aide de l'app prioritaire,\n"
+       "        // sinon message de validation — n'est notifié que sur\n"
+       "        // changement réel (ancien canal : WPF n'expose pas\n"
+       "        // IsDataValidForForm aux peers, le HelpText est le\n"
+       "        // canal, audit v59 équipe A).\n"
+       "        RefreshValidation();",
        "IsValid = valid;\n        MessageErreur = message;")],
      None,
-     "SetValue(IsValidPropertyKey, valid) -> affectation IsValid ; écriture "
-     "dans le TextBlock d'erreur -> MessageErreur. Logique de décision "
-     "inchangée (timeout v57 -> invalide, dans le corps verbatim).", 4),
+     "SetValue(IsValidPropertyKey, valid) -> affectation IsValid ; "
+     "RefreshValidation (v61, rendu + UIA) -> MessageErreur. Logique de "
+     "décision inchangée (timeout v57 -> invalide, dans le corps verbatim).", 4),
     ("texte", "}\n\n"
               "// Simulateur du couple CompileCustomRegex/ValidateCustomRegex\n"
               "// de PasswordBoxCustom (DP -> propriétés, mêmes noms).\n"
@@ -1197,6 +1190,7 @@ travail("RegexValidation.g.cs",
               "    public bool IsValid { get; private set; } = true;\n"
               "    public bool IsRegexValid { get; private set; } = true;\n"
               "    public string? RegexError { get; private set; }\n"
+              "    public string MessageValidationInterne { get; private set; } = string.Empty;\n"
               "    private Regex? _customRegex;\n"
               "    private bool _customRegexInvalid;\n"
               "    private string? _customRegexError;\n"
@@ -1227,10 +1221,20 @@ travail("RegexValidation.g.cs",
      "verbatim sauf visibilité (Regex v57 ancré strict \\A...\\z, timeout "
      "100 ms, dans ObtenirRegexCustom v59 lot 2C).", 4),
     ("methode", "PasswordBoxCustom.cs", "private void ValidateCustomRegex()",
-     [("private void ValidateCustomRegex()", "public void ValidateCustomRegex()")],
+     [("private void ValidateCustomRegex()", "public void ValidateCustomRegex()"),
+      ("// Rendu de la validité (v61) : jusqu'ici IsValid était\n"
+       "        // calculé mais invisible. Le message interne alimente\n"
+       "        // l'état effectif partagé (bordure + rangée réservée +\n"
+       "        // HelpText) ; il ne contient jamais le mot de passe.\n"
+       "        _messageValidationInterne = IsValid ? string.Empty\n"
+       "            : _customRegexInvalid ? (RegexError ?? \"Masque invalide\") : \"Format invalide\";\n"
+       "        RefreshValidation();",
+       "MessageValidationInterne = IsValid ? string.Empty\n"
+       "            : _customRegexInvalid ? (RegexError ?? \"Masque invalide\") : \"Format invalide\";")],
      None,
      "verbatim sauf visibilité : l'original pose IsValid/IsRegexValid/"
-     "RegexError par leurs wrappers CLR, repris ici comme propriétés.", 4),
+     "RegexError par leurs wrappers CLR, repris ici comme propriétés ; "
+     "le rendu v61 (RefreshValidation) devient MessageValidationInterne.", 4),
     ("texte", "}\n\n"
               "// Même couple, extrait de PasswordRevealCustom (code dupliqué\n"
               "// dans la librairie : extrait séparément pour vérifier les deux).\n"
@@ -1244,6 +1248,7 @@ travail("RegexValidation.g.cs",
               "    public bool IsValid { get; private set; } = true;\n"
               "    public bool IsRegexValid { get; private set; } = true;\n"
               "    public string? RegexError { get; private set; }\n"
+              "    public string MessageValidationInterne { get; private set; } = string.Empty;\n"
               "    private Regex? _customRegex;\n"
               "    private bool _customRegexInvalid;\n"
               "    private string? _customRegexError;\n"
@@ -1274,12 +1279,22 @@ travail("RegexValidation.g.cs",
      "verbatim sauf visibilité (Regex v57 ancré strict \\A...\\z, timeout "
      "100 ms, dans ObtenirRegexCustom v59 lot 2C).", 4),
     ("methode", "PasswordRevealCustom.cs", "private void ValidateCustomRegex()",
-     [("private void ValidateCustomRegex()", "public void ValidateCustomRegex()")],
+     [("private void ValidateCustomRegex()", "public void ValidateCustomRegex()"),
+      ("// Rendu de la validité (v61) : jusqu'ici IsValid était\n"
+       "        // calculé mais invisible. Le message interne alimente\n"
+       "        // l'état effectif partagé (bordure + rangée réservée +\n"
+       "        // HelpText) ; il ne contient jamais le mot de passe.\n"
+       "        _messageValidationInterne = IsValid ? string.Empty\n"
+       "            : _customRegexInvalid ? (RegexError ?? \"Masque invalide\") : \"Format invalide\";\n"
+       "        RefreshValidation();",
+       "MessageValidationInterne = IsValid ? string.Empty\n"
+       "            : _customRegexInvalid ? (RegexError ?? \"Masque invalide\") : \"Format invalide\";")],
      None,
      "verbatim sauf visibilité : l'original décide sur "
      "LongueurMotDePasse et matérialise par "
      "ExtraireMotDePasseTransitoire (v59, lot 3), repris ici "
-     "comme membres du simulateur.", 4),
+     "comme membres du simulateur ; le rendu v61 "
+     "(RefreshValidation) devient MessageValidationInterne.", 4),
     ("texte", "}\n"),
 ])
 
@@ -2191,9 +2206,11 @@ travail("ComboBox.g.cs",
     ("methode", "ComboBoxCustom.cs", "private void RequestItem(object? item, object? oldItem)",
      [("        if (ResynchroniserSiDetache()) oldItem = SelectedItem;\n", "")],
      None, "verbatim sauf scrutation hors arbre retirée (chemin arbre WPF, couvert par VIE-16).", 4),
-    ("methode", "ComboBoxCustom.cs", "private void RequestIndex(int index)",
-     [("        if (index >= 0) ResynchroniserSiDetache();\n", "")],
-     None, "verbatim sauf scrutation hors arbre retirée (chemin arbre WPF, couvert par VIE-16).", 4),
+    ("methode", "ComboBoxCustom.cs", "private void RequestIndexInterne(int index)",
+     [("private void RequestIndexInterne(int index)", "public void RequestIndex(int index)"),
+      ("        if (index >= 0) ResynchroniserSiDetache();\n", "")],
+     None, "verbatim sauf scrutation hors arbre retirée (chemin arbre WPF, couvert par VIE-16) ; "
+     "le wrapper RequestIndex (diagnostic DiagTicks, v60) délègue à RequestIndexInterne, extrait sous le nom RequestIndex.", 4),
     ("methode", "ComboBoxCustom.cs", "private void RequestValue(object? value)",
      [("        if (value != null) ResynchroniserSiDetache();\n", "")],
      None, "verbatim sauf scrutation hors arbre retirée (chemin arbre WPF, couvert par VIE-16).", 4),
@@ -2205,12 +2222,16 @@ travail("ComboBox.g.cs",
       ("RefreshDisplayText();\n", ""),
       ("if (elementChange || indexChange)\n"
        "        {\n"
+       "            long diagT3 = System.Diagnostics.Stopwatch.GetTimestamp();\n"
        "            (FrameworkElementAutomationPeer.FromElement(this) as ComboBoxCustomAutomationPeer)\n"
        "                ?.LeverChangementSelectionUIA(ancienIndex, newIndex);\n"
+       "            DiagTicksPoseUiaSelection += System.Diagnostics.Stopwatch.GetTimestamp() - diagT3;\n"
        "        }\n", ""),
       ("        // Le nom de repli du bouton du champ suit la\n"
        "        // sélection (balayage anomalies latentes 2026-12-05).\n"
-       "        NommerBoutonChampUIA();\n", ""),
+       "        long diagT4 = System.Diagnostics.Stopwatch.GetTimestamp();\n"
+       "        NommerBoutonChampUIA();\n"
+       "        DiagTicksPoseNomBouton += System.Diagnostics.Stopwatch.GetTimestamp() - diagT4;\n", ""),
       ("if (!SilentUpdate.IsSilent && (elementChange || indexChange))\n"
        "        {\n"
        "            // Apparition (re-vérification 2026-12-06) : un\n"
@@ -2219,13 +2240,16 @@ travail("ComboBox.g.cs",
        "            // l'événement annonce un ajout, pas un\n"
        "            // remplacement de l'item par lui-même.\n"
        "            bool apparition = !elementChange && ancienIndex < 0 && newIndex >= 0;\n"
+       "            long diagT2 = System.Diagnostics.Stopwatch.GetTimestamp();\n"
        "            RaiseEvent(new SelectionChangedEventArgs(\n"
        "                Selector.SelectionChangedEvent,\n"
        "                apparition || oldItem == null ? new List<object>() : new List<object> { oldItem },\n"
        "                newItem == null ? new List<object>() : new List<object> { newItem }));\n"
+       "            DiagTicksPoseEvenement += System.Diagnostics.Stopwatch.GetTimestamp() - diagT2;\n"
        "        }",
        "if (!SilentUpdate.IsSilent && (elementChange || indexChange)) NombreEvenementsSelection++;")],
-     None,
+     [(r"[ ]*long diagT\d = System\.Diagnostics\.Stopwatch\.GetTimestamp\(\);\n", ""),
+      (r"[ ]*DiagTicks\w+ \+= System\.Diagnostics\.Stopwatch\.GetTimestamp\(\) - diagT\d;\n", "")],
      "Poses gardées des trois DP (PoserValeurComboGardee R-06 : "
      "null-d'abord anti-Equals DP) -> affectations des propriétés du "
      "simulateur ; RefreshDisplayText (affichage) et "
@@ -3042,6 +3066,60 @@ travail("Etalonnage.g.cs", ["System", "System.Collections.Generic"], [
      [("internal static long FenetreSansProgressionMs", "public static long FenetreSansProgressionMs")],
      None,
      "fenêtre gel bornée [1,0 ; 1,5], verbatim sauf visibilité.", 4),
+    ("texte", "}\n"),
+])
+
+
+# ==================================================================
+# ValidationState v61 — fonctions pures de ValidationHelper
+# (Common.cs) : état effectif à deux sources, bornes de lignes,
+# plafonds de texte, glyphe, hauteur réservée.
+# ==================================================================
+travail("Validation.g.cs", ["System"], [
+    ("texte", "namespace StressConsole.Extractions;\n\n"),
+    ("extrait_equilibre", "Common.cs", "public enum ValidationState",
+     None, None,
+     "verbatim (enum pur, aucun type WPF) : Normal/Error/Success.", 0),
+    ("texte", "\n"),
+    ("extrait_equilibre", "Common.cs", "public enum ValidationMessagePosition",
+     None, None,
+     "verbatim (enum pur) : Below/Above.", 0),
+    ("texte", "\npublic static class ValidationExtrait\n{\n"),
+    ("extrait", "Common.cs",
+     "internal const int PlafondMessageAffiche = 1000;",
+     "internal const int PlafondMessageUia = 4000;",
+     [("internal const int PlafondMessageAffiche", "public const int PlafondMessageAffiche"),
+      ("internal const int PlafondMessageUia", "public const int PlafondMessageUia")],
+     None, "verbatim sauf visibilité (plafonds affichage 1 000 / UIA 4 000).", 4),
+    ("expression", "Common.cs",
+     "internal static int BornerLignes(int lignes)",
+     [("internal static int BornerLignes", "public static int BornerLignes")],
+     None, "verbatim sauf visibilité (borné [1,5]).", 4),
+    ("methode", "Common.cs",
+     "internal static (ValidationState? Effectif, string? MessageAffiche, string? MessageUia, bool EspaceArme) Calculer(",
+     [("internal static (ValidationState? Effectif", "public static (ValidationState? Effectif")],
+     None, "verbatim sauf visibilité (état effectif : Error interne gagne, "
+     "Succès app seulement, null = éteint, espace armé par état ou règle interne affichée).", 4),
+    ("expression", "Common.cs",
+     "internal static string TexteAfficheValidation(string texte)",
+     [("internal static string TexteAfficheValidation", "public static string TexteAfficheValidation")],
+     None, "verbatim sauf visibilité (plafond affichage 1 000 + « … »).", 4),
+    ("expression", "Common.cs",
+     "internal static string TexteUiaValidation(string texte)",
+     [("internal static string TexteUiaValidation", "public static string TexteUiaValidation")],
+     None, "verbatim sauf visibilité (plafond HelpText 4 000 + « … »).", 4),
+    ("methode", "Common.cs",
+     "private static string BornerTexte(string texte, int plafond)",
+     [("private static string BornerTexte", "public static string BornerTexte")],
+     None, "verbatim sauf visibilité (coupe sans casser une paire de substitution).", 4),
+    ("methode", "Common.cs",
+     "internal static string GlypheValidation(ValidationState effectif, bool icone)",
+     [("internal static string GlypheValidation", "public static string GlypheValidation")],
+     None, "verbatim sauf visibilité (⚠ Error / ✓ Success / rien).", 4),
+    ("methode", "Common.cs",
+     "internal static double HauteurReservePure(double hauteurLigne, int lignes)",
+     [("internal static double HauteurReservePure", "public static double HauteurReservePure")],
+     None, "verbatim sauf visibilité (ligne × lignes, plafond entier, repli 16 px/ligne).", 4),
     ("texte", "}\n"),
 ])
 

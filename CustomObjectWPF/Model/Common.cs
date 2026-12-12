@@ -2724,6 +2724,480 @@ public static class BadgeHelper
         }
     }
 }
+
+/// <summary>
+/// Verdict de validation d'un champ, posé par l'application
+/// (comme les états de formulaire HTML) : Normal = aucun
+/// signal, Error = bordure et message d'erreur, Success =
+/// bordure et message de succès. La librairie ne produit
+/// jamais ce verdict elle-même (aucune règle imposée : « pas
+/// de négatifs », « champ requis » restent des décisions de
+/// l'app) ; elle l'affiche, et elle le combine avec ses deux
+/// règles internes opt-in existantes (InputMask sur
+/// TextBoxCustom, CustomRegex sur les Password) dans
+/// EffectiveValidationState. Sur les contrôles, la propriété
+/// ValidationState est nullable : null (défaut) = validation
+/// éteinte, aucun espace réservé, aucune bordure spéciale ;
+/// dès qu'un état non null est posé (Normal compris),
+/// l'espace du message est alloué immédiatement et sa
+/// hauteur ne change plus entre Normal, Error et Success :
+/// aucun saut de layout (contrainte Samuel 2026-12-11).
+/// </summary>
+public enum ValidationState
+{
+    /// <summary>Normal.</summary>
+    Normal,   // Aucune bordure spéciale, aucun message (espace réservé si l'état est posé)
+    /// <summary>Error.</summary>
+    Error,    // Bordure + message d'erreur
+    /// <summary>Success.</summary>
+    Success   // Bordure + message de succès
+}
+
+/// <summary>
+/// Position du message de validation par rapport au champ :
+/// Below (défaut, sous le champ, comme les formulaires HTML)
+/// ou Above (au-dessus). La hauteur réservée est la même
+/// dans les deux cas.
+/// </summary>
+public enum ValidationMessagePosition
+{
+    /// <summary>Below.</summary>
+    Below,  // Sous le champ (défaut)
+    /// <summary>Above.</summary>
+    Above   // Au-dessus du champ
+}
+
+// Texte du message de validation, Raw-only UIA (même
+// patron que BadgeTextBlock) : le message utile passe par
+// le HelpText du champ (canal prouvé, décision Samuel :
+// ItemStatus reste au badge) ; ce TextBlock ne doit jamais
+// sortir en enfant orphelin dans les vues Control/Content
+// d'un lecteur d'écran. La rangée réservée vide est donc
+// muette en navigation UIA.
+internal sealed class ValidationTextBlock : Controls.TextBlock
+{
+    protected override AutomationPeer OnCreateAutomationPeer()
+        => new ValidationTextAutomationPeer(this);
+}
+
+internal sealed class ValidationTextAutomationPeer : TextBlockAutomationPeer
+{
+    public ValidationTextAutomationPeer(ValidationTextBlock owner) : base(owner) { }
+
+    protected override bool IsControlElementCore() => false;
+
+    protected override bool IsContentElementCore() => false;
+}
+
+/// <summary>
+/// Mécanisme de validation partagé par les champs de saisie
+/// (miroir de BadgeHelper) : calcule l'état effectif (verdict
+/// de l'app + règles internes existantes), rend le message
+/// dans la rangée réservée du template et notifie UIA par le
+/// HelpText du champ. Les propriétés de dépendance restent
+/// déclarées sur chaque contrôle (syntaxe XAML naturelle) ;
+/// le corps n'est écrit qu'ici.
+///
+/// Contrat d'espace (Samuel 2026-12-11) : ValidationState
+/// null = éteint, aucun espace ; état non null = espace
+/// alloué immédiatement, hauteur constante ensuite (rangée
+/// de ValidationMessageLines lignes, troncature « … »
+/// au-delà, jamais de croissance). Une règle interne active
+/// (InputMask / CustomRegex non vide) alloue aussi l'espace
+/// dès le départ : c'est le correctif du saut historique de
+/// TextBoxCustom (Collapsed → Visible faisait grandir le
+/// champ à la première erreur).
+///
+/// Couleurs : aucun câblage automatique au thème (Samuel :
+/// imposer le moins possible nos décisions). Les défauts
+/// effectifs sont les couleurs classiques gelées
+/// #FFE53935 (erreur) et #FF43A047 (succès) ; l'app qui
+/// veut suivre le thème lie elle-même
+/// {DynamicResource ThemeError} sur ValidationErrorBrush.
+/// </summary>
+public static class ValidationHelper
+{
+    // Couleurs classiques gelées, partagées (jamais modifiées
+    // en place : Appliquer les remplace, comme BadgeHelper).
+    private static readonly SolidColorBrush RougeValidation =
+        PinceauHelper.Gele(Color.FromRgb(0xE5, 0x39, 0x35));
+
+    private static readonly SolidColorBrush VertValidation =
+        PinceauHelper.Gele(Color.FromRgb(0x43, 0xA0, 0x47));
+
+    /// <summary>
+    /// Pinceau d'erreur par défaut, gelé : rouge classique
+    /// #FFE53935. Utilisé quand ValidationErrorBrush est null
+    /// (et, sur TextBoxCustom, quand ErrorBorderBrush est
+    /// null aussi). Exposé pour les templates (x:Static) et
+    /// pour les apps qui veulent la couleur exacte.
+    /// </summary>
+    public static Brush DefaultErrorBrush => RougeValidation;
+
+    /// <summary>
+    /// Pinceau de succès par défaut, gelé : vert classique
+    /// #FF43A047. Utilisé quand ValidationSuccessBrush est
+    /// null.
+    /// </summary>
+    public static Brush DefaultSuccessBrush => VertValidation;
+
+    // Plafonds d'affichage (données hostiles) : le message
+    // affiché est borné à 1 000 caractères, le HelpText UIA
+    // à 4 000. La propriété ValidationMessage de l'app
+    // n'est jamais touchée ; seul le rendu est borné (miroir
+    // de TexteAfficheBadge).
+    internal const int PlafondMessageAffiche = 1000;
+    internal const int PlafondMessageUia = 4000;
+
+    /// <summary>
+    /// Crée le TextBlock du message de validation (peer
+    /// Raw-only) avec les défauts du mécanisme : retour à la
+    /// ligne, troncature « … », aucun hit-test, Collapsed au
+    /// départ (Appliquer décide ensuite). Les templates de la
+    /// librairie déclarent ce type en XAML (PART_ValidationText,
+    /// PART_ErrorText sur TextBoxCustom) ; cette fabrique sert
+    /// aux hôtes qui construisent leur template en code.
+    /// Fabrique WPF ordinaire : appeler sur le thread
+    /// d'interface pour l'ajouter à un arbre (TPL-10).
+    /// </summary>
+    public static Controls.TextBlock CreateValidationText()
+        => new ValidationTextBlock
+        {
+            Margin = new Thickness(8, 2, 8, 0),
+            Visibility = Visibility.Collapsed,
+            IsHitTestVisible = false,
+            TextWrapping = TextWrapping.Wrap,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+
+    // Nombre de lignes réservées, borné [1, 5] : hors bornes
+    // -> borné, jamais d'exception (fonction pure, extraite
+    // pour les tests console).
+    internal static int BornerLignes(int lignes) => Math.Clamp(lignes, 1, 5);
+
+    // Coercition ValidationState : une valeur hors enum
+    // (SetValue brut hostile) retombe à null (validation
+    // éteinte) au lieu de lever dans le callback du DP.
+    internal static object? CoercerEtat(DependencyObject d, object? baseValue)
+    {
+        if (baseValue is ValidationState etat)
+            return Enum.IsDefined(typeof(ValidationState), etat) ? etat : null;
+        return baseValue;
+    }
+
+    // Coercition ValidationMessagePosition : hors enum ->
+    // Below (défaut).
+    internal static object CoercerPosition(DependencyObject d, object baseValue)
+    {
+        if (baseValue is ValidationMessagePosition position)
+            return Enum.IsDefined(typeof(ValidationMessagePosition), position)
+                ? position
+                : ValidationMessagePosition.Below;
+        return baseValue;
+    }
+
+    // Coercition ValidationMessageLines : borné [1, 5].
+    internal static object CoercerLignes(DependencyObject d, object baseValue)
+    {
+        if (baseValue is int lignes) return BornerLignes(lignes);
+        return baseValue;
+    }
+
+    /// <summary>
+    /// État effectif et messages, à partir des deux sources
+    /// (fonction pure, extraite pour les tests console) :
+    /// 1) Error si l'app dit Error OU si la règle interne
+    ///    active dit invalide (une app ne peut pas « verdir »
+    ///    un champ que son propre masque refuse) ;
+    /// 2) sinon Success si l'app dit Success (une règle
+    ///    interne ne produit jamais un Succès seule : « le
+    ///    format matche » n'est pas « bravo ») ;
+    /// 3) sinon Normal.
+    /// Aucune source (état app null et pas de règle interne
+    /// active) : effectif null, validation éteinte, aucun
+    /// espace. EspaceArme : l'état app non null arme
+    /// toujours ; la règle interne arme sauf si son message
+    /// est masqué par l'hôte (ShowErrorMessage=False sur
+    /// TextBoxCustom : la bordure reste, la rangée non).
+    /// MessageAffiche : le message de l'app s'il est non
+    /// vide, sinon le message interne en Error (si affiché),
+    /// sinon rien (bordure seule) ; toujours rien en Normal.
+    /// MessageUia : même choix, mais le message interne y
+    /// reste servi même quand son affichage visuel est
+    /// masqué (comportement historique du HelpText TextBox).
+    /// </summary>
+    internal static (ValidationState? Effectif, string? MessageAffiche, string? MessageUia, bool EspaceArme) Calculer(
+        ValidationState? etatApp, string? messageApp,
+        bool regleInterneActive, bool regleInterneInvalide, string? messageInterne, bool afficherMessageInterne)
+    {
+        if (etatApp == null && !regleInterneActive)
+            return (null, null, null, false);
+
+        ValidationState effectif =
+            (regleInterneInvalide || etatApp == ValidationState.Error) ? ValidationState.Error
+            : etatApp == ValidationState.Success ? ValidationState.Success
+            : ValidationState.Normal;
+
+        bool espaceArme = etatApp != null || afficherMessageInterne;
+
+        string? messageUia = effectif switch
+        {
+            ValidationState.Error => !string.IsNullOrEmpty(messageApp) ? messageApp
+                : !string.IsNullOrEmpty(messageInterne) ? messageInterne : null,
+            ValidationState.Success => string.IsNullOrEmpty(messageApp) ? null : messageApp,
+            _ => null
+        };
+
+        string? messageAffiche = !espaceArme ? null : effectif switch
+        {
+            ValidationState.Error => !string.IsNullOrEmpty(messageApp) ? messageApp
+                : (afficherMessageInterne && !string.IsNullOrEmpty(messageInterne)) ? messageInterne : null,
+            ValidationState.Success => string.IsNullOrEmpty(messageApp) ? null : messageApp,
+            _ => null
+        };
+
+        return (effectif, messageAffiche, messageUia, espaceArme);
+    }
+
+    // Texte affiché du message : plafond 1 000 caractères +
+    // « … », sans couper une paire de substitution (fonction
+    // pure, extraite pour les tests console). La propriété
+    // de l'app n'est jamais modifiée.
+    internal static string TexteAfficheValidation(string texte)
+        => BornerTexte(texte, PlafondMessageAffiche);
+
+    // Texte servi en HelpText UIA : plafond 4 000 (un lecteur
+    // d'écran n'a pas à avaler un message hostile géant).
+    internal static string TexteUiaValidation(string texte)
+        => BornerTexte(texte, PlafondMessageUia);
+
+    private static string BornerTexte(string texte, int plafond)
+    {
+        if (texte.Length <= plafond) return texte;
+        int coupe = char.IsHighSurrogate(texte[plafond - 1]) ? plafond - 1 : plafond;
+        return texte.Substring(0, coupe) + "…";
+    }
+
+    // Glyphe d'état devant le message (« ⚠ » en Error, « ✓ »
+    // en Success) : la couleur seule ne doit pas porter
+    // l'information (daltonisme, impression noir et blanc).
+    // Aucun glyphe en Normal (fonction pure, extraite pour
+    // les tests console). Le glyphe est rendu en conteneur
+    // inline (voir UpdateValidationCore) : le Text du bloc
+    // reste exactement le message, sans préfixe.
+    internal static string GlypheValidation(ValidationState effectif, bool icone)
+    {
+        if (!icone) return string.Empty;
+        return effectif switch
+        {
+            ValidationState.Error => "⚠",
+            ValidationState.Success => "✓",
+            _ => string.Empty
+        };
+    }
+
+    // Hauteur réservée : hauteur d'une ligne × lignes,
+    // arrondie au supérieur pour que le MinHeight de la
+    // rangée couvre toujours la hauteur réelle du texte
+    // (sinon l'état Visible mesurerait un cheveu de plus que
+    // l'état Hidden et le layout sauterait). Hauteur de ligne
+    // non finie ou négative (police hostile) : repli 16 px
+    // par ligne (fonction pure, extraite pour les tests
+    // console).
+    internal static double HauteurReservePure(double hauteurLigne, int lignes)
+    {
+        int bornees = BornerLignes(lignes);
+        double hauteur = hauteurLigne * bornees;
+        if (!double.IsFinite(hauteur) || hauteur <= 0) hauteur = bornees * 16.0;
+        return Math.Ceiling(hauteur);
+    }
+
+    // Hauteur d'une ligne pour la police du contrôle, mesurée
+    // sur une sonde « Ag » (montante + descendante). Jamais
+    // de levée : repli FontSize × 1,4 borné, puis 16.
+    internal static double HauteurLigne(Controls.Control hote)
+    {
+        double taille = hote.FontSize;
+        if (!double.IsFinite(taille) || taille <= 0) taille = 12.0;
+        try
+        {
+            double dpi = 1.0;
+            try { dpi = VisualTreeHelper.GetDpi(hote).PixelsPerDip; }
+            catch { /* DPI illisible : 1.0, la métrique reste en DIPs */ }
+            if (!double.IsFinite(dpi) || dpi <= 0) dpi = 1.0;
+            var typeface = new Typeface(
+                hote.FontFamily ?? new FontFamily("Segoe UI"),
+                hote.FontStyle, hote.FontWeight, hote.FontStretch);
+            var sonde = new FormattedText(
+                "Ag", CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                typeface, taille, Media.Brushes.Black, dpi);
+            double hauteur = sonde.Height;
+            if (double.IsFinite(hauteur) && hauteur > 0) return hauteur;
+        }
+        catch
+        {
+            // Police hostile ou absente : repli ci-dessous.
+        }
+        return taille * 1.4;
+    }
+
+    // Pinceau du message : ValidationMessageForeground de
+    // l'app d'abord ; sinon le pinceau d'état (succès :
+    // ValidationSuccessBrush ou le vert gelé ; erreur :
+    // ErrorForeground hérité de TextBoxCustom, puis
+    // ValidationErrorBrush, puis ErrorBorderBrush hérité,
+    // puis le rouge gelé — priorité de compatibilité
+    // TextBox, fiche §3.5). En Normal il n'y a pas de texte :
+    // le pinceau d'erreur sert de repli inoffensif.
+    internal static Brush PinceauMessage(
+        ValidationState? effectif, Brush? messageForeground,
+        Brush? errorBrush, Brush? successBrush,
+        Brush? legacyErrorForeground = null, Brush? legacyErrorBorderBrush = null)
+    {
+        if (messageForeground != null) return messageForeground;
+        if (effectif == ValidationState.Success)
+            return successBrush ?? VertValidation;
+        return legacyErrorForeground ?? errorBrush ?? legacyErrorBorderBrush ?? RougeValidation;
+    }
+
+    /// <summary>
+    /// Rend l'état effectif dans le TextBlock du message :
+    /// rangée réservée (MinHeight constant, Hidden sans
+    /// message, Collapsed si éteint), texte borné avec
+    /// glyphe, pinceau, position Above/Below quand le parent
+    /// est la grille à 3 rangées des templates de la
+    /// librairie (un template consommateur garde sa propre
+    /// géométrie : seuls le texte, la visibilité, le plafond
+    /// de lignes et le MinHeight sont posés). bloc null
+    /// (template sans la partie) : ne fait rien, la bordure
+    /// et le HelpText fonctionnent quand même (RA6.1).
+    /// Threads : renvoi synchrone sur le thread d'interface,
+    /// comme BadgeHelper.UpdateBadge.
+    /// </summary>
+    public static void UpdateValidation(
+        Controls.TextBlock? bloc, Controls.Control hote,
+        ValidationState? effectif, string? messageAffiche, bool espaceArme,
+        ValidationMessagePosition position, int lignes, Brush? pinceauMessage, bool icone)
+    {
+        if (bloc == null) return;
+        RenvoiUI.Executer(bloc,
+            () => UpdateValidationCore(bloc, hote, effectif, messageAffiche, espaceArme, position, lignes, pinceauMessage, icone),
+            "ValidationHelper.UpdateValidation");
+    }
+
+    private static void UpdateValidationCore(
+        Controls.TextBlock bloc, Controls.Control hote,
+        ValidationState? effectif, string? messageAffiche, bool espaceArme,
+        ValidationMessagePosition position, int lignes, Brush? pinceauMessage, bool icone)
+    {
+        // Éteint : hauteur zéro, visuel historique inchangé.
+        if (!espaceArme || effectif == null)
+        {
+            bloc.Text = string.Empty;
+            bloc.MinHeight = 0;
+            bloc.MaxHeight = double.PositiveInfinity;
+            bloc.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        int bornees = BornerLignes(lignes);
+        bloc.TextWrapping = TextWrapping.Wrap;
+        bloc.TextTrimming = TextTrimming.CharacterEllipsis;
+        // WPF n'a pas de MaxLines (c'est UWP) : le plafond de
+        // lignes passe par MaxHeight = hauteur réservée, et
+        // TextTrimming pose le « … » sur la dernière ligne
+        // visible. MinHeight = MaxHeight : la rangée mesure
+        // exactement la réserve, message visible ou non.
+        double reserve = HauteurReservePure(HauteurLigne(hote), bornees);
+        bloc.MinHeight = reserve;
+        bloc.MaxHeight = reserve;
+        bloc.Foreground = PinceauHelper.Transfere(pinceauMessage) ?? RougeValidation;
+
+        if (string.IsNullOrEmpty(messageAffiche))
+        {
+            // Armé sans message : la place est gardée, rien ne
+            // se dessine (Hidden, pas Collapsed — c'est toute
+            // la contrainte « aucun saut »).
+            bloc.Text = string.Empty;
+            bloc.Visibility = Visibility.Hidden;
+        }
+        else
+        {
+            string texte = TexteAfficheValidation(messageAffiche);
+            string glyphe = GlypheValidation(effectif.Value, icone);
+            if (glyphe.Length == 0)
+            {
+                bloc.Text = texte;
+            }
+            else
+            {
+                // Glyphe en conteneur inline : le Text du bloc
+                // reste exactement le message (un Run préfixé
+                // changerait Text, lu par les consommateurs et
+                // les scénarios existants). Le glyphe vit dans
+                // un ValidationTextBlock Raw-only : absent des
+                // vues Control/Content comme le message.
+                bloc.Inlines.Clear();
+                var iconeBloc = new ValidationTextBlock
+                {
+                    Text = glyphe,
+                    Foreground = bloc.Foreground,
+                    FontSize = bloc.FontSize,
+                    FontFamily = bloc.FontFamily,
+                    Margin = new Thickness(0, 0, 4, 0)
+                };
+                bloc.Inlines.Add(new System.Windows.Documents.InlineUIContainer(iconeBloc)
+                {
+                    BaselineAlignment = BaselineAlignment.Center
+                });
+                bloc.Inlines.Add(new System.Windows.Documents.Run(texte));
+            }
+            bloc.Visibility = Visibility.Visible;
+        }
+
+        // Position : la grille racine des templates de la
+        // librairie a 3 rangées (message / champ / message) ;
+        // le bloc se range en 0 (Above) ou 2 (Below), marge
+        // du côté du champ. Tout autre parent : le template
+        // consommateur garde sa géométrie.
+        if (bloc.Parent is Controls.Grid grille && grille.RowDefinitions.Count == 3)
+        {
+            bool auDessus = position == ValidationMessagePosition.Above;
+            Controls.Grid.SetRow(bloc, auDessus ? 0 : 2);
+            bloc.Margin = auDessus ? new Thickness(8, 0, 8, 2) : new Thickness(8, 2, 8, 0);
+        }
+    }
+
+    // Notification UIA sur changement du HelpText effectif
+    // seulement (ancien/nouveau calculés avec la priorité
+    // « aide posée par l'app > message de validation »,
+    // même patron que LeverChangementStatutBadge) : une app
+    // qui revalide à chaque frappe ne spamme pas le lecteur
+    // d'écran quand le verdict ne change pas. Peer obtenu
+    // par FromElement, jamais créé pour l'occasion ; jamais
+    // de levée (un callback de DP ne doit pas faire échouer
+    // le SetValue du consommateur).
+    internal static void NotifierUia(FrameworkElement hote, string ancienMessageUia, string nouveauMessageUia)
+    {
+        try
+        {
+            string? aide = null;
+            try { aide = System.Windows.Automation.AutomationProperties.GetHelpText(hote); }
+            catch { /* aide illisible : le message décide */ }
+            string ancien = !string.IsNullOrEmpty(aide) ? aide : ancienMessageUia;
+            string nouveau = !string.IsNullOrEmpty(aide) ? aide : nouveauMessageUia;
+            if (string.Equals(ancien, nouveau, StringComparison.Ordinal)) return;
+            UiaHelper.LeverProprieteConnecteeUia(
+                FrameworkElementAutomationPeer.FromElement(hote),
+                System.Windows.Automation.AutomationElementIdentifiers.HelpTextProperty, ancien, nouveau);
+        }
+        catch
+        {
+            // Notification au mieux : le HelpText reste lisible
+            // par GetHelpTextCore à la prochaine lecture.
+        }
+    }
+}
 /// <summary>
 /// Foreground qui suit le thème, avec retombée lisible sans thème
 /// .

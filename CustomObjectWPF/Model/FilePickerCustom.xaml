@@ -128,7 +128,16 @@
                              (famine Background, gels VAL-12/FUZZ-01/UIA). Le fond
                              Transparent garde le hit-test stable pendant le
                              transfert ; le rendu ne change pas (Transparent). -->
-                    <Grid x:Name="PART_FieldGrid" Background="Transparent">
+                    <!-- Validation (v61) : grille à 3 rangées (message / champ /
+                         message). La rangée du message garde sa hauteur dès
+                         que la validation est posée : aucun saut de layout. -->
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                    <Grid x:Name="PART_FieldGrid" Background="Transparent" Grid.Row="1">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
@@ -169,6 +178,15 @@
                             </Button>
                         </Grid>
                     </Grid>
+                        <!-- Validation (v61) : rangée réservée du message.
+                             Hauteur, texte et visibilité posés en code par
+                             ValidationHelper (Hidden = place gardée sans
+                             message, Collapsed = validation éteinte). -->
+                        <local:ValidationTextBlock x:Name="PART_ValidationText" Grid.Row="2" Margin="8,2,8,0"
+                                                   Visibility="Collapsed" IsHitTestVisible="False" TextWrapping="Wrap"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   FontSize="{TemplateBinding FontSize}"/>
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <!-- Survol : fond HoverBackground, ou Background si non défini. -->
                         <Trigger Property="IsMouseOver" Value="True">
@@ -194,6 +212,19 @@
                             </Setter>
                         </Trigger>
                         <!-- Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie. -->
+                        <!-- Validation (v61) : bordure de succès. Avant le
+                             trigger focus : le focus clavier gagne sur le
+                             vert (confirmation douce). -->
+                        <Trigger Property="EffectiveValidationState" Value="Success">
+                            <Setter TargetName="PART_GlowBorder" Property="BorderBrush">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="ValidationSuccessBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Source="{x:Static local:ValidationHelper.DefaultSuccessBrush}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
                             <Setter TargetName="PART_GlowBorder" Property="BorderBrush">
                                 <Setter.Value>
@@ -226,6 +257,18 @@
                             <Setter TargetName="PART_Watermark" Property="Visibility" Value="Visible"/>
                         </MultiTrigger>
                         <!-- Désactivé : champ estompé. -->
+                        <!-- Validation (v61) : bordure d'erreur. Après les
+                             triggers focus/survol/ouverture : le rouge gagne. -->
+                        <Trigger Property="EffectiveValidationState" Value="Error">
+                            <Setter TargetName="PART_GlowBorder" Property="BorderBrush">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="ValidationErrorBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Source="{x:Static local:ValidationHelper.DefaultErrorBrush}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="PART_FieldGrid" Property="Opacity" Value="0.5"/>
                         </Trigger>
