@@ -1132,14 +1132,14 @@
                     <!-- IMPL-SMALL début -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="EmptyContent (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="EmptyContent (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le contenu affiché au centre quand la liste est vide : ici, un simple texte — même résultat visuel qu'EmptyText. Défaut : null (rien). Quand EmptyContent est posé, il gagne sur EmptyText. Dès qu'un élément arrive, le contenu disparaît (détaché de l'arbre, comme EmptyText)." Style="{StaticResource Description}" />
                             <ListBoxCustom EmptyContent="Aucun film dans ta collection" Width="320" Height="100" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="EmptyContent — visuel + bouton (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="EmptyContent — visuel + bouton (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="EmptyContent peut être n'importe quel élément visuel, et il reçoit les clics et le focus (contrairement au texte d'EmptyText) : ici, un bouton « Ajouter un exemple » dans l'état vide. Clique-le : un élément s'ajoute et l'état vide disparaît en direct. Tab atteint le bouton comme n'importe quel contrôle." Style="{StaticResource Description}" />
                             <ListBoxCustom x:Name="lstVideDemo" Width="320" Height="160">
                                 <ListBoxCustom.EmptyContent>
@@ -1153,7 +1153,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="EmptyContentTemplate (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="EmptyContentTemplate (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Quand EmptyContent est un objet de données, EmptyContentTemplate dit comment l'afficher (ici, un objet Categorie posé en code : son Nom en gros, puis un conseil). Sans template, un objet s'affiche en texte gardé borné — un ToString qui lève ou rend 1M de caractères ne casse jamais l'affichage. Défaut : null." Style="{StaticResource Description}" />
                             <ListBoxCustom x:Name="lstVideTemplateDemo" Width="320" Height="140">
                                 <ListBoxCustom.EmptyContentTemplate>
@@ -1426,7 +1426,7 @@
 <!-- IMPL-VALIDATION début -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ValidationState + ValidationMessage (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ValidationState + ValidationMessage (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le verdict de TON application, affiché comme un formulaire HTML : bordure rouge + message sous le champ. ValidationState null (défaut) = validation éteinte, aucun espace. Dès qu'un état est posé (Normal, Error ou Success), l'espace du message est réservé immédiatement et ne change plus de hauteur : rien ne saute, les champs en dessous ne bougent pas. La librairie ne décide jamais à ta place : « champ requis », c'est ton code qui pose Error. Essaie : laisse le champ vide et clique « Valider », puis tape un nom et revalide." Style="{StaticResource Description}" />
                             <TextBoxCustom x:Name="champValidationDemo" Watermark="Ton nom" ValidationState="Normal" Width="320" MinHeight="42" FontSize="16" />
                             <Button Content="Valider" Click="ValiderDemo_Click" Width="160" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
@@ -1434,7 +1434,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ValidationState = Success, avec et sans message (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ValidationState = Success, avec et sans message (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Success = bordure verte, avec un message « ✓ » ou bordure seule si ValidationMessage est vide. En bas, l'état Normal armé : l'espace du message est réservé (fond teinté juste pour le rendre visible dans cette carte ; en vrai, il est transparent) — c'est lui qui empêche le saut quand l'erreur arrive." Style="{StaticResource Description}" />
                             <TextBoxCustom Text="jean@email.com" ValidationState="Success" ValidationMessage="Courriel accepté" Width="320" MinHeight="42" FontSize="16" />
                             <TextBoxCustom Text="jean@email.com" ValidationState="Success" Width="320" MinHeight="42" FontSize="16" Margin="0,8,0,0" />
@@ -1445,7 +1445,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ValidationMessageLines (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ValidationMessageLines (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La hauteur réservée, en lignes : 1 par défaut, bornée entre 1 et 5. Un message plus long est tronqué avec « … », il ne fait jamais grandir le champ. En haut, le même long message avec 1 ligne ; en bas, avec 3 lignes (la réserve de 3 lignes existe dès le départ)." Style="{StaticResource Description}" />
                             <TextBoxCustom Text="abc" ValidationState="Error" ValidationMessage="Ce message est volontairement très long : il explique en détail pourquoi la valeur est refusée, avec des exemples, des précisions et encore du texte pour déborder." ValidationMessageLines="1" Width="320" MinHeight="42" FontSize="16" />
                             <TextBoxCustom Text="abc" ValidationState="Error" ValidationMessage="Ce message est volontairement très long : il explique en détail pourquoi la valeur est refusée, avec des exemples, des précisions et encore du texte pour déborder." ValidationMessageLines="3" Width="320" MinHeight="42" FontSize="16" Margin="0,8,0,0" />
@@ -1453,7 +1453,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ValidationErrorBrush / ValidationSuccessBrush / ValidationMessageForeground (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ValidationErrorBrush / ValidationSuccessBrush / ValidationMessageForeground (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Tes couleurs à toi : orange pour l'erreur, bleu pour le succès, et une couleur de texte de message séparée. Sans rien poser, les défauts sont le rouge classique #FFE53935 et le vert #FF43A047, gelés — la librairie ne branche pas les couleurs au thème toute seule. Si tu veux suivre le thème, lie toi-même {DynamicResource ThemeError} sur ValidationErrorBrush." Style="{StaticResource Description}" />
                             <TextBoxCustom Text="abc" ValidationState="Error" ValidationMessage="Erreur en orange maison" ValidationErrorBrush="DarkOrange" Width="320" MinHeight="42" FontSize="16" />
                             <TextBoxCustom Text="abc" ValidationState="Success" ValidationMessage="Succès en bleu maison, texte violet" ValidationSuccessBrush="RoyalBlue" ValidationMessageForeground="Purple" Width="320" MinHeight="42" FontSize="16" Margin="0,8,0,0" />
@@ -1461,7 +1461,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ShowValidationIcon + ValidationMessagePosition (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ShowValidationIcon + ValidationMessagePosition (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le glyphe « ⚠ » / « ✓ » devant le message (vrai par défaut : la couleur seule ne suffit pas, daltonisme et impression noir et blanc). ShowValidationIcon=False le retire. ValidationMessagePosition=Above met le message au-dessus du champ au lieu d'en dessous ; la hauteur réservée est la même." Style="{StaticResource Description}" />
                             <TextBoxCustom Text="abc" ValidationState="Error" ValidationMessage="Sans glyphe" ShowValidationIcon="False" Width="320" MinHeight="42" FontSize="16" />
                             <TextBoxCustom Text="abc" ValidationState="Error" ValidationMessage="Message au-dessus du champ" ValidationMessagePosition="Above" Width="320" MinHeight="42" FontSize="16" Margin="0,8,0,0" />
@@ -1469,7 +1469,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="InputMask + ValidationState : l'erreur interne gagne (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="InputMask + ValidationState : l'erreur interne gagne (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le masque (règle interne) et ton verdict vivent ensemble dans EffectiveValidationState, en lecture seule. Clique « Forcer Success » pendant que le téléphone est invalide : l'erreur du masque gagne quand même — on ne peut pas verdir un champ que son propre masque refuse. Tape un vrai numéro, puis force Success : là, ça passe au vert. EffectiveValidationState sert par exemple à activer un bouton « Envoyer » seulement quand aucun champ n'est en Error." Style="{StaticResource Description}" />
                             <TextBoxCustom x:Name="champMasqueValidationDemo" Text="abc" InputMask="\d{3}-\d{3}-\d{4}" ErrorMessage="Format : 514-555-1234" Width="320" MinHeight="42" FontSize="16" />
                             <Button Content="Forcer Success" Click="ForcerSuccessDemo_Click" Width="180" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
@@ -1478,7 +1478,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Formulaire complet (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Formulaire complet (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Cinq champs, cinq règles — toutes dans le code de cette page, aucune dans la librairie : nom requis, courriel au format du masque, âge sans négatifs (la librairie accepte la valeur, la page la refuse), pays requis, date pas dans le passé. Le bouton « Envoyer » s'active seulement quand aucun EffectiveValidationState n'est Error. Clique « Envoyer » avec des erreurs : le focus part sur le premier champ fautif — c'est la page qui décide, la librairie ne vole jamais le focus." Style="{StaticResource Description}" />
                             <TextBlock Text="Nom (requis)" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,4,0,2" />
                             <TextBoxCustom x:Name="formNom" Watermark="Ton nom" ValidationState="Normal" TextChanged="Formulaire_Change" Width="320" MinHeight="42" FontSize="16" />
@@ -1496,7 +1496,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel FlowDirection="RightToLeft">
-                            <TextBlock Text="Validation en RTL (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Validation en RTL (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le même champ en FlowDirection=RightToLeft : le message et son glyphe partent de la droite, la hauteur réservée est identique. Rien à coder de spécial, l'alignement suit la direction du texte." Style="{StaticResource Description}" />
                             <TextBoxCustom Text="abc" ValidationState="Error" ValidationMessage="Message en RTL" Width="320" MinHeight="42" FontSize="16" />
                         </StackPanel>
@@ -1568,7 +1568,7 @@
 <!-- IMPL-VALIDATION début -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="CustomRegex enfin visible + ValidationState (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="CustomRegex enfin visible + ValidationState (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Avant la v61, CustomRegex calculait IsValid mais rien ne s'affichait : l'utilisateur ne voyait pas l'erreur. Maintenant le verdict du regex passe par le mécanisme de validation partagé : bordure rouge + message sous le champ, espace réservé dès que le regex est posé (aucun saut). Ici, chiffres seulement : tape des lettres. Le message ne contient jamais le mot de passe." Style="{StaticResource Description}" />
                             <PasswordBoxCustom Watermark="Chiffres seulement" CustomRegex="[0-9]+" Width="320" MinHeight="42" FontSize="16" />
                         </StackPanel>
@@ -1991,7 +1991,7 @@
                     <!-- IMPL-SMALL début -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="SearchDelay (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="SearchDelay (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le délai anti-rebond du refiltrage, en millisecondes : après la dernière frappe, on attend ce délai avant de refiltrer les suggestions — seul le texte final est filtré, une fois. Défaut : 0 = refiltrage immédiat à chaque frappe. Tape vite dans les deux champs : le compteur de refiltrages compte chaque frappe à gauche (0 ms), une seule fois à droite (400 ms). TextChanged, Entrée et la loupe ne sont jamais retardés." Style="{StaticResource Description}" />
                             <TextBlock Text="SearchDelay=&quot;0&quot; (défaut)" Style="{StaticResource Description}" Margin="0,0,0,4" />
                             <SearchBoxCustom x:Name="searchDelay0Demo" Watermark="Tape une ville vite..." Width="320" Height="42" FontSize="16" />
@@ -2210,7 +2210,7 @@
 <!-- IMPL-VALIDATION début -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ValidationState : « pas de négatifs » (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ValidationState : « pas de négatifs » (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le principe en exemple : la librairie accepte la valeur négative (elle n'impose aucune règle), et c'est le code de cette page qui pose Error avec son message. Descends sous zéro avec les flèches ou tape -5 : bordure rouge, sans que rien ne saute. Remonte à zéro ou plus : l'erreur disparaît." Style="{StaticResource Description}" />
                             <NumericUpDownCustom x:Name="nombreValidationDemo" Value="0" ValidationState="Normal" ValueChanged="NombreValidationDemo_ValueChanged" Width="320" MinHeight="42" FontSize="16" />
                         </StackPanel>
@@ -2397,7 +2397,7 @@
 <!-- IMPL-VALIDATION début -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ValidationState : sélection requise (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ValidationState : sélection requise (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="« Choisis un pays » tant que rien n'est sélectionné : c'est la page qui pose Error, la librairie affiche. Choisis un pays : Success. L'espace du message est réservé dès le départ, la page ne saute pas quand l'erreur apparaît ou disparaît." Style="{StaticResource Description}" />
                             <ComboBoxCustom x:Name="comboValidationDemo" ValidationState="Error" ValidationMessage="Choisis un pays" Loaded="ComboValidationDemo_Loaded" SelectionChanged="ComboValidationDemo_SelectionChanged" Width="320" MinHeight="42" FontSize="16" />
                         </StackPanel>
@@ -2836,7 +2836,7 @@
 <!-- IMPL-VALIDATION début -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ValidationState : date passée refusée (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ValidationState : date passée refusée (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La page refuse les dates dans le passé : choisis hier dans le calendrier, bordure rouge + message sous le champ (hors du popup, bien sûr). Choisis demain : Success. La librairie, elle, accepte toutes les dates — la règle vit dans ton code." Style="{StaticResource Description}" />
                             <DatePickerCustom x:Name="dateValidationDemo" ValidationState="Normal" SelectedDateChanged="DateValidationDemo_SelectedDateChanged" Width="320" MinHeight="42" FontSize="16" />
                         </StackPanel>
@@ -3515,7 +3515,7 @@
                     <!-- IMPL-SMALL début -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="AllowDrop — glisser-déposer (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="AllowDrop — glisser-déposer (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="AllowDrop=&quot;True&quot; (propriété WPF héritée) : le contrôle accepte les fichiers glissés depuis l'Explorateur. Glisse un fichier sur le champ : la bordure prend la couleur de focus pendant le survol, et au dépôt le premier chemin devient SelectedFilePath. Défaut : faux (aucun dépôt accepté). Bornes : 1024 chemins par dépôt, 32767 caractères par chemin." Style="{StaticResource Description}" />
                             <FilePickerCustom x:Name="pickerDropDemo" AllowDrop="True" Width="320" Height="42" FontSize="16" FilesDropped="PickerDropDemo_FilesDropped" />
                             <TextBlock x:Name="txtDropChemin" Text="Glisse un fichier de l'Explorateur sur le champ ci-dessus." FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0" />
@@ -3523,7 +3523,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="FilesDropped — veto (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="FilesDropped — veto (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="L'événement FilesDropped part AVANT la pose du chemin : e.FilePaths porte les chemins déposés, et poser e.Handled = true refuse le dépôt (veto — c'est là que ton app valide : extensions, dossiers, politique maison ; la librairie ne filtre rien). Ici, la case cochée refuse tout dépôt contenant un .exe. Glisse un .exe pour voir le refus, puis décoche et réessaie." Style="{StaticResource Description}" />
                             <FilePickerCustom x:Name="pickerVetoDemo" AllowDrop="True" Width="320" Height="42" FontSize="16" FilesDropped="PickerVetoDemo_FilesDropped" />
                             <CheckBoxCustom x:Name="chkVetoExe" Content="Veto si .exe" FontSize="14" IsChecked="True" Margin="0,10,0,0" />
@@ -3920,14 +3920,14 @@
                     <!-- IMPL-SMALL début -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="HourStep (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="HourStep (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le pas des flèches des heures, en heures. Défaut : 1. Ici, 3 : les flèches des heures sautent par blocs de 3 h (un quart de journée de travail) — 14 h + 1 pas = 17 h, les minutes ne bougent pas. Respecté tel quel comme MinuteStep : 0 = immobile, négatif = sens inversé, 25 = +1 h (modulo 24)." Style="{StaticResource Description}" />
                             <TimePickerCustom Width="220" SelectedTime="14:30:00" HourStep="3" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="SecondStep (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="SecondStep (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le pas des flèches des secondes, en secondes. Défaut : 1. Ici, 15 avec le format HH:mm:ss : les secondes avancent par quarts de minute (30 s + 1 pas = 45 s, puis 00 s de la minute suivante — le pas traverse les minutes). Ne sert que si le format contient les secondes." Style="{StaticResource Description}" />
                             <TimePickerCustom Width="220" SelectedTime="14:30:30" TimeFormat="HH:mm:ss" SecondStep="15" />
                         </StackPanel>
@@ -4510,7 +4510,7 @@
                     <!-- IMPL-SMALL début -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="SearchDelay (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="SearchDelay (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le même délai anti-rebond que SearchBoxCustom (même contrat) : après la dernière frappe, on attend 400 ms avant de refiltrer — seul le texte final est filtré, une fois. Tape vite : le compteur de refiltrages ne bouge qu'une fois, quand tu t'arrêtes. Défaut : 0 = immédiat, borné [0, 10000]. Entrée et le choix d'une suggestion ne sont jamais retardés." Style="{StaticResource Description}" />
                             <AutoCompleteBoxCustom x:Name="autoDelayDemo" Watermark="Tape une ville vite..." SearchDelay="400" Width="320" Height="42" FontSize="16" />
                             <TextBlock x:Name="txtAutoRefiltrages" Text="Refiltrages : 0" FontSize="13" Margin="0,6,0,0" />
@@ -5923,7 +5923,7 @@
                     <!-- IMPL-RTB début -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="LinkClicked (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="LinkClicked (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Clique un lien dans l'aperçu : l'événement te donne l'adresse (e.Uri) et le texte visible du lien (e.Text), puis le navigateur s'ouvre comme d'habitude. Seuls les vrais liens comptent : le texte brut qui ressemble à une adresse (troisième ligne) ne déclenche rien, il n'y a aucune auto-détection. Seuls http, https et mailto sont acceptés, revérifiés au clic." Style="{StaticResource Description}" />
                             <RichTextBoxCustom x:Name="richTextLiens" MarkdownPreview="True" Width="400" Height="130" Text="Visite [le site d'exemple](https://exemple.com) ou écris à [l'équipe](mailto:equipe@exemple.com).&#10;&#10;https://ceci-est-du-texte-brut.com" LinkClicked="RichTextLiens_LinkClicked" />
                             <TextBlock x:Name="lienCliqueTexte" Margin="0,8,0,0" TextWrapping="Wrap" Text="Aucun lien cliqué pour l'instant." />
@@ -5931,7 +5931,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="LinkClicked intercepté — e.Handled (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="LinkClicked intercepté — e.Handled (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Avec e.Handled = true, c'est ton app qui décide : le navigateur ne s'ouvre pas tout seul. Ici, on demande confirmation avant d'ouvrir, et un lien mailto: est traité dans l'app au lieu d'ouvrir le courriel. C'est aussi là qu'on attrape un libellé trompeur : le texte dit « Cliquez ici », e.Uri dit la vérité." Style="{StaticResource Description}" />
                             <RichTextBoxCustom x:Name="richTextLiensIntercepte" MarkdownPreview="True" Width="400" Height="110" Text="[Cliquez ici](https://exemple.com/page) pour la démo, ou [écris-nous](mailto:equipe@exemple.com)." LinkClicked="RichTextLiensIntercepte_LinkClicked" />
                             <TextBlock x:Name="lienIntercepteTexte" Margin="0,8,0,0" TextWrapping="Wrap" Text="Clique un lien." />
@@ -5939,7 +5939,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="LinkClicked — Document posé en XAML (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="LinkClicked — Document posé en XAML (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Un lien peut aussi venir d'un Document que tu poses toi-même. Même règle, revérifiée au clic : seuls http, https et mailto déclenchent LinkClicked. Le lien javascript: posé ici ne déclenche rien et n'ouvre rien — schéma refusé au clic." Style="{StaticResource Description}" />
                             <RichTextBoxCustom x:Name="richTextLiensDocument" Width="400" Height="100" LinkClicked="RichTextLiensDocument_LinkClicked">
                                 <RichTextBoxCustom.Document>
@@ -5960,7 +5960,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="SelectedText / HasSelection (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="SelectedText / HasSelection (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Sélectionne du texte : SelectedText donne exactement ce qui est sélectionné dans la zone visible (dans l'aperçu, c'est le texte rendu que tu vois, pas la source Markdown). Rien de sélectionné = texte vide, jamais null. Lecture seulement : on écoute SelectionChanged, puis on lit SelectedText. Lis-le quand tu en as besoin — sur une sélection géante, chaque lecture alloue une grande chaîne." Style="{StaticResource Description}" />
                             <RichTextBoxCustom x:Name="richTextSelection" Width="400" Height="90" Text="Sélectionne une partie de cette phrase pour la voir ci-dessous." SelectionChanged="RichTextSelection_SelectionChanged" />
                             <TextBlock x:Name="selectionTexte" Margin="0,8,0,0" TextWrapping="Wrap" Text="Sélection : (rien)" />
@@ -5968,7 +5968,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ToggleBold / ToggleItalic / ToggleUnderline / ToggleStrikethrough — barre externe (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ToggleBold / ToggleItalic / ToggleUnderline / ToggleStrikethrough — barre externe (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Ta propre barre d'outils, sans toucher au Document : les boutons appellent ToggleBold() / ToggleItalic() / ToggleUnderline() / ToggleStrikethrough() — des bascules, comme Ctrl+B (sélection mixte : le premier clic uniformise). Leur état coché suit SelectionIsBold / SelectionIsItalic / SelectionIsUnderline / SelectionIsStrikethrough (true = tout, false = rien, null = mixte). Les boutons sont Focusable=False : le clic ne vole pas le focus du champ. En lecture seule ou en aperçu Markdown, les méthodes ne font rien et retournent false. Ctrl+Z annule une bascule à la fois." Style="{StaticResource Description}" />
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                 <ToggleButton x:Name="boutonGrasExterne" Content="Gras" Width="80" Height="32" Margin="0,0,6,0" Focusable="False" Click="BoutonGrasExterne_Click" />
@@ -5981,8 +5981,8 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ApplyColor / ApplyHighlight / ApplyFontFamily / ApplyFontSize / ApplyAlignment / listes (nouveau v61)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Le reste de la barre externe : ApplyColor(couleur) pose la couleur et la mémorise, ApplyColor() réapplique la dernière couleur choisie (noir au départ). ApplyHighlight(couleur) pose le surlignage, ApplyHighlight() le bascule comme le bouton interne (jaune au départ). ApplyFontFamily(&quot;Georgia&quot;), ApplyFontSize(20) (bornée de 6 à 200), ApplyAlignment(TextAlignment.Center), ToggleBulletedList() et ToggleNumberedList(). Mêmes gardes partout : lecture seule ou aperçu = false, rien ne bouge. Sélectionne du texte, puis essaie les boutons." Style="{StaticResource Description}" />
+                            <TextBlock Text="ApplyColor / ApplyHighlight / ApplyFontFamily / ApplyFontSize / ApplyAlignment / listes / ClearFormatting (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le reste de la barre externe : ApplyColor(couleur) pose la couleur et la mémorise, ApplyColor() réapplique la dernière couleur choisie (noir au départ). ApplyHighlight(couleur) pose le surlignage, ApplyHighlight() le bascule comme le bouton interne (jaune au départ). ApplyFontFamily(&quot;Georgia&quot;), ApplyFontSize(20) (bornée de 6 à 200), ApplyAlignment(TextAlignment.Center), ToggleBulletedList() et ToggleNumberedList(). ClearFormatting() enlève toute la mise en forme de la sélection (gras, couleur, surlignage, police…) en gardant le texte et les listes. Mêmes gardes partout : lecture seule ou aperçu = false, rien ne bouge. Sélectionne du texte, puis essaie les boutons." Style="{StaticResource Description}" />
                             <WrapPanel Margin="0,0,0,8">
                                 <Button Content="Rouge" Width="70" Height="32" Margin="0,0,6,6" Focusable="False" Click="BoutonCouleurRouge_Click" />
                                 <Button Content="Bleu" Width="70" Height="32" Margin="0,0,6,6" Focusable="False" Click="BoutonCouleurBleu_Click" />
@@ -5993,6 +5993,7 @@
                                 <Button Content="Centrer" Width="80" Height="32" Margin="0,0,6,6" Focusable="False" Click="BoutonCentrer_Click" />
                                 <Button Content="Puces" Width="70" Height="32" Margin="0,0,6,6" Focusable="False" Click="BoutonPuces_Click" />
                                 <Button Content="Numéros" Width="80" Height="32" Margin="0,0,6,6" Focusable="False" Click="BoutonNumeros_Click" />
+                                <Button Content="Effacer le format" Width="130" Height="32" Margin="0,0,6,6" Focusable="False" Click="BoutonEffacerFormat_Click" />
                             </WrapPanel>
                             <RichTextBoxCustom x:Name="richTextApply" Width="400" Height="110" Text="Sélectionne un bout de cette phrase, puis applique une couleur, un surlignage, une police, une taille, un alignement ou une liste." />
                         </StackPanel>
@@ -6417,14 +6418,14 @@
                     <!-- IMPL-MSGTHEME début -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ThemeChanging : préparer avant la bascule (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ThemeChanging : préparer avant la bascule (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="ThemeChanging part AVANT l'installation des ressources (ThemeChanged part après) : pendant ThemeChanging, ThemeManager.Current vaut encore l'ancien thème. Le journal ci-dessous écrit « avant » puis « après » à chaque bascule — change de thème avec les boutons du haut de la page et regarde l'ordre." Style="{StaticResource Description}" />
                             <TextBox x:Name="txtThemeChangingJournal" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Height="120" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" Margin="0,8,0,0" Text="(aucune bascule pour l'instant)" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ThemeChanging : veto (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ThemeChanging : veto (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Un handler peut vetoer une bascule demandée par ApplyTheme (e.Cancel = true) : rien ne change et ApplyTheme retourne false. Coche « Verrouiller le thème », puis essaie de basculer : le veto bloque. Les bascules internes (retrait du thème actif, remplacement) ne sont jamais vetoables." Style="{StaticResource Description}" />
                             <CheckBoxCustom x:Name="chkVerrouillerTheme" Content="Verrouiller le thème (veto actif)" Margin="0,8,0,0" />
                             <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
@@ -6450,10 +6451,10 @@
                 <!-- ===== MessageBoxCustom ===== -->
                 <StackPanel x:Name="page_MessageBoxCustom" Visibility="Collapsed">
                     <TextBlock Text="MessageBoxCustom" Style="{StaticResource TitrePage}" />
-                    <TextBlock Text="La copie du MessageBox natif qui suit le thème actif (nouveau v61) : mêmes surcharges Show, mêmes énumérations natives — on remplace MessageBox.Show par MessageBoxCustom.Show et rien d'autre. Rien à définir pour suivre le thème ; si on ne veut pas ce thème, on prend le natif. Entrée active le bouton par défaut, Échap annule, Ctrl+C copie titre + texte." Style="{StaticResource DescriptionPage}" />
+                    <TextBlock Text="La copie du MessageBox natif qui suit le thème actif (nouveau v0.1.60) : mêmes surcharges Show, mêmes énumérations natives — on remplace MessageBox.Show par MessageBoxCustom.Show et rien d'autre. Rien à définir pour suivre le thème ; si on ne veut pas ce thème, on prend le natif. Entrée active le bouton par défaut, Échap annule, Ctrl+C copie titre + texte." Style="{StaticResource DescriptionPage}" />
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Show — combinaisons de boutons (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Show — combinaisons de boutons (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Chaque combinaison de boutons du natif (plus RetryCancel, AbortRetryIgnore et CancelTryContinue, absents de l'énumération WPF : constantes MessageBoxCustom.RetryCancel etc.). Le résultat choisi s'affiche sous les boutons." Style="{StaticResource Description}" />
                             <WrapPanel Margin="0,8,0,0">
                                 <Button Content="OK" Width="150" Height="36" Margin="0,0,8,8" Click="MsgBoutons_Click" Tag="OK" />
@@ -6469,7 +6470,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Icônes et sons système (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Icônes et sons système (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Information, Question, Warning et Error affichent leur icône (teintée par le thème) et jouent leur son système, comme le natif. None n'affiche rien." Style="{StaticResource Description}" />
                             <WrapPanel Margin="0,8,0,0">
                                 <Button Content="Information" Width="150" Height="36" Margin="0,0,8,8" Click="MsgIcone_Click" Tag="Information" />
@@ -6482,28 +6483,28 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Propriétaire par défaut et thème en direct (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Propriétaire par défaut et thème en direct (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Sans propriétaire explicite, la boîte se centre sur la fenêtre active (cette vitrine). Le bouton ci-dessous ouvre une boîte et bascule le thème après 2 secondes, boîte ouverte : le fond suit en direct, sans rouvrir." Style="{StaticResource Description}" />
                             <Button Content="Ouvrir et basculer le thème après 2 s" Width="320" Height="40" HorizontalAlignment="Left" Margin="0,8,0,0" Click="MsgThemeDirect_Click" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Bouton par défaut, Échap et Ctrl+C (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Bouton par défaut, Échap et Ctrl+C (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="YesNoCancel avec No par défaut : Entrée choisit No (le bouton focalisé), Échap choisit Cancel, Ctrl+C copie le titre, le texte et les boutons au format natif. Essaie les trois." Style="{StaticResource Description}" />
                             <Button Content="Ouvrir (défaut : No)" Width="220" Height="40" HorizontalAlignment="Left" Margin="0,8,0,0" Click="MsgDefaut_Click" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Texte long : croissance bornée puis défilement (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Texte long : croissance bornée puis défilement (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Un texte très long fait grandir la boîte jusqu'à une borne (zone de travail), puis le texte défile au lieu de déborder l'écran. Le texte reste PLAIN : aucun Markdown, aucun XAML n'est interprété." Style="{StaticResource Description}" />
                             <Button Content="Ouvrir un texte long" Width="220" Height="40" HorizontalAlignment="Left" Margin="0,8,0,0" Click="MsgLong_Click" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Pinceaux surchargés (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Pinceaux surchargés (nouveau v0.1.60)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le thème est le défaut, jamais une imposition : MessageBackground, MessageForeground, ButtonBackground, ButtonForeground et ButtonBorderBrush surchargent les couleurs (via le rappel configure de Show, ou les propriétés de l'instance)." Style="{StaticResource Description}" />
                             <Button Content="Ouvrir en rouge et bleu" Width="240" Height="40" HorizontalAlignment="Left" Margin="0,8,0,0" Click="MsgPinceaux_Click" />
                         </StackPanel>

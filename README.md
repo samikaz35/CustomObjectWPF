@@ -56,6 +56,8 @@ Made with AI.
   - [PaginationCustom](#paginationcustom)
   - [DividerCustom](#dividercustom)
   - [RichTextBoxCustom](#richtextboxcustom)
+  - [Validation state (shared)](#validation-state-shared-new-in-v0160)
+  - [MessageBoxCustom](#messageboxcustom-new-in-v0160)
 - [Events](#events)
 - [Use cases (recipes)](#use-cases-recipes)
 - [Roadmap after 1.0.0](#roadmap-after-100)
@@ -380,6 +382,7 @@ ThemeManager.DefaultTheme;                  // the built-in Light theme (new in 
 ThemeManager.RegisterTheme("Perso", monTheme); // add/replace a theme in the registry
 ThemeManager.ApplyTheme(monTheme);          // apply a Theme object directly
 ThemeManager.ThemeChanged += (s, e) => { /* e.OldTheme, e.NewTheme, e.Name */ };
+ThemeManager.ThemeChanging += (s, e) => { /* before the switch; e.Cancel = true vetoes it */ };
 ```
 
 **Clone a theme and tweak it** (new in v56) — start from a shipped theme and change only what you want (a dark base + your accent, for example). `Theme.Clone()` copies the name and the 10 brushes (non-frozen brushes are deep-copied, so editing the copy never touches the original); `ThemeManager.CloneTheme(name)` returns such a copy of a registered theme, or `null` if the name is unknown. Cloning registers nothing: you register the copy under your own name. The clone **keeps the original `Name`** (confirmed in v57): it is the same theme until you rename it, as in the example below.
@@ -616,6 +619,8 @@ A list. The selection is styled, and rows can hold anything (text, or even cards
 | `SelectedItemForeground` | `Brush` | Black | The chosen row's text. |
 | `SelectedItemBorderBrush` | `Brush` | Cyan `#FF00D1FF` | The chosen row's border. |
 | `EmptyText` | `string` | `""` (nothing) | The text shown in the center when the list is empty (e.g.: “No items”). Empty = nothing shows. |
+| `EmptyContent` | `object` | `null` (nothing) | Rich empty state (new in v0.1.60): any content (text, panel, button…) shown centered when the list is empty. Wins over `EmptyText` when non-null; detached as soon as items arrive. Optional — `null` (default) shows nothing extra. |
+| `EmptyContentTemplate` | `DataTemplate` | `null` | Template for `EmptyContent` when it is data rather than a visual. |
 | `ItemBadgeTextPath` | `string` | `null` (no per-row badge) | The property path on **each item** that gives its row badge text (new in v56) — every row shows its own badge (same look as the control badge), bound to that path on the row's data. `null` value = no badge on that row; anything else = the text (an empty or whitespace-only path means no per-row badge at all — fixed in v58, it used to show the item's `ToString`) (a number shows as-is — use `null`, not `0`, to hide a counter). Nested paths work (`"Badge.Texte"`). Brushes and corner come from the control's `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` / `BadgePosition`. An invalid path just leaves the badges hidden. Limit: the per-row badges live in the default row template — replacing `ItemContainerStyle` with your own removes them. |
 | `ItemHoverBackground` | `Brush` | `null` (= light blue `#FFE5F1FB`) | The row background while the mouse hovers it (new in v58). `null` keeps the historical light blue; set it per theme (e.g. `{DynamicResource ThemeSurface}`) for dark windows. |
 | `ScrollBarThumbBrush` / `ScrollBarTrackBrush` / `ScrollBarHoverBrush` / `ScrollBarPressedBrush` / `ScrollBarWidth` / `ScrollBarCornerRadius` / `ScrollBarOpacity` / `ShowArrowButtons` / `ScrollBarTrackCornerRadius` / `ScrollBarArrowBackground` / `ScrollBarArrowHoverBackground` / `ScrollBarArrowForeground` | `Brush` / `double` / `CornerRadius` / `bool` | same as `ScrollViewerCustom` | The scrollbar of the list — the same 12 properties as `ScrollViewerCustom` (thumb, track, hover, press, width, corners, opacity, arrows, track corners, arrow colors), same names and defaults. See [ScrollViewerCustom](#scrollviewercustom) for the details. |
@@ -770,6 +775,7 @@ A search bar: a magnifier on the left, an X to clear (it only appears when there
 | Property | Type | Default | What it does |
 | --- | --- | --- | --- |
 | `Watermark` | `string` | `"Search..."` | The help text when the bar is empty. |
+| `SearchDelay` | `int` | `0` (immediate) | Debounce in milliseconds (new in v0.1.60, clamped 0–10 000): typing refilters only after this pause. Enter, the magnifier, choosing a suggestion and `TextChanged` are never delayed. |
 | `WatermarkColor` | `Brush` | Gray `#FF808080` | The help text color. |
 | `IconColor` | `Brush` | `null` (= `Foreground`) | The magnifier color. |
 | `IconHoverColor` | `Brush` | `null` | The magnifier color on hover. |
@@ -1154,6 +1160,8 @@ A field showing a file path + a “Browse…” button opening the Windows dialo
 | Property | Type | Default | What it does |
 |---|---|---|---|
 | `SelectedFilePath` | `string` | `""` | The chosen file's full path. TwoWay: readable, editable in code, bindable. `null` is brought back to `""`. |
+| `AllowDrop` | `bool` | `False` | Drag-and-drop (new in v0.1.60): `True` lets the user drop files on the field; the first dropped path becomes `SelectedFilePath`. Refused in Save mode. |
+| `IsFileDragOver` | `bool` | read-only | `True` while files are dragged over the field (style it via `FocusedBorderBrush`). |
 | `Filter` | `string` | `null` (= localized “all files”) | The dialog filter, in Windows format (`"Name\|*.ext\|Name\|*.ext"`). `null` (default since v56) = the localized all-files filter for `UiLanguage` (`"All files\|*.*"`, `"Tous les fichiers\|*.*"`…), resolved when the dialog opens; an explicit value always wins. A malformed `Filter` no longer crashes the dialog (v57): it falls back to the localized all-files filter. |
 | `DialogTitle` | `string` | `null` (= localized title) | Title shown at the top of the Windows window when you click “Browse…” (the dialog's title bar). `null` = localized (`"Choose a file"`, `"Choisir un fichier"`…); empty = a dialog without title. |
 | `Mode` | `FilePickerMode` | `Open` | `Open` = OpenFileDialog (pick an existing file), `Save` = SaveFileDialog (“Save as...”). |
@@ -1324,6 +1332,8 @@ background of the Popup that opens, not the field):
 | `PopupBackground` | `Brush` | `null` (white) | The time picker background that opens (the Popup). Also accepts an image (`ImageBrush`), like the field background. |
 | `IsDropDownOpen` | `bool` | `False` | Opens/closes the picker (bindable, in code). |
 | `MinuteStep` | `int` | `1` | The minute arrows' step, in minutes (1 = one minute at a time, 15 = quarter-hours). Clamped to 1..60 when used. |
+| `HourStep` | `int` | `1` | The hour arrows' step, in hours (new in v0.1.60; wraps modulo 24, minutes kept). Respected as-is, like `MinuteStep`. |
+| `SecondStep` | `int` | `1` | The second arrows' step, in seconds (new in v0.1.60; carries into minutes/hours). Respected as-is, like `MillisecondStep`. |
 | `PopupForeground` | `Brush` | `null` (= `Foreground`) | The text color in the time picker (the Popup: numbers and “:” / “.” separators, ▲ / ▼ arrows included). |
 | `MillisecondStep` | `int` | `100` | The millisecond arrows' step, in milliseconds (100 = a tenth of a second at a time). Clamped to 1..1000 when used. Only useful if the format includes milliseconds (`"fff"`). |
 | `HoverBackground` | `Brush` | `null` (= `Background`) | The field background when the mouse hovers it. |
@@ -1933,6 +1943,7 @@ like a plain text box until you turn it on.
 | `SearchText` | `string` | `""` | The text to search for. `FindNext()` / `FindPrevious()` select the next / previous match (wrap-around), case-insensitive, `false` when empty or not found. The match is highlighted exactly on the searched word. The toolbar also has its own search button (magnifier, at the end): it opens a small search box with Next / Previous. |
 | `WordCount` | `int` | read-only | The number of words (blocks separated by spaces, like Word). Non-breaking spaces (U+00A0, U+202F — French punctuation) count as separators since v57. |
 | `CharacterCount` | `int` | read-only | The number of characters (spaces and line breaks included). |
+| `SelectedText` | `string` | read-only | The currently selected text (new in v0.1.60), `""` when nothing is selected. Read it from your own toolbar or status bar. |
 | `IsReadOnly` | `bool` | `False` | Blocks editing (the text stays selectable and copyable). |
 | `SpellCheckEnabled` | `bool` | `False` | The spell checker (red wavy underline, like Word). Its dictionary follows `UiLanguage` (or the inherited `Language`): French, English, German or Spanish. |
 | `UiLanguage` | `string` | `""` (= inherited `Language`) | Language of the control's own texts — toolbar tooltips, the status-bar counts and the spell checker: `fr-FR`, `en-US`, `de-DE`, `es-ES`… The texts are embedded in the control (French, English, German, Spanish; any other language falls back to English for the texts, but the spell checker follows the `UiLanguage` you set (v57: `UiLanguage="it-IT"` gives an Italian spell checker with English texts); with no `UiLanguage`, the spell checker keeps the inherited `Language`). Empty (default) follows the `Language` inherited from the window, so setting `Language="fr-FR"` on your window localizes the field with no extra code. Toolbar tooltips, UIA names and the status text switch synchronously when the language changes; the spell-checker dictionary reload is coalesced to the next render pass (it is the expensive part, and the underlines recompute deferred anyway). |
@@ -2108,6 +2119,60 @@ string markdown = monTexte.MarkdownText; // canonical: "#" headings, renumbered 
 
 ## Events
 
+**Your own toolbar (new in v0.1.60)**: every formatting action is also a
+public method, so an external toolbar never touches the `Document`:
+`ToggleBold()` / `ToggleItalic()` / `ToggleUnderline()` /
+`ToggleStrikethrough()` (toggles, like Ctrl+B; a mixed selection is
+uniformed on the first call), `ApplyColor(color)` (applies and
+memorizes) / `ApplyColor()` (re-applies the last color, black at
+first), `ApplyHighlight(color)` / `ApplyHighlight()` (toggle, yellow
+at first), `ApplyFontFamily("Georgia")`, `ApplyFontSize(20)`
+(clamped 6–200), `ApplyAlignment(TextAlignment.Center)`,
+`ToggleBulletedList()`, `ToggleNumberedList()` and
+`ClearFormatting()` (strips character formatting from the selection,
+keeps text and lists). They return `false` and change nothing in
+read-only or Markdown preview. `SelectionIsBold` /
+`SelectionIsItalic` / `SelectionIsUnderline` /
+`SelectionIsStrikethrough` (`true`/`false`/`null` = mixed) keep your
+toggle buttons in sync, and `SelectedText` reads the selection.
+Clicking a real hyperlink raises `LinkClicked` (`e.Url`,
+`e.LinkText`) — the library never navigates by itself.
+
+### Validation state (shared, new in v0.1.60)
+
+Input controls share an HTML-forms-style validation state.
+`ValidationState` is `null` by default: the feature is off and takes
+**no space**. Set it to `Normal`, `Error` or `Success` and the
+message area is allocated immediately — switching states never moves
+the layout. `ValidationMessage` is the text,
+`ValidationMessagePosition` puts it `Above` or `Below` the field,
+and the colors are plain exposed brushes
+(`ValidationErrorBrush`, `ValidationSuccessBrush`,
+`ValidationMessageForeground`): nothing is wired to the theme automatically — linking
+one is your choice, e.g.
+`ValidationErrorBrush="{DynamicResource ThemeError}"`.
+
+### MessageBoxCustom (new in v0.1.60)
+
+The classic message box, themed: same call shape as the native one,
+same `MessageBoxButton` / `MessageBoxImage` / `MessageBoxResult`
+enums, but it follows the active theme with zero configuration
+(brushes stay overridable) and is modal, centered on its owner
+(the active window by default).
+
+```csharp
+var result = MessageBoxCustom.Show("Delete this file?", "Confirm",
+    MessageBoxButton.YesNo, MessageBoxImage.Question);
+if (result == MessageBoxResult.Yes) { /* ... */ }
+```
+
+All button sets (OK, OK/Cancel, Yes/No, Yes/No/Cancel, Retry/Cancel,
+Abort/Retry/Ignore), icons with their system sounds, Enter = default
+button, Esc = Cancel/No, initial focus on the default button,
+Ctrl+C copies the text, long text grows then scrolls. Button labels
+follow the app culture; `UiLanguage` overrides them per box. Plain
+text is never interpreted.
+
 | Event | Control | Fires when... | In XAML |
 | --- | --- | --- | --- |
 | `Search` | `SearchBoxCustom` | You press **Enter** in the bar. | `Search="MyMethod"` |
@@ -2127,6 +2192,8 @@ string markdown = monTexte.MarkdownText; // canonical: "#" headings, renumbered 
 | `UpperValueChanged` | `RangeSliderCustom` | The upper bound **changes** (drag of the upper thumb, click on the track, keyboard, code or binding), with the old and new value (clamped between `LowerValue` and `Maximum`). | `UpperValueChanged="MyMethod"` |
 | `PageChanged` | `PaginationCustom` | You **click on a number or a navigation button** (or arrows / code): the page changes, with the old and new page. | `PageChanged="MyMethod"` |
 | `TextChanged` | `RichTextBoxCustom` | The text **changes** (typing, paste, code or clear). | `TextChanged="MyMethod"` |
+| `LinkClicked` | `RichTextBoxCustom` | A real hyperlink is **clicked** (new in v0.1.60). `e.Url` + `e.LinkText` carry the target and the displayed text; the library never navigates by itself — your handler decides (open a browser, route internally, ignore). Plain text that merely looks like a URL does not raise it. | `LinkClicked="MyMethod"` |
+| `FilesDropped` | `FilePickerCustom` | Files are **dropped** on the field (new in v0.1.60, needs `AllowDrop="True"`). Raised *before* the path is set: `e.FilePaths` lists the dropped paths, `e.Handled = true` vetoes the drop — validate extensions/policy in your handler, the library filters nothing. | `FilesDropped="MyMethod"` |
 | `SelectionChanged` | `RichTextBoxCustom` | The **selection or caret moves**. | `SelectionChanged="MyMethod"` |
 | `ValueChanged` | `NumericUpDownCustom` | The value **changes** (typing, buttons, wheel, arrows, code or binding), with the old and new value (coerced between `Minimum` and `Maximum`). Negative values work when `Minimum` allows them. | `ValueChanged="MyMethod"` |
 | `SelectionChanged` | `ComboBoxCustom` | The chosen item **changes** (click, code or binding), with `e.RemovedItems` / `e.AddedItems` — the standard `Selector` event. | `SelectionChanged="MyMethod"` |
@@ -2301,7 +2368,7 @@ if (motDePasse.Strength >= PasswordStrength.Good)
 - **v32** — 4 new controls: `RatingCustom` (star rating: `Value` TwoWay, `Maximum` = 5, `AllowHalfStars`, `IsReadOnly`, `StarSize` / `StarSpacing`, `FilledBrush` / `EmptyBrush` / `HoverBrush`, `ValueChanged` event, arrow / Home / End keyboard); `CircularProgressBarCustom` (ring: `Value` / `Minimum` / `Maximum`, `RingThickness` = 8, `StartAngle` = -90, `ShowPercentage` true by default, `PercentageForeground`); `FilePickerCustom` (file pick: `SelectedFilePath` TwoWay, `Filter`, `Mode` Open/Save, `ButtonContent`, `FilePicked` event); `ColorPickerCustom` (color picker: `SelectedColor` TwoWay, `PresetColors`, `IsDropDownOpen`, Hex field, `ColorChanged` event). `ProgressBarCustom.IsIndeterminate` (animated block + `IndeterminateBlockWidth` = 0.4); `SliderCustom.ValueTooltip` (bubble during drag + `ValueTooltipFormat` / `Background` / `Foreground`). `NeonRadius` harmonized to 20 everywhere (RA5.8.1: the 5 recent controls were at 12). Showcase: 305 examples + 21 code blocks. **Compiled, 0 errors** (verified here, .NET 10 SDK); the Windows visual test is still to do (ColorPicker Popup, FilePicker dialog, Slider bubble, indeterminate animation).
 - **v31** — Code review + missing examples. `TabControlCustom`: `TabSpacing` now follows the bar direction (`TabSpacingMarginConverter`: left / right in `Top` / `Bottom`, top / bottom in `Left` / `Right` — before, in `Left` / `Right`, no gap between stacked tabs and a `TabSpacing / 2` void on the content side); bottom-left / bottom-right corners swapped fixed in `Bottom` position. `DatePickerCustom`: an empty field **clears** the date (`SelectedDate = null`, before the old date always came back) and the field is reformatted after a valid input. `NumericUpDownCustom`: the text “NaN” is no longer accepted. Showcase: 41 new example cards (246 total, one per property — `TabPosition = Right`, tab colors, `ComboBoxCustom` selection colors, `NeonColor` / `NeonRadius` everywhere, etc.) and completed “Code to copy-paste” blocks. **Compiled, 0 errors** (verified here, .NET 10 SDK); the Windows visual test of the tabs (especially `Left` / `Right`) is still to do.
 
-The `VERSION` counter is in `Version.cs` (`LibraryVersion` class), with the history: **+1 on each change**.
+The project version lives in `Version.cs` (`LibraryVersion.Version`, one place only): **0.1.60** since 2026-12-12 (formerly the v61 counter) — **each update increments the last number** (0.1.61, 0.1.62…). Push numbering continues separately, unchanged.
 
 ---
 

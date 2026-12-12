@@ -3801,6 +3801,8 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
 
         private void BoutonNumeros_Click(object sender, RoutedEventArgs e)
             => richTextApply?.ToggleNumberedList();
+        private void BoutonEffacerFormat_Click(object sender, RoutedEventArgs e)
+            => richTextApply?.ClearFormatting();
         // IMPL-RTB fin
 
         private void BtnJsonSerialiser_Click(object sender, RoutedEventArgs e)

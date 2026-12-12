@@ -1,7 +1,9 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 61
-// RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
+// VERSION : 0.1.60
+// RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
+// dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
+// La numérotation des pushes continue séparément, inchangée.
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version de la librairie on a sous les yeux.
 // Historique des modifications :
@@ -862,6 +864,9 @@
 //        Scénarios DRP/DLY/STP/EMP ajoutés (dénominateur
 //        330 → 366). Aucun plafond ni assertion existant
 //        touché.
+//   v0.1.60 — Renommage de version décidé par Samuel le 2026-12-12
+//        (ancien compteur v61) : le projet passe en 0.1.60, chaque
+//        mise à jour incrémente le dernier nombre ; pushes inchangés.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -874,6 +879,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const int Version = 61;
+    public const string Version = "0.1.60";
 }
 
