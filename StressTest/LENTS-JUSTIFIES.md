@@ -214,3 +214,7 @@ Journal 295 : 439/440, seul échec PERF-09 Lent. Comptage strict : compteur 0, c
 ## Preuve ×5 master — journal 296 (440/440, 100 %), relance 2/5
 
 Journal 296 : 440/440 OK. Compteur strict 1/5 (continuité PERF-09 294,295 en attente décision Samuel). Code jugé 5f7197e inchangé. Relance documentation seule.
+
+## Preuve ×5 master — journal 297 (439/440, STY-15 Lent seul), relance
+
+Journal 297 : 439/440, seul échec STY-15 Lent 46392 ms (décision timeout Samuel en attente, rien classé). Comptage strict compteur 0. Code jugé 5f7197e inchangé. Relance documentation seule.
