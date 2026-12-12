@@ -202,3 +202,7 @@ Bilan fusionné 304 verdicts uniques recomptés par script (shards 74+79+76+75, 
 ## Preuve ×5 master — journal 293 (440/440, 100 %), relance 2/5
 
 Journal 293 : 440/440 OK, Crash 0 · Gel 0 · Lent 0 · Anomalie 0, filet Dispatcher 0, code jugé 5f7197eb6bb19b7587273384a4dc1188eaf9bf34 (push 257, lot correctif 292). Compteur ×5 : 1/5. Relance par commit de documentation (workflow_dispatch et rerun refusés 403, PAT sans scope Actions) ; code compilé inchangé, compteur keyé sur le sha du code jugé.
+
+## Preuve ×5 master — journal 294 (439/440, PERF-09 Lent seul), relance
+
+Journal 294 : 439/440, seul échec PERF-09 Lent 56611 ms (plafond 21000, segment poses 29434 > 8000), signature hôte complète non journalisée ; comptage strict : compteur remis à 0, continuité notée 294 en attente décision Samuel. Code jugé 5f7197e inchangé. Relance documentation seule.
