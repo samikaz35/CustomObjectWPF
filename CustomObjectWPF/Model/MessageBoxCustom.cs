@@ -1,6 +1,7 @@
 // CustomObjectWPF — MessageBoxCustom (nouveau v61)
 
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -8,10 +9,12 @@ using System.Media;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using Controls = System.Windows.Controls;
 
 namespace CustomObjectWPF.Model;
@@ -107,6 +110,11 @@ public class MessageBoxCustom : Window
     private MessageBoxResult _resultat = MessageBoxResult.None;
     private bool _resultatPose;
     private bool _affiche;
+    private bool _modal;
+    private DispatcherFrame? _cadre;
+
+    // Pour le peer UIA (IWindowProvider.IsModal).
+    internal bool EstModale => _modal && IsLoaded;
     private bool _sonJoue;
 
     static MessageBoxCustom()
@@ -464,25 +472,72 @@ public class MessageBoxCustom : Window
     /// </summary>
     public MessageBoxResult ShowModal()
     {
+        if (_modal) return _resultat;
         _affiche = true;
-        // Journal 284 (MSG-03 Gel 59 s) : fermer le
-        // propriétaire pendant l'affichage ne fermait PAS
-        // la boîte modale (le propriétaire désactivé par la
-        // modalité, son Close programmatique ne cascade pas
-        // sur la boîte possédée en ShowDialog). Parité
-        // native : la fermeture du propriétaire ferme la
-        // boîte et rend le résultat d'Échap. Écoute du
-        // Closed du propriétaire résolu, désabonnement
-        // propre à la sortie — premier choix gagne déjà en
-        // place (PoserResultatEchapSiAbsent/Choisir).
+        _modal = true;
+        // Journal 286 (MSG-03 Gel, MSG-07 15/16, DRP-06 et
+        // SEC-26 en anomalie shard-1) : ShowDialog ne rendait
+        // JAMAIS la main quand le proprietaire fermait pendant
+        // l'affichage. Le chien de garde du harnais a appele
+        // Close() sur la boite a 10 s sans effet, la tache du
+        // scenario a ete abandonnee a 56 s, et le cadre modal
+        // interne de ShowDialog est reste sur la pile : les
+        // scenarios suivants du shard ont tourne dans cette
+        // pompe zombie, fenetre du harnais toujours desactivee
+        // par la modalite (d'ou les depots natifs DRP-06/SEC-26
+        // refuses par les TextBox/RichTextBox natifs desactives)
+        // et _profondeur jamais decremente (MSG-07 borne a 15).
+        // Ecouter le Closed du proprietaire (lot 250) ne suffit
+        // pas : la fermeture en cascade detruit la boite sans
+        // sortir le cadre interne de ShowDialog.
+        // Mecanisme remplace, semantique conservee : boucle
+        // modale propre a la librairie — Show() + desactivation
+        // des autres fenetres (parite ShowDialog) + cadre
+        // DispatcherFrame dont la sortie est pilotee par le
+        // Closed de la boite elle-meme (SurFermetureDefinitive)
+        // et par le Closed du proprietaire (fermeture de la
+        // boite, resultat d'Echap, premier choix gagne).
+        // Aucun cadre zombie possible : la sortie ne depend
+        // plus de la machinerie interne de ShowDialog.
+        // Consequence assumee : DialogResult n'est pas pose
+        // (il n'existe que pour ShowDialog) ; le resultat est
+        // celui de Show/ShowModal/Result, comme avant.
         Window? proprietaire = Owner;
         if (proprietaire != null && !ReferenceEquals(proprietaire, this))
             proprietaire.Closed += SurProprietaireFerme;
-        try { ShowDialog(); }
+        var desactivees = new List<Window>();
+        var cadre = new DispatcherFrame();
+        _cadre = cadre;
+        try
+        {
+            if (Application.Current != null)
+            {
+                foreach (Window fenetre in Application.Current.Windows)
+                {
+                    if (!ReferenceEquals(fenetre, this) && fenetre.IsEnabled)
+                    {
+                        fenetre.IsEnabled = false;
+                        desactivees.Add(fenetre);
+                    }
+                }
+            }
+            if (!IsLoaded) Show();
+            else Activate();
+            // Un handler Loaded/Activated a pu fermer la boite
+            // pendant Show() : ne pas pousser un cadre mort.
+            if (IsLoaded) Dispatcher.PushFrame(cadre);
+        }
         finally
         {
+            _cadre = null;
+            _modal = false;
             if (proprietaire != null)
                 proprietaire.Closed -= SurProprietaireFerme;
+            foreach (Window fenetre in desactivees)
+            {
+                try { if (fenetre.IsLoaded) fenetre.IsEnabled = true; }
+                catch { /* fenetre fermee entre-temps : rien a restaurer */ }
+            }
             PoserResultatEchapSiAbsent();
         }
         return _resultat;
@@ -942,6 +997,11 @@ public class MessageBoxCustom : Window
     {
         ThemeManager.ThemeChanged -= SurThemeChange;
         PoserResultatEchapSiAbsent();
+        // Sortie du cadre modal propre (journal 286) : c'est
+        // le Closed de la boite qui rend la main a ShowModal,
+        // quel que soit le chemin de fermeture (bouton, X,
+        // proprietaire ferme en cascade, fermeture forcee).
+        if (_cadre != null) _cadre.Continue = false;
     }
 
     private void SurToucheApercu(object sender, KeyEventArgs e)
@@ -1011,26 +1071,80 @@ public class MessageBoxCustom : Window
 /// le titre (rôle dialogue du natif), boutons invocables via
 /// leurs peers ButtonCustom.
 /// </summary>
-public class MessageBoxCustomAutomationPeer : WindowAutomationPeer
+public class MessageBoxCustomAutomationPeer : WindowAutomationPeer, IWindowProvider
 {
     /// <summary>MessageBoxCustomAutomationPeer(MessageBoxCustom).</summary>
     public MessageBoxCustomAutomationPeer(MessageBoxCustom owner) : base(owner) { }
+
+    private MessageBoxCustom Boite => (MessageBoxCustom)Owner;
 
     /// <inheritdoc/>
     protected override string GetClassNameCore() => "MessageBoxCustom";
 
     /// <inheritdoc/>
-    protected override string GetNameCore() => ((MessageBoxCustom)Owner).Title ?? "";
+    protected override string GetNameCore() => Boite.Title ?? "";
 
-    // Journal 284 (MSG-10) : GetPattern(Window) rendait
-    // null sur le peer alors que WindowAutomationPeer
-    // implémente IWindowProvider — le pattern est exposé
-    // explicitement ici (parité native fenêtre modale :
-    // IsModal, Maximizable/Minimizable faux, Close, tous
-    // fournis par l'implémentation de base).
+    // Journal 286 (MSG-10, encore en anomalie apres le lot
+    // 250) : WindowAutomationPeer n'implemente PAS
+    // IWindowProvider (aucune reference a l'interface dans
+    // PresentationFramework ; son GetPattern ne rend que
+    // Transform). Rendre « this » pour PatternInterface.Window
+    // (lot 250) ne suffisait donc pas : l'objet rendu n'etait
+    // pas un IWindowProvider. Le peer implemente maintenant
+    // l'interface lui-meme, deleguee a la boite : IsModal
+    // suit la boucle modale propre, Maximizable/Minimizable
+    // suivent ResizeMode (NoResize par defaut : faux, parite
+    // native), Close ferme la boite (resultat d'Echap si
+    // aucun choix pose).
     /// <inheritdoc/>
     public override object? GetPattern(PatternInterface patternInterface)
         => patternInterface == PatternInterface.Window
             ? this
             : base.GetPattern(patternInterface);
+
+    bool IWindowProvider.IsModal => Boite.EstModale;
+
+    bool IWindowProvider.IsTopmost => Boite.Topmost;
+
+    bool IWindowProvider.Maximizable
+        => Boite.ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip;
+
+    bool IWindowProvider.Minimizable => Boite.ResizeMode != ResizeMode.NoResize;
+
+    WindowInteractionState IWindowProvider.InteractionState
+        => Boite.IsLoaded
+            ? WindowInteractionState.ReadyForUserInteraction
+            : WindowInteractionState.Closing;
+
+    WindowVisualState IWindowProvider.VisualState => Boite.WindowState switch
+    {
+        WindowState.Maximized => WindowVisualState.Maximized,
+        WindowState.Minimized => WindowVisualState.Minimized,
+        _ => WindowVisualState.Normal,
+    };
+
+    void IWindowProvider.Close() => Boite.Close();
+
+    void IWindowProvider.SetVisualState(WindowVisualState state)
+    {
+        if (state == WindowVisualState.Maximized
+            && Boite.ResizeMode is not (ResizeMode.CanResize or ResizeMode.CanResizeWithGrip))
+            throw new InvalidOperationException("MessageBoxCustom : maximisation non supportee (ResizeMode).");
+        if (state == WindowVisualState.Minimized && Boite.ResizeMode == ResizeMode.NoResize)
+            throw new InvalidOperationException("MessageBoxCustom : minimisation non supportee (ResizeMode).");
+        Boite.WindowState = state switch
+        {
+            WindowVisualState.Maximized => WindowState.Maximized,
+            WindowVisualState.Minimized => WindowState.Minimized,
+            _ => WindowState.Normal,
+        };
+    }
+
+    bool IWindowProvider.WaitForInputIdle(int milliseconds)
+    {
+        if (milliseconds < 0) throw new ArgumentOutOfRangeException(nameof(milliseconds));
+        // La boite vit sur le thread d'interface de l'appelant
+        // UIA en processus ; aucun processus distant a attendre.
+        return true;
+    }
 }

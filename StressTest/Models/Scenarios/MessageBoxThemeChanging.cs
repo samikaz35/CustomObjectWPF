@@ -5,6 +5,7 @@ using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using CustomObjectWPF.Model;
@@ -488,8 +489,15 @@ public sealed class Msg03Proprietaire : ScenarioBase
                 async boite =>
                 {
                     await MsgAide.PomperLegerAsync(ctx);
+                    // Piege journal 286 (journal seul) : nomme
+                    // l'etat avant/apres la fermeture du
+                    // proprietaire — si le Gel revient, on saura
+                    // si la boite etait chargee/possedee et si
+                    // elle l'est encore apres.
+                    ctx.Journal($"MSG-03 piege : avant Close proprietaire charge={proprietaire.IsLoaded}, boite chargee={boite.IsLoaded}, Owner=proprietaire={ReferenceEquals(boite.Owner, proprietaire)}, proprietaire active={proprietaire.IsEnabled}.");
                     proprietaire.Close();
                     await MsgAide.PomperLegerAsync(ctx);
+                    ctx.Journal($"MSG-03 piege : apres Close proprietaire charge={proprietaire.IsLoaded}, boite chargee={boite.IsLoaded}.");
                 });
             ctx.VerifierEgal(MessageBoxResult.Cancel, r, "Résultat après fermeture du propriétaire (= Échap)");
         }
@@ -787,14 +795,34 @@ public sealed class Msg08CtrlC : ScenarioBase
     [StructLayout(LayoutKind.Sequential)]
     private struct KeybdInput { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
 
+    // Journal 286 (MSG-08) : l'union DOIT contenir MouseInput,
+    // le plus grand membre de l'union INPUT native — sans lui,
+    // Marshal.SizeOf<Input>() vaut 32 octets en x64 au lieu des
+    // 40 natifs, SendInput rejette tout (retour 0) et aucun
+    // Ctrl+C n'a jamais ete envoye (le presse-papiers relu,
+    // « #008080 », etait le residu de VIE-17, meme shard :
+    // Colors.Teal copie par le ColorPicker). HORM-04/VAL-64,
+    // qui incluent MouseInput, fonctionnent. Erreur de mesure
+    // du harnais, assertions inchangees et renforcees
+    // (retour SendInput + sentinelle + premier plan prouves).
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MouseInput { public int dx; public int dy; public uint mouseData; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+
     [StructLayout(LayoutKind.Explicit)]
-    private struct InputUnion { [FieldOffset(0)] public KeybdInput Keyboard; }
+    private struct InputUnion
+    {
+        [FieldOffset(0)] public MouseInput Mouse;
+        [FieldOffset(0)] public KeybdInput Keyboard;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Input { public uint type; public InputUnion union; }
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern uint SendInput(uint nInputs, Input[] pInputs, int cbSize);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
 
     private static Input Touche(ushort vk, bool relache) => new()
     {
@@ -808,6 +836,9 @@ public sealed class Msg08CtrlC : ScenarioBase
         try { if (Clipboard.ContainsText()) ancienPressePapiers = Clipboard.GetText(); } catch { /* occupé */ }
         try
         {
+            // Sentinelle : distingue une copie absente (residu
+            // d'un scenario precedent) d'une copie fausse.
+            try { Clipboard.SetText("MSG-08-SENTINELLE"); } catch { /* occupe : la copie jugera */ }
             ctx.Etape("MSG-08 : Ctrl+C réel");
             await MsgAide.AfficherAsync(ctx,
                 () => MessageBoxCustom.Show("Texte à copier MSG-08", "Titre MSG-08", MessageBoxButton.OKCancel),
@@ -816,8 +847,24 @@ public sealed class Msg08CtrlC : ScenarioBase
                     boite.Activate();
                     await MsgAide.PomperLegerAsync(ctx);
                     ctx.Verifier(boite.IsActive, "La boîte n'est pas au premier plan (SendInput irait ailleurs).");
-                    SendInput(4, new[] { Touche(0x11, false), Touche(0x43, false), Touche(0x43, true), Touche(0x11, true) },
+                    // Precondition SendInput prouvee, pas supposee :
+                    // la fenetre de premier plan OS doit etre la
+                    // boite (IsActive est intra-processus). Attente
+                    // bornee en reactivant, puis assertion nommee.
+                    IntPtr hwnd = new WindowInteropHelper(boite).Handle;
+                    for (int i = 0; i < 40 && GetForegroundWindow() != hwnd; i++)
+                    {
+                        await Task.Delay(50);
+                        boite.Activate();
+                        await MsgAide.PomperLegerAsync(ctx);
+                    }
+                    ctx.Journal($"MSG-08 piege : premier plan OS = boite : {GetForegroundWindow() == hwnd}, taille INPUT={Marshal.SizeOf<Input>()}.");
+                    ctx.Verifier(GetForegroundWindow() == hwnd,
+                        "Premier plan OS different de la boite (SendInput irait ailleurs).");
+                    uint envoyees = SendInput(4, new[] { Touche(0x11, false), Touche(0x43, false), Touche(0x43, true), Touche(0x11, true) },
                         Marshal.SizeOf<Input>());
+                    ctx.Journal($"MSG-08 piege : SendInput a envoye {envoyees}/4 entrees.");
+                    ctx.Verifier(envoyees == 4, $"SendInput a envoye {envoyees}/4 entrees (struct INPUT ou premier plan).");
                     await Task.Delay(300); await MsgAide.PomperLegerAsync(ctx);
                     string copie = "";
                     try { copie = Clipboard.GetText(); } catch { /* relu ci-dessous */ }
@@ -923,6 +970,7 @@ public sealed class Msg10Uia : ScenarioBase
                 ctx.Verifier(peer.GetAutomationControlType() == AutomationControlType.Window,
                     $"ControlType UIA = {peer.GetAutomationControlType()} (Window attendu).");
                 object? patternFenetre = peer.GetPattern(PatternInterface.Window);
+                ctx.Journal($"MSG-10 piege : peer={peer.GetType().Name}, pattern Window={(patternFenetre?.GetType().Name ?? "null")}.");
                 ctx.Verifier(patternFenetre is IWindowProvider, "Pattern Window absent (IWindowProvider attendu).");
                 var fenetreUia = (IWindowProvider)patternFenetre!;
                 ctx.Verifier(fenetreUia.IsModal, "Pattern Window : IsModal faux sur une boîte modale.");
