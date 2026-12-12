@@ -322,3 +322,7 @@ Journal 322 : 439/440, seul échec STY-15 Lent 39712 ms. Comptage strict compteu
 ## Preuve ×5 master — journal 323 (436/440, Lent HORM-18/PERF-09/STY-15/VAL-57), relance
 
 Journal 323 : 436/440, échecs Lent HORM-18 142358 ms, PERF-09 49708 ms, STY-15 42330 ms, VAL-57 11478 ms, aucun Crash/Gel/Anomalie. Comptage strict compteur 0. Code jugé 5f7197e inchangé. Relance documentation seule.
+
+## Preuve ×5 master — journal 324 (440/440, 100 %), relance 2/5
+
+Journal 324 : 440/440 OK. Compteur strict 1/5. Code jugé 5f7197e inchangé. Relance documentation seule.
