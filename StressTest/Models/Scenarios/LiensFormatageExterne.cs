@@ -846,6 +846,18 @@ public sealed class Lnk12EditionAutreBloc : ScenarioBase
             await LnkAide.CliquerLienSourisAsync(ctx, rtb, apercu, lien);
             await ctx.PomperAsync();
             await ctx.AttendreAsync(30);
+            // Piège journal-seul (journal 289, LNK-12 : 0 levée
+            // malgré clic OS prouvé) : état complet avant la
+            // première assertion, pour nommer le maillon si ça
+            // retombe — levées, éditeur encore ouvert ou non,
+            // texte confirmé, liens du rendu courant,
+            // sélection d'aperçu.
+            ctx.Journal($"PIEGE-LNK12 levees={levees} texteLien={texteLien ?? "(null)"} "
+                + $"editeur={(TxtAide.EditeurBloc(rtb) == null ? "fermé" : "OUVERT")} "
+                + $"texteContientAlphA={(rtb.Text ?? string.Empty).Contains("AlphA premier bloc.")} "
+                + $"liensApercu={TxtAide.LiensApercu(rtb).Count} "
+                + $"selectionVide={apercu.Selection?.IsEmpty} "
+                + $"selectionTexte=«{apercu.Selection?.Text}»");
 
             ctx.VerifierEgal(1, levees, "LinkClicked levés pour le bloc B");
             ctx.VerifierEgal("le site", texteLien, "Texte du lien du bloc B");
@@ -1445,6 +1457,10 @@ public sealed class Fmt07CurseurSeul : ScenarioBase
 
         ctx.Verifier(rtb.ToggleItalic(), "ToggleItalic curseur seul = true");
         await ctx.PomperAsync();
+        // Piège journal-seul (journal 289, FMT-07) : compteurs
+        // et état armé avant l'assertion fantôme.
+        ctx.Journal($"PIEGE-FMT07 changementsAvant={avant} changementsApres={changements} "
+            + $"SelectionIsItalic={rtb.SelectionIsItalic} texte=«{rtb.Text}»");
         ctx.VerifierEgal(avant, changements, "Aucun TextChanged fantôme avant la frappe");
 
         boite.Selection.Text = "x";
@@ -1937,6 +1953,13 @@ public sealed class Fmt18SouligneBarre : ScenarioBase
             "Souligné mixte = null, reçu " + rtb.SelectionIsUnderline);
         ctx.Verifier(rtb.ToggleUnderline(), "Uniformisation du souligné");
         await ctx.PomperAsync();
+        // Piège journal-seul (journal 289, FMT-18) : lectures
+        // des deux décorations après uniformisation — la
+        // première moitié porte aussi le barré, donc des
+        // collections différentes entre segments.
+        ctx.Journal($"PIEGE-FMT18 apresUniformisation SelectionIsUnderline={rtb.SelectionIsUnderline} "
+            + $"SelectionIsStrikethrough={rtb.SelectionIsStrikethrough} "
+            + $"selection=«{rtb.SelectedText}»");
         ctx.Verifier(rtb.SelectionIsUnderline == true, "Souligné uniformisé");
         ctx.Verifier(rtb.ToggleUnderline(), "Retrait du souligné");
         await ctx.PomperAsync();

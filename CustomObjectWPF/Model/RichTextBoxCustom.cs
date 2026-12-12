@@ -1621,23 +1621,89 @@ public class RichTextBoxCustom : Control
             false, "RichTextBoxCustom.SelectionIsStrikethrough");
 
     // État d'une décoration (souligné/barré) sur la sélection
-    // de la zone visible : collection uniforme -> présence ;
-    // UnsetValue (segments différents) -> null (mixte) ; pas
-    // de boîte -> false. Même lecture que la barre interne
-    // (DecorationPresente), étendue au cas mixte.
+    // de la zone visible : vrai si TOUS les segments texte la
+    // portent, faux si aucun, null si mixte ; pas de boîte ->
+    // false. Même lecture que la barre interne
+    // (DecorationPresente).
+    // Journal 289 (FMT-18) : l'ancienne lecture reposait sur
+    // GetPropertyValue de la sélection entière, qui rend
+    // UnsetValue dès que les COLLECTIONS diffèrent entre
+    // segments — or une moitié soulignée+barrée et l'autre
+    // soulignée seule portent le souligné partout avec des
+    // collections différentes ([barré, souligné] vs
+    // [souligné]) : la lecture répondait « mixte » (null)
+    // après une uniformisation pourtant réussie. La présence
+    // se juge donc segment par segment, comme la bascule
+    // (BasculerSoulignement) l'applique.
     private bool? EtatDecorationSelection(TextDecorationLocation emplacement)
     {
         TextSelection? sel = BoiteRecherche()?.Selection;
         if (sel == null) return false;
-        object valeur = sel.GetPropertyValue(Inline.TextDecorationsProperty);
-        if (valeur is TextDecorationCollection decos)
+        return EtatDecorationPlage(sel, emplacement);
+    }
+
+    private static bool? EtatDecorationPlage(
+        TextRange plage, TextDecorationLocation emplacement)
+    {
+        if (plage.IsEmpty)
         {
-            foreach (TextDecoration deco in decos)
-                if (deco.Location == emplacement) return true;
-            return false;
+            // Curseur seul : la mise en forme de frappe armée
+            // au curseur (ou héritée) fait foi.
+            object valeur = plage.GetPropertyValue(
+                Inline.TextDecorationsProperty);
+            if (valeur is TextDecorationCollection decosCurseur)
+            {
+                foreach (TextDecoration deco in decosCurseur)
+                    if (deco.Location == emplacement) return true;
+                return false;
+            }
+            return valeur == null ? false : null;
         }
-        if (valeur == null) return false;
-        return null; // UnsetValue : mixte
+        bool vu = false;
+        bool tous = true;
+        bool aucun = true;
+        TextPointer pointeur = plage.Start;
+        const int PlafondPas = 100_000;
+        for (int pas = 0; pas < PlafondPas && pointeur.CompareTo(plage.End) < 0; pas++)
+        {
+            TextPointerContext contexte =
+                pointeur.GetPointerContext(LogicalDirection.Forward);
+            TextPointer? suivant =
+                pointeur.GetNextContextPosition(LogicalDirection.Forward);
+            if (suivant == null) break;
+            if (contexte == TextPointerContext.Text)
+            {
+                TextPointer finSegment =
+                    suivant.CompareTo(plage.End) > 0 ? plage.End : suivant;
+                var segment = new TextRange(pointeur, finSegment);
+                bool ont = false;
+                if (segment.GetPropertyValue(Inline.TextDecorationsProperty)
+                        is TextDecorationCollection decos)
+                {
+                    foreach (TextDecoration deco in decos)
+                        if (deco.Location == emplacement) ont = true;
+                }
+                vu = true;
+                if (ont) aucun = false;
+                else tous = false;
+            }
+            pointeur = suivant;
+        }
+        if (!vu)
+        {
+            // Aucun segment texte (bornes, éléments embarqués
+            // seuls) : repli sur la valeur de la plage entière.
+            object valeur = plage.GetPropertyValue(
+                Inline.TextDecorationsProperty);
+            if (valeur is TextDecorationCollection decosPlage)
+            {
+                foreach (TextDecoration deco in decosPlage)
+                    if (deco.Location == emplacement) return true;
+                return false;
+            }
+            return valeur == null ? false : null;
+        }
+        return tous ? true : aucun ? false : null;
     }
 
     #endregion
@@ -1769,6 +1835,19 @@ public class RichTextBoxCustom : Control
     // TextChanged se redéclenche — sans ce flag, ça se recopierait
     // en boucle (voir PasswordBoxCustom).
     private bool _isSyncing;
+    // Profondeur d'armement de mise en forme au curseur seul
+    // (journal 289, FMT-07) : ApplyPropertyValue sur une
+    // sélection vide ne change aucun caractère existant, il
+    // arme la mise en forme du prochain texte tapé — mais le
+    // conteneur lève quand même un changement (scission /
+    // attributs au curseur) que InnerBox_TextChanged
+    // remontait en TextChanged fantôme avant toute frappe.
+    // Pendant l'application armée, LeverTextChanged retient
+    // la levée « formatage seul » (texteChange=false) ; un
+    // vrai changement de texte imbriqué (texteChange=true)
+    // part toujours. Les invalidations de caches, elles,
+    // ont lieu dans tous les cas.
+    private int _armementCurseurProfondeur;
     // Le document interne est le « texte brut » posé par
     // SyncTextToInner (1 paragraphe, 1 Run) et n'a subi aucune
     // édition ni mise en forme depuis : une pose externe qui ne
@@ -2044,6 +2123,24 @@ public class RichTextBoxCustom : Control
     // copier, on ne le dérange pas).
     private Point _pointSourisApercu;
     private bool _sourisApercuEnfoncee;
+    // Lien pressé au bouton enfoncé pendant une édition de
+    // bloc (journal 289, LNK-12) : la confirmation de
+    // l'édition re-rend l'aperçu — le lien visé au Down est
+    // détaché, le nouveau rendu peut décaler le lien (le
+    // champ d'édition n'a pas la hauteur du paragraphe), la
+    // confirmation peut partir dès le Down (perte de focus)
+    // et la sélection d'aperçu peut ne plus être vide au Up.
+    // Le correctif journal 288 ne dispatchait qu'au Up, sur
+    // le lien retrouvé au même point du nouveau rendu et
+    // seulement si l'édition était encore en cours à cet
+    // instant : au journal 289, 0 levée malgré un clic OS
+    // prouvé dans le lien. L'intention est donc capturée au
+    // Down (Uri + libellé du lien pressé) et honorée au Up
+    // sur le lien correspondant du rendu courant, une seule
+    // fois, sans dépendre du point après re-rendu ni de
+    // l'instant de confirmation.
+    private Uri? _lienApercuPresseUri;
+    private string? _lienApercuPresseTexte;
 
     // Bascule Source/Aperçu (demande Samuel v58) : visible
     // seulement en mode Markdown. « Mode Markdown » = l'aperçu a
@@ -5251,7 +5348,15 @@ public class RichTextBoxCustom : Control
         RichTextBoxCustomAutomationPeer.InvaliderCachesEnfants(BoiteActiveUIA, this);
         if (!texteChange && _versionOccurrenceRecherche >= 0)
             _versionOccurrenceRecherche = _carteVersion;
-        if (!SilentUpdate.IsSilent) TextChanged?.Invoke(this, EventArgs.Empty);
+        // Armement au curseur seul (journal 289, FMT-07) : la
+        // levée « formatage seul » née de l'application armée
+        // est retenue — aucun caractère existant n'a changé,
+        // le prochain texte tapé lèvera le vrai TextChanged.
+        // Un changement de texte (texteChange=true), même
+        // imbriqué pendant l'armement, n'est jamais retenu.
+        bool armementFantome = !texteChange && _armementCurseurProfondeur > 0;
+        if (!armementFantome && !SilentUpdate.IsSilent)
+            TextChanged?.Invoke(this, EventArgs.Empty);
         // Accessibilité (UIA) : le texte du document a changé. Le
         // TextAdaptor natif lève déjà TextPatternOnTextChanged sur
         // chaque changement du conteneur (TextAdaptor.cs:316) et son
@@ -5261,7 +5366,8 @@ public class RichTextBoxCustom : Control
         // pas le conteneur actif (remplacement de Document,
         // adaptateur pas encore créé) — les cas où aucun événement
         // natif ne part.
-        LeverEvenementUiaSiNonCouvert(AutomationEvents.TextPatternOnTextChanged);
+        if (!armementFantome)
+            LeverEvenementUiaSiNonCouvert(AutomationEvents.TextPatternOnTextChanged);
     }
 
     private void LeverSelectionChanged()
@@ -7293,6 +7399,59 @@ public class RichTextBoxCustom : Control
         if (_previewBox == null || sender != _previewBox) return;
         _pointSourisApercu = e.GetPosition(_previewBox);
         _sourisApercuEnfoncee = true;
+        _lienApercuPresseUri = null;
+        _lienApercuPresseTexte = null;
+        // Édition de bloc en cours + pression sur un lien :
+        // capturer l'intention avant tout re-rendu de
+        // confirmation (journal 289, LNK-12, voir les champs
+        // _lienApercuPresse*). Même test de point que le Up
+        // (accrochage inclus) : un clic que le Up traiterait
+        // comme lien est capturé, un clic de bloc ne l'est
+        // pas. Hors édition, rien n'est capturé : le natif
+        // navigue tout seul (LNK-11).
+        if (_editionEnCours && MarkdownPreview && !IsReadOnly
+            && MarkdownBlockEditingEnabled)
+        {
+            TextPointer? position =
+                _previewBox.GetPositionFromPoint(_pointSourisApercu, true);
+            if (position != null && LienAuPoint(position) is Hyperlink lien
+                && lien.NavigateUri != null)
+            {
+                _lienApercuPresseUri = lien.NavigateUri;
+                _lienApercuPresseTexte = TexteLienBorne(lien, out _);
+            }
+        }
+    }
+
+    // Lien du rendu courant correspondant à l'intention
+    // capturée au Down (même Uri et même libellé), ou null
+    // si la confirmation l'a fait disparaître. Parcours de
+    // l'arbre logique du document d'aperçu, borné.
+    private Hyperlink? ChercherLienApercuPresse()
+    {
+        if (_previewBox?.Document == null || _lienApercuPresseUri == null)
+            return null;
+        var pile = new Stack<DependencyObject>();
+        pile.Push(_previewBox.Document);
+        int pas = 0;
+        while (pile.Count > 0 && pas < 100_000)
+        {
+            pas++;
+            DependencyObject courant = pile.Pop();
+            if (courant is Hyperlink lien
+                && lien.NavigateUri != null
+                && lien.NavigateUri.Equals(_lienApercuPresseUri)
+                && string.Equals(TexteLienBorne(lien, out _),
+                    _lienApercuPresseTexte, StringComparison.Ordinal))
+            {
+                return lien;
+            }
+            foreach (object enfant in LogicalTreeHelper.GetChildren(courant))
+            {
+                if (enfant is DependencyObject dep) pile.Push(dep);
+            }
+        }
+        return null;
     }
 
     /// <summary>
@@ -7313,6 +7472,13 @@ public class RichTextBoxCustom : Control
         // faute de point de départ) au lieu de ne rien faire.
         bool pointDepartConnu = _sourisApercuEnfoncee;
         _sourisApercuEnfoncee = false;
+        // Intention de lien capturée au Down (journal 289,
+        // LNK-12) : consommée ici, une seule fois, quel que
+        // soit le chemin de sortie ci-dessous.
+        Uri? lienPresseUri = _lienApercuPresseUri;
+        string? lienPresseTexte = _lienApercuPresseTexte;
+        _lienApercuPresseUri = null;
+        _lienApercuPresseTexte = null;
         if (!MarkdownPreview || IsReadOnly || !MarkdownBlockEditingEnabled) return;
 
         // Clic dans le champ d'édition du bloc : le TextBox gère
@@ -7343,7 +7509,15 @@ public class RichTextBoxCustom : Control
         if (pointDepartConnu
             && (Math.Abs(point.X - _pointSourisApercu.X) > 5
                 || Math.Abs(point.Y - _pointSourisApercu.Y) > 5)) return;
-        if (_previewBox.Selection != null && !_previewBox.Selection.IsEmpty) return;
+        // Sélection non vide : glisser-copier, pas d'édition.
+        // Exception : une pression capturée sur un lien
+        // pendant une édition — le Down dans l'aperçu a pu
+        // poser une sélection (ancre du TextEditor) alors que
+        // le geste est un clic de lien, pas une sélection
+        // (journal 289, LNK-12) ; le test de glissement
+        // ci-dessus reste la garde du geste.
+        if (lienPresseUri == null
+            && _previewBox.Selection != null && !_previewBox.Selection.IsEmpty) return;
 
         // Confirmation du clic dans l'aperçu : la perte de focus
         // clavier vers l'aperçu ne confirme PAS — NewFocus
@@ -7358,6 +7532,32 @@ public class RichTextBoxCustom : Control
         bool editionConfirmee = _editionEnCours;
         if (_editionEnCours) TerminerEditionBloc(annuler: false);
         _previewBox.UpdateLayout();
+
+        // Lien pressé pendant l'édition (journal 289,
+        // LNK-12) : honorer l'intention capturée au Down sur
+        // le lien correspondant du rendu courant. Ni le
+        // point du Up (le re-rendu a pu décaler le lien : le
+        // champ d'édition n'a pas la hauteur du paragraphe
+        // confirmé), ni l'état d'édition au Up (la
+        // confirmation a pu partir dès le Down, par perte de
+        // focus) ne décident — c'était le trou du correctif
+        // journal 288 (0 levée au journal 289 malgré un clic
+        // OS prouvé dans le lien). Handled supprime la
+        // navigation native du lien détaché / jamais pressé :
+        // une seule levée. Lien disparu à la confirmation :
+        // rien à activer, et surtout pas d'éditeur de bloc
+        // sur le bloc du lien cliqué.
+        if (lienPresseUri != null)
+        {
+            _lienApercuPresseUri = lienPresseUri;
+            _lienApercuPresseTexte = lienPresseTexte;
+            Hyperlink? cible = ChercherLienApercuPresse();
+            _lienApercuPresseUri = null;
+            _lienApercuPresseTexte = null;
+            e.Handled = true;
+            if (cible != null && cible.IsEnabled) cible.DoClick();
+            return;
+        }
 
         TextPointer? position = _previewBox.GetPositionFromPoint(point, true);
         if (position != null && EstDansLien(position))
@@ -8374,7 +8574,7 @@ public class RichTextBoxCustom : Control
                 return true;
             }
             FermerPopupsCouleur();
-            _innerBox.Selection.ApplyPropertyValue(
+            PoserProprieteSelection(
                 TextElement.BackgroundProperty, PinceauHelper.Gele(couleur));
             _innerBox.Focus();
             RefreshBarreOutils();
@@ -9610,6 +9810,8 @@ public class RichTextBoxCustom : Control
         _editionEnCours = false;
         _editeurBloc = null;
         _sourisApercuEnfoncee = false;
+        _lienApercuPresseUri = null;
+        _lienApercuPresseTexte = null;
         _blocsApercu = new List<BlocSource>();
         _scrollEditeur = null;
         _scrollApercu = null;
@@ -13622,7 +13824,7 @@ public class RichTextBoxCustom : Control
         FermerPopupsCouleur();
         object actuel = _innerBox.Selection.GetPropertyValue(TextElement.BackgroundProperty);
         bool deja = actuel is SolidColorBrush pinceau && pinceau.Color == _dernierSurligneur;
-        _innerBox.Selection.ApplyPropertyValue(
+        PoserProprieteSelection(
             TextElement.BackgroundProperty,
             deja ? null : PinceauHelper.Gele(_dernierSurligneur));
         _innerBox.Focus();
@@ -13636,7 +13838,7 @@ public class RichTextBoxCustom : Control
     {
         if (_innerBox == null || IsReadOnly) return;
         FermerPopupsCouleur();
-        _innerBox.Selection.ApplyPropertyValue(
+        PoserProprieteSelection(
             TextElement.ForegroundProperty, PinceauHelper.Gele(_derniereCouleurTexte));
         _innerBox.Focus();
         RefreshBarreOutils();
@@ -14191,6 +14393,39 @@ public class RichTextBoxCustom : Control
 
     #region Commandes de mise en forme
 
+    // Pose une propriété de caractère sur la sélection.
+    // Sélection vide (curseur seul) : l'application arme la
+    // mise en forme de frappe sous la garde
+    // _armementCurseurProfondeur (aucun TextChanged fantôme,
+    // journal 289 FMT-07) ; sélection non vide : le
+    // formatage de texte existant lève TextChanged comme
+    // avant (l'application observe le document).
+    private void PoserProprieteSelection(
+        DependencyProperty propriete, object? valeur)
+    {
+        if (_innerBox == null) return;
+        PoserProprietePlage(_innerBox.Selection, propriete, valeur);
+    }
+
+    private void PoserProprietePlage(
+        TextRange plage, DependencyProperty propriete, object? valeur)
+    {
+        if (!plage.IsEmpty)
+        {
+            plage.ApplyPropertyValue(propriete, valeur);
+            return;
+        }
+        _armementCurseurProfondeur++;
+        try
+        {
+            plage.ApplyPropertyValue(propriete, valeur);
+        }
+        finally
+        {
+            _armementCurseurProfondeur--;
+        }
+    }
+
     private void AppliquerProprieteCaractere(
         DependencyProperty propriete, object valeur, bool refocaliser = true)
     {
@@ -14198,7 +14433,7 @@ public class RichTextBoxCustom : Control
         // désactivés, mais les chemins UIA/programmatiques ne
         // doivent pas contourner.
         if (_innerBox == null || IsReadOnly) return;
-        _innerBox.Selection.ApplyPropertyValue(propriete, valeur);
+        PoserProprieteSelection(propriete, valeur);
         if (refocaliser) _innerBox.Focus();
         RefreshBarreOutils();
     }
@@ -14377,7 +14612,9 @@ public class RichTextBoxCustom : Control
         _innerBox.BeginChange();
         try
         {
-            plage.ApplyPropertyValue(propriete, pinceau);
+            // Plage vide : armement au curseur, sans
+            // TextChanged fantôme (journal 289, FMT-07).
+            PoserProprietePlage(plage, propriete, pinceau);
         }
         finally
         {
@@ -14795,17 +15032,14 @@ public class RichTextBoxCustom : Control
         _barreSale = false; // états recalculés : plus rien de périmé
     }
 
+    // Coché seulement si la décoration est portée par tous
+    // les segments texte (même lecture par segments que
+    // SelectionIsUnderline/Strikethrough, journal 289
+    // FMT-18 : des collections différentes entre segments —
+    // souligné+barré vs souligné — rendaient UnsetValue et
+    // décochaient le bouton alors que tout est souligné).
     private static bool DecorationPresente(TextSelection sel, TextDecorationLocation emplacement)
-    {
-        if (sel.GetPropertyValue(Inline.TextDecorationsProperty) is TextDecorationCollection decos)
-        {
-            foreach (TextDecoration deco in decos)
-            {
-                if (deco.Location == emplacement) return true;
-            }
-        }
-        return false;
-    }
+        => EtatDecorationPlage(sel, emplacement) == true;
 
     private static List? ListeParente(Paragraph? para)
     {
