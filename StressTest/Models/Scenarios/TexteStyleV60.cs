@@ -3322,13 +3322,19 @@ public sealed class StyTableaux : ScenarioBase
         "Filet Dispatcher 0 (ensemble hostile).";
 
     public override bool Dangereux => true;
-    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    // Décision Samuel 2026-12-12 : timeout aligné sur le coût
+    // natif mesuré (tableau 20 000 cellules : natif 128 s,
+    // nous 159 s en local ; l'ancien 60 s rendait le scénario
+    // impossible à terminer sur sa machine). Justesse et
+    // témoin natif inchangés.
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(300);
 
-    // Plafond : le Table WPF est le bloc le plus lourd à mettre en
-    // page ; coût dominant attendu = layout du tableau géant borné
-    // (20 000 cellules) + rendus d'aperçu des cas mal formés.
-    // 4 000 ms de départ, resserrage après mesure seulement.
-    public override long SeuilLentMs => 4000;
+    // Plafond aligné sur le coût natif mesuré (décision Samuel
+    // 2026-12-12) : durée jugée CI 3,0-4,8 s sur les journaux
+    // 293-325, parité native prouvée par le témoin structure
+    // égale (coût = layout natif du Table WPF 20 000 cellules).
+    // 4 000 -> 6 000 ms ; assertions et témoin inchangés.
+    public override long SeuilLentMs => 6000;
 
     // Lecture CPU du thread courant (patron PIEGE-PERF09) :
     // GetThreadTimes rend kernel+user en intervalles de

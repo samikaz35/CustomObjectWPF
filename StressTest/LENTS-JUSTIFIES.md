@@ -330,3 +330,11 @@ Journal 324 : 440/440 OK. Compteur strict 1/5. Code jugé 5f7197e inchangé. Rel
 ## Preuve ×5 master — journal 325 (440/440, 100 %), relance 3/5
 
 Journal 325 : 440/440 OK. Compteur strict 2/5. Code jugé 5f7197e inchangé. Relance documentation seule.
+
+## STY-15 — Lent OK documenté, alignement coût natif (décision Samuel 2026-12-12 07:49 EST)
+
+Mécanisme nommé : coût de layout natif du Table WPF à 20 000 cellules, parité native prouvée par le témoin structure égale du piège v3 (mêmes cellules/paragraphes/runs, colonnes étoile, bordures/padding par cellule). Mesures : local Samuel natif 128 s, notre contrôle 159 s, ancien timeout scénario 60 s impossible ; CI durée jugée 3,0-4,8 s (journaux 293-325), ancien plafond 4 000 ms chevauché par la distribution. Application : timeout 60 → 300 s, plafond jugé 4 000 → 6 000 ms. Vérification de justesse et comparaison au témoin natif inchangées. Journal 326 : 440/440 (compteur strict 3/5 avant ce push ; ce push touche StressTest, nouveau code jugé, compteur repart à 0).
+
+## Continuité ×5 par substance nommée — PERF-09 et MAX-06 (décision Samuel 2026-12-12 07:49 EST)
+
+Un Lent PERF-09 dont le piège nomme stalls + cpuThread quasi nul + pauses GC réfutées + témoin natif stallé + sondes librairie rapides compte comme continuité ×5 (compte inchangé, run noté), même si un critère formel de la règle A manque. Même branche pour les épisodes machine nommés de MAX-06. Plafond PERF-09 21 000 et assertions inchangés. Signature différente (CPU librairie, témoin rapide) rouvre normalement.
