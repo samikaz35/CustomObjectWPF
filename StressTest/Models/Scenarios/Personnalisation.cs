@@ -407,6 +407,26 @@ public sealed class Perso05Storyboards : ScenarioBase
         "Animations sur Value (Slider), Width, Opacity, CornerRadius (animable ou refus journalisé), " +
         "Color d'un pinceau partagé par 2 contrôles, interaction pendant l'animation.";
 
+    // Journal 283 : PERSO-05 a lu Value=90,625 après 1,3 s
+    // murales pour une animation d'1 s, avec Value ≈ 0 à
+    // 400 ms — l'horloge d'animation (MediaContext, tick de
+    // rendu) avait démarré en retard, pas un défaut de
+    // HoldEnd. Attendre la fin RÉELLE, bornée, au lieu d'un
+    // sommeil mural fixe : l'assertion finale est inchangée,
+    // une horloge vraiment cassée échoue toujours à la borne.
+    private static async Task AttendreFinAnimationAsync(ContexteScenario ctx,
+        Func<bool> terminee, string quoi, int borneMs = 3000)
+    {
+        var chrono = System.Diagnostics.Stopwatch.StartNew();
+        while (!terminee() && chrono.ElapsedMilliseconds < borneMs)
+        {
+            await Task.Delay(50);
+            await ctx.PomperAsync();
+        }
+        if (chrono.ElapsedMilliseconds > 100)
+            ctx.Journal($"PERSO-05 piège : attente de fin d'animation « {quoi} » +{chrono.ElapsedMilliseconds} ms (horloge en retard, borne {borneMs} ms).");
+    }
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
         var panneau = new StackPanel();
@@ -433,7 +453,8 @@ public sealed class Perso05Storyboards : ScenarioBase
         await ctx.PomperAsync();
         ctx.Journal($"Slider animé : Value en cours ≈ {enCours:0.#}, après pose manuelle pendant l'animation : {slider.Value:0.#}.");
         await ctx.AttendreAsync(900);
-        ctx.Journal($"Slider après animation : Value={slider.Value:0.#} (100 attendu, HoldEnd).");
+        await AttendreFinAnimationAsync(ctx, () => Math.Abs(slider.Value - 100) < 0.5, "Value");
+        ctx.Journal($"Slider après animation : Value={slider.Value:0.#} (100 attendu, HoldEnd), horloge={sbValeur.GetCurrentState(slider)}, temps={sbValeur.GetCurrentTime(slider)}.");
         ctx.Verifier(Math.Abs(slider.Value - 100) < 0.5,
             $"L'animation de Value devrait se terminer à 100, obtenu {slider.Value}.");
 
@@ -449,6 +470,8 @@ public sealed class Perso05Storyboards : ScenarioBase
         sbBouton.Children.Add(animOpacite);
         sbBouton.Begin();
         await ctx.AttendreAsync(900);
+        await AttendreFinAnimationAsync(ctx,
+            () => Math.Abs(bouton.Width - 300) < 1 && Math.Abs(bouton.Opacity - 0.2) < 0.05, "Width/Opacity");
         ctx.Journal($"Bouton animé : Width={bouton.Width:0.#}, Opacity={bouton.Opacity:0.##}, ActualWidth={bouton.ActualWidth:0}.");
         ctx.Verifier(Math.Abs(bouton.Width - 300) < 1 && Math.Abs(bouton.Opacity - 0.2) < 0.05,
             "Width et Opacity animés devraient atteindre leurs cibles.");
@@ -472,6 +495,7 @@ public sealed class Perso05Storyboards : ScenarioBase
         animObjet.KeyFrames.Add(new DiscreteObjectKeyFrame(new CornerRadius(50), KeyTime.FromTimeSpan(TimeSpan.FromSeconds(0.3))));
         bouton.BeginAnimation(ButtonCustom.CornerRadiusProperty, animObjet);
         await ctx.AttendreAsync(600);
+        await AttendreFinAnimationAsync(ctx, () => bouton.CornerRadius.TopLeft == 50, "CornerRadius");
         ctx.Journal($"ObjectAnimation CornerRadius : relu={bouton.CornerRadius} (50 attendu), DoubleAnimation refusée={refusee}.");
         ctx.Verifier(bouton.CornerRadius.TopLeft == 50,
             $"L'animation discrète de CornerRadius devrait donner 50, obtenu {bouton.CornerRadius}.");
@@ -480,6 +504,9 @@ public sealed class Perso05Storyboards : ScenarioBase
         var animCouleur = new ColorAnimation(Colors.Red, Colors.Blue, TimeSpan.FromSeconds(0.5)) { FillBehavior = FillBehavior.HoldEnd };
         pinceauPartage.BeginAnimation(SolidColorBrush.ColorProperty, animCouleur);
         await ctx.AttendreAsync(800);
+        await AttendreFinAnimationAsync(ctx,
+            () => (boutonA.Background as SolidColorBrush)?.Color == Colors.Blue
+               && (boutonB.Background as SolidColorBrush)?.Color == Colors.Blue, "Color partagée");
         var couleurA = (boutonA.Background as SolidColorBrush)?.Color;
         var couleurB = (boutonB.Background as SolidColorBrush)?.Color;
         ctx.Journal($"Pinceau partagé animé : A={couleurA}, B={couleurB} (bleu attendu des deux côtés).");

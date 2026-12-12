@@ -71,6 +71,7 @@ namespace CustomObjectWPF.Model;
 /// sans Application WPF, Show rend None avec un
 /// TraceWarning au lieu d'afficher.
 /// </summary>
+[TemplatePart(Name = "PART_Border", Type = typeof(Border))]
 [TemplatePart(Name = "PART_Root", Type = typeof(Grid))]
 [TemplatePart(Name = "PART_IconHost", Type = typeof(Grid))]
 [TemplatePart(Name = "PART_Scroll", Type = typeof(ScrollViewer))]
@@ -90,6 +91,7 @@ public class MessageBoxCustom : Window
 
     private static int _profondeur;
 
+    private Border? _bordure;
     private Grid? _racine;
     private Grid? _icone;
     private ScrollViewer? _defilement;
@@ -257,7 +259,7 @@ public class MessageBoxCustom : Window
             nameof(MessageBackground),
             typeof(Brush),
             typeof(MessageBoxCustom),
-            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => MessageBackgroundProperty)));
+            new PropertyMetadata(null, SurPinceauChange, FreezableHelper.CoercerPour(() => MessageBackgroundProperty)));
 
     /// <summary>Fond de la boîte. Null = thème actif.</summary>
     [Category("Apparence")]
@@ -274,7 +276,7 @@ public class MessageBoxCustom : Window
             nameof(MessageForeground),
             typeof(Brush),
             typeof(MessageBoxCustom),
-            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => MessageForegroundProperty)));
+            new PropertyMetadata(null, SurPinceauChange, FreezableHelper.CoercerPour(() => MessageForegroundProperty)));
 
     /// <summary>Couleur du texte du message. Null = thème actif.</summary>
     [Category("Apparence")]
@@ -291,7 +293,7 @@ public class MessageBoxCustom : Window
             nameof(ButtonBackground),
             typeof(Brush),
             typeof(MessageBoxCustom),
-            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ButtonBackgroundProperty)));
+            new PropertyMetadata(null, SurPinceauChange, FreezableHelper.CoercerPour(() => ButtonBackgroundProperty)));
 
     /// <summary>Fond des boutons. Null = thème actif.</summary>
     [Category("Apparence")]
@@ -308,7 +310,7 @@ public class MessageBoxCustom : Window
             nameof(ButtonForeground),
             typeof(Brush),
             typeof(MessageBoxCustom),
-            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ButtonForegroundProperty)));
+            new PropertyMetadata(null, SurPinceauChange, FreezableHelper.CoercerPour(() => ButtonForegroundProperty)));
 
     /// <summary>Couleur du texte des boutons. Null = thème actif.</summary>
     [Category("Apparence")]
@@ -325,7 +327,7 @@ public class MessageBoxCustom : Window
             nameof(ButtonBorderBrush),
             typeof(Brush),
             typeof(MessageBoxCustom),
-            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ButtonBorderBrushProperty)));
+            new PropertyMetadata(null, SurPinceauChange, FreezableHelper.CoercerPour(() => ButtonBorderBrushProperty)));
 
     /// <summary>Bordure des boutons. Null = thème actif.</summary>
     [Category("Apparence")]
@@ -372,6 +374,11 @@ public class MessageBoxCustom : Window
     private static void SurContenuChange(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is MessageBoxCustom boite) boite.RafraichirContenu();
+    }
+
+    private static void SurPinceauChange(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is MessageBoxCustom boite) boite.RafraichirPinceaux();
     }
 
     #endregion
@@ -619,6 +626,7 @@ public class MessageBoxCustom : Window
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
+        _bordure = GetTemplateChild("PART_Border") as Border;
         _racine = GetTemplateChild("PART_Root") as Grid;
         _icone = GetTemplateChild("PART_IconHost") as Grid;
         _defilement = GetTemplateChild("PART_Scroll") as ScrollViewer;
@@ -630,6 +638,61 @@ public class MessageBoxCustom : Window
             if (_boutons[i] != null) _boutons[i]!.Click += SurClicBouton;
         }
         RafraichirContenu();
+        RafraichirPinceaux();
+    }
+
+    // Journal 283 : les pinceaux du template étaient des
+    // MultiBinding FirstNonNullBrush dont le 2e Binding avait
+    // Source="{DynamicResource Theme*}" — illégal (la cible
+    // Binding.Source n'est pas une DependencyProperty,
+    // DynamicResourceExtension.ProvideValue lève) : le
+    // template levait à chaque instanciation, ShowDialog
+    // échouait avant Loaded, le catch de ShowCoreUI rendait
+    // le résultat d'Échap et la boîte ne s'affichait jamais.
+    // Même sémantique posée en code : surcharge si posée,
+    // sinon référence dynamique au thème (suit les bascules
+    // boîte ouverte), sinon repli clair si aucun thème n'a
+    // jamais été appliqué.
+    private static readonly Brush RepliFond = Geler(new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF)));
+    private static readonly Brush RepliTexte = Geler(new SolidColorBrush(Color.FromRgb(0x00, 0x00, 0x00)));
+    private static readonly Brush RepliSurface = Geler(new SolidColorBrush(Color.FromRgb(0xF2, 0xF2, 0xF2)));
+    private static readonly Brush RepliBordure = Geler(new SolidColorBrush(Color.FromRgb(0xCC, 0xCC, 0xCC)));
+
+    private static Brush Geler(Brush pinceau)
+    {
+        if (pinceau.CanFreeze) pinceau.Freeze();
+        return pinceau;
+    }
+
+    private void RafraichirPinceaux()
+    {
+        AppliquerPinceau(_bordure, Border.BackgroundProperty, MessageBackground, ThemeManager.BackgroundKey, RepliFond);
+        AppliquerPinceau(_texte, TextBlock.ForegroundProperty, MessageForeground, ThemeManager.ForegroundKey, RepliTexte);
+        foreach (ButtonCustom? bouton in _boutons)
+        {
+            AppliquerPinceau(bouton, Controls.Control.BackgroundProperty, ButtonBackground, ThemeManager.SurfaceKey, RepliSurface);
+            AppliquerPinceau(bouton, Controls.Control.ForegroundProperty, ButtonForeground, ThemeManager.ForegroundKey, RepliTexte);
+            AppliquerPinceau(bouton, Controls.Control.BorderBrushProperty, ButtonBorderBrush, ThemeManager.BorderKey, RepliBordure);
+        }
+    }
+
+    private void AppliquerPinceau(FrameworkElement? cible, DependencyProperty propriete,
+        Brush? surcharge, string cleTheme, Brush repli)
+    {
+        if (cible == null) return;
+        if (surcharge != null) cible.SetValue(propriete, surcharge);
+        else if (TryFindResource(cleTheme) is Brush) cible.SetResourceReference(propriete, cleTheme);
+        else cible.SetValue(propriete, repli);
+    }
+
+    // Thème appliqué pour la première fois boîte ouverte
+    // (repli clair posé à l'ouverture) : reposer les
+    // pinceaux pour passer en référence dynamique. Abonné
+    // au Loaded, désabonné au Closed — jamais de rétention
+    // par l'événement statique pour une boîte non montrée.
+    private void SurThemeChange(object? sender, ThemeChangedEventArgs e)
+    {
+        try { RafraichirPinceaux(); } catch { /* un pinceau ne casse pas une bascule */ }
     }
 
     /// <inheritdoc/>
@@ -765,7 +828,10 @@ public class MessageBoxCustom : Window
 
     private void SurCharge(object sender, RoutedEventArgs e)
     {
+        ThemeManager.ThemeChanged -= SurThemeChange;
+        ThemeManager.ThemeChanged += SurThemeChange;
         RafraichirContenu();
+        RafraichirPinceaux();
         if (_defilement != null)
         {
             Rect zone = SystemParameters.WorkArea;
@@ -833,7 +899,11 @@ public class MessageBoxCustom : Window
 
     private void SurFermeture(object? sender, CancelEventArgs e) => PoserResultatEchapSiAbsent();
 
-    private void SurFermetureDefinitive(object? sender, EventArgs e) => PoserResultatEchapSiAbsent();
+    private void SurFermetureDefinitive(object? sender, EventArgs e)
+    {
+        ThemeManager.ThemeChanged -= SurThemeChange;
+        PoserResultatEchapSiAbsent();
+    }
 
     private void SurToucheApercu(object sender, KeyEventArgs e)
     {

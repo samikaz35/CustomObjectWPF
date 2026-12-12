@@ -38,6 +38,26 @@ namespace StressTest.Models.Scenarios;
 // avant toute fermeture forcée, et répondeur attendu (borné)
 // avant de rendre le résultat : aucun async void ne survit
 // au scénario.
+//
+// Correctif journal 283 (mécanisme nommé) : la boîte ne
+// s'affichait JAMAIS — le template posait des MultiBinding
+// dont un Binding avait Source="{DynamicResource Theme*}",
+// illégal (cible non-DependencyProperty) : instanciation du
+// template en échec avant Loaded, catch de Show rendant le
+// résultat d'Échap en ~30 ms. Le répondeur attendait une
+// boîte IsLoaded qui n'existait pas (100 × 50 ms), ses
+// assertions ne tournaient pas, et l'attente bornée de 3 s
+// rendait le résultat quand même : MSG-03/05/08/09/10/11/12
+// « OK » vacuums, MSG-01/02/04/06 en anomalie, MSG-07
+// profondeur 1 (Loaded jamais levé), chaque affichage
+// gonflé de 3 s (MSG-03/09/12 Lent). Correctif librairie
+// (pinceaux posés en code) + harnais durci sans affaiblir
+// d'assertion : le répondeur doit avoir VU la boîte et
+// RÉPONDU, sinon anomalie nommée ; son attente s'annule dès
+// que l'affichage rend (plus de boucle orpheline ni de
+// FermerToutes dans le scénario suivant) ; un piège
+// journal-seul applique le template une fois par processus
+// et nomme l'exception/parties si l'instanciation échoue.
 
 /// <summary>Helpers partagés des scénarios MSG.</summary>
 internal static class MsgAide
@@ -55,8 +75,16 @@ internal static class MsgAide
         await ctx.Zone.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Input);
     }
 
-    /// <summary>Attend la boîte modale ouverte (borné : 100 × 50 ms).</summary>
-    public static async Task<MessageBoxCustom?> AttendreBoiteAsync(ContexteScenario ctx)
+    /// <summary>
+    /// Attend la boîte modale ouverte (borné : 100 × 50 ms).
+    /// <paramref name="annule"/> vrai = l'affichage a déjà
+    /// rendu sans boîte chargée (journal 283 : template en
+    /// échec avant Loaded) : retour null immédiat au lieu
+    /// d'une boucle orpheline de 5 s qui fermait les boîtes
+    /// du scénario suivant.
+    /// </summary>
+    public static async Task<MessageBoxCustom?> AttendreBoiteAsync(ContexteScenario ctx,
+        Func<bool>? annule = null)
     {
         for (int i = 0; i < 100; i++)
         {
@@ -64,10 +92,48 @@ internal static class MsgAide
                 .OfType<MessageBoxCustom>()
                 .LastOrDefault(b => b.IsLoaded);
             if (boite != null) return boite;
+            if (annule?.Invoke() == true) return null;
             await Task.Delay(50);
             await PomperLegerAsync(ctx);
         }
         return null;
+    }
+
+    private static bool _templateSonde;
+
+    /// <summary>
+    /// Piège journal 283 (journal-seul, une fois par
+    /// processus) : instancie le template hors affichage et
+    /// nomme l'exception ou les parties absentes. C'est
+    /// l'instanciation qui levait (DynamicResource en
+    /// Binding.Source) pendant que Show rendait le résultat
+    /// d'Échap en silence. Aucune assertion : le verdict
+    /// reste aux scénarios, le piège nomme le mécanisme.
+    /// </summary>
+    public static void SonderTemplate(ContexteScenario ctx)
+    {
+        if (_templateSonde) return;
+        _templateSonde = true;
+        MessageBoxCustom? sonde = null;
+        try
+        {
+            sonde = new MessageBoxCustom();
+            bool applique = sonde.ApplyTemplate();
+            string parties = string.Join(",",
+                new[] { "PART_Border", "PART_Root", "PART_IconHost", "PART_Scroll", "PART_MessageText", "PART_Button1", "PART_Button2", "PART_Button3" }
+                .Select(nom => $"{nom}={(sonde.Template?.FindName(nom, sonde) == null ? "absent" : "présent")}"));
+            ctx.Journal($"MSG piège template : ApplyTemplate={applique}, {parties}.");
+        }
+        catch (Exception ex)
+        {
+            Exception cause = ex;
+            while (cause.InnerException != null) cause = cause.InnerException;
+            ctx.Journal($"MSG piège template : instanciation en échec {ex.GetType().Name} : {ex.Message} (cause racine {cause.GetType().Name} : {cause.Message}).");
+        }
+        finally
+        {
+            try { sonde?.Close(); } catch { /* sonde jamais montrée */ }
+        }
     }
 
     /// <summary>Ferme toutes les boîtes MessageBoxCustom ouvertes (filet anti-Gel).</summary>
@@ -90,18 +156,25 @@ internal static class MsgAide
     public static async Task<MessageBoxResult> AfficherAsync(ContexteScenario ctx,
         Func<MessageBoxResult> afficher, Func<MessageBoxCustom, Task> repondre)
     {
+        SonderTemplate(ctx);
         Exception? erreurReponse = null;
+        bool boiteVue = false;
+        bool reponseFaite = false;
+        bool affichageRendu = false;
         Task repondeur = ctx.Zone.Dispatcher.InvokeAsync(async () =>
         {
             try
             {
-                MessageBoxCustom? boite = await AttendreBoiteAsync(ctx);
+                MessageBoxCustom? boite = await AttendreBoiteAsync(ctx, () => affichageRendu);
                 if (boite == null)
                 {
-                    erreurReponse = new AnomalieException("La boîte MessageBoxCustom n'est jamais apparue.");
+                    erreurReponse = new AnomalieException(
+                        "La boîte MessageBoxCustom n'est jamais apparue chargée (Loaded) — affichage rendu sans réponse programmée (journal 283).");
                     return;
                 }
+                boiteVue = true;
                 await repondre(boite);
+                reponseFaite = true;
             }
             catch (Exception ex) { erreurReponse = ex; }
             finally
@@ -131,18 +204,25 @@ internal static class MsgAide
         chien.Start();
         MessageBoxResult resultat;
         try { resultat = afficher(); }
-        finally { chien.Stop(); FermerToutes(); }
+        finally { affichageRendu = true; chien.Stop(); FermerToutes(); }
         // Attendre le répondeur (borné) : aucun travail modal ne
         // survit au scénario (journal 282, rétention PERF).
+        // Journal 283 : un répondeur non terminé, une boîte
+        // jamais vue ou une réponse jamais faite = anomalie
+        // nommée, jamais un OK vacuum (les assertions du
+        // répondeur doivent avoir tourné).
         Task fini = await Task.WhenAny(repondeur, Task.Delay(3000));
         if (!ReferenceEquals(fini, repondeur))
-            ctx.Journal("Répondeur MSG encore en attente après 3 s (piège journal 282).");
+            throw new AnomalieException(
+                $"Répondeur MSG non terminé 3 s après l'affichage (boiteVue={boiteVue}, reponseFaite={reponseFaite}).");
         await PomperLegerAsync(ctx);
         if (erreurReponse != null)
         {
             if (erreurReponse is AnomalieException anomalie) throw anomalie;
             throw new AnomalieException($"Répondeur MSG : {erreurReponse.GetType().Name} : {erreurReponse.Message}");
         }
+        ctx.Verifier(boiteVue && reponseFaite,
+            $"Réponse programmée non prouvée (boiteVue={boiteVue}, reponseFaite={reponseFaite}).");
         return resultat;
     }
 
@@ -541,15 +621,21 @@ public sealed class Msg06ThreadArrierePlan : ScenarioBase
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
         ctx.Etape("MSG-06 : Show en Task.Run");
+        MsgAide.SonderTemplate(ctx);
         Exception? erreurReponse = null;
+        bool boiteVue = false;
+        bool reponseFaite = false;
+        bool affichageRendu = false;
         Task repondeur = ctx.Zone.Dispatcher.InvokeAsync(async () =>
         {
             try
             {
-                MessageBoxCustom? boite = await MsgAide.AttendreBoiteAsync(ctx);
-                if (boite == null) { erreurReponse = new AnomalieException("Boîte d'arrière-plan jamais apparue."); return; }
+                MessageBoxCustom? boite = await MsgAide.AttendreBoiteAsync(ctx, () => affichageRendu);
+                if (boite == null) { erreurReponse = new AnomalieException("Boîte d'arrière-plan jamais apparue chargée (Loaded)."); return; }
+                boiteVue = true;
                 await MsgAide.PomperLegerAsync(ctx);
                 MsgAide.InvoquerBouton(ctx, boite, MessageBoxResult.Yes);
+                reponseFaite = true;
             }
             catch (Exception ex) { erreurReponse = ex; }
             finally
@@ -562,9 +648,14 @@ public sealed class Msg06ThreadArrierePlan : ScenarioBase
         Task<MessageBoxResult> tache = Task.Run(() =>
             MessageBoxCustom.Show("Depuis l'arrière-plan", "MSG-06", MessageBoxButton.YesNo));
         Task terminee = await Task.WhenAny(tache, Task.Delay(15000));
-        MsgAide.FermerToutes();
-        await Task.WhenAny(repondeur, Task.Delay(3000));
+        affichageRendu = true;
+        if (!ReferenceEquals(terminee, tache)) MsgAide.FermerToutes();
+        Task repondeurFini = await Task.WhenAny(repondeur, Task.Delay(3000));
+        ctx.Verifier(ReferenceEquals(repondeurFini, repondeur),
+            $"Répondeur MSG-06 non terminé 3 s après l'affichage (boiteVue={boiteVue}, reponseFaite={reponseFaite}).");
         ctx.Verifier(ReferenceEquals(terminee, tache), "Show d'arrière-plan sans retour après 15 s.");
+        ctx.Verifier(boiteVue && reponseFaite,
+            $"Réponse programmée MSG-06 non prouvée (boiteVue={boiteVue}, reponseFaite={reponseFaite}).");
         if (erreurReponse != null)
             throw erreurReponse is AnomalieException a ? a : new AnomalieException($"Répondeur MSG-06 : {erreurReponse.Message}");
         ctx.VerifierEgal(MessageBoxResult.Yes, await tache, "Résultat du Show d'arrière-plan");
@@ -607,7 +698,9 @@ public sealed class Msg07Reentrance : ScenarioBase
         }
 
         ctx.Etape("MSG-07 : récursion de Show bornée à 16");
+        MsgAide.SonderTemplate(ctx);
         Exception? erreurReponse = null;
+        bool affichageRendu = false;
         Task repondeur = ctx.Zone.Dispatcher.InvokeAsync(async () =>
         {
             try
@@ -617,7 +710,7 @@ public sealed class Msg07Reentrance : ScenarioBase
                 // première boîte (fermer l'externe d'abord coupait
                 // la récursion à 1). Borné : 40 × 50 ms, puis on
                 // ferme ce qui est là et l'assertion juge.
-                for (int i = 0; i < 40 && ouvertes < 16; i++)
+                for (int i = 0; i < 40 && ouvertes < 16 && !affichageRendu; i++)
                 {
                     await Task.Delay(50);
                     await MsgAide.PomperLegerAsync(ctx);
@@ -625,7 +718,7 @@ public sealed class Msg07Reentrance : ScenarioBase
                 ctx.Journal($"MSG-07 piège : répondeur commence les fermetures, ouvertes={ouvertes}.");
                 for (int i = 0; i < 40; i++)
                 {
-                    MessageBoxCustom? boite = await MsgAide.AttendreBoiteAsync(ctx);
+                    MessageBoxCustom? boite = await MsgAide.AttendreBoiteAsync(ctx, () => affichageRendu);
                     if (boite == null) break;
                     await MsgAide.PomperLegerAsync(ctx);
                     MsgAide.InvoquerBouton(ctx, boite, MessageBoxResult.OK);
@@ -642,7 +735,10 @@ public sealed class Msg07Reentrance : ScenarioBase
 
         MessageBoxResult r = MessageBoxCustom.Show(null, "externe", "MSG-07", MessageBoxButton.OK,
             MessageBoxImage.None, MessageBoxResult.None, MessageBoxOptions.None, Configurer);
-        await Task.WhenAny(repondeur, Task.Delay(5000));
+        affichageRendu = true;
+        Task repondeurFini = await Task.WhenAny(repondeur, Task.Delay(5000));
+        ctx.Verifier(ReferenceEquals(repondeurFini, repondeur),
+            $"Répondeur MSG-07 non terminé 5 s après l'affichage (ouvertes={ouvertes}).");
         await MsgAide.PomperLegerAsync(ctx);
         if (erreurReponse != null)
             throw erreurReponse is AnomalieException a ? a : new AnomalieException($"Répondeur MSG-07 : {erreurReponse.Message}");
