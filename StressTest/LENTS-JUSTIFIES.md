@@ -282,3 +282,7 @@ Journal 312 : 439/440, seul échec STY-15 Lent 39496 ms. Comptage strict compteu
 ## Preuve ×5 master — journal 313 (439/440, PERF-09 Lent seul), relance
 
 Journal 313 : 439/440, seul échec PERF-09 Lent 92836 ms. Comptage strict compteur 0. Code jugé 5f7197e inchangé. Relance documentation seule.
+## Preuve ×5 master — journal 314 (438/440, STY-15 + STY-20 Lent), relance
+
+Journal 314 : 438/440, Lent STY-15 jugée 4482 ms (plafond 4000, piège lentOkProposable, égal 95 % du direct) et STY-20 28594 ms (plafond 20000, 1200 cas fuzz, 0 faute), aucun Crash/Gel/Anomalie. Comptage strict compteur 0. Code jugé 5f7197e inchangé. Relance documentation seule.
+
