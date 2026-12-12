@@ -230,3 +230,7 @@ Journal 299 : 438/440, Lent STY-15 45195 ms et VAL-57 11202 ms, aucun Crash/Gel/
 ## Preuve ×5 master — journal 300 (439/440, STY-15 Lent seul), relance
 
 Journal 300 : 439/440, seul échec STY-15 Lent 38432 ms (4e journal de suite STY-15 Lent : 297/298/299/300). Comptage strict compteur 0. Code jugé 5f7197e inchangé. Relance documentation seule.
+
+## Preuve ×5 master — journal 301 (440/440, 100 %), relance 2/5
+
+Journal 301 : 440/440 OK. Compteur strict 1/5. Code jugé 5f7197e inchangé. Relance documentation seule.
