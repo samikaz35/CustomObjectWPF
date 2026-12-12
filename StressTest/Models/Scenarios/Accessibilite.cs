@@ -6325,6 +6325,11 @@ public sealed class UiaBadgeLangue : ScenarioBase
         }
         ctx.Zone.Children.Remove(rtb);
         ChronoAudit("RichTextBox langue badge");
+        // Piège PIEGE-LIVRAISON-UIA (push 259, journal-seul,
+        // temps exclu) : 4 bras de livraison ItemStatus sur
+        // un contrôle dédié, après les mutations jugées de
+        // la phase RTB — aucun compteur jugé touché.
+        await PiegePortesUia.PiegeLivraisonUiaAsync(ctx);
 
         // --- ColorPicker : UiLanguage fr -> de, badge point.
         var couleur = new ColorPickerCustom { UiLanguage = "fr", BadgeText = "" };

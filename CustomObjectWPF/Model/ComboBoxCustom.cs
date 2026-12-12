@@ -6030,7 +6030,24 @@ public class ComboBoxCustom : Control
     // — invalider le peer pour que les clients relisent
     // l'arbre (précédent ProgressBar.OnIsIndeterminateChanged).
     private void InvaliderPeerUIA()
-        => FrameworkElementAutomationPeer.FromElement(this)?.InvalidatePeer();
+    {
+        // Coalescence des marches client (push 259,
+        // SEC-39/VAL-08 : marche UIA ~0,11 ms/item sur
+        // peers exposés, marches doublées prouvées) :
+        // InvalidatePeer poste une marche UpdateSubtree
+        // complète ; sans auditeur StructureChanged,
+        // personne ne la lira — on marque seulement les
+        // enfants invalides (ChildrenValid=false), la
+        // prochaine lecture client reconstruit. Avec
+        // auditeur, chemin d'origine inchangé.
+        AutomationPeer? peer = FrameworkElementAutomationPeer.FromElement(this);
+        if (peer == null) return;
+        if (AutomationPeer.ListenerExists(AutomationEvents.StructureChanged)
+            || peer is not ComboBoxCustomAutomationPeer peerCombo)
+            peer.InvalidatePeer();
+        else
+            peerCombo.MarquerEnfantsInvalidesSansMarche();
+    }
 
     // Enfants UIA périmés (UIA-13, run 97c6278) : tout
     // changement de la vue visible (collection, source,
@@ -8910,7 +8927,14 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     {
         try
         {
-            if (ElaguerPeersItemsSiVersionChangee() && _enfantsMaterialises)
+            // Reset seulement si le cache est encore valide
+            // (push 259) : ChildrenValid déjà faux = une
+            // invalidation paresseuse est en attente, la
+            // prochaine lecture reconstruit sans les peers
+            // élagués — un Reset synchrone ici paierait une
+            // marche client doublée pour rien.
+            if (ElaguerPeersItemsSiVersionChangee() && _enfantsMaterialises
+                && EnfantsCacheValide())
             {
                 try { ResetChildrenCache(); }
                 catch { /* Au mieux : la relecture client reconstruit. */ }
@@ -8943,9 +8967,49 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         typeof(AutomationPeer).GetProperty("ChildrenValid",
             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
 
+    // État du cache d'enfants natif : vrai si les enfants
+    // matérialisés sont encore servis tels quels, faux si
+    // une invalidation paresseuse attend la prochaine
+    // lecture. Illisible (autre version WPF) : vrai, le
+    // chemin d'origine s'applique.
+    private bool EnfantsCacheValide()
+    {
+        try
+        {
+            return ProprieteEnfantsValides?.GetValue(this) is not false;
+        }
+        catch { return true; }
+    }
+
+    // Invalidation paresseuse sans marche client (push
+    // 259) : ChildrenValid=false seulement, aucun
+    // InvalidatePeer posté. Repli InvalidatePeer si la
+    // propriété est illisible/non inscriptible.
+    internal void MarquerEnfantsInvalidesSansMarche()
+    {
+        try
+        {
+            if (ProprieteEnfantsValides?.CanWrite == true)
+                ProprieteEnfantsValides.SetValue(this, false);
+            else
+                InvalidatePeer();
+        }
+        catch
+        {
+            try { InvalidatePeer(); }
+            catch { /* Au mieux : la prochaine lecture relit. */ }
+        }
+    }
+
     internal void ReinitialiserEnfantsSiMaterialises()
     {
         if (!_enfantsMaterialises) return;
+        // Coalescence (push 259) : ChildrenValid déjà faux
+        // = invalidation déjà en attente ; re-marquer +
+        // re-poster InvalidatePeer doublait la marche
+        // client à chaque mutation d'un chargement en
+        // masse. La lecture suivante reconstruit une fois.
+        if (!EnfantsCacheValide()) return;
         try
         {
             // Invalidation paresseuse : marquer les enfants

@@ -3547,6 +3547,19 @@ public sealed class StyTableaux : ScenarioBase
         ctx.Etape("piège STY-15 v3 discriminant");
         var chronoPiegeSty15V3 = System.Diagnostics.Stopwatch.StartNew();
         var controlesV3 = new List<FrameworkElement>();
+        // Heartbeat d'arrière-plan (push 259, GEL local
+        // 2026-12-12 : piège v3 156 510 ms sans progression,
+        // fenêtre GEL 45 s, variantes ~155 s, V2 2 356 s,
+        // plafond dur runner 1 200 s) : les pompes natives
+        // du piège bloquent le thread UI des minutes sans
+        // journal — un Timer 10 s signale la progression
+        // depuis un thread d'arrière-plan pendant tout le
+        // piège. Temps du piège toujours exclu, aucune
+        // assertion ni plafond touché.
+        var heartbeatPiegeV3 = new System.Threading.Timer(
+            _ => ctx.SignalerProgressionThread(), null,
+            System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
+        heartbeatPiegeV3.Change(10000, 10000);
         try
         {
             long DeltaCpuV3(long avant, long apres) => avant < 0 || apres < 0 ? -1 : apres - avant;
@@ -3875,9 +3888,37 @@ public sealed class StyTableaux : ScenarioBase
             }
 
             var egalV3 = await MesurerNatifV3("EGAL", egal: true, etoile: true, bordures: true, bare: false);
-            var sansEtoileV3 = await MesurerNatifV3("SANSETOILE", egal: true, etoile: false, bordures: true, bare: false);
-            var sansBorduresV3 = await MesurerNatifV3("SANSBORDURES", egal: true, etoile: true, bordures: false, bare: false);
-            var v2V3 = await MesurerNatifV3("V2", egal: false, etoile: false, bordures: false, bare: true);
+            // Budget variantes (push 259, régime lent local) :
+            // EGAL total > 30 000 ms = machine lente pour ce
+            // tableau ; si le piège dépasse alors 600 s,
+            // SANSETOILE/SANSBORDURES sont sautées (chacune
+            // ~155 s en local) et V2 est sautée dès le régime
+            // lent (2 356 s en local, au-delà du plafond dur
+            // runner 1 200 s). Drapeaux nonMesure explicites,
+            // jamais déduits d'une valeur -1 ; lecture
+            // partielle journalisée, seuils inchangés.
+            bool regimeLentV3 = egalV3.Total > 30000;
+            bool sauterVariantesV3 = regimeLentV3
+                && chronoPiegeSty15V3.ElapsedMilliseconds > 600000;
+            bool sansEtoileNonMesure = sauterVariantesV3;
+            bool sansBorduresNonMesure = sauterVariantesV3;
+            bool v2NonMesure = regimeLentV3;
+            ctx.Journal($"PIEGE-STY15-V3 budget variantes : regimeLent={regimeLentV3} (egalTotal={egalV3.Total} ms, seuil 30000) piegeMs={chronoPiegeSty15V3.ElapsedMilliseconds} sauterVariantes={sauterVariantesV3} v2Sautee={v2NonMesure}");
+            var sansEtoileV3 = sansEtoileNonMesure
+                ? (Construction: -1L, Pompe: -1L, Relayout: -1L, Total: -1L, Cellules: 0, Paragraphes: 0, Runs: 0)
+                : await MesurerNatifV3("SANSETOILE", egal: true, etoile: false, bordures: true, bare: false);
+            if (sansEtoileNonMesure)
+                ctx.Journal("PIEGE-STY15-V3 SANSETOILE : variante sautée (budget piège, régime lent) — nonMesure, lecture partielle");
+            var sansBorduresV3 = sansBorduresNonMesure
+                ? (Construction: -1L, Pompe: -1L, Relayout: -1L, Total: -1L, Cellules: 0, Paragraphes: 0, Runs: 0)
+                : await MesurerNatifV3("SANSBORDURES", egal: true, etoile: true, bordures: false, bare: false);
+            if (sansBorduresNonMesure)
+                ctx.Journal("PIEGE-STY15-V3 SANSBORDURES : variante sautée (budget piège, régime lent) — nonMesure, lecture partielle");
+            var v2V3 = v2NonMesure
+                ? (Construction: -1L, Pompe: -1L, Relayout: -1L, Total: -1L, Cellules: 0, Paragraphes: 0, Runs: 0)
+                : await MesurerNatifV3("V2", egal: false, etoile: false, bordures: false, bare: true);
+            if (v2NonMesure)
+                ctx.Journal("PIEGE-STY15-V3 V2 : variante sautée (budget piège, régime lent) — nonMesure, lecture partielle");
 
             // Verdicts aux seuils pré-enregistrés (arithmétique
             // entière, gardes division par zéro).
@@ -3886,10 +3927,16 @@ public sealed class StyTableaux : ScenarioBase
                 && EgalA5PourCent(egalV3.Paragraphes, paragraphesLibDirect)
                 && EgalA5PourCent(egalV3.Runs, runsLibDirect);
             ctx.Journal($"PIEGE-STY15-V3-VERDICT totaux libCustom={totalLibCustom} libDirect={totalLibDirect} egal={egalV3.Total} sansEtoile={sansEtoileV3.Total} sansBordures={sansBorduresV3.Total} v2={v2V3.Total} pompes libCustom={pompeLibCustom} egal={egalV3.Pompe} sansEtoile={sansEtoileV3.Pompe} sansBordures={sansBorduresV3.Pompe} relayoutEgal={egalV3.Relayout} parse={tParse} rendu={tRendu} constructionEgal={egalV3.Construction} structureEgale={structureEgale}");
-            bool levierEtoile = (sansEtoileV3.Pompe > 0 && egalV3.Pompe * 2 >= sansEtoileV3.Pompe * 3)
-                || (egalV3.Pompe > 0 && egalV3.Relayout * 100 >= egalV3.Pompe * 30);
+            // Gardes de formule (push 259) : variante non
+            // mesurée = aucun levier déduit ; dénominateur
+            // non trivial exigé (pompe >= 500 ms) pour les
+            // ratios, sinon comparaison des totaux seulement.
+            bool levierEtoile = !sansEtoileNonMesure
+                && ((sansEtoileV3.Pompe >= 500 && egalV3.Pompe * 2 >= sansEtoileV3.Pompe * 3)
+                    || (egalV3.Pompe >= 500 && egalV3.Relayout * 100 >= egalV3.Pompe * 30));
             bool levierHote = totalLibDirect > 0 && totalLibCustom * 10 >= totalLibDirect * 13;
-            bool levierBordures = sansBorduresV3.Pompe > 0 && egalV3.Pompe * 10 >= sansBorduresV3.Pompe * 13;
+            bool levierBordures = !sansBorduresNonMesure
+                && sansBorduresV3.Pompe >= 500 && egalV3.Pompe * 10 >= sansBorduresV3.Pompe * 13;
             long buildLibDirect = tParse + tRendu;
             bool levierBuild = (buildLibDirect > 0 && tParse * 4 >= buildLibDirect)
                 || (egalV3.Construction > 0 && tRendu * 2 >= egalV3.Construction * 3);
@@ -3902,7 +3949,7 @@ public sealed class StyTableaux : ScenarioBase
                 : levierBuild ? "levier build"
                 : lentOkProposable ? "Lent OK proposé"
                 : "piège conservé";
-            ctx.Journal($"PIEGE-STY15-V3-LECTURE structureEgale={structureEgale} levierEtoile={levierEtoile} levierHote={levierHote} levierBordures={levierBordures} levierBuild={levierBuild} lentOkProposable={lentOkProposable} lecture={lectureV3} partEgalSurLibDirect={(totalLibDirect > 0 ? egalV3.Total * 100 / totalLibDirect : -1)}% partParseSurBuild={(buildLibDirect > 0 ? tParse * 100 / buildLibDirect : -1)}% seuils: structureEgale et egal>=70%libDirect et hôte<10% -> Lent OK proposé ; pompeEgal>=1.5xsansEtoile ou relayoutEgal>=30%pompeEgal -> étoile/barre ; libCustom>=1.3xlibDirect -> hôte ; pompeEgal>=1.3xsansBordures -> bordures ; parse>=25%build ou rendu>=1.5xconstructionEgal -> build");
+            ctx.Journal($"PIEGE-STY15-V3-LECTURE sansEtoileNonMesure={sansEtoileNonMesure} sansBorduresNonMesure={sansBorduresNonMesure} v2NonMesure={v2NonMesure} structureEgale={structureEgale} levierEtoile={levierEtoile} levierHote={levierHote} levierBordures={levierBordures} levierBuild={levierBuild} lentOkProposable={lentOkProposable} lecture={lectureV3} partEgalSurLibDirect={(totalLibDirect > 0 ? egalV3.Total * 100 / totalLibDirect : -1)}% partParseSurBuild={(buildLibDirect > 0 ? tParse * 100 / buildLibDirect : -1)}% seuils: structureEgale et egal>=70%libDirect et hôte<10% -> Lent OK proposé ; pompeEgal>=1.5xsansEtoile ou relayoutEgal>=30%pompeEgal -> étoile/barre ; libCustom>=1.3xlibDirect -> hôte ; pompeEgal>=1.3xsansBordures -> bordures ; parse>=25%build ou rendu>=1.5xconstructionEgal -> build");
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
@@ -3911,6 +3958,9 @@ public sealed class StyTableaux : ScenarioBase
         }
         finally
         {
+            // Heartbeat arrêté dès la fin du piège : il ne
+            // doit jamais couvrir le travail jugé qui suit.
+            heartbeatPiegeV3.Dispose();
             foreach (FrameworkElement controle in controlesV3) ctx.Zone.Children.Remove(controle);
         }
         ctx.ExclureTempsJournalSeul(chronoPiegeSty15V3.ElapsedMilliseconds, "piège STY-15 v3 discriminant (librairie custom/directe + témoins structure égale)");

@@ -3520,51 +3520,31 @@ internal static class UiaHelper
     }
 
     /// <summary>
-    /// Levée connectée (divergence UIA événements
-    /// 2026-12-10) : RaisePropertyChangedEvent traverse
-    /// des portes silencieuses — EventMap (ListenerExists),
-    /// ProviderFromPeer/ValidateConnected (_parent/_hwnd),
-    /// appariement du cœur natif. Chaque site testait
-    /// ListenerExists une seule fois à la mutation : une
-    /// porte fermée à cet instant perdait l'événement pour
-    /// toujours (Value n'a aucun sondage de secours ;
-    /// Name/ItemStatus n'étaient rattrapés que si
-    /// UpdateSubtree tournait, ce qu'aucun chemin fautif
-    /// ne déclenchait). Passage unique de toutes les
-    /// levées PropertyChanged de la librairie :
-    /// 1) porte ouverte et peer connecté (connexion
-    /// assurée avant la levée, même établissement que
-    /// FournisseurConnecte) : une seule levée ;
-    /// 2) propriété sondée (Name/ItemStatus) : InvalidatePeer
-    /// après la levée — UpdateSubtree relit contre son
-    /// cache et relève si la levée manuelle a été perdue
-    /// (doublon possible, déjà la forme Badge livrée) ;
-    /// 3) porte fermée (aucune levée n'a eu lieu) : une
-    /// unique re-levée différée Background, coalescée par
-    /// (peer, propriété) — ancien d'origine gardé, nouveau
-    /// le plus récent ; net nul (ancien == nouveau) :
-    /// aucune re-levée. Les assertions « exactement 1 »
-    /// tiennent : la re-levée ne part que si la première
-    /// levée n'a pas eu lieu. Peer absent (aucun client
-    /// n'a navigué jusqu'ici) : rien — le premier client
-    /// lira l'état courant. Jamais de levée vers le
+    /// Levée connectée (push 259, journal local Samuel
+    /// 2026-12-12 : UIA-13/14/19 + VALSTATE-03) : la
+    /// levée synchrone en cascade — RaisePropertyChangedEvent
+    /// appelé pendant la mutation, souvent en cascade
+    /// d'autres levées — se perd dans le cœur natif avec
+    /// des auditeurs réels (burst backlog 20, stalls
+    /// ~4-5 s), alors que les témoins ColorPicker/
+    /// FilePicker/Badge livrent par le chemin différé.
+    /// Passage unique de toutes les levées PropertyChanged
+    /// de la librairie, désormais TOUJOURS différé :
+    /// routage direct vers PlanifierReleveeUia (levée
+    /// Background coalescée par (peer, propriété), ancien
+    /// d'origine gardé, nouveau le plus récent, net nul
+    /// abandonné au tick — mécanisme déjà éprouvé par
+    /// l'ancien repli porte fermée). Au tick, ReleverUia
+    /// assure la connexion, lève une fois, puis
+    /// InvaliderSiSondeeUia (sondage Name/ItemStatus).
+    /// Aucune levée synchrone ne subsiste sur ce chemin ;
+    /// PlanifierReleveeManuelleUia et
+    /// RechaufferAppariementUia sont conservés sans
+    /// appelant (adjuvants porte 3 retirés du chemin,
+    /// pas supprimés). Peer absent (aucun client n'a
+    /// navigué jusqu'ici) : rien — le premier client lira
+    /// l'état courant. Jamais de levée vers le
     /// consommateur.
-    /// Porte 3 (appariement cœur natif, piège PIEGE-PORTES
-    /// au journal local 2026-12-10 : portes managées
-    /// ouvertes, livraison perdue après le dernier appel
-    /// managé) : les sources WPF 8.0.33 prouvent qu'aucun
-    /// mécanisme fournisseur ne garantit l'appariement —
-    /// l'invalidation structurelle ne lève rien à arbre
-    /// inchangé et le différé Background ne garantit pas
-    /// la re-marche client. Adjuvants probabilistes,
-    /// sondées seulement : signal structurel parent gardé
-    /// et coalescé (RechaufferAppariementUia), re-levée
-    /// manuelle explicite en plus du sondage
-    /// (PlanifierReleveeManuelleUia), identité de proxy
-    /// stabilisée (FournisseursStabilisesUia). Pour Value
-    /// sous « exactement 1 », la tentative la mieux
-    /// connectée est livrée ; une perte d'appariement
-    /// natif reste hors de portée fournisseur, nommée.
     /// </summary>
     internal static void LeverProprieteConnecteeUia(
         AutomationPeer? peer, AutomationProperty propriete, object? ancien, object? nouveau)
@@ -3572,21 +3552,7 @@ internal static class UiaHelper
         if (peer == null) return;
         try
         {
-            if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)
-                || !AssurerConnexionUia(peer))
-            {
-                PlanifierReleveeUia(peer, propriete, ancien, nouveau);
-                return;
-            }
-            // Adjuvant porte 3 (sondées seulement, sources
-            // WPF 8.0.33) : inviter le client à re-marcher
-            // avant la levée, puis re-levée manuelle
-            // explicite différée en plus du sondage — les
-            // assertions Name/ItemStatus sont en >= 1.
-            RechaufferAppariementUia(peer, propriete);
-            peer.RaisePropertyChangedEvent(propriete, ancien, nouveau);
-            InvaliderSiSondeeUia(peer, propriete);
-            PlanifierReleveeManuelleUia(peer, propriete, ancien, nouveau);
+            PlanifierReleveeUia(peer, propriete, ancien, nouveau);
         }
         catch
         {
@@ -3943,7 +3909,6 @@ internal static class UiaHelper
                 if (Equals(entree.Value.Ancien, entree.Value.Nouveau)) continue;
                 if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) continue;
                 if (!Connecte()) continue;
-                RechaufferAppariementUia(peer, entree.Key);
                 peer.RaisePropertyChangedEvent(entree.Key, entree.Value.Ancien, entree.Value.Nouveau);
                 InvaliderSiSondeeUia(peer, entree.Key);
             }
@@ -3952,7 +3917,6 @@ internal static class UiaHelper
                 if (Equals(entree.Value.Ancien, entree.Value.Nouveau)) continue;
                 if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) continue;
                 if (!Connecte()) continue;
-                RechaufferAppariementUia(peer, entree.Key);
                 peer.RaisePropertyChangedEvent(entree.Key, entree.Value.Ancien, entree.Value.Nouveau);
             }
             foreach (AutomationEvents evenement in evenements)

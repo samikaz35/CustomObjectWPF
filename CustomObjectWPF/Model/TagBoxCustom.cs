@@ -2656,7 +2656,21 @@ public class TagBoxCustom : Control
     // peer (pastilles) changent avec la collection et le
     // template — invalider le peer.
     private void InvaliderPeerUIA()
-        => FrameworkElementAutomationPeer.FromElement(this)?.InvalidatePeer();
+    {
+        // Coalescence des marches client (push 259, même
+        // garde que ComboBoxCustom) : sans auditeur
+        // StructureChanged, marquer seulement les enfants
+        // invalides (ChildrenValid=false) au lieu de
+        // poster une marche UpdateSubtree que personne ne
+        // lira ; avec auditeur, chemin d'origine.
+        AutomationPeer? peer = FrameworkElementAutomationPeer.FromElement(this);
+        if (peer == null) return;
+        if (AutomationPeer.ListenerExists(AutomationEvents.StructureChanged)
+            || peer is not TagBoxCustomAutomationPeer peerTags)
+            peer.InvalidatePeer();
+        else
+            peerTags.MarquerEnfantsInvalidesSansMarche();
+    }
 
     // Accessibilité (UIA) : valeur exposée = tags joints par
     // « , » (vide sans tag).
@@ -4208,6 +4222,31 @@ public class TagBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IValue
     public TagBoxCustomAutomationPeer(TagBoxCustom owner) : base(owner)
     {
         owner.IsEnabledChanged += OnOwnerIsEnabledChanged;
+    }
+
+    // Invalidation paresseuse sans marche client (push
+    // 259, coalescence SEC-39/VAL-08) : ChildrenValid
+    // =false seulement ; la prochaine lecture client
+    // reconstruit les pastilles. Repli InvalidatePeer si
+    // la propriété interne est illisible.
+    internal void MarquerEnfantsInvalidesSansMarche()
+    {
+        try
+        {
+            System.Reflection.PropertyInfo? propriete =
+                typeof(AutomationPeer).GetProperty("ChildrenValid",
+                    System.Reflection.BindingFlags.NonPublic
+                    | System.Reflection.BindingFlags.Instance);
+            if (propriete?.CanWrite == true)
+                propriete.SetValue(this, false);
+            else
+                InvalidatePeer();
+        }
+        catch
+        {
+            try { InvalidatePeer(); }
+            catch { /* Au mieux : la prochaine lecture relit. */ }
+        }
     }
 
     // GetAccessKeyCore de base passe par

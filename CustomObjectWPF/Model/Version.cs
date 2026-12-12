@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.1.60
+// VERSION : 0.1.61
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -867,6 +867,16 @@
 //   v0.1.60 — Renommage de version décidé par Samuel le 2026-12-12
 //        (ancien compteur v61) : le projet passe en 0.1.60, chaque
 //        mise à jour incrémente le dernier nombre ; pushes inchangés.
+//   v0.1.61 — Lot correctif journal local Samuel 2026-12-12
+//        (push 259) : levées PropertyChanged UIA toujours
+//        différées Background coalescées (levée synchrone en
+//        cascade perdue dans le cœur natif) ; coalescence des
+//        marches client (ComboBox/TagBox sans auditeur
+//        structure, bascule aperçu/source RichTextBox gardée) ;
+//        harnais : heartbeat d'arrière-plan + budget variantes
+//        du piège STY-15 v3 en régime lent, piège livraison UIA
+//        4 bras journal-seul (UIA-19). Aucune API publique
+//        supprimée ni renommée, aucun plafond touché.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -879,6 +889,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.1.60";
+    public const string Version = "0.1.61";
 }
 

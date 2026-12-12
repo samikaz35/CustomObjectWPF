@@ -56,7 +56,8 @@ public sealed class ContexteScenario
     /// <summary>Écrit une ligne dans le journal horodaté du harnais.</summary>
     public void Journal(string message)
     {
-        _dernierProgressionMs = _chrono.ElapsedMilliseconds;
+        System.Threading.Interlocked.Exchange(
+            ref _dernierProgressionMs, _chrono.ElapsedMilliseconds);
         _journal(Abandonne ? $"🧟 {message}" : message);
     }
 
@@ -91,7 +92,27 @@ public sealed class ContexteScenario
     public IReadOnlyList<(string Nom, long DebutMs, long DureeMs)> Etapes => _etapes;
 
     /// <summary>Millisecondes depuis la dernière progression (étape, journal ou progression).</summary>
-    public long MsDepuisDerniereProgression => _chrono.ElapsedMilliseconds - _dernierProgressionMs;
+    public long MsDepuisDerniereProgression =>
+        _chrono.ElapsedMilliseconds
+        - System.Threading.Interlocked.Read(ref _dernierProgressionMs);
+
+    /// <summary>
+    /// Heartbeat depuis un thread d'arrière-plan (push 259,
+    /// GEL local STY-15 2026-12-12) : un segment synchrone
+    /// long sur le thread UI (piège v3 : pompe native de
+    /// 156 s sans progression journalisée) ne peut ni
+    /// journaliser ni appeler Progression — le runner
+    /// concluait GEL à la fenêtre de 45 s alors que le
+    /// travail avançait. Un Timer d'arrière-plan appelle
+    /// cette méthode : écriture atomique seule, aucun
+    /// accès UI, aucun journal. Elle ne masque pas un vrai
+    /// gel : elle n'est branchée que pendant un segment
+    /// borné connu (piège journal-seul), jamais pendant
+    /// le travail jugé.
+    /// </summary>
+    public void SignalerProgressionThread() =>
+        System.Threading.Interlocked.Exchange(
+            ref _dernierProgressionMs, _chrono.ElapsedMilliseconds);
 
     /// <summary>
     /// Marque le début d'une phase nommée : journalise
@@ -106,7 +127,8 @@ public sealed class ContexteScenario
         _journal(Abandonne ? $"🧟 ▸ {nom} (+{maintenant - _derniereEtapeMs} ms)" : $"▸ {nom} (+{maintenant - _derniereEtapeMs} ms)");
         DerniereEtape = nom;
         _derniereEtapeMs = maintenant;
-        _dernierProgressionMs = maintenant;
+        System.Threading.Interlocked.Exchange(
+            ref _dernierProgressionMs, maintenant);
     }
 
     /// <summary>
@@ -1148,7 +1170,8 @@ public sealed class ContexteScenario
     /// </summary>
     public void Progression(string message)
     {
-        _dernierProgressionMs = _chrono.ElapsedMilliseconds;
+        System.Threading.Interlocked.Exchange(
+            ref _dernierProgressionMs, _chrono.ElapsedMilliseconds);
         _progression?.Invoke(message);
     }
 

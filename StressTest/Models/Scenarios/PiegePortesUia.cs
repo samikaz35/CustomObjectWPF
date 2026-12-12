@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 
+using CustomObjectWPF.Model;
 using StressTest.Models;
 
 namespace StressTest.Models.Scenarios;
@@ -37,6 +38,7 @@ internal static class PiegePortesUia
         internal bool Listener;
         internal bool Clients;
         internal int AuditeursEventMap = -1;
+        internal string AuditeursDump = "n/d";
         internal bool PeerPresent;
         internal bool ParentPresent;
         internal bool HwndPresent;
@@ -81,21 +83,51 @@ internal static class PiegePortesUia
         catch { return false; }
     }
 
-    private static int AuditeursPropertyChanged()
+    // Lecture auditeurs corrigée (push 259) : l'ancienne
+    // lecture cherchait table[(int)AutomationEvents
+    // .PropertyChanged] — la clé enum ne correspond pas
+    // aux clés natives d'_eventsTable, elle rendait
+    // toujours 0/-1 alors que des auditeurs réels
+    // existaient (journal local 2026-12-12). On dumpe
+    // toutes les entrées : clé native (type + valeur) et
+    // NumberOfListeners de chacune ; le total est la
+    // somme. Aucune clé supposée.
+    private static (int Total, string Dump) AuditeursPropertyChanged()
     {
         try
         {
             Type? typeEventMap = typeof(AutomationPeer).Assembly.GetType("MS.Internal.Automation.EventMap");
             FieldInfo? champTable = typeEventMap?.GetField("_eventsTable",
                 BindingFlags.NonPublic | BindingFlags.Static);
-            if (champTable?.GetValue(null) is not IDictionary table) return -1;
-            object? entree = table[(int)AutomationEvents.PropertyChanged];
-            if (entree == null) return 0;
-            FieldInfo? champNombre = entree.GetType().GetField("NumberOfListeners",
-                BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
-            return champNombre?.GetValue(entree) is int nombre ? nombre : -1;
+            if (champTable?.GetValue(null) is not IDictionary table)
+                return (-1, "table-absente");
+            int total = 0;
+            var morceaux = new List<string>();
+            foreach (DictionaryEntry entree in table)
+            {
+                int nombre = -1;
+                if (entree.Value != null)
+                {
+                    Type typeValeur = entree.Value.GetType();
+                    FieldInfo? champNombre = typeValeur.GetField("NumberOfListeners",
+                        BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
+                    if (champNombre?.GetValue(entree.Value) is int n) nombre = n;
+                    else
+                    {
+                        PropertyInfo? proprieteNombre = typeValeur.GetProperty("NumberOfListeners",
+                            BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
+                        if (proprieteNombre?.GetValue(entree.Value) is int np) nombre = np;
+                    }
+                }
+                if (nombre > 0) total += nombre;
+                string cle = entree.Key == null ? "null"
+                    : $"{entree.Key.GetType().Name}:{entree.Key}";
+                morceaux.Add($"{cle}={nombre}");
+                if (morceaux.Count >= 24) { morceaux.Add("..."); break; }
+            }
+            return (total, morceaux.Count == 0 ? "vide" : string.Join(";", morceaux));
         }
-        catch { return -1; }
+        catch (Exception ex) { return (-1, $"exception-{ex.GetType().Name}"); }
     }
 
     private static int CompteurSync(System.Windows.Threading.Dispatcher dispatcher)
@@ -162,7 +194,7 @@ internal static class PiegePortesUia
         {
             lecture.Listener = AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged);
             lecture.Clients = System.Windows.Automation.Provider.AutomationInteropProvider.ClientsAreListening;
-            lecture.AuditeursEventMap = AuditeursPropertyChanged();
+            (lecture.AuditeursEventMap, lecture.AuditeursDump) = AuditeursPropertyChanged();
             AutomationPeer? peer = FrameworkElementAutomationPeer.FromElement(element);
             lecture.PeerPresent = peer != null;
             if (peer != null)
@@ -186,7 +218,7 @@ internal static class PiegePortesUia
                     lecture.ChaineClient = ChaineClientDe(elementClient);
                 }
             }
-            ctx.Journal($"PIEGE-PORTES {phase} {instant} : listener={lecture.Listener} clients={lecture.Clients} auditeurs={lecture.AuditeursEventMap} peer={lecture.PeerPresent} parent={lecture.ParentPresent} hwnd={lecture.HwndPresent} fournisseur={lecture.FournisseurPresent} eventsSourceNull={lecture.EventsSourceNull} sync={lecture.SyncCounter} itemStatusPeer=[{lecture.ItemStatusPeer}] chainePeer={lecture.ChainePeer} chaineClient={lecture.ChaineClient}");
+            ctx.Journal($"PIEGE-PORTES {phase} {instant} : listener={lecture.Listener} clients={lecture.Clients} auditeurs={lecture.AuditeursEventMap} auditeursDump=[{lecture.AuditeursDump}] peer={lecture.PeerPresent} parent={lecture.ParentPresent} hwnd={lecture.HwndPresent} fournisseur={lecture.FournisseurPresent} eventsSourceNull={lecture.EventsSourceNull} sync={lecture.SyncCounter} itemStatusPeer=[{lecture.ItemStatusPeer}] chainePeer={lecture.ChainePeer} chaineClient={lecture.ChaineClient}");
         }
         catch (Exception ex)
         {
@@ -226,5 +258,220 @@ internal static class PiegePortesUia
             : porte3 ? "porte3-coeur-natif"
             : "indecise";
         ctx.Journal($"PIEGE-PORTES lecture {phase} : porte={porte} sondage={sondage} (proprietesSondees={proprietesSondees}) listenerAvant={listenerAvantLevee} fournisseur={aLaLevee.FournisseurPresent} parent={aLaLevee.ParentPresent} hwnd={aLaLevee.HwndPresent} evenements1={evenements1} evenementsInval={evenementsInval} evenements2={evenements2}");
+    }
+    // ===== Piège PIEGE-LIVRAISON-UIA (push 259, journal-seul) =====
+    // Journal local Samuel 2026-12-12 : levée synchrone en
+    // cascade perdue dans le cœur natif avec auditeurs
+    // réels (UIA-13/14/19, VALSTATE-03), témoins différés
+    // livrent. Quatre bras sur un RichTextBoxCustom dédié
+    // (badge point, ItemStatus), aucun compteur jugé
+    // touché, temps exclu :
+    //  A chemin librairie UI thread (mutation UiLanguage,
+    //    levée différée Background coalescée) ;
+    //  B abonnement depuis un thread MTA dédié, mutation
+    //    UI thread (le client réel est hors thread UI) ;
+    //  C levée directe synchrone peer.RaisePropertyChangedEvent ;
+    //  D levée directe différée 300 ms (DispatcherTimer).
+    // Lectures pré-enregistrées : A>=1 et C=0 -> la cascade
+    // synchrone est le mécanisme, le différé librairie
+    // suffit ; A>=1 et B=0 -> l'abonnement MTA est le
+    // discriminant, pas la levée ; C>=1 et D>=1 et A=0 ->
+    // le routage librairie perd, pas le cœur natif ;
+    // tous >=1 -> livraison saine sur ce contrôle, la
+    // perte locale tient au contexte (burst/stalls) ;
+    // tous 0 -> appariement cœur natif, aucun bras
+    // fournisseur ne livre. Compteurs, horodatages,
+    // thread handler, RuntimeId client/peer et durée
+    // Remove journalisés par bras. Aucune assertion.
+    private sealed class BrasLivraison
+    {
+        internal int Compteur;
+        internal long PremierMs = -1;
+        internal int ThreadHandler = -1;
+    }
+
+    internal static async System.Threading.Tasks.Task PiegeLivraisonUiaAsync(
+        ContexteScenario ctx)
+    {
+        var chrono = Stopwatch.StartNew();
+        RichTextBoxCustom? rtb = null;
+        try
+        {
+            ctx.Journal("PIEGE-LIVRAISON-UIA lectures pré-enregistrées : A>=1+C=0 -> cascade synchrone perdue, différé librairie suffit ; A>=1+B=0 -> abonnement MTA discriminant ; C>=1+D>=1+A=0 -> routage librairie perd ; tous>=1 -> livraison saine ici, perte locale = contexte burst/stalls ; tous=0 -> appariement cœur natif ; journal-seul, temps exclu, aucune assertion");
+            rtb = new RichTextBoxCustom { Width = 420, Height = 140, UiLanguage = "fr", BadgeText = "" };
+            AutomationProperties.SetAutomationId(rtb, "PIEGE-LIVRAISON-RTB");
+            ctx.Zone.Children.Add(rtb);
+            await ctx.PomperAsync();
+            AutomationElement? element = AutomationElement.RootElement.FindFirst(
+                TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.AutomationIdProperty,
+                    "PIEGE-LIVRAISON-RTB"));
+            if (element == null)
+            {
+                ctx.Journal("PIEGE-LIVRAISON-UIA element client introuvable — piège abandonné (journal-seul)");
+                return;
+            }
+            AutomationPeer? peer = FrameworkElementAutomationPeer.FromElement(rtb);
+            string runtimeClient = "n/d";
+            try { runtimeClient = string.Join(".", element.GetRuntimeId()); }
+            catch { /* lecture au mieux */ }
+            string runtimePeer = "n/d";
+            try
+            {
+                if (typeof(AutomationPeer).GetMethod("GetRuntimeId",
+                        BindingFlags.NonPublic | BindingFlags.Instance)
+                    ?.Invoke(peer, null) is int[] ids)
+                    runtimePeer = string.Join(".", ids);
+            }
+            catch { /* lecture au mieux */ }
+            ctx.Journal($"PIEGE-LIVRAISON-UIA runtimeIdClient=[{runtimeClient}] runtimeIdPeer=[{runtimePeer}] peerPresent={peer != null} threadUi={System.Threading.Thread.CurrentThread.ManagedThreadId}");
+
+            AutomationPropertyChangedEventHandler Handler(BrasLivraison bras) =>
+                (s, e) =>
+                {
+                    if (e.Property != AutomationElement.ItemStatusProperty) return;
+                    if (System.Threading.Interlocked.Increment(ref bras.Compteur) == 1)
+                    {
+                        bras.PremierMs = chrono.ElapsedMilliseconds;
+                        bras.ThreadHandler =
+                            System.Threading.Thread.CurrentThread.ManagedThreadId;
+                    }
+                };
+
+            async System.Threading.Tasks.Task AttendreLivraisonAsync()
+            {
+                await ctx.PomperAsync();
+                await System.Threading.Tasks.Task.Delay(400);
+                await ctx.PomperAsync();
+            }
+
+            void JournaliserBras(string nom, BrasLivraison bras, long debutMs,
+                long dureeRemoveMs, string note = "")
+            {
+                ctx.Journal($"PIEGE-LIVRAISON-UIA bras {nom} : compteur={bras.Compteur} premierApresMs={(bras.PremierMs < 0 ? -1 : bras.PremierMs - debutMs)} threadHandler={bras.ThreadHandler} dureeRemoveMs={dureeRemoveMs}{note}");
+            }
+
+            // Bras A : chemin librairie, abonnement UI thread.
+            {
+                var bras = new BrasLivraison();
+                AutomationPropertyChangedEventHandler handler = Handler(bras);
+                Automation.AddAutomationPropertyChangedEventHandler(element,
+                    TreeScope.Element, handler, AutomationElement.ItemStatusProperty);
+                long debut = chrono.ElapsedMilliseconds;
+                rtb.UiLanguage = "de";
+                await AttendreLivraisonAsync();
+                var chronoRemove = Stopwatch.StartNew();
+                Automation.RemoveAutomationPropertyChangedEventHandler(element, handler);
+                chronoRemove.Stop();
+                JournaliserBras("A-librairie-ui", bras, debut, chronoRemove.ElapsedMilliseconds);
+            }
+
+            // Bras B : abonnement + retrait depuis un thread
+            // MTA dédié, mutation sur le thread UI.
+            {
+                var bras = new BrasLivraison();
+                AutomationPropertyChangedEventHandler handler = Handler(bras);
+                string erreurB = "";
+                long dureeRemoveB = -1;
+                using var abonne = new System.Threading.ManualResetEventSlim(false);
+                using var retirer = new System.Threading.ManualResetEventSlim(false);
+                var threadMta = new System.Threading.Thread(() =>
+                {
+                    try
+                    {
+                        Automation.AddAutomationPropertyChangedEventHandler(element,
+                            TreeScope.Element, handler,
+                            AutomationElement.ItemStatusProperty);
+                    }
+                    catch (Exception ex) { erreurB = $"abonnement {ex.GetType().Name} {ex.Message}"; }
+                    abonne.Set();
+                    retirer.Wait(15000);
+                    try
+                    {
+                        var chronoRemove = Stopwatch.StartNew();
+                        Automation.RemoveAutomationPropertyChangedEventHandler(element, handler);
+                        chronoRemove.Stop();
+                        dureeRemoveB = chronoRemove.ElapsedMilliseconds;
+                    }
+                    catch (Exception ex) { erreurB += $" retrait {ex.GetType().Name} {ex.Message}"; }
+                });
+                threadMta.SetApartmentState(System.Threading.ApartmentState.MTA);
+                threadMta.IsBackground = true;
+                threadMta.Start();
+                abonne.Wait(15000);
+                long debut = chrono.ElapsedMilliseconds;
+                rtb.UiLanguage = "fr";
+                await AttendreLivraisonAsync();
+                retirer.Set();
+                threadMta.Join(15000);
+                JournaliserBras("B-abonnement-mta", bras, debut, dureeRemoveB,
+                    erreurB.Length == 0 ? "" : $" erreur=[{erreurB}]");
+            }
+
+            // Bras C : levée directe synchrone sur le peer.
+            {
+                var bras = new BrasLivraison();
+                AutomationPropertyChangedEventHandler handler = Handler(bras);
+                Automation.AddAutomationPropertyChangedEventHandler(element,
+                    TreeScope.Element, handler, AutomationElement.ItemStatusProperty);
+                long debut = chrono.ElapsedMilliseconds;
+                peer?.RaisePropertyChangedEvent(
+                    AutomationElementIdentifiers.ItemStatusProperty,
+                    "notification", "Benachrichtigung");
+                await AttendreLivraisonAsync();
+                var chronoRemove = Stopwatch.StartNew();
+                Automation.RemoveAutomationPropertyChangedEventHandler(element, handler);
+                chronoRemove.Stop();
+                JournaliserBras("C-directe-synchrone", bras, debut,
+                    chronoRemove.ElapsedMilliseconds);
+            }
+
+            // Bras D : levée directe différée 300 ms.
+            {
+                var bras = new BrasLivraison();
+                AutomationPropertyChangedEventHandler handler = Handler(bras);
+                Automation.AddAutomationPropertyChangedEventHandler(element,
+                    TreeScope.Element, handler, AutomationElement.ItemStatusProperty);
+                long debut = chrono.ElapsedMilliseconds;
+                var minuteur = new System.Windows.Threading.DispatcherTimer(
+                    System.Windows.Threading.DispatcherPriority.Background,
+                    ctx.Zone.Dispatcher)
+                {
+                    Interval = TimeSpan.FromMilliseconds(300),
+                };
+                minuteur.Tick += (s, e) =>
+                {
+                    minuteur.Stop();
+                    try
+                    {
+                        peer?.RaisePropertyChangedEvent(
+                            AutomationElementIdentifiers.ItemStatusProperty,
+                            "notification", "Benachrichtigung");
+                    }
+                    catch { /* journal-seul */ }
+                };
+                minuteur.Start();
+                await ctx.PomperAsync();
+                await System.Threading.Tasks.Task.Delay(900);
+                await ctx.PomperAsync();
+                minuteur.Stop();
+                var chronoRemove = Stopwatch.StartNew();
+                Automation.RemoveAutomationPropertyChangedEventHandler(element, handler);
+                chronoRemove.Stop();
+                JournaliserBras("D-directe-differee300", bras, debut,
+                    chronoRemove.ElapsedMilliseconds);
+            }
+        }
+        catch (Exception ex)
+        {
+            ctx.Journal($"PIEGE-LIVRAISON-UIA échec du piège (journal-seul, verdict inchangé) : {ex.GetType().Name} {ex.Message}");
+        }
+        finally
+        {
+            if (rtb != null) ctx.Zone.Children.Remove(rtb);
+            chrono.Stop();
+            ctx.ExclureTempsJournalSeul(chrono.ElapsedMilliseconds,
+                "piège PIEGE-LIVRAISON-UIA 4 bras (UIA-19)");
+        }
     }
 }

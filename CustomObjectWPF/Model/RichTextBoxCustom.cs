@@ -5662,7 +5662,25 @@ public class RichTextBoxCustom : Control
         // passes (voir PreparerBarrePourGrosDocument).
         if (!MarkdownPreview && _innerBox != null && (Text?.Length ?? 0) > 50000)
             PreparerBarrePourGrosDocument(_innerBox);
+        // Cache-hit strict de bascule (push 259, MAX-04) :
+        // même instance de document rendu + même source,
+        // aucun rendu à venir — les enfants UIA promus
+        // sont déjà ceux du document servi, un
+        // ResetChildrenCache synchrone paierait une marche
+        // client doublée. Capturé avant RendreApercu ;
+        // dès qu'un rendu a eu lieu (instance changée) ou
+        // au retour source, le reset gardé s'applique.
+        FlowDocument? docApercuAvantBascule = _previewBox?.Document;
+        bool cacheHitStrictBascule = MarkdownPreview
+            && _previewBox != null
+            && !_editionEnCours && !_apercuEditionTouchee
+            && _apercuDocCache != null
+            && ReferenceEquals(_previewBox.Document, _apercuDocCache)
+            && string.Equals(Text ?? string.Empty, _apercuSourceCache,
+                StringComparison.Ordinal);
         RendreApercu();
+        bool renduBascule = !ReferenceEquals(
+            docApercuAvantBascule, _previewBox?.Document);
         // Bascule Source <-> Apercu : compteurs et barre de statut
         // reposes (v54, lot J — visibles et justes dans les deux
         // modes, barre d'outils affichee ou non).
@@ -5689,7 +5707,16 @@ public class RichTextBoxCustom : Control
             if (UIElementAutomationPeer.FromElement(this)
                 is RichTextBoxCustomAutomationPeer peerUia)
             {
-                peerUia.ResetChildrenCache();
+                // Reset gardé (push 259) : auditeur structure
+                // présent ET enfants peer matérialisés ET pas
+                // cache-hit strict sans rendu ; sinon
+                // invalidation paresseuse (ChildrenValid
+                // =false), la prochaine lecture reconstruit.
+                RichTextBoxCustomAutomationPeer
+                    .InvaliderCacheEnfantsBascule(peerUia,
+                        changementDocument: !MarkdownPreview
+                            || renduBascule
+                            || !cacheHitStrictBascule);
                 // Re-vérification 2026-12-05 (UIA-08) : bascule
                 // pendant une édition de bloc modifiée —
                 // TerminerEditionBloc ci-dessus a déjà planifié
@@ -16621,6 +16648,49 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
     // identique, et aucun événement n'était levé de toute façon.
     // Avec un auditeur, le chemin synchrone d'origine est
     // conservé tel quel (diff + StructureChanged immédiats).
+    // Bascule aperçu/source (push 259, MAX-04) : le
+    // ResetChildrenCache synchrone ne part que si un
+    // auditeur StructureChanged existe, si les enfants du
+    // peer sont matérialisés (ChildrenValid vrai = cache
+    // calculé et servi) et si le document servi change
+    // vraiment (pas un cache-hit strict sans rendu).
+    // Sinon invalidation paresseuse : ChildrenValid=false,
+    // la prochaine lecture client recompute — même
+    // résultat, aucune marche doublée. Repli
+    // ResetChildrenCache si ChildrenValid est illisible
+    // et qu'un auditeur attend.
+    internal static void InvaliderCacheEnfantsBascule(
+        AutomationPeer? peer, bool changementDocument)
+    {
+        if (peer == null) return;
+        bool auditeurStructure = AutomationPeer.ListenerExists(
+            AutomationEvents.StructureChanged);
+        if (auditeurStructure && changementDocument
+            && EnfantsMaterialises(peer))
+        {
+            peer.ResetChildrenCache();
+            return;
+        }
+        if (!EssayerInvaliderEnfantsParesseusement(peer)
+            && auditeurStructure)
+            peer.ResetChildrenCache();
+    }
+
+    // Enfants matérialisés : ChildrenValid vrai signifie
+    // que GetChildren a déjà calculé et sert son cache.
+    // Illisible : vrai (chemin d'origine).
+    private static bool EnfantsMaterialises(AutomationPeer peer)
+    {
+        try
+        {
+            PropertyInfo? propriete = typeof(AutomationPeer).GetProperty(
+                "ChildrenValid",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            return propriete?.GetValue(peer) is not false;
+        }
+        catch { return true; }
+    }
+
     private static void InvaliderCacheEnfantsPeer(AutomationPeer? peer)
     {
         if (peer == null) return;
