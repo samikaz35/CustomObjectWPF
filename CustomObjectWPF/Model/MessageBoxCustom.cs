@@ -1,0 +1,875 @@
+// CustomObjectWPF — MessageBoxCustom (nouveau v61)
+
+using System;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.Media;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using Controls = System.Windows.Controls;
+
+namespace CustomObjectWPF.Model;
+
+/// <summary>
+/// Boîte de message qui suit le thème actif (nouveau v61) :
+/// copie du MessageBox natif de WPF, avec la même API Show
+/// (mêmes surcharges, mêmes énumérations natives
+/// MessageBoxButton / MessageBoxImage / MessageBoxResult /
+/// MessageBoxOptions — un remplacement mot pour mot : on
+/// change « MessageBox.Show » en « MessageBoxCustom.Show » et
+/// rien d'autre). Rien à définir pour suivre le thème : le
+/// template lit les clés Theme* en DynamicResource, donc la
+/// boîte suit le thème actif et bascule en direct si le
+/// thème change pendant qu'elle est ouverte. Si on ne veut
+/// pas ce thème, on prend le MessageBox natif ; si on veut
+/// que ça suive le thème, on prend le custom. Les pinceaux
+/// MessageBackground / MessageForeground / ButtonBackground /
+/// ButtonForeground / ButtonBorderBrush permettent de
+/// surcharger les couleurs sans imposer quoi que ce soit
+/// (null = thème).
+///
+/// Comportements natifs reproduits : affichage modal centré
+/// sur le propriétaire (propriétaire par défaut : fenêtre
+/// active, sinon MainWindow, sinon sans propriétaire) ;
+/// boutons OK / OKCancel / YesNo / YesNoCancel (énumération
+/// WPF native) plus RetryCancel / AbortRetryIgnore /
+/// CancelTryContinue (absents de l'énumération WPF — ils
+/// existent en Win32/WinForms ; exposés en constantes
+/// MessageBoxCustom.RetryCancel etc., valeurs castées dans
+/// les énumérations natives, résultats = IDs Win32) ;
+/// icônes None /
+/// Information / Question / Warning / Error avec leurs sons
+/// système ; bouton par défaut focalisé au départ et activé
+/// par Entrée ; Échap = Cancel (ou No sans bouton Cancel,
+/// None si OK seul ou AbortRetryIgnore) ; Ctrl+C copie
+/// titre + texte + boutons au format natif ; options
+/// RightAlign / RtlReading ; texte long borné puis défilable ;
+/// UIA : fenêtre modale nommée par le titre, boutons
+/// invocables ; texte PLAIN, jamais interprété (aucun
+/// Markdown, aucun XAML). Appelable depuis un thread
+/// d'arrière-plan (renvoi synchrone sur le thread
+/// d'interface, voir RenvoiUI) ; réentrance bornée (16
+/// boîtes imbriquées) ; aucun throw ne traverse Show vers
+/// l'appelant sauf les exceptions d'arguments du natif
+/// (texte ou propriétaire null, énumération invalide).
+///
+/// Écarts de parité assumés et documentés : le bouton X de
+/// la fenêtre équivaut à Échap (le natif le désactive sans
+/// bouton Cancel) ; aucun son pour l'icône None ;
+/// ServiceNotification rend la boîte Topmost (approximation)
+/// et DefaultDesktopOnly est ignoré (aucun équivalent WPF) ;
+/// l'affichage du texte est borné à 50 000 caractères
+/// (marqueur de troncature localisé ; Ctrl+C copie le texte
+/// complet) pour qu'un texte hostile géant ne gèle jamais
+/// l'interface ; pas de mnémoniques Alt sur les boutons ;
+/// sans Application WPF, Show rend None avec un
+/// TraceWarning au lieu d'afficher.
+/// </summary>
+[TemplatePart(Name = "PART_Root", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_IconHost", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_Scroll", Type = typeof(ScrollViewer))]
+[TemplatePart(Name = "PART_MessageText", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_Button1", Type = typeof(ButtonCustom))]
+[TemplatePart(Name = "PART_Button2", Type = typeof(ButtonCustom))]
+[TemplatePart(Name = "PART_Button3", Type = typeof(ButtonCustom))]
+public class MessageBoxCustom : Window
+{
+    // Bornes d'affichage (texte hostile géant : le rendu d'un
+    // TextBlock de plusieurs millions de caractères gèle
+    // l'interface — l'affichage est borné, le texte complet
+    // reste copiable par Ctrl+C).
+    private const int PlafondAffichageTexte = 50_000;
+    private const int PlafondTitre = 512;
+    private const int ProfondeurMax = 16;
+
+    private static int _profondeur;
+
+    private Grid? _racine;
+    private Grid? _icone;
+    private ScrollViewer? _defilement;
+    private TextBlock? _texte;
+    private ButtonCustom?[] _boutons = new ButtonCustom?[3];
+    private bool _resultatPose;
+    private bool _sonJoue;
+
+    static MessageBoxCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(MessageBoxCustom),
+            new FrameworkPropertyMetadata(typeof(MessageBoxCustom)));
+        // Transfert inter-thread des Freezables hérités
+        // (FUZZ-01), comme les autres contrôles.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(MessageBoxCustom));
+    }
+
+    #region Ensembles de boutons hors énumération WPF
+
+    /// <summary>Boutons Retry/Cancel (absent de MessageBoxButton WPF ; valeur castée 4).</summary>
+    public const MessageBoxButton RetryCancel = (MessageBoxButton)4;
+
+    /// <summary>Boutons Abort/Retry/Ignore (absent de MessageBoxButton WPF ; valeur castée 5).</summary>
+    public const MessageBoxButton AbortRetryIgnore = (MessageBoxButton)5;
+
+    /// <summary>Boutons Cancel/TryAgain/Continue (absent de MessageBoxButton WPF ; valeur castée 6).</summary>
+    public const MessageBoxButton CancelTryContinue = (MessageBoxButton)6;
+
+    /// <summary>Résultat Abort (ID Win32 3, casté dans MessageBoxResult).</summary>
+    public const MessageBoxResult Abort = (MessageBoxResult)3;
+
+    /// <summary>Résultat Retry (ID Win32 4, casté dans MessageBoxResult).</summary>
+    public const MessageBoxResult Retry = (MessageBoxResult)4;
+
+    /// <summary>Résultat Ignore (ID Win32 5, casté dans MessageBoxResult).</summary>
+    public const MessageBoxResult Ignore = (MessageBoxResult)5;
+
+    /// <summary>Résultat TryAgain (ID Win32 10, casté dans MessageBoxResult).</summary>
+    public const MessageBoxResult TryAgain = (MessageBoxResult)10;
+
+    /// <summary>Résultat Continue (ID Win32 11, casté dans MessageBoxResult).</summary>
+    public const MessageBoxResult Continue = (MessageBoxResult)11;
+
+    #endregion
+
+    /// <summary>Crée une boîte vide (à configurer puis ShowModal, ou utiliser les Show statiques).</summary>
+    public MessageBoxCustom()
+    {
+        // Bornes de taille relatives à la zone de travail :
+        // croissance bornée puis défilement (le natif laisse
+        // la boîte déborder l'écran sur un texte très long).
+        Rect zone = SystemParameters.WorkArea;
+        MaxWidth = Math.Max(320, Math.Min(900, zone.Width * 0.9));
+        MaxHeight = Math.Max(200, zone.Height * 0.9);
+        PreviewKeyDown += SurToucheApercu;
+        Loaded += SurCharge;
+        Closing += SurFermeture;
+    }
+
+    #region Dependency Properties
+
+    /// <summary>Texte du message (PLAIN, jamais interprété). Défaut : "".</summary>
+    public static readonly DependencyProperty MessageTextProperty =
+        DependencyProperty.Register(
+            nameof(MessageText),
+            typeof(string),
+            typeof(MessageBoxCustom),
+            new PropertyMetadata("", SurContenuChange, CoerceTexte));
+
+    /// <summary>Texte du message (PLAIN, jamais interprété).</summary>
+    [Category("Message")]
+    [Description("Texte du message (PLAIN, jamais interprété).")]
+    public string MessageText
+    {
+        get => (string)GetValue(MessageTextProperty);
+        set => SetValue(MessageTextProperty, value);
+    }
+
+    /// <summary>Boutons affichés (énumération native). Défaut : OK.</summary>
+    public static readonly DependencyProperty ButtonsProperty =
+        DependencyProperty.Register(
+            nameof(Buttons),
+            typeof(MessageBoxButton),
+            typeof(MessageBoxCustom),
+            new PropertyMetadata(MessageBoxButton.OK, SurContenuChange));
+
+    /// <summary>Boutons affichés (énumération native).</summary>
+    [Category("Message")]
+    [Description("Boutons affichés (énumération native).")]
+    public MessageBoxButton Buttons
+    {
+        get => (MessageBoxButton)GetValue(ButtonsProperty);
+        set => SetValue(ButtonsProperty, value);
+    }
+
+    /// <summary>Icône affichée et son système associé (énumération native). Défaut : None.</summary>
+    public static readonly DependencyProperty MessageIconProperty =
+        DependencyProperty.Register(
+            nameof(MessageIcon),
+            typeof(MessageBoxImage),
+            typeof(MessageBoxCustom),
+            new PropertyMetadata(MessageBoxImage.None, SurContenuChange));
+
+    /// <summary>Icône affichée et son système associé (énumération native).</summary>
+    [Category("Message")]
+    [Description("Icône affichée et son système associé (énumération native).")]
+    public MessageBoxImage MessageIcon
+    {
+        get => (MessageBoxImage)GetValue(MessageIconProperty);
+        set => SetValue(MessageIconProperty, value);
+    }
+
+    /// <summary>Bouton par défaut (focalisé, activé par Entrée). None = premier bouton. Défaut : None.</summary>
+    public static readonly DependencyProperty DefaultResultProperty =
+        DependencyProperty.Register(
+            nameof(DefaultResult),
+            typeof(MessageBoxResult),
+            typeof(MessageBoxCustom),
+            new PropertyMetadata(MessageBoxResult.None, SurContenuChange));
+
+    /// <summary>Bouton par défaut (focalisé, activé par Entrée). None = premier bouton.</summary>
+    [Category("Message")]
+    [Description("Bouton par défaut (focalisé, activé par Entrée). None = premier bouton.")]
+    public MessageBoxResult DefaultResult
+    {
+        get => (MessageBoxResult)GetValue(DefaultResultProperty);
+        set => SetValue(DefaultResultProperty, value);
+    }
+
+    /// <summary>Options d'affichage (énumération native : RightAlign, RtlReading...). Défaut : None.</summary>
+    public static readonly DependencyProperty OptionsProperty =
+        DependencyProperty.Register(
+            nameof(Options),
+            typeof(MessageBoxOptions),
+            typeof(MessageBoxCustom),
+            new PropertyMetadata(MessageBoxOptions.None, SurContenuChange));
+
+    /// <summary>Options d'affichage (énumération native : RightAlign, RtlReading...).</summary>
+    [Category("Message")]
+    [Description("Options d'affichage (énumération native : RightAlign, RtlReading...).")]
+    public MessageBoxOptions Options
+    {
+        get => (MessageBoxOptions)GetValue(OptionsProperty);
+        set => SetValue(OptionsProperty, value);
+    }
+
+    /// <summary>Fond de la boîte. Null (défaut) = ThemeBackground du thème actif.</summary>
+    public static readonly DependencyProperty MessageBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(MessageBackground),
+            typeof(Brush),
+            typeof(MessageBoxCustom),
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => MessageBackgroundProperty)));
+
+    /// <summary>Fond de la boîte. Null = thème actif.</summary>
+    [Category("Apparence")]
+    [Description("Fond de la boîte. Null = ThemeBackground du thème actif.")]
+    public Brush? MessageBackground
+    {
+        get => (Brush?)GetValue(MessageBackgroundProperty);
+        set => SetValue(MessageBackgroundProperty, value);
+    }
+
+    /// <summary>Couleur du texte du message. Null (défaut) = ThemeForeground.</summary>
+    public static readonly DependencyProperty MessageForegroundProperty =
+        DependencyProperty.Register(
+            nameof(MessageForeground),
+            typeof(Brush),
+            typeof(MessageBoxCustom),
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => MessageForegroundProperty)));
+
+    /// <summary>Couleur du texte du message. Null = thème actif.</summary>
+    [Category("Apparence")]
+    [Description("Couleur du texte du message. Null = ThemeForeground du thème actif.")]
+    public Brush? MessageForeground
+    {
+        get => (Brush?)GetValue(MessageForegroundProperty);
+        set => SetValue(MessageForegroundProperty, value);
+    }
+
+    /// <summary>Fond des boutons. Null (défaut) = ThemeSurface.</summary>
+    public static readonly DependencyProperty ButtonBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(ButtonBackground),
+            typeof(Brush),
+            typeof(MessageBoxCustom),
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ButtonBackgroundProperty)));
+
+    /// <summary>Fond des boutons. Null = thème actif.</summary>
+    [Category("Apparence")]
+    [Description("Fond des boutons. Null = ThemeSurface du thème actif.")]
+    public Brush? ButtonBackground
+    {
+        get => (Brush?)GetValue(ButtonBackgroundProperty);
+        set => SetValue(ButtonBackgroundProperty, value);
+    }
+
+    /// <summary>Couleur du texte des boutons. Null (défaut) = ThemeForeground.</summary>
+    public static readonly DependencyProperty ButtonForegroundProperty =
+        DependencyProperty.Register(
+            nameof(ButtonForeground),
+            typeof(Brush),
+            typeof(MessageBoxCustom),
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ButtonForegroundProperty)));
+
+    /// <summary>Couleur du texte des boutons. Null = thème actif.</summary>
+    [Category("Apparence")]
+    [Description("Couleur du texte des boutons. Null = ThemeForeground du thème actif.")]
+    public Brush? ButtonForeground
+    {
+        get => (Brush?)GetValue(ButtonForegroundProperty);
+        set => SetValue(ButtonForegroundProperty, value);
+    }
+
+    /// <summary>Bordure des boutons. Null (défaut) = ThemeBorder.</summary>
+    public static readonly DependencyProperty ButtonBorderBrushProperty =
+        DependencyProperty.Register(
+            nameof(ButtonBorderBrush),
+            typeof(Brush),
+            typeof(MessageBoxCustom),
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ButtonBorderBrushProperty)));
+
+    /// <summary>Bordure des boutons. Null = thème actif.</summary>
+    [Category("Apparence")]
+    [Description("Bordure des boutons. Null = ThemeBorder du thème actif.")]
+    public Brush? ButtonBorderBrush
+    {
+        get => (Brush?)GetValue(ButtonBorderBrushProperty);
+        set => SetValue(ButtonBorderBrushProperty, value);
+    }
+
+    /// <summary>Langue des libellés de boutons (FR/EN/DE/ES). Vide (défaut) = culture de l'application.</summary>
+    public static readonly DependencyProperty UiLanguageProperty =
+        DependencyProperty.Register(
+            nameof(UiLanguage),
+            typeof(string),
+            typeof(MessageBoxCustom),
+            new PropertyMetadata("", SurContenuChange, CoerceTexte));
+
+    /// <summary>Langue des libellés de boutons (FR/EN/DE/ES). Vide = culture de l'application.</summary>
+    [Category("Message")]
+    [Description("Langue des libellés de boutons (FR/EN/DE/ES). Vide = culture de l'application.")]
+    public string UiLanguage
+    {
+        get => (string)GetValue(UiLanguageProperty);
+        set => SetValue(UiLanguageProperty, value);
+    }
+
+    private static readonly DependencyPropertyKey ResultPropertyKey =
+        DependencyProperty.RegisterReadOnly(
+            nameof(Result),
+            typeof(MessageBoxResult),
+            typeof(MessageBoxCustom),
+            new PropertyMetadata(MessageBoxResult.None));
+
+    /// <summary>Identifie la propriété de dépendance Result (lecture seule).</summary>
+    public static readonly DependencyProperty ResultProperty = ResultPropertyKey.DependencyProperty;
+
+    /// <summary>Résultat de la boîte (bouton choisi, ou le résultat d'Échap). Lecture seule.</summary>
+    public MessageBoxResult Result => (MessageBoxResult)GetValue(ResultProperty);
+
+    private static object CoerceTexte(DependencyObject d, object baseValue)
+        => baseValue as string ?? "";
+
+    private static void SurContenuChange(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is MessageBoxCustom boite) boite.RafraichirContenu();
+    }
+
+    #endregion
+
+    #region Show (miroir du natif)
+
+    /// <summary>Affiche un message (bouton OK). Miroir de MessageBox.Show(string).</summary>
+    public static MessageBoxResult Show(string messageBoxText)
+        => ShowCore(null, false, messageBoxText, "", MessageBoxButton.OK, MessageBoxImage.None, MessageBoxResult.None, MessageBoxOptions.None, null);
+
+    /// <summary>Affiche un message avec titre. Miroir de MessageBox.Show(string, string).</summary>
+    public static MessageBoxResult Show(string messageBoxText, string caption)
+        => ShowCore(null, false, messageBoxText, caption, MessageBoxButton.OK, MessageBoxImage.None, MessageBoxResult.None, MessageBoxOptions.None, null);
+
+    /// <summary>Affiche un message avec titre et boutons. Miroir du natif.</summary>
+    public static MessageBoxResult Show(string messageBoxText, string caption, MessageBoxButton button)
+        => ShowCore(null, false, messageBoxText, caption, button, MessageBoxImage.None, MessageBoxResult.None, MessageBoxOptions.None, null);
+
+    /// <summary>Affiche un message avec titre, boutons et icône. Miroir du natif.</summary>
+    public static MessageBoxResult Show(string messageBoxText, string caption, MessageBoxButton button, MessageBoxImage icon)
+        => ShowCore(null, false, messageBoxText, caption, button, icon, MessageBoxResult.None, MessageBoxOptions.None, null);
+
+    /// <summary>Affiche un message avec titre, boutons, icône et bouton par défaut. Miroir du natif.</summary>
+    public static MessageBoxResult Show(string messageBoxText, string caption, MessageBoxButton button, MessageBoxImage icon, MessageBoxResult defaultResult)
+        => ShowCore(null, false, messageBoxText, caption, button, icon, defaultResult, MessageBoxOptions.None, null);
+
+    /// <summary>Affiche un message complet (titre, boutons, icône, bouton par défaut, options). Miroir du natif.</summary>
+    public static MessageBoxResult Show(string messageBoxText, string caption, MessageBoxButton button, MessageBoxImage icon, MessageBoxResult defaultResult, MessageBoxOptions options)
+        => ShowCore(null, false, messageBoxText, caption, button, icon, defaultResult, options, null);
+
+    /// <summary>Affiche un message centré sur le propriétaire. Miroir du natif.</summary>
+    public static MessageBoxResult Show(Window owner, string messageBoxText)
+        => ShowCore(owner, true, messageBoxText, "", MessageBoxButton.OK, MessageBoxImage.None, MessageBoxResult.None, MessageBoxOptions.None, null);
+
+    /// <summary>Affiche un message avec titre, centré sur le propriétaire. Miroir du natif.</summary>
+    public static MessageBoxResult Show(Window owner, string messageBoxText, string caption)
+        => ShowCore(owner, true, messageBoxText, caption, MessageBoxButton.OK, MessageBoxImage.None, MessageBoxResult.None, MessageBoxOptions.None, null);
+
+    /// <summary>Affiche un message avec titre et boutons, centré sur le propriétaire. Miroir du natif.</summary>
+    public static MessageBoxResult Show(Window owner, string messageBoxText, string caption, MessageBoxButton button)
+        => ShowCore(owner, true, messageBoxText, caption, button, MessageBoxImage.None, MessageBoxResult.None, MessageBoxOptions.None, null);
+
+    /// <summary>Affiche un message avec titre, boutons et icône, centré sur le propriétaire. Miroir du natif.</summary>
+    public static MessageBoxResult Show(Window owner, string messageBoxText, string caption, MessageBoxButton button, MessageBoxImage icon)
+        => ShowCore(owner, true, messageBoxText, caption, button, icon, MessageBoxResult.None, MessageBoxOptions.None, null);
+
+    /// <summary>Affiche un message avec titre, boutons, icône et bouton par défaut, centré sur le propriétaire. Miroir du natif.</summary>
+    public static MessageBoxResult Show(Window owner, string messageBoxText, string caption, MessageBoxButton button, MessageBoxImage icon, MessageBoxResult defaultResult)
+        => ShowCore(owner, true, messageBoxText, caption, button, icon, defaultResult, MessageBoxOptions.None, null);
+
+    /// <summary>Affiche un message complet, centré sur le propriétaire. Miroir du natif.</summary>
+    public static MessageBoxResult Show(Window owner, string messageBoxText, string caption, MessageBoxButton button, MessageBoxImage icon, MessageBoxResult defaultResult, MessageBoxOptions options)
+        => ShowCore(owner, true, messageBoxText, caption, button, icon, defaultResult, options, null);
+
+    /// <summary>
+    /// Affiche un message complet avec un rappel de
+    /// personnalisation (pinceaux, UiLanguage...) appliqué à
+    /// la boîte avant l'affichage. Hors miroir natif : c'est
+    /// la porte de surcharge des propriétés sans imposer de
+    /// thème. Un rappel qui lève est tracé et ignoré (la
+    /// boîte s'affiche quand même).
+    /// </summary>
+    public static MessageBoxResult Show(Window? owner, string messageBoxText, string caption, MessageBoxButton button, MessageBoxImage icon, MessageBoxResult defaultResult, MessageBoxOptions options, Action<MessageBoxCustom>? configure)
+        => ShowCore(owner, owner != null, messageBoxText, caption, button, icon, defaultResult, options, configure);
+
+    /// <summary>
+    /// Affiche cette boîte en modal et rend son résultat
+    /// (équivalent instance des Show statiques).
+    /// </summary>
+    public MessageBoxResult ShowModal()
+    {
+        ShowDialog();
+        return Result;
+    }
+
+    private static MessageBoxResult ShowCore(Window? owner, bool ownerExplicite, string messageBoxText, string? caption,
+        MessageBoxButton button, MessageBoxImage icon, MessageBoxResult defaultResult, MessageBoxOptions options,
+        Action<MessageBoxCustom>? configure)
+    {
+        // Exceptions d'arguments du natif : relancées telles
+        // quelles (seules exceptions qui traversent Show).
+        ArgumentNullException.ThrowIfNull(messageBoxText);
+        if (ownerExplicite) ArgumentNullException.ThrowIfNull(owner);
+        ValiderArguments(button, icon, defaultResult, options);
+
+        return RenvoiUI.Executer(Application.Current?.Dispatcher,
+            () => ShowCoreUI(owner, ownerExplicite, messageBoxText, caption ?? "", button, icon, defaultResult, options, configure),
+            MessageBoxResult.None, "MessageBoxCustom.Show");
+    }
+
+    private static MessageBoxResult ShowCoreUI(Window? owner, bool ownerExplicite, string texte, string titre,
+        MessageBoxButton button, MessageBoxImage icon, MessageBoxResult defaultResult, MessageBoxOptions options,
+        Action<MessageBoxCustom>? configure)
+    {
+        if (Application.Current == null)
+        {
+            Trace.TraceWarning("MessageBoxCustom.Show : aucune Application WPF — boîte non affichée, résultat None.");
+            return MessageBoxResult.None;
+        }
+        if (_profondeur >= ProfondeurMax)
+        {
+            Trace.TraceWarning("MessageBoxCustom.Show : réentrance bornée à {0} boîtes imbriquées — appel refusé, résultat None.", ProfondeurMax);
+            return MessageBoxResult.None;
+        }
+
+        MessageBoxCustom? boite = null;
+        _profondeur++;
+        try
+        {
+            boite = new MessageBoxCustom
+            {
+                MessageText = texte,
+                Buttons = button,
+                MessageIcon = icon,
+                DefaultResult = defaultResult,
+                Options = options,
+            };
+            boite.Title = Tronquer(titre, PlafondTitre);
+            Window? proprietaire = ResoudreProprietaire(owner, ownerExplicite, boite);
+            if (proprietaire != null)
+            {
+                try
+                {
+                    boite.Owner = proprietaire;
+                    boite.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+                }
+                catch (InvalidOperationException)
+                {
+                    // Propriétaire jamais affiché ou déjà fermé :
+                    // repli sans propriétaire (pas de crash).
+                    boite.Owner = null;
+                    boite.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+                }
+            }
+            else
+            {
+                boite.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            }
+            if ((options & MessageBoxOptions.ServiceNotification) != 0)
+                boite.Topmost = true;
+            if (configure != null)
+            {
+                try { configure(boite); }
+                catch (Exception ex)
+                {
+                    Trace.TraceWarning("MessageBoxCustom.Show : le rappel de personnalisation a levé {0} : {1} — ignoré, la boîte s'affiche.", ex.GetType().Name, ex.Message);
+                }
+            }
+            boite.ShowModal();
+            return boite.Result;
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning("MessageBoxCustom.Show : échec d'affichage ({0} : {1}) — résultat None.", ex.GetType().Name, ex.Message);
+            try { boite?.Close(); } catch { /* déjà fermée */ }
+            return MessageBoxResult.None;
+        }
+        finally
+        {
+            _profondeur--;
+        }
+    }
+
+    private static Window? ResoudreProprietaire(Window? owner, bool ownerExplicite, MessageBoxCustom boite)
+    {
+        if (ownerExplicite && owner != null && owner.IsLoaded)
+            return owner;
+        Application? app = Application.Current;
+        if (app == null) return null;
+        Window? active = null;
+        Window? premiere = null;
+        foreach (Window fenetre in app.Windows)
+        {
+            if (ReferenceEquals(fenetre, boite) || !fenetre.IsLoaded) continue;
+            premiere ??= fenetre;
+            if (fenetre.IsActive) { active = fenetre; break; }
+        }
+        if (active != null) return active;
+        if (app.MainWindow != null && app.MainWindow.IsLoaded && !ReferenceEquals(app.MainWindow, boite))
+            return app.MainWindow;
+        return premiere;
+    }
+
+    private static void ValiderArguments(MessageBoxButton button, MessageBoxImage icon, MessageBoxResult defaultResult, MessageBoxOptions options)
+    {
+        MessageBoxResult[] ensemble = EnsembleBoutons(button)
+            ?? throw new InvalidEnumArgumentException(nameof(button), (int)button, typeof(MessageBoxButton));
+        if (icon is not (MessageBoxImage.None or MessageBoxImage.Hand or MessageBoxImage.Question
+            or MessageBoxImage.Exclamation or MessageBoxImage.Asterisk))
+            throw new InvalidEnumArgumentException(nameof(icon), (int)icon, typeof(MessageBoxImage));
+        const MessageBoxOptions masque = MessageBoxOptions.ServiceNotification | MessageBoxOptions.DefaultDesktopOnly
+            | MessageBoxOptions.RightAlign | MessageBoxOptions.RtlReading;
+        if ((options & ~masque) != 0)
+            throw new InvalidEnumArgumentException(nameof(options), (int)options, typeof(MessageBoxOptions));
+        if ((options & MessageBoxOptions.ServiceNotification) != 0
+            && (options & MessageBoxOptions.DefaultDesktopOnly) != 0)
+            throw new ArgumentException("ServiceNotification et DefaultDesktopOnly ne se combinent pas.", nameof(options));
+        if (defaultResult != MessageBoxResult.None && Array.IndexOf(ensemble, defaultResult) < 0)
+            throw new InvalidEnumArgumentException(nameof(defaultResult), (int)defaultResult, typeof(MessageBoxResult));
+    }
+
+    // Valeurs : 0-3 = énumération WPF native, 4-6 = constantes
+    // MessageBoxCustom (RetryCancel, AbortRetryIgnore,
+    // CancelTryContinue — hors énumération WPF, voir constantes).
+    private static MessageBoxResult[]? EnsembleBoutons(MessageBoxButton button) => (int)button switch
+    {
+        0 => new[] { MessageBoxResult.OK },
+        1 => new[] { MessageBoxResult.OK, MessageBoxResult.Cancel },
+        2 => new[] { MessageBoxResult.Yes, MessageBoxResult.No, MessageBoxResult.Cancel },
+        3 => new[] { MessageBoxResult.Yes, MessageBoxResult.No },
+        4 => new[] { Retry, MessageBoxResult.Cancel },
+        5 => new[] { Abort, Retry, Ignore },
+        6 => new[] { MessageBoxResult.Cancel, TryAgain, Continue },
+        _ => null,
+    };
+
+    // Résultat d'Échap (et du bouton X) : Cancel s'il existe,
+    // sinon No, sinon None (OK seul, AbortRetryIgnore).
+    private static MessageBoxResult ResultatEchap(MessageBoxResult[] ensemble)
+    {
+        if (Array.IndexOf(ensemble, MessageBoxResult.Cancel) >= 0) return MessageBoxResult.Cancel;
+        if (Array.IndexOf(ensemble, MessageBoxResult.No) >= 0) return MessageBoxResult.No;
+        return MessageBoxResult.None;
+    }
+
+    private static MessageBoxResult ResultatDefaut(MessageBoxResult[] ensemble, MessageBoxResult demande)
+        => demande != MessageBoxResult.None && Array.IndexOf(ensemble, demande) >= 0 ? demande : ensemble[0];
+
+    #endregion
+
+    #region Template et contenu
+
+    /// <inheritdoc/>
+    public override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+        _racine = GetTemplateChild("PART_Root") as Grid;
+        _icone = GetTemplateChild("PART_IconHost") as Grid;
+        _defilement = GetTemplateChild("PART_Scroll") as ScrollViewer;
+        _texte = GetTemplateChild("PART_MessageText") as TextBlock;
+        for (int i = 0; i < 3; i++)
+        {
+            if (_boutons[i] != null) _boutons[i]!.Click -= SurClicBouton;
+            _boutons[i] = GetTemplateChild($"PART_Button{i + 1}") as ButtonCustom;
+            if (_boutons[i] != null) _boutons[i]!.Click += SurClicBouton;
+        }
+        RafraichirContenu();
+    }
+
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new MessageBoxCustomAutomationPeer(this);
+
+    private void RafraichirContenu()
+    {
+        if (_texte == null) return;
+        MessageBoxResult[] ensemble = EnsembleBoutons(Buttons) ?? new[] { MessageBoxResult.OK };
+        MessageBoxResult defaut = ResultatDefaut(ensemble, DefaultResult);
+        MessageBoxResult echap = ResultatEchap(ensemble);
+        string langue = LangueEffective();
+
+        _texte.Text = TexteAffiche(langue);
+        bool rtl = (Options & MessageBoxOptions.RtlReading) != 0;
+        bool droite = rtl || (Options & MessageBoxOptions.RightAlign) != 0;
+        _texte.TextAlignment = droite ? TextAlignment.Right : TextAlignment.Left;
+        if (_racine != null)
+            _racine.FlowDirection = rtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+
+        ConstruireIcone();
+        for (int i = 0; i < 3; i++)
+        {
+            ButtonCustom? bouton = _boutons[i];
+            if (bouton == null) continue;
+            if (i < ensemble.Length)
+            {
+                bouton.Visibility = Visibility.Visible;
+                bouton.Content = Libelle(ensemble[i], langue);
+                bouton.Tag = ensemble[i];
+                bouton.IsDefault = ensemble[i] == defaut;
+                bouton.IsCancel = echap != MessageBoxResult.None && ensemble[i] == echap;
+            }
+            else
+            {
+                bouton.Visibility = Visibility.Collapsed;
+                bouton.Tag = null;
+                bouton.IsDefault = false;
+                bouton.IsCancel = false;
+            }
+        }
+        AutomationProperties.SetName(this, Title ?? "");
+    }
+
+    private string TexteAffiche(string langue)
+    {
+        string texte = MessageText ?? "";
+        if (texte.Length <= PlafondAffichageTexte) return texte;
+        string marqueur = StringTable.Resolve(langue, "MessageBox_Truncated", "[text truncated for display]");
+        return texte.Substring(0, PlafondAffichageTexte) + "\n" + marqueur;
+    }
+
+    private string LangueEffective()
+    {
+        string? heritee = Owner?.Language?.IetfLanguageTag;
+        if (string.IsNullOrWhiteSpace(UiLanguage) && string.IsNullOrWhiteSpace(heritee))
+            heritee = CultureInfo.CurrentUICulture.Name;
+        return LanguageResolver.ResolveTableKey(UiLanguage, heritee);
+    }
+
+    private static string Libelle(MessageBoxResult resultat, string langue) => resultat switch
+    {
+        MessageBoxResult.OK => StringTable.Resolve(langue, "MessageBox_OK", "OK"),
+        MessageBoxResult.Cancel => StringTable.Resolve(langue, "MessageBox_Cancel", "Cancel"),
+        MessageBoxResult.Yes => StringTable.Resolve(langue, "MessageBox_Yes", "Yes"),
+        MessageBoxResult.No => StringTable.Resolve(langue, "MessageBox_No", "No"),
+        Retry => StringTable.Resolve(langue, "MessageBox_Retry", "Retry"),
+        Abort => StringTable.Resolve(langue, "MessageBox_Abort", "Abort"),
+        Ignore => StringTable.Resolve(langue, "MessageBox_Ignore", "Ignore"),
+        TryAgain => StringTable.Resolve(langue, "MessageBox_TryAgain", "Try Again"),
+        Continue => StringTable.Resolve(langue, "MessageBox_Continue", "Continue"),
+        _ => StringTable.Resolve(langue, "MessageBox_OK", "OK"),
+    };
+
+    private void ConstruireIcone()
+    {
+        if (_icone == null) return;
+        _icone.Children.Clear();
+        if (MessageIcon == MessageBoxImage.None)
+        {
+            _icone.Visibility = Visibility.Collapsed;
+            return;
+        }
+        _icone.Visibility = Visibility.Visible;
+        string cleFond = MessageIcon switch
+        {
+            MessageBoxImage.Hand => ThemeManager.ErrorKey,
+            MessageBoxImage.Exclamation => ThemeManager.WarningKey,
+            _ => ThemeManager.AccentKey,
+        };
+        string glyphe = MessageIcon switch
+        {
+            MessageBoxImage.Hand => "✕",
+            MessageBoxImage.Exclamation => "!",
+            MessageBoxImage.Question => "?",
+            _ => "i",
+        };
+        Shape forme;
+        if (MessageIcon == MessageBoxImage.Exclamation)
+        {
+            var triangle = new Polygon
+            {
+                Points = new PointCollection { new Point(24, 4), new Point(46, 44), new Point(2, 44) },
+            };
+            forme = triangle;
+        }
+        else
+        {
+            forme = new Ellipse { Width = 48, Height = 48 };
+        }
+        // Pinceau par référence dynamique : l'icône suit les
+        // bascules de thème boîte ouverte, comme le reste.
+        forme.SetResourceReference(Shape.FillProperty, cleFond);
+        var texte = new TextBlock
+        {
+            Text = glyphe,
+            FontSize = MessageIcon == MessageBoxImage.Exclamation ? 24 : 28,
+            FontWeight = FontWeights.Bold,
+            Foreground = Brushes.White,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = MessageIcon == MessageBoxImage.Exclamation ? new Thickness(0, 10, 0, 0) : new Thickness(0),
+        };
+        _icone.Children.Add(forme);
+        _icone.Children.Add(texte);
+    }
+
+    private void SurCharge(object sender, RoutedEventArgs e)
+    {
+        RafraichirContenu();
+        if (_defilement != null)
+        {
+            Rect zone = SystemParameters.WorkArea;
+            _defilement.MaxHeight = Math.Max(120, zone.Height * 0.65);
+            _defilement.MaxWidth = Math.Max(240, Math.Min(760, zone.Width * 0.8));
+        }
+        if (!_sonJoue)
+        {
+            _sonJoue = true;
+            try
+            {
+                switch (MessageIcon)
+                {
+                    case MessageBoxImage.Asterisk: SystemSounds.Asterisk.Play(); break;
+                    case MessageBoxImage.Question: SystemSounds.Question.Play(); break;
+                    case MessageBoxImage.Exclamation: SystemSounds.Exclamation.Play(); break;
+                    case MessageBoxImage.Hand: SystemSounds.Hand.Play(); break;
+                }
+            }
+            catch { /* un son système indisponible ne doit jamais bloquer la boîte */ }
+        }
+        // Focus initial sur le bouton par défaut (parité native).
+        MessageBoxResult[] ensemble = EnsembleBoutons(Buttons) ?? new[] { MessageBoxResult.OK };
+        MessageBoxResult defaut = ResultatDefaut(ensemble, DefaultResult);
+        foreach (ButtonCustom? bouton in _boutons)
+        {
+            if (bouton != null && bouton.Tag is MessageBoxResult r && r == defaut)
+            {
+                bouton.Focus();
+                Keyboard.Focus(bouton);
+                break;
+            }
+        }
+    }
+
+    private void SurClicBouton(object sender, RoutedEventArgs e)
+    {
+        if (sender is ButtonCustom bouton && bouton.Tag is MessageBoxResult resultat)
+            Choisir(resultat);
+    }
+
+    private void Choisir(MessageBoxResult resultat)
+    {
+        _resultatPose = true;
+        SetValue(ResultPropertyKey, resultat);
+        Close();
+    }
+
+    private void SurFermeture(object? sender, CancelEventArgs e)
+    {
+        // Fermeture sans bouton (X, propriétaire fermé) :
+        // même résultat qu'Échap.
+        if (!_resultatPose)
+        {
+            MessageBoxResult[] ensemble = EnsembleBoutons(Buttons) ?? new[] { MessageBoxResult.OK };
+            SetValue(ResultPropertyKey, ResultatEchap(ensemble));
+        }
+    }
+
+    private void SurToucheApercu(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            MessageBoxResult[] ensemble = EnsembleBoutons(Buttons) ?? new[] { MessageBoxResult.OK };
+            Choisir(ResultatEchap(ensemble));
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter)
+        {
+            // Entrée : le bouton focalisé gagne (parité
+            // native), sinon le bouton par défaut. Traité
+            // ici plutôt que laissé au mécanisme IsDefault
+            // pour un comportement déterministe quel que soit
+            // l'élément focalisé (défilement, fenêtre...).
+            if (Keyboard.FocusedElement is Controls.Primitives.ButtonBase bouton
+                && bouton.Tag is MessageBoxResult resultatBouton)
+            {
+                Choisir(resultatBouton);
+            }
+            else
+            {
+                MessageBoxResult[] ensemble = EnsembleBoutons(Buttons) ?? new[] { MessageBoxResult.OK };
+                Choisir(ResultatDefaut(ensemble, DefaultResult));
+            }
+            e.Handled = true;
+        }
+        else if (e.Key == Key.C && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            CopierPressePapiers();
+            e.Handled = true;
+        }
+    }
+
+    // Ctrl+C au format natif : tirets, titre, tirets, texte
+    // complet, tirets, libellés des boutons, tirets.
+    private void CopierPressePapiers()
+    {
+        try
+        {
+            MessageBoxResult[] ensemble = EnsembleBoutons(Buttons) ?? new[] { MessageBoxResult.OK };
+            string langue = LangueEffective();
+            var boutons = new System.Text.StringBuilder();
+            foreach (MessageBoxResult r in ensemble)
+                boutons.Append(Libelle(r, langue)).Append("   ");
+            const string tirets = "---------------------------";
+            string copie = string.Join("\r\n",
+                tirets, Title ?? "", tirets, MessageText ?? "", tirets, boutons.ToString(), tirets);
+            Clipboard.SetText(copie);
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning("MessageBoxCustom : copie Ctrl+C échouée ({0} : {1}).", ex.GetType().Name, ex.Message);
+        }
+    }
+
+    private static string Tronquer(string texte, int plafond)
+        => texte.Length <= plafond ? texte : texte.Substring(0, plafond) + "…";
+
+    #endregion
+}
+
+/// <summary>
+/// Peer UIA de MessageBoxCustom : fenêtre modale nommée par
+/// le titre (rôle dialogue du natif), boutons invocables via
+/// leurs peers ButtonCustom.
+/// </summary>
+public class MessageBoxCustomAutomationPeer : WindowAutomationPeer
+{
+    /// <summary>MessageBoxCustomAutomationPeer(MessageBoxCustom).</summary>
+    public MessageBoxCustomAutomationPeer(MessageBoxCustom owner) : base(owner) { }
+
+    /// <inheritdoc/>
+    protected override string GetClassNameCore() => "MessageBoxCustom";
+
+    /// <inheritdoc/>
+    protected override string GetNameCore() => ((MessageBoxCustom)Owner).Title ?? "";
+
+}

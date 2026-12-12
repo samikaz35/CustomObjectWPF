@@ -40,6 +40,7 @@
         <ResourceDictionary Source="/CustomObjectWPF;component/Model/ToastCustom.xaml"/>
         <ResourceDictionary Source="/CustomObjectWPF;component/Model/DatePickerCustom.xaml"/>
         <ResourceDictionary Source="/CustomObjectWPF;component/Model/TimePickerCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/MessageBoxCustom.xaml"/>
     </ResourceDictionary.MergedDictionaries>
 
 </ResourceDictionary>

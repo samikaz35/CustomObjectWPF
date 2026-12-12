@@ -71,7 +71,10 @@ public sealed class ScenarioRunner
         // handlers qui lèvent/reposent, pas extrêmes, contenus
         // vides hostiles — filet Dispatcher 0 exigé.
         "DRP-03", "DRP-04", "DRP-10", "DLY-07", "DLY-08",
-        "STP-04", "EMP-02", "EMP-03", "EMP-04", "EMP-10"
+        "STP-04", "EMP-02", "EMP-03", "EMP-04", "EMP-10",
+        // v61 MSGTHEME : arguments/configure hostiles et
+        // handler ThemeChanging qui lève — filet 0 exigé.
+        "MSG-11", "THC-03"
     };
 
     public ScenarioRunner(JournalService journal)

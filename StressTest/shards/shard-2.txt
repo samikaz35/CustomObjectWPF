@@ -1,4 +1,4 @@
-# Shard 2/4 — 92 scénarios (dénominateur 366, push 243 SMALL)
+# Shard 2/4 — 97 scénarios (dénominateur 388, push 244 MSGTHEME)
 # Un ID par ligne ; l'ordre d'exécution suit le registre.
 UIA-01
 UIA-04
@@ -92,3 +92,8 @@ STP-06
 EMP-02
 EMP-06
 EMP-10
+MSG-04
+MSG-08
+MSG-12
+THC-04
+THC-08

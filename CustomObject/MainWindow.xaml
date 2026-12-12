@@ -6221,6 +6221,29 @@
                             <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_ThemesChanged" />
                         </StackPanel>
                     </Border>
+                    <!-- IMPL-MSGTHEME début -->
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ThemeChanging : préparer avant la bascule (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ThemeChanging part AVANT l'installation des ressources (ThemeChanged part après) : pendant ThemeChanging, ThemeManager.Current vaut encore l'ancien thème. Le journal ci-dessous écrit « avant » puis « après » à chaque bascule — change de thème avec les boutons du haut de la page et regarde l'ordre." Style="{StaticResource Description}" />
+                            <TextBox x:Name="txtThemeChangingJournal" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Height="120" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" Margin="0,8,0,0" Text="(aucune bascule pour l'instant)" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ThemeChanging : veto (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Un handler peut vetoer une bascule demandée par ApplyTheme (e.Cancel = true) : rien ne change et ApplyTheme retourne false. Coche « Verrouiller le thème », puis essaie de basculer : le veto bloque. Les bascules internes (retrait du thème actif, remplacement) ne sont jamais vetoables." Style="{StaticResource Description}" />
+                            <CheckBoxCustom x:Name="chkVerrouillerTheme" Content="Verrouiller le thème (veto actif)" Margin="0,8,0,0" />
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Button Content="Essayer Sombre" Width="160" Height="36" Margin="0,0,8,0" Click="ThemeChangingEssai_Click" Tag="Dark" />
+                                <Button Content="Essayer Clair" Width="160" Height="36" Click="ThemeChangingEssai_Click" Tag="Light" />
+                            </StackPanel>
+                            <TextBlock x:Name="txtThemeChangingVeto" Text="Thème actif : —" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,10,0,0" />
+                            <TextBox x:Name="code_ThemesChanging" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" Margin="0,10,0,0" />
+                            <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_ThemesChanging" />
+                        </StackPanel>
+                    </Border>
+                    <!-- IMPL-MSGTHEME fin -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
@@ -6230,6 +6253,78 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
+                <!-- IMPL-MSGTHEME début -->
+                <!-- ===== MessageBoxCustom ===== -->
+                <StackPanel x:Name="page_MessageBoxCustom" Visibility="Collapsed">
+                    <TextBlock Text="MessageBoxCustom" Style="{StaticResource TitrePage}" />
+                    <TextBlock Text="La copie du MessageBox natif qui suit le thème actif (nouveau v61) : mêmes surcharges Show, mêmes énumérations natives — on remplace MessageBox.Show par MessageBoxCustom.Show et rien d'autre. Rien à définir pour suivre le thème ; si on ne veut pas ce thème, on prend le natif. Entrée active le bouton par défaut, Échap annule, Ctrl+C copie titre + texte." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Show — combinaisons de boutons (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Chaque combinaison de boutons du natif (plus RetryCancel, AbortRetryIgnore et CancelTryContinue, absents de l'énumération WPF : constantes MessageBoxCustom.RetryCancel etc.). Le résultat choisi s'affiche sous les boutons." Style="{StaticResource Description}" />
+                            <WrapPanel Margin="0,8,0,0">
+                                <Button Content="OK" Width="150" Height="36" Margin="0,0,8,8" Click="MsgBoutons_Click" Tag="OK" />
+                                <Button Content="OKCancel" Width="150" Height="36" Margin="0,0,8,8" Click="MsgBoutons_Click" Tag="OKCancel" />
+                                <Button Content="YesNo" Width="150" Height="36" Margin="0,0,8,8" Click="MsgBoutons_Click" Tag="YesNo" />
+                                <Button Content="YesNoCancel" Width="150" Height="36" Margin="0,0,8,8" Click="MsgBoutons_Click" Tag="YesNoCancel" />
+                                <Button Content="RetryCancel" Width="150" Height="36" Margin="0,0,8,8" Click="MsgBoutons_Click" Tag="RetryCancel" />
+                                <Button Content="AbortRetryIgnore" Width="170" Height="36" Margin="0,0,8,8" Click="MsgBoutons_Click" Tag="AbortRetryIgnore" />
+                                <Button Content="CancelTryContinue" Width="180" Height="36" Margin="0,0,8,8" Click="MsgBoutons_Click" Tag="CancelTryContinue" />
+                            </WrapPanel>
+                            <TextBlock x:Name="txtMsgResultat" Text="Résultat : (aucun pour l'instant)" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Icônes et sons système (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Information, Question, Warning et Error affichent leur icône (teintée par le thème) et jouent leur son système, comme le natif. None n'affiche rien." Style="{StaticResource Description}" />
+                            <WrapPanel Margin="0,8,0,0">
+                                <Button Content="Information" Width="150" Height="36" Margin="0,0,8,8" Click="MsgIcone_Click" Tag="Information" />
+                                <Button Content="Question" Width="150" Height="36" Margin="0,0,8,8" Click="MsgIcone_Click" Tag="Question" />
+                                <Button Content="Warning" Width="150" Height="36" Margin="0,0,8,8" Click="MsgIcone_Click" Tag="Warning" />
+                                <Button Content="Error" Width="150" Height="36" Margin="0,0,8,8" Click="MsgIcone_Click" Tag="Error" />
+                                <Button Content="None" Width="150" Height="36" Margin="0,0,8,8" Click="MsgIcone_Click" Tag="None" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Propriétaire par défaut et thème en direct (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Sans propriétaire explicite, la boîte se centre sur la fenêtre active (cette vitrine). Le bouton ci-dessous ouvre une boîte et bascule le thème après 2 secondes, boîte ouverte : le fond suit en direct, sans rouvrir." Style="{StaticResource Description}" />
+                            <Button Content="Ouvrir et basculer le thème après 2 s" Width="320" Height="40" HorizontalAlignment="Left" Margin="0,8,0,0" Click="MsgThemeDirect_Click" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Bouton par défaut, Échap et Ctrl+C (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="YesNoCancel avec No par défaut : Entrée choisit No (le bouton focalisé), Échap choisit Cancel, Ctrl+C copie le titre, le texte et les boutons au format natif. Essaie les trois." Style="{StaticResource Description}" />
+                            <Button Content="Ouvrir (défaut : No)" Width="220" Height="40" HorizontalAlignment="Left" Margin="0,8,0,0" Click="MsgDefaut_Click" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Texte long : croissance bornée puis défilement (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Un texte très long fait grandir la boîte jusqu'à une borne (zone de travail), puis le texte défile au lieu de déborder l'écran. Le texte reste PLAIN : aucun Markdown, aucun XAML n'est interprété." Style="{StaticResource Description}" />
+                            <Button Content="Ouvrir un texte long" Width="220" Height="40" HorizontalAlignment="Left" Margin="0,8,0,0" Click="MsgLong_Click" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Pinceaux surchargés (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le thème est le défaut, jamais une imposition : MessageBackground, MessageForeground, ButtonBackground, ButtonForeground et ButtonBorderBrush surchargent les couleurs (via le rappel configure de Show, ou les propriétés de l'instance)." Style="{StaticResource Description}" />
+                            <Button Content="Ouvrir en rouge et bleu" Width="240" Height="40" HorizontalAlignment="Left" Margin="0,8,0,0" Click="MsgPinceaux_Click" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Remplacement mot pour mot du natif, plus la surcharge des pinceaux." Style="{StaticResource Description}" />
+                            <TextBox x:Name="code_MessageBoxCustom" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" Margin="0,8,0,0" />
+                            <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_MessageBoxCustom" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+                <!-- IMPL-MSGTHEME fin -->
                 <!-- ===== Données ===== -->
                 <StackPanel x:Name="page_Data" Visibility="Collapsed">
                     <TextBlock Text="Data" Style="{StaticResource TitrePage}" />

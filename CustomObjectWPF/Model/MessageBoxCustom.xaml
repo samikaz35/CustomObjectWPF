@@ -1,0 +1,164 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:CustomObjectWPF.Model">
+
+    <!-- MessageBoxCustom (nouveau v61) — template par défaut.
+         Thème actif par défaut, rien à définir : les couleurs
+         viennent des clés Theme* en DynamicResource (la boîte
+         bascule en direct si le thème change pendant qu'elle
+         est ouverte). Les pinceaux MessageBackground /
+         MessageForeground / ButtonBackground /
+         ButtonForeground / ButtonBorderBrush surchargent le
+         thème quand ils sont posés (FirstNonNullBrush :
+         surcharge, sinon thème, sinon repli clair si aucun
+         thème n'a jamais été appliqué).
+
+         Parties nommées (contrat du template, voir
+         [TemplatePart] dans MessageBoxCustom.cs) :
+           PART_Root        : grille racine (FlowDirection RTL)
+           PART_IconHost    : icône vectorielle (construite en
+                              code, pinceau Theme* en référence
+                              dynamique)
+           PART_Scroll      : défilement du texte long (bornes
+                              posées en code selon la zone de
+                              travail)
+           PART_MessageText : texte PLAIN (jamais interprété)
+           PART_Button1..3  : boutons (libellés localisés,
+                              visibilité et défaut posés en code) -->
+
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
+    <SolidColorBrush x:Key="MessageBoxFallbackBackground" Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="MessageBoxFallbackForeground" Color="#FF000000"/>
+    <SolidColorBrush x:Key="MessageBoxFallbackSurface" Color="#FFF2F2F2"/>
+    <SolidColorBrush x:Key="MessageBoxFallbackBorder" Color="#FFCCCCCC"/>
+
+    <Style TargetType="{x:Type local:MessageBoxCustom}" BasedOn="{StaticResource {x:Type Window}}">
+        <Setter Property="Background" Value="{DynamicResource ThemeBackground}"/>
+        <Setter Property="Foreground" Value="{DynamicResource ThemeForeground}"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="ResizeMode" Value="NoResize"/>
+        <Setter Property="ShowInTaskbar" Value="False"/>
+        <Setter Property="SizeToContent" Value="WidthAndHeight"/>
+        <Setter Property="MinWidth" Value="320"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type local:MessageBoxCustom}">
+                    <Border BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}">
+                        <Border.Background>
+                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                <Binding Path="MessageBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                <Binding Source="{DynamicResource ThemeBackground}"/>
+                                <Binding Source="{StaticResource MessageBoxFallbackBackground}"/>
+                            </MultiBinding>
+                        </Border.Background>
+                        <AdornerDecorator>
+                            <Grid x:Name="PART_Root" Margin="16">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid x:Name="PART_IconHost" Grid.Row="0" Grid.Column="0"
+                                      Width="48" Height="48" Margin="0,0,12,0"
+                                      VerticalAlignment="Top" Visibility="Collapsed"/>
+                                <ScrollViewer x:Name="PART_Scroll" Grid.Row="0" Grid.Column="1"
+                                              VerticalScrollBarVisibility="Auto"
+                                              HorizontalScrollBarVisibility="Disabled"
+                                              Focusable="False">
+                                    <TextBlock x:Name="PART_MessageText" TextWrapping="Wrap"
+                                               VerticalAlignment="Top">
+                                        <TextBlock.Foreground>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="MessageForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                <Binding Source="{DynamicResource ThemeForeground}"/>
+                                                <Binding Source="{StaticResource MessageBoxFallbackForeground}"/>
+                                            </MultiBinding>
+                                        </TextBlock.Foreground>
+                                    </TextBlock>
+                                </ScrollViewer>
+                                <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal"
+                                            HorizontalAlignment="Right" Margin="0,16,0,0">
+                                    <local:ButtonCustom x:Name="PART_Button1" MinWidth="88" MinHeight="30" Margin="8,0,0,0">
+                                        <local:ButtonCustom.Background>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="ButtonBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                <Binding Source="{DynamicResource ThemeSurface}"/>
+                                                <Binding Source="{StaticResource MessageBoxFallbackSurface}"/>
+                                            </MultiBinding>
+                                        </local:ButtonCustom.Background>
+                                        <local:ButtonCustom.Foreground>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="ButtonForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                <Binding Source="{DynamicResource ThemeForeground}"/>
+                                                <Binding Source="{StaticResource MessageBoxFallbackForeground}"/>
+                                            </MultiBinding>
+                                        </local:ButtonCustom.Foreground>
+                                        <local:ButtonCustom.BorderBrush>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="ButtonBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                <Binding Source="{DynamicResource ThemeBorder}"/>
+                                                <Binding Source="{StaticResource MessageBoxFallbackBorder}"/>
+                                            </MultiBinding>
+                                        </local:ButtonCustom.BorderBrush>
+                                    </local:ButtonCustom>
+                                    <local:ButtonCustom x:Name="PART_Button2" MinWidth="88" MinHeight="30" Margin="8,0,0,0">
+                                        <local:ButtonCustom.Background>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="ButtonBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                <Binding Source="{DynamicResource ThemeSurface}"/>
+                                                <Binding Source="{StaticResource MessageBoxFallbackSurface}"/>
+                                            </MultiBinding>
+                                        </local:ButtonCustom.Background>
+                                        <local:ButtonCustom.Foreground>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="ButtonForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                <Binding Source="{DynamicResource ThemeForeground}"/>
+                                                <Binding Source="{StaticResource MessageBoxFallbackForeground}"/>
+                                            </MultiBinding>
+                                        </local:ButtonCustom.Foreground>
+                                        <local:ButtonCustom.BorderBrush>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="ButtonBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                <Binding Source="{DynamicResource ThemeBorder}"/>
+                                                <Binding Source="{StaticResource MessageBoxFallbackBorder}"/>
+                                            </MultiBinding>
+                                        </local:ButtonCustom.BorderBrush>
+                                    </local:ButtonCustom>
+                                    <local:ButtonCustom x:Name="PART_Button3" MinWidth="88" MinHeight="30" Margin="8,0,0,0">
+                                        <local:ButtonCustom.Background>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="ButtonBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                <Binding Source="{DynamicResource ThemeSurface}"/>
+                                                <Binding Source="{StaticResource MessageBoxFallbackSurface}"/>
+                                            </MultiBinding>
+                                        </local:ButtonCustom.Background>
+                                        <local:ButtonCustom.Foreground>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="ButtonForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                <Binding Source="{DynamicResource ThemeForeground}"/>
+                                                <Binding Source="{StaticResource MessageBoxFallbackForeground}"/>
+                                            </MultiBinding>
+                                        </local:ButtonCustom.Foreground>
+                                        <local:ButtonCustom.BorderBrush>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="ButtonBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                <Binding Source="{DynamicResource ThemeBorder}"/>
+                                                <Binding Source="{StaticResource MessageBoxFallbackBorder}"/>
+                                            </MultiBinding>
+                                        </local:ButtonCustom.BorderBrush>
+                                    </local:ButtonCustom>
+                                </StackPanel>
+                            </Grid>
+                        </AdornerDecorator>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

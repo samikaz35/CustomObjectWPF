@@ -42,6 +42,7 @@ namespace Vitrine
             "TimePickerCustom", "TagBoxCustom", "ToastCustom", "AutoCompleteBoxCustom",
             "SegmentedControlCustom", "ScrollViewerCustom",
             "RangeSliderCustom", "PaginationCustom", "DividerCustom", "RichTextBoxCustom",
+            "MessageBoxCustom",
             "Themes", "Data",
             "Neon", "Rounded corners", "Badge", "Border", "Watermark", "Hover", "Scrollbar", "Generator"
         };
@@ -60,7 +61,9 @@ namespace Vitrine
             // RichTextBoxCustom : oublié dans _navControles à la v51
             // (il était dans _navItems, dans l'index et dans les pages
             // partagées) — rajouté à la v52.
-            "RichTextBoxCustom"
+            "RichTextBoxCustom",
+            // MessageBoxCustom (nouveau v61) : boîte de message qui suit le thème.
+            "MessageBoxCustom"
         };
         private static readonly string[] _navSystemes = { "Themes", "Data" };
         private static readonly string[] _navPartages = { "Neon", "Rounded corners", "Badge", "Border", "Watermark", "Hover", "Scrollbar" };
@@ -172,7 +175,8 @@ namespace Vitrine
             Ajouter("PaginationCustom", "CurrentPage", "TotalPages", "ShowFirstLastButtons", "ShowPreviousNextButtons", "MaxVisiblePages", "SelectedBackground", "SelectedForeground", "CornerRadius", "ButtonSpacing", "Neon", "PageChanged", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "PageButtonWidth", "PageButtonHeight", "PageButtonBackground", "PageButtonForeground", "PageButtonBorderBrush", "NeonColor", "NeonRadius", "BadgeBorderBrush", "BadgeBorderThickness");
             Ajouter("DividerCustom", "CornerRadius", "Thickness", "LineBrush", "LineStyle", "LinePattern", "Text", "TextForeground", "Spacing", "Orientation", "TextSpacing", "TextCornerRadius", "TextBackground", "TextLineGap");
             Ajouter("RichTextBoxCustom", "PasteRefused", "SilentUpdate", "Text", "Document", "ShowToolbar", "MarkdownPreview", "MarkdownBlockEditingEnabled", "Zoom", "SearchText", "WordCount", "CharacterCount", "IsReadOnly", "SpellCheckEnabled", "UiLanguage", "CornerRadius", "FocusedBorderBrush", "Watermark", "WatermarkColor", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ToolbarBackground", "ToolbarButtonBackground", "ToolbarButtonHoverBackground", "ToolbarButtonPressedBackground", "ToolbarButtonActiveBackground", "ToolbarButtonForeground", "ToolbarButtonCornerRadius", "ShowStatusBar", "ToolbarDropDownBackground", "ToolbarDropDownForeground", "ToolbarDropDownBorderBrush", "AllowXamlPaste", "MaxPasteTextChars", "Selection", "CaretPosition", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground", "WheelScrollEnabled", "BadgeBorderBrush", "BadgeBorderThickness");
-            Ajouter("Themes", "Theme", "ThemeManager", "ApplyTheme", "RegisterTheme", "CloneTheme", "ThemeChanged");
+            Ajouter("Themes", "Theme", "ThemeManager", "ApplyTheme", "RegisterTheme", "CloneTheme", "ThemeChanged", "ThemeChanging", "ThemeChangingEventArgs");
+            Ajouter("MessageBoxCustom", "MessageBoxCustom", "Show", "ShowModal", "MessageText", "Buttons", "MessageIcon", "DefaultResult", "Options", "Result", "MessageBackground", "MessageForeground", "ButtonBackground", "ButtonForeground", "ButtonBorderBrush", "UiLanguage", "RetryCancel", "AbortRetryIgnore", "CancelTryContinue");
             Ajouter("Data", "Data", "GetDataValue", "SetDataValue", "FindByData", "DataChanged", "FindByDataName", "GetAllData", "HasDataValue", "RemoveDataValue", "ClearDataValues");
             Ajouter("Neon", "Neon", "NeonColor", "NeonRadius", "NeonHelper");
             Ajouter("Rounded corners", "CornerRadius", "TabCornerRadius", "TrackCornerRadius", "ThumbCornerRadius", "TextCornerRadius", "ScrollBarCornerRadius");
@@ -264,6 +268,7 @@ namespace Vitrine
         public MainWindow()
         {
             InitializeComponent();
+            InitialiserMsgTheme(); // IMPL-MSGTHEME : journal + veto ThemeChanging (nouveau v61)
 
 
             // Une page dont le nom contient un espace n'a pas le même x:Name
@@ -711,7 +716,11 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                     code_ThemesAppliquer.Text = "ThemeManager.ApplyTheme(\"Dark\"); // ou \"Light\" / \"Green\" / \"Sunset\"\nTheme? actif = ThemeManager.Current; // le thème appliqué en ce moment\nstring? nom = ThemeManager.CurrentName; // son nom (\"Dark\"...)";
                     code_ThemesConsommer.Text = "<!-- En XAML : le champ suit le thème actif -->\n<TextBoxCustom Background=\"{DynamicResource ThemeSurface}\"\n                      BorderBrush=\"{DynamicResource ThemeBorder}\"\n                      Foreground=\"{DynamicResource ThemeForeground}\" />\n\n// En C# : même chose, référence dynamique (suit les changements)\nchamp.SetResourceReference(Control.BackgroundProperty, \"ThemeSurface\");\nchamp.SetResourceReference(Control.BorderBrushProperty, \"ThemeBorder\");";
                     code_ThemesAppXaml.Text = "<Application.Resources>\n    <SolidColorBrush x:Key=\"ThemeBackground\" Color=\"#FF212121\" />\n    <SolidColorBrush x:Key=\"ThemeSurface\" Color=\"#FF2D2D2D\" />\n    <SolidColorBrush x:Key=\"ThemeForeground\" Color=\"White\" />\n    <SolidColorBrush x:Key=\"ThemeForegroundSecondary\" Color=\"#FFB0B0B0\" />\n    <SolidColorBrush x:Key=\"ThemeAccent\" Color=\"#FF00D1FF\" />\n    <SolidColorBrush x:Key=\"ThemeAccentForeground\" Color=\"Black\" />\n    <SolidColorBrush x:Key=\"ThemeBorder\" Color=\"#FF555555\" />\n    <SolidColorBrush x:Key=\"ThemeError\" Color=\"#FFE53935\" />\n    <SolidColorBrush x:Key=\"ThemeSuccess\" Color=\"#FF43A047\" />\n    <SolidColorBrush x:Key=\"ThemeWarning\" Color=\"#FFFB8C00\" />\n</Application.Resources>";
+                    code_ThemesChanging.Text = "// Préparer AVANT la bascule (nouveau v61) : Current vaut encore l'ancien thème\nThemeManager.ThemeChanging += (s, e) =>\n{\n    Console.WriteLine(\"avant : \" + e.OldTheme?.Name + \" -> \" + e.Name);\n    // Veto : rien ne change, ApplyTheme retourne false\n    if (modificationsNonSauvegardees) e.Cancel = true;\n};\nbool ok = ThemeManager.ApplyTheme(\"Dark\"); // false si vetoé (ou nom inconnu)\n// Les bascules internes (retrait du thème actif, remplacement)\n// ne sont jamais vetoables : ThemeChanging n'y est pas levé.";
                     code_ThemesChanged.Text = "ThemeManager.ThemeChanged += (s, e) =>\n{\n    // e.Name = le nouveau thème actif\n    RafraichirDessins();\n};\n// Retirer le thème actif ramène à Light (DefaultTheme) :\nThemeManager.UnregisterTheme(\"Perso\"); // si \"Perso\" était actif, Light reprend";
+                    break;
+                case "MessageBoxCustom":
+                    code_MessageBoxCustom.Text = "// Remplacement mot pour mot du MessageBox natif (nouveau v61) :\n// mêmes surcharges, mêmes énumérations — la boîte suit le thème actif.\nMessageBoxResult r = MessageBoxCustom.Show(\"Enregistrer les modifications ?\", \"Mon app\",\n    MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Yes);\nif (r == MessageBoxResult.Yes) Enregistrer();\n// Propriétaire explicite (centrée sur la fenêtre) :\nMessageBoxCustom.Show(this, \"Terminé.\", \"Mon app\");\n// Ensembles hors énumération WPF (constantes castées) :\nMessageBoxResult r2 = MessageBoxCustom.Show(\"Réessayer ?\", \"Mon app\", MessageBoxCustom.RetryCancel);\n// Surcharger les pinceaux (le thème reste le défaut) :\nMessageBoxCustom.Show(null, \"Attention\", \"Mon app\", MessageBoxButton.OK,\n    MessageBoxImage.Warning, MessageBoxResult.None, MessageBoxOptions.None,\n    b => b.MessageBackground = Brushes.DarkRed);";
                     break;
                 case "Hover":
                     code_Hover.Text = "<ButtonCustom Content=\"Survole-moi\" HoverBackground=\"DarkBlue\" />\n<FilePickerCustom HoverBackground=\"#FFBBDEFB\" HoverBorderBrush=\"Green\"\n                         ButtonHoverBackground=\"#FFFFE0B2\" />\n<ListBoxCustom ItemHoverBackground=\"#FFBBDEFB\" />\n// Chaque contrôle a ses noms : BorderHover, HoverBrush,\n// HeaderHoverBackground, SuggestionHoverBackground...";
@@ -4367,6 +4376,143 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
         // Thèmes : le bouton porte le nom du thème
         // dans son Tag. On l'applique, et la zone de démo (qui utilise
         // les pinceaux Theme* en DynamicResource) suit toute seule.
+        // IMPL-MSGTHEME début
+        // MessageBoxCustom + ThemeChanging (nouveau v61) : handlers des
+        // cartes des pages MessageBoxCustom et Thèmes.
+        private readonly List<string> _journalThemeChanging = new();
+
+        private void InitialiserMsgTheme()
+        {
+            ThemeManager.ThemeChanging += (_, e) =>
+            {
+                JournalThemeChanging($"avant : {e.OldTheme?.Name ?? "(aucun)"} → {e.Name} (Current = {ThemeManager.Current?.Name ?? "(aucun)"})");
+                if (chkVerrouillerTheme != null && chkVerrouillerTheme.IsChecked == true)
+                {
+                    e.Cancel = true;
+                    JournalThemeChanging($"veto : bascule vers {e.Name} annulée");
+                }
+            };
+            ThemeManager.ThemeChanged += (_, e) =>
+                JournalThemeChanging($"après : {e.Name} actif");
+        }
+
+        private void JournalThemeChanging(string ligne)
+        {
+            if (txtThemeChangingJournal == null) return;
+            _journalThemeChanging.Add(ligne);
+            while (_journalThemeChanging.Count > 8) _journalThemeChanging.RemoveAt(0);
+            txtThemeChangingJournal.Text = string.Join("\n", _journalThemeChanging);
+        }
+
+        private static string NomResultatMsg(MessageBoxResult resultat) => (int)resultat switch
+        {
+            0 => "None", 1 => "OK", 2 => "Cancel", 3 => "Abort", 4 => "Retry", 5 => "Ignore",
+            6 => "Yes", 7 => "No", 10 => "TryAgain", 11 => "Continue",
+            _ => resultat.ToString(),
+        };
+
+        private void AfficherResultatMsg(MessageBoxResult resultat)
+        {
+            if (txtMsgResultat != null)
+                txtMsgResultat.Text = $"Résultat : {NomResultatMsg(resultat)}";
+        }
+
+        private void MsgBoutons_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton || bouton.Tag is not string nom) return;
+            MessageBoxButton boutons = nom switch
+            {
+                "OKCancel" => MessageBoxButton.OKCancel,
+                "YesNo" => MessageBoxButton.YesNo,
+                "YesNoCancel" => MessageBoxButton.YesNoCancel,
+                "RetryCancel" => MessageBoxCustom.RetryCancel,
+                "AbortRetryIgnore" => MessageBoxCustom.AbortRetryIgnore,
+                "CancelTryContinue" => MessageBoxCustom.CancelTryContinue,
+                _ => MessageBoxButton.OK,
+            };
+            MessageBoxResult r = MessageBoxCustom.Show(
+                $"Combinaison {nom} : clique un bouton, Entrée (défaut) ou Échap.",
+                "MessageBoxCustom — boutons", boutons, MessageBoxImage.Information);
+            AfficherResultatMsg(r);
+        }
+
+        private void MsgIcone_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton || bouton.Tag is not string nom) return;
+            MessageBoxImage icone = nom switch
+            {
+                "Information" => MessageBoxImage.Information,
+                "Question" => MessageBoxImage.Question,
+                "Warning" => MessageBoxImage.Warning,
+                "Error" => MessageBoxImage.Error,
+                _ => MessageBoxImage.None,
+            };
+            MessageBoxResult r = MessageBoxCustom.Show(
+                $"Icône {nom} : l'icône est teintée par le thème actif et le son système suit.",
+                "MessageBoxCustom — icônes", MessageBoxButton.OK, icone);
+            AfficherResultatMsg(r);
+        }
+
+        private void MsgThemeDirect_Click(object sender, RoutedEventArgs e)
+        {
+            var minuteur = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            minuteur.Tick += (_, _) =>
+            {
+                minuteur.Stop();
+                ThemeManager.ApplyTheme(ThemeManager.CurrentName == "Dark" ? "Light" : "Dark");
+            };
+            minuteur.Start();
+            MessageBoxResult r = MessageBoxCustom.Show(
+                "Regarde le fond : le thème bascule dans 2 secondes, boîte ouverte. La boîte suit en direct, sans rouvrir.",
+                "Thème en direct", MessageBoxButton.OKCancel, MessageBoxImage.Information);
+            minuteur.Stop();
+            AfficherResultatMsg(r);
+        }
+
+        private void MsgDefaut_Click(object sender, RoutedEventArgs e)
+        {
+            MessageBoxResult r = MessageBoxCustom.Show(
+                "Entrée choisit No (le bouton par défaut, focalisé). Échap choisit Cancel. Ctrl+C copie ce texte. Essaie les trois, puis reviens cliquer un bouton.",
+                "Bouton par défaut", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.No);
+            AfficherResultatMsg(r);
+        }
+
+        private void MsgLong_Click(object sender, RoutedEventArgs e)
+        {
+            string paragraphe = "Un texte très long fait grandir la boîte jusqu'à une borne liée à la zone de travail, puis le texte défile au lieu de déborder l'écran. ";
+            string texte = string.Concat(Enumerable.Repeat(paragraphe, 60));
+            MessageBoxResult r = MessageBoxCustom.Show(texte, "Texte long", MessageBoxButton.OKCancel, MessageBoxImage.Information);
+            AfficherResultatMsg(r);
+        }
+
+        private void MsgPinceaux_Click(object sender, RoutedEventArgs e)
+        {
+            MessageBoxResult r = MessageBoxCustom.Show(null,
+                "Fond rouge sombre et boutons bleus : les pinceaux posés par configure gagnent sur le thème, sans rien imposer aux autres boîtes.",
+                "Pinceaux surchargés", MessageBoxButton.OK, MessageBoxImage.Warning,
+                MessageBoxResult.None, MessageBoxOptions.None,
+                b =>
+                {
+                    b.MessageBackground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF7F1D1D"));
+                    b.MessageForeground = Brushes.White;
+                    b.ButtonBackground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF1565C0"));
+                    b.ButtonForeground = Brushes.White;
+                });
+            AfficherResultatMsg(r);
+        }
+
+        private void ThemeChangingEssai_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton || bouton.Tag is not string nom) return;
+            bool ok = ThemeManager.ApplyTheme(nom);
+            if (txtThemeChangingVeto != null)
+                txtThemeChangingVeto.Text = ok
+                    ? $"Thème actif : {ThemeManager.CurrentName}"
+                    : $"Bascule vetoée — thème actif : {ThemeManager.CurrentName}";
+            if (ok) ApresChangementTheme();
+        }
+        // IMPL-MSGTHEME fin
+
         private void AppliquerTheme_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not Button bouton || bouton.Tag is not string nom) return;
