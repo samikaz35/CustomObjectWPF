@@ -290,3 +290,7 @@ Journal 314 : 438/440, Lent STY-15 jugée 4482 ms (plafond 4000, piège lentOkPr
 ## Preuve ×5 master — journal 315 (440/440, 100 %), relance 2/5
 
 Journal 315 : 440/440 OK. Compteur strict 1/5. Code jugé 5f7197e inchangé. Relance documentation seule.
+
+## Preuve ×5 master — journal 316 (440/440, 100 %), relance 3/5
+
+Journal 316 : 440/440 OK. Compteur strict 2/5. Code jugé 5f7197e inchangé. Relance documentation seule.
