@@ -286,3 +286,7 @@ Journal 313 : 439/440, seul échec PERF-09 Lent 92836 ms. Comptage strict compte
 
 Journal 314 : 438/440, Lent STY-15 jugée 4482 ms (plafond 4000, piège lentOkProposable, égal 95 % du direct) et STY-20 28594 ms (plafond 20000, 1200 cas fuzz, 0 faute), aucun Crash/Gel/Anomalie. Comptage strict compteur 0. Code jugé 5f7197e inchangé. Relance documentation seule.
 
+
+## Preuve ×5 master — journal 315 (440/440, 100 %), relance 2/5
+
+Journal 315 : 440/440 OK. Compteur strict 1/5. Code jugé 5f7197e inchangé. Relance documentation seule.
