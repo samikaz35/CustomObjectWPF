@@ -246,3 +246,7 @@ Journal 303 : 439/440, seul échec PERF-09 Lent. Comptage strict compteur 0 (ét
 ## Preuve ×5 master — journal 304 (439/440, PERF-09 Lent seul), relance
 
 Journal 304 : 439/440, seul échec PERF-09 Lent 52513 ms. Comptage strict compteur 0. Code jugé 5f7197e inchangé. Relance documentation seule.
+
+## Preuve ×5 master — journal 305 (439/440, PERF-09 Lent seul), relance
+
+Journal 305 : 439/440, seul échec PERF-09 Lent 65928 ms. Comptage strict compteur 0. Code jugé 5f7197e inchangé. Relance documentation seule.
