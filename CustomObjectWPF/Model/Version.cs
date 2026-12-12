@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 60
+// VERSION : 61
 // RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version de la librairie on a sous les yeux.
@@ -830,6 +830,38 @@
 //        l'avance d'un caractère ne se fait plus que si la
 //        lecture n'a pas progressé. Aucun changement d'API
 //        publique, aucun plafond ni assertion existant touché.
+//   v61 (2026-12-11) — Propriétés post-v60 (équipe SMALL,
+//        décision Samuel 2026-12-11 : implémenter puis
+//        fusionner, ×5 100 % sur master). FilePickerCustom :
+//        glisser-déposer de fichiers (AllowDrop hérité
+//        réutilisé, handlers tunnel avant la sonde texte
+//        ProtegerDepot ; événement routé FilesDropped levé
+//        avant la pose, e.Handled = veto, handler qui lève
+//        = pas de pose ; bornes 1 024 chemins / 32 767
+//        caractères, aucune E/S disque, aucun filtrage
+//        d'extension ; mode Save refusé ; IsFileDragOver
+//        lecture seule, visuel FocusedBorderBrush ;
+//        FilePicked reste réservé au dialogue).
+//        SearchBoxCustom + AutoCompleteBoxCustom :
+//        SearchDelay (int ms, défaut 0 = immédiat, clamp
+//        [0, 10 000]) — retarde seulement le refiltrage de
+//        frappe (DispatcherTimer paresseux Background,
+//        arrêté au Unloaded ; TextChanged, Entrée, loupe,
+//        choix et GotFocus jamais retardés).
+//        TimePickerCustom : HourStep (modulo 24, minutes
+//        conservées) + SecondStep (modulo 86 400, traverse
+//        les minutes), respectés tels quels comme
+//        MinuteStep/MillisecondStep, arithmétique long.
+//        ListBoxCustom : EmptyContent (objet, défaut null)
+//        + EmptyContentTemplate ; EmptyText conservé,
+//        EmptyContent gagne quand non null ; présentateur
+//        gardé (ToString hostile borné, thread étranger et
+//        cycle d'arbre refusés), détaché dès qu'il y a des
+//        items (parité VAL-62), cliquable/focalisable, nom
+//        UIA de repli EmptyText ou chaîne EmptyContent.
+//        Scénarios DRP/DLY/STP/EMP ajoutés (dénominateur
+//        330 → 366). Aucun plafond ni assertion existant
+//        touché.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -842,6 +874,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const int Version = 60;
+    public const int Version = 61;
 }
 

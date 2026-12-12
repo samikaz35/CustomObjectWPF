@@ -66,7 +66,12 @@ public sealed class ScenarioRunner
         // v60 STY étape 7 (push 238) : fuzz des deux vues et
         // conversions croisées, matrice des tableaux mal formés
         // — filet Dispatcher 0 exigé, même contrat.
-        "STY-18", "STY-19", "STY-20", "STY-23"
+        "STY-18", "STY-19", "STY-20", "STY-23",
+        // v61 propriétés (équipe SMALL) : dépôts hostiles,
+        // handlers qui lèvent/reposent, pas extrêmes, contenus
+        // vides hostiles — filet Dispatcher 0 exigé.
+        "DRP-03", "DRP-04", "DRP-10", "DLY-07", "DLY-08",
+        "STP-04", "EMP-02", "EMP-03", "EMP-04", "EMP-10"
     };
 
     public ScenarioRunner(JournalService journal)

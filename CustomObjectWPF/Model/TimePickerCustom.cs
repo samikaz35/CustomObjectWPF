@@ -37,7 +37,8 @@ namespace CustomObjectWPF.Model;
 /// signalent l'ouverture et la fermeture du sélecteur, comme le
 /// ComboBox de WPF ; TimeFormat = le format d'affichage (défaut "HH:mm",
 /// 24 h) ; Watermark = le texte d'aide quand le champ est vide ;
-/// MinuteStep = le pas des flèches des minutes (défaut 1).
+/// HourStep / MinuteStep / SecondStep / MillisecondStep = les
+/// pas des flèches de chaque section (respectés tels quels).
 /// Le format et l'analyse passent par DateTime (comme le DatePicker
 /// passe par DateTime) : c'est ce qui permet d'écrire "HH:mm" —
 /// TimeSpan, lui, n'accepte que "hh" en minuscules et planterait
@@ -381,6 +382,23 @@ public class TimePickerCustom : Control
     }
 
     /// <summary>
+    /// Le pas des flèches des heures, en heures (1 = une heure à
+    /// la fois, 3 = par blocs de 3 h — pratique pour un quart de
+    /// travail). Défaut : 1. Respecté tel quel, comme
+    /// MinuteStep : 0 laisse les flèches immobiles, un pas
+    /// négatif inverse le sens, un pas de 25 équivaut à +1 h
+    /// (modulo 24 sur les heures seules : les minutes, les
+    /// secondes et les millisecondes sont conservées, voir
+    /// StepHour). (nouveau v61)
+    /// </summary>
+    public static readonly DependencyProperty HourStepProperty =
+        DependencyProperty.Register(
+            nameof(HourStep),
+            typeof(int),
+            typeof(TimePickerCustom),
+            new PropertyMetadata(1));
+
+    /// <summary>
     /// Le pas des flèches des minutes, en minutes (1 = une minute à
     /// la fois, 15 = par quarts d'heure — pratique pour un
     /// rendez-vous). Défaut : 1. Respecté tel quel :
@@ -391,6 +409,24 @@ public class TimePickerCustom : Control
     public static readonly DependencyProperty MinuteStepProperty =
         DependencyProperty.Register(
             nameof(MinuteStep),
+            typeof(int),
+            typeof(TimePickerCustom),
+            new PropertyMetadata(1));
+
+    /// <summary>
+    /// Le pas des flèches des secondes, en secondes (1 = une
+    /// seconde à la fois, 15 = par quarts de minute, 30 = par
+    /// demi-minutes — pratique pour un entraînement par
+    /// intervalles). Défaut : 1. Respecté tel quel, comme
+    /// MinuteStep : 0 laisse les flèches immobiles, un pas
+    /// négatif inverse le sens, un pas de 90 traverse les
+    /// minutes (boucle sur la journée, voir StepSecond).
+    /// Ne sert que si le format contient les secondes
+    /// ("ss"). (nouveau v61)
+    /// </summary>
+    public static readonly DependencyProperty SecondStepProperty =
+        DependencyProperty.Register(
+            nameof(SecondStep),
             typeof(int),
             typeof(TimePickerCustom),
             new PropertyMetadata(1));
@@ -692,6 +728,15 @@ public class TimePickerCustom : Control
         set => SetValue(IsDropDownOpenProperty, value);
     }
 
+    /// <summary>Le pas des flèches des heures, en heures (défaut 1, respecté tel quel, modulo 24).</summary>
+    [Category("Comportement")]
+    [Description("Le pas des flèches des heures, en heures (défaut 1, respecté tel quel, modulo 24).")]
+    public int HourStep
+    {
+        get => (int)GetValue(HourStepProperty);
+        set => SetValue(HourStepProperty, value);
+    }
+
     /// <summary>Le pas des flèches des minutes, en minutes (1 = une minute à la fois, 15 = par quarts d'heure — pratique pour un rendez-vous).</summary>
     [Category("Comportement")]
     [Description("Le pas des flèches des minutes, en minutes (1 = une minute à la fois, 15 = par quarts d'heure — pratique pour un rendez-vous).")]
@@ -699,6 +744,15 @@ public class TimePickerCustom : Control
     {
         get => (int)GetValue(MinuteStepProperty);
         set => SetValue(MinuteStepProperty, value);
+    }
+
+    /// <summary>Le pas des flèches des secondes, en secondes (défaut 1, respecté tel quel, modulo 86 400).</summary>
+    [Category("Comportement")]
+    [Description("Le pas des flèches des secondes, en secondes (défaut 1, respecté tel quel, modulo 86 400).")]
+    public int SecondStep
+    {
+        get => (int)GetValue(SecondStepProperty);
+        set => SetValue(SecondStepProperty, value);
     }
 
     /// <summary>Le pas des flèches des millisecondes, en millisecondes (100 = un dixième de seconde à la fois).</summary>
@@ -1324,19 +1378,27 @@ public class TimePickerCustom : Control
     // à 1..60 : la propriété n'était pas respectée au-delà.
 
     /// <summary>
-    /// Décale les heures de delta (boucle : 23 + 1 = 00, 00 − 1 = 23).
-    /// Les minutes, les secondes et les millisecondes sont conservées.
-    /// Si rien n'est choisi, on part de 00:00.
+    /// Décale les heures de delta pas (HourStep ; boucle :
+    /// 23 + 1 = 00, 00 − 1 = 23). Les minutes, les secondes et
+    /// les millisecondes sont conservées : le pas d'heures ne
+    /// déborde jamais sur les minutes (modulo 24 sur les
+    /// heures seules, asymétrie assumée — seuls les pas des
+    /// minutes, des secondes et des millisecondes portent le
+    /// report sur l'unité supérieure). Si rien n'est choisi,
+    /// on part de 00:00.
     /// </summary>
     private void StepHour(int delta)
     {
         // DansJournee (v57) : un pas depuis une valeur hors
         // journée part de son heure du jour, comme l'affichage.
         TimeSpan current = DansJournee(SelectedTime ?? TimeSpan.Zero);
-        int hours = ((current.Hours + delta) % 24 + 24) % 24;
+        // long : un pas extrême (int.MaxValue) ne déborde pas.
+        long hours = ((current.Hours + (long)delta * HourStep) % 24 + 24) % 24;
         // SetCurrentValue : le pas met à jour la source du Binding
-        // TwoWay au lieu de le détruire (RA2.5).
-        SetCurrentValue(SelectedTimeProperty, new TimeSpan(0, hours, current.Minutes, current.Seconds, current.Milliseconds));
+        // TwoWay au lieu de le détruire (RA2.5). Pas de 0 (ou
+        // multiple de 24) : la valeur reposée est identique, le
+        // DP ne change pas et aucun TimeChanged parasite ne part.
+        SetCurrentValue(SelectedTimeProperty, new TimeSpan(0, (int)hours, current.Minutes, current.Seconds, current.Milliseconds));
     }
 
     /// <summary>
@@ -1357,16 +1419,22 @@ public class TimePickerCustom : Control
     // celui des minutes.
 
     /// <summary>
-    /// Décale les secondes de delta (boucle sur la journée).
-    /// Les millisecondes sont conservées. Si rien n'est choisi,
+    /// Décale les secondes de delta pas (SecondStep ; boucle
+    /// sur la journée : un pas de 90 traverse les minutes,
+    /// comme MinuteStep traverse les heures). Les
+    /// millisecondes sont conservées. Si rien n'est choisi,
     /// on part de 00:00.
     /// </summary>
     private void StepSecond(int delta)
     {
         TimeSpan current = DansJournee(SelectedTime ?? TimeSpan.Zero);
-        int totalSeconds = (int)current.TotalSeconds + delta;
+        // long : un pas extrême (int.MaxValue) ne déborde pas.
+        // Composantes entières plutôt que TotalSeconds (double) :
+        // aucun arrondi flottant sur les secondes.
+        long totalSeconds = current.Hours * 3600L + current.Minutes * 60L + current.Seconds
+            + (long)delta * SecondStep;
         totalSeconds = ((totalSeconds % 86400) + 86400) % 86400;
-        SetCurrentValue(SelectedTimeProperty, new TimeSpan(0, totalSeconds / 3600, (totalSeconds / 60) % 60, totalSeconds % 60, current.Milliseconds));
+        SetCurrentValue(SelectedTimeProperty, new TimeSpan(0, (int)(totalSeconds / 3600), (int)((totalSeconds / 60) % 60), (int)(totalSeconds % 60), current.Milliseconds));
     }
 
     /// <summary>

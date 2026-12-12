@@ -392,6 +392,11 @@ public class SearchBoxCustom : Controls.TextBox
                 box._filtre.InvaliderTextes();
                 if (box._suggestionListBox is ListeSuggestions listeSuggestions)
                     listeSuggestions.CheminAffichage = box.DisplayMemberPath;
+            // Source/DisplayMemberPath/FilterMode/MaxSuggestions :
+            // refiltrage immédiat (ce ne sont pas des frappes,
+            // SearchDelay ne s'y applique pas) ; l'attente en
+            // cours est annulée pour ne pas refiltrer deux fois.
+            box._refiltrageDiffere.Annuler();
             box.RefreshSuggestions(preserverSurlignage: true);
         }
     }
@@ -437,6 +442,45 @@ public class SearchBoxCustom : Controls.TextBox
             typeof(int),
             typeof(SearchBoxCustom),
             new PropertyMetadata(0, OnSuggestionSourceChanged));
+
+    /// <summary>
+    /// Délai anti-rebond du refiltrage des suggestions, en
+    /// millisecondes (nouveau v61) : après la dernière frappe,
+    /// on attend ce délai avant de refiltrer — seul le texte
+    /// final est filtré, une fois (pratique quand chaque
+    /// refiltrage coûte cher, ex. une recherche qui appellerait
+    /// un service). Défaut : 0 = refiltrage immédiat à chaque
+    /// frappe, comme avant (aucun minuteur créé). Borné
+    /// [0, 10 000] par coercition : un délai de recherche
+    /// au-delà de 10 s est une erreur de pose, pas un choix
+    /// d'app. Le délai ne retarde QUE le refiltrage issu
+    /// d'une frappe : TextChanged part toujours tout de
+    /// suite, Entrée et la loupe refiltrent immédiatement
+    /// avant leur événement, le choix d'une suggestion annule
+    /// l'attente, et GotFocus / changements de source,
+    /// FilterMode ou MaxSuggestions refiltrent sans délai.
+    /// Même contrat sur AutoCompleteBoxCustom (RA5.8).
+    /// </summary>
+    public static readonly DependencyProperty SearchDelayProperty =
+        DependencyProperty.Register(
+            nameof(SearchDelay),
+            typeof(int),
+            typeof(SearchBoxCustom),
+            new PropertyMetadata(0, OnSearchDelayChanged, CoerceSearchDelay));
+
+    private static object CoerceSearchDelay(DependencyObject d, object baseValue)
+        => baseValue is int delai ? Math.Clamp(delai, 0, 10000) : 0;
+
+    private static void OnSearchDelayChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not SearchBoxCustom box) return;
+        // Changement pendant une attente : passer à 0 refiltre
+        // tout de suite ; un autre délai repart avec le
+        // nouveau compte à rebours.
+        if (!box._refiltrageDiffere.EnAttente) return;
+        if (box.SearchDelay <= 0) box.ViderRefiltrageDiffere();
+        else box._refiltrageDiffere.Armer(box.SearchDelay);
+    }
 
     /// <summary>
     /// La liste de suggestions est-elle ouverte ? (lecture/écriture
@@ -1029,6 +1073,15 @@ public class SearchBoxCustom : Controls.TextBox
         set => SetValue(MaxSuggestionsProperty, value);
     }
 
+    /// <summary>Délai anti-rebond du refiltrage des suggestions, en millisecondes (défaut 0 = immédiat, borné [0, 10 000]).</summary>
+    [Category("Comportement")]
+    [Description("Délai anti-rebond du refiltrage des suggestions, en millisecondes (défaut 0 = immédiat, borné [0, 10 000]).")]
+    public int SearchDelay
+    {
+        get => (int)GetValue(SearchDelayProperty);
+        set => SetValue(SearchDelayProperty, value);
+    }
+
     /// <summary>La liste de suggestions est-elle ouverte ? (lecture/écriture en code/XAML, comme IsDropDownOpen du ComboBoxCustom.)</summary>
     [Category("Données")]
     [Description("La liste de suggestions est-elle ouverte ? (lecture/écriture en code/XAML, comme IsDropDownOpen du ComboBoxCustom.)")]
@@ -1363,6 +1416,26 @@ public class SearchBoxCustom : Controls.TextBox
     // textes cachés, filtrage incrémental, plafond effectif.
     private readonly SuggestionFilterHelper _filtre = new();
 
+    // Refiltre différé (SearchDelay, v61) : créé sans
+    // minuteur ; le DispatcherTimer paresseux ne naît qu'au
+    // premier report demandé (RefiltrageDiffere, partagé
+    // avec AutoCompleteBoxCustom, RA5.8).
+    // Assigné dans le constructeur (un initialiseur de champ
+    // ne peut pas référencer RefreshSuggestions, CS0236) ;
+    // les callbacks DP ne partent qu'après construction.
+    private readonly RefiltrageDiffere _refiltrageDiffere;
+
+    // Vide l'attente du refiltrage différé en refiltrant tout
+    // de suite (Entrée, loupe, SearchDelay ramené à 0) : la
+    // liste est à jour avant l'événement qui suit, et le
+    // minuteur ne refiltre pas une seconde fois derrière.
+    private void ViderRefiltrageDiffere()
+    {
+        if (!_refiltrageDiffere.EnAttente) return;
+        _refiltrageDiffere.Annuler();
+        RefreshSuggestions();
+    }
+
     // Dernière position du contrôle à l'écran (pour faire suivre
     // la liste). Suivi de la Popup partagé : PopupFollowHelper
     // (Common.cs) tient la garde VIE-02, le suivi LayoutUpdated
@@ -1566,9 +1639,21 @@ public class SearchBoxCustom : Controls.TextBox
             () => { if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false); });
         _suiviPopup.Attacher();
 
+        // Refiltre différé (SearchDelay) : le tick du minuteur
+        // refiltre par le chemin normal (garde de réentrance
+        // de RefreshSuggestions inclus).
+        _refiltrageDiffere = new RefiltrageDiffere(() => RefreshSuggestions());
+
         // Source observable modifiée : le helper a invalidé ses
-        // caches, on refiltre.
-        _filtre.SourceChangee += () => RefreshSuggestions(preserverSurlignage: true);
+        // caches, on refiltre (immédiatement : un changement de
+        // source n'est pas une frappe, le délai ne s'y applique
+        // pas — et l'attente en cours est annulée pour ne pas
+        // refiltrer deux fois).
+        _filtre.SourceChangee += () =>
+        {
+            _refiltrageDiffere.Annuler();
+            RefreshSuggestions(preserverSurlignage: true);
+        };
 
         // Abonnement INCC lié à l'arbre (2026-12-05, fuite
         // prouvée) : le helper s'abonne directement à la
@@ -1576,7 +1661,14 @@ public class SearchBoxCustom : Controls.TextBox
         // (une collection partagée ne retient plus le contrôle
         // retiré), réabonnement + invalidation au Loaded.
         Loaded += (_, _) => _filtre.Activer();
-        Unloaded += (_, _) => _filtre.Desactiver();
+        Unloaded += (_, _) =>
+        {
+            _filtre.Desactiver();
+            // Aucun refiltrage différé sur un contrôle détaché,
+            // et le minuteur actif ne retient plus le contrôle
+            // retiré (SearchDelay).
+            _refiltrageDiffere.Arreter();
+        };
 
 
         // Garde de collage/dépôt (re-vérification cycle de
@@ -2075,6 +2167,7 @@ public class SearchBoxCustom : Controls.TextBox
         // RefreshSuggestions ne ferme plus (retour anticipé sur
         // liste null).
         if (_suggestionListBox == null) SetCurrentValue(IsDropDownOpenProperty, false);
+        _refiltrageDiffere.Annuler();
         RefreshSuggestions();
         RefreshNeon();
         RefreshBadge();
@@ -2094,7 +2187,14 @@ public class SearchBoxCustom : Controls.TextBox
         base.OnTextChanged(e);
         RefreshClearButtonVisibility();
         if (_isChoosingSuggestion) return;
-        RefreshSuggestions();
+        // SearchDelay (v61) : la frappe (re)arme le compte à
+        // rebours au lieu de refiltrer tout de suite — seul le
+        // texte final est filtré, une fois. TextChanged, lui,
+        // est déjà parti (base ci-dessus) : l'app voit le
+        // texte en direct, comme avant. À 0, refiltrage
+        // immédiat, aucun minuteur.
+        if (SearchDelay > 0) _refiltrageDiffere.Armer(SearchDelay);
+        else RefreshSuggestions();
     }
 
     // Focus : entrer dans le champ (re)ouvre la liste des suggestions
@@ -2114,6 +2214,10 @@ public class SearchBoxCustom : Controls.TextBox
         // clavier dans la liste était impossible au-delà du premier
         // item. Le focus déjà dans la liste ne refiltre pas.
         if (_suggestionListBox != null && _suggestionListBox.IsKeyboardFocusWithin) return;
+        // GotFocus : refiltrage immédiat (SearchDelay ne
+        // retarde que les frappes) ; l'attente en cours est
+        // annulée pour ne pas refiltrer deux fois.
+        _refiltrageDiffere.Annuler();
         RefreshSuggestions();
     }
 
@@ -2213,6 +2317,7 @@ public class SearchBoxCustom : Controls.TextBox
         else if (e.Property == IsReadOnlyProperty)
         {
             RefreshClearButtonVisibility();
+            _refiltrageDiffere.Annuler();
             RefreshSuggestions();
         }
         else if (e.Property == PaddingProperty || e.Property == BorderThicknessProperty)
@@ -2253,6 +2358,10 @@ public class SearchBoxCustom : Controls.TextBox
             }
             else if (e.Key == Key.Enter && sansModificateur)
             {
+                // SearchDelay : Entrée n'attend jamais le délai —
+                // l'attente est vidée (refiltrage immédiat) pour
+                // que le choix porte sur la liste à jour.
+                ViderRefiltrageDiffere();
                 // Entrée n'est avalée que si un choix existe : liste ouverte
                 // sans suggestion (ouverte à la main), Entrée tombait dans
                 // le vide et Search ne partait jamais. Sans choix, elle
@@ -2269,6 +2378,7 @@ public class SearchBoxCustom : Controls.TextBox
             // surlignée, on laisse Tab déplacer le focus.
             else if (e.Key == Key.Tab && sansModificateur)
             {
+                ViderRefiltrageDiffere();
                 object? choix = _suggestionListBox?.SelectedItem ?? FirstSuggestion();
                 if (choix != null)
                 {
@@ -2289,7 +2399,9 @@ public class SearchBoxCustom : Controls.TextBox
             // lecture seule, désactivé) : on ne marque Handled
             // que si la liste s'est réellement ouverte, sinon
             // Bas garde son rôle d'édition (curseur ligne
-            // suivante en multiligne).
+            // suivante en multiligne). Bas n'attend pas
+            // SearchDelay : refiltrage immédiat, attente annulée.
+            _refiltrageDiffere.Annuler();
             RefreshSuggestions();
             if (IsDropDownOpen) e.Handled = true;
         }
@@ -2321,6 +2433,9 @@ public class SearchBoxCustom : Controls.TextBox
     // (ex. : lancer la recherche), comme un Click de bouton.
     private void SearchButton_Click(object sender, RoutedEventArgs e)
     {
+        // La loupe n'attend jamais SearchDelay : liste à jour
+        // avant l'événement.
+        ViderRefiltrageDiffere();
         RaiseEvent(new RoutedEventArgs(SearchIconClickedEvent, this));
         Focus();
     }
@@ -2338,6 +2453,10 @@ public class SearchBoxCustom : Controls.TextBox
         if (e.Key == Key.Enter && !e.Handled
             && Keyboard.Modifiers == ModifierKeys.None && !AcceptsReturn)
         {
+            // SearchDelay : Search part tout de suite, liste à
+            // jour avant l'événement, minuteur vidé (aucun
+            // second refiltrage après).
+            ViderRefiltrageDiffere();
             RaiseEvent(new RoutedEventArgs(SearchEvent, this));
         }
     }
@@ -2802,6 +2921,9 @@ public class SearchBoxCustom : Controls.TextBox
     private void ChooseSuggestion(object? suggestion)
     {
         if (suggestion == null) return;
+        // SearchDelay : le choix annule l'attente — aucun
+        // refiltrage tardif ne rouvre la liste après le choix.
+        _refiltrageDiffere.Annuler();
         // Lecture seule : un choix ne réécrit jamais un champ
         // IsReadOnly (la liste ne s'ouvre plus dans ce mode, mais un
         // choix déjà en vol — bascule pendant le clic — est aussi
@@ -2863,12 +2985,14 @@ public class SearchBoxCustom : Controls.TextBox
     {
         if (e.Key == Key.Enter)
         {
+            ViderRefiltrageDiffere();
             ChooseSuggestion(_suggestionListBox?.SelectedItem ?? FirstSuggestion());
             e.Handled = true;
         }
         // Tab : comme Entrée (focus dans la liste).
         else if (e.Key == Key.Tab)
         {
+            ViderRefiltrageDiffere();
             object? choix = _suggestionListBox?.SelectedItem ?? FirstSuggestion();
             if (choix != null)
             {

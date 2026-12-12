@@ -63,6 +63,26 @@ internal static class BornesSecurite
     internal const int SeuilPurgeCacheChemin = 1024;
 
     /// <summary>
+    /// Chemins acceptés au maximum par dépôt de fichiers
+    /// (FilePickerCustom, v61) : au-delà, le dépôt est
+    /// tronqué et la troncature est signalée
+    /// (FilesDroppedEventArgs.WasTruncated), jamais
+    /// silencieuse. Borne le travail du handler Drop et la
+    /// taille de la liste remise à l'app hôte.
+    /// </summary>
+    internal const int MaxFichiersDeposes = 1024;
+
+    /// <summary>
+    /// Longueur maximale du texte d'état vide rendu
+    /// (ListBoxCustom.EmptyContent, v61) : un objet dont le
+    /// texte gardé dépasse cette borne est tronqué avant
+    /// mesure — un ToString géant ne doit pas faire payer
+    /// sa mesure au layout. Large devant tout message
+    /// d'état vide réel.
+    /// </summary>
+    internal const int MaxLongueurTexteVide = 4096;
+
+    /// <summary>
     /// Taille de pastille sûre : finie bornée à [8, 256], non
     /// finie (NaN, infinis) -> 24 (le défaut). Avant le Lot 2A,
     /// +Infini traversait Math.Max jusqu'à Width = +Infini et

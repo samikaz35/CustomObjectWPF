@@ -204,6 +204,19 @@
                                 </Setter.Value>
                             </Setter>
                         </Trigger>
+                        <!-- Survol de dépôt de fichiers accepté (IsFileDragOver, v61) :
+                             bordure FocusedBorderBrush, ou BorderBrush si non définie.
+                             Après le focus : le survol de dépôt gagne pendant le geste. -->
+                        <Trigger Property="IsFileDragOver" Value="True">
+                            <Setter TargetName="PART_GlowBorder" Property="BorderBrush">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="FocusedBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="BorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
                         <!-- Aucun fichier choisi ET zone de texte affichée : le texte d'aide apparaît. -->
                         <MultiTrigger>
                             <MultiTrigger.Conditions>

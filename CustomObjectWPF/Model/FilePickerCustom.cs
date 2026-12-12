@@ -99,6 +99,80 @@ public class FilePickedEventArgs : RoutedEventArgs
 public delegate void FilePickedEventHandler(object sender, FilePickedEventArgs e);
 
 /// <summary>
+/// Arguments de l'événement FilesDropped : les chemins
+/// déposés sur le FilePickerCustom (glisser-déposer,
+/// nouveau v61), levé AVANT la pose de SelectedFilePath.
+/// Poser e.Handled = true dans le handler = veto : aucun
+/// chemin n'est posé (c'est le point de validation de
+/// l'app hôte : extensions, dossiers, politique maison —
+/// la librairie ne filtre rien et ne touche pas au
+/// disque). Sans veto, le premier chemin de FilePaths
+/// devient SelectedFilePath. Pour poser un autre chemin
+/// que le premier, veto d'abord, puis pose ton chemin.
+/// </summary>
+public class FilesDroppedEventArgs : RoutedEventArgs
+{
+    /// <summary>FilesDroppedEventArgs(RoutedEvent, object, IReadOnlyList&lt;string&gt;, int, bool).</summary>
+    public FilesDroppedEventArgs(RoutedEvent routedEvent, object source,
+        IReadOnlyList<string> filePaths, int totalCount, bool wasTruncated)
+        : base(routedEvent, source)
+    {
+        if (filePaths == null) throw new ArgumentNullException(nameof(filePaths));
+        // Copie défensive figée : la liste remise à l'app ne
+        // peut pas être modifiée après coup (ni par l'app, ni
+        // par un dépôt suivant).
+        var copie = new string[filePaths.Count];
+        for (int i = 0; i < copie.Length; i++) copie[i] = filePaths[i];
+        FilePaths = new ReadOnlyCollection<string>(copie);
+        TotalCount = totalCount;
+        WasTruncated = wasTruncated;
+    }
+
+    /// <summary>
+    /// Chemins acceptés du dépôt (jamais vide quand
+    /// l'événement part) : chaînes brutes non validées,
+    /// chacune d'au plus 32 767 caractères, 1 024 au
+    /// maximum. Sans veto, FilePaths[0] devient
+    /// SelectedFilePath.
+    /// </summary>
+    public IReadOnlyList<string> FilePaths { get; }
+
+    /// <summary>
+    /// Nombre de chemins reçus du dépôt avant bornage
+    /// (entrées nulles ou vides exclues).
+    /// </summary>
+    public int TotalCount { get; }
+
+    /// <summary>
+    /// Vrai si TotalCount dépasse le plafond de 1 024
+    /// chemins acceptés : FilePaths est alors tronquée
+    /// (la troncature n'est jamais silencieuse).
+    /// </summary>
+    public bool WasTruncated { get; }
+
+    // Invocation typée (VAL-13) : même patron que
+    // FilePickedEventArgs — appel direct du handler typé,
+    // exception du handler remontée telle quelle (le
+    // contrôle la traite en échec fermé : pas de pose).
+    /// <summary>InvokeEventHandler : appel direct du handler typé, exception du handler remontée telle quelle (VAL-13).</summary>
+    protected override void InvokeEventHandler(Delegate genericHandler, object genericTarget)
+    {
+        if (genericHandler is FilesDroppedEventHandler handler)
+            handler(genericTarget, this);
+        else
+            base.InvokeEventHandler(genericHandler, genericTarget);
+    }
+}
+
+/// <summary>
+/// Handler de l'événement FilesDropped : reçoit des
+/// FilesDroppedEventArgs (e.FilePaths, e.TotalCount,
+/// e.WasTruncated). Poser e.Handled = true = veto (aucun
+/// chemin posé).
+/// </summary>
+public delegate void FilesDroppedEventHandler(object sender, FilesDroppedEventArgs e);
+
+/// <summary>
 /// Champ en lecture seule qui affiche le chemin d'un fichier + bouton
 /// « Parcourir… » qui ouvre la boîte de dialogue Windows.
 /// Le chemin choisi est dans SelectedFilePath (TwoWay : lisible et
@@ -110,6 +184,16 @@ public delegate void FilePickedEventHandler(object sender, FilePickedEventArgs e
 /// texte d'aide) suivent UiLanguage (ou la Language héritée),
 /// textes FR/EN/DE/ES embarqués ; une valeur explicite
 /// (Filter, DialogTitle, ButtonContent, Watermark) gagne toujours.
+/// Glisser-déposer (nouveau v61) : pose AllowDrop="True"
+/// (propriété WPF héritée) et le contrôle accepte les
+/// dépôts de fichiers (FileDrop) : FilesDropped part avant
+/// la pose (e.Handled = true = veto, le point de
+/// validation de l'app hôte), puis le premier chemin
+/// accepté devient SelectedFilePath. FilePicked reste
+/// réservé au dialogue. En mode Save, le dépôt est refusé.
+/// Bornes : 1 024 chemins par dépôt, 32 767 caractères par
+/// chemin, aucune E/S disque, aucun filtrage d'extension
+/// par la librairie.
 /// Template en XAML (Model/FilePickerCustom.xaml, fusionné par
 /// Themes/Generic.xaml, v59) : les parties nommées PART_... sont
 /// le contrat du template (voir [TemplatePart] ci-dessous). Le
@@ -939,6 +1023,32 @@ public class FilePickerCustom : Control
         set => SetValue(ShowTextBoxProperty, value);
     }
 
+    /// <summary>
+    /// Vrai pendant qu'un dépôt de fichiers accepté survole
+    /// le contrôle (glisser-déposer, nouveau v61) : la
+    /// bordure du champ prend FocusedBorderBrush. Lecture
+    /// seule (posé par le contrôle) : retombe à faux au
+    /// dépôt, à la sortie du survol, à la désactivation et
+    /// quand AllowDrop repasse à faux. Sert aux styles
+    /// consommateurs qui veulent leur propre visuel de
+    /// survol.
+    /// </summary>
+    private static readonly DependencyPropertyKey IsFileDragOverPropertyKey =
+        DependencyProperty.RegisterReadOnly(
+            nameof(IsFileDragOver),
+            typeof(bool),
+            typeof(FilePickerCustom),
+            new PropertyMetadata(false));
+
+    /// <summary>IsFileDragOver (lecture seule).</summary>
+    public static readonly DependencyProperty IsFileDragOverProperty =
+        IsFileDragOverPropertyKey.DependencyProperty;
+
+    /// <summary>Vrai pendant qu'un dépôt de fichiers accepté survole le contrôle (lecture seule).</summary>
+    [Category("Comportement")]
+    [Description("Vrai pendant qu'un dépôt de fichiers accepté survole le contrôle (lecture seule).")]
+    public bool IsFileDragOver => (bool)GetValue(IsFileDragOverProperty);
+
     #endregion
 
     #region Constructeur
@@ -985,6 +1095,13 @@ public class FilePickerCustom : Control
         // UiLanguage gardent tout à jour. Aucun abonnement statique
         // : le contrôle se suffit à lui-même.
         Loaded += (_, _) => RefreshLangueUi();
+
+        // Glisser-déposer (v61) : handlers branchés seulement
+        // quand AllowDrop est vrai (voir BrancherDepot) ;
+        // l'appel couvre un AllowDrop déjà vrai à la
+        // construction, OnPropertyChanged suit les bascules.
+        BrancherDepot(AllowDrop);
+        Unloaded += (_, _) => PoserSurvolDepot(false);
     }
 
     #endregion
@@ -1278,6 +1395,35 @@ public class FilePickerCustom : Control
         remove => RemoveHandler(FilePickedEvent, value);
     }
 
+    /// <summary>
+    /// Événement levé quand des fichiers sont déposés sur le
+    /// contrôle (glisser-déposer, nouveau v61 — AllowDrop
+    /// doit valoir vrai), AVANT la pose de SelectedFilePath :
+    /// e.FilePaths porte les chemins acceptés (copie figée,
+    /// 1 024 max, chacun ≤ 32 767 caractères), e.TotalCount
+    /// le nombre reçu avant bornage, e.WasTruncated signale
+    /// une troncature. Poser e.Handled = true = veto : aucun
+    /// chemin n'est posé (validation côté app : extensions,
+    /// dossiers...). Un handler qui lève = pas de pose non
+    /// plus (échec fermé, exception tracée). Sans veto, le
+    /// premier chemin devient SelectedFilePath (Binding
+    /// TwoWay mis à jour) ; FilePicked n'est PAS levé (il
+    /// reste réservé au dialogue, comme le chemin tapé à la
+    /// main). En mode Save, le dépôt est refusé et
+    /// l'événement ne part pas.
+    /// En XAML : FilesDropped="MonFichier_FilesDropped".
+    /// En code : monFichier.FilesDropped += (s, e) =&gt; { if (e.FilePaths[0].EndsWith(".exe")) e.Handled = true; };
+    /// </summary>
+    public static readonly RoutedEvent FilesDroppedEvent = EventManager.RegisterRoutedEvent(
+        nameof(FilesDropped), RoutingStrategy.Bubble, typeof(FilesDroppedEventHandler), typeof(FilePickerCustom));
+
+    /// <summary>FilesDropped.</summary>
+    public event FilesDroppedEventHandler FilesDropped
+    {
+        add => AddHandler(FilesDroppedEvent, value);
+        remove => RemoveHandler(FilesDroppedEvent, value);
+    }
+
     // La Language héritée change (xml:lang de la fenêtre, bascule
     // de langue de l'app hôte) : les textes par défaut suivent,
     // comme au changement de UiLanguage. Les méthodes de
@@ -1289,6 +1435,14 @@ public class FilePickerCustom : Control
         FreezableHelper.TransfertHeriteSurChangement(this, e);
         base.OnPropertyChanged(e);
         if (e.Property == LanguageProperty) RefreshLangueUi();
+        // Glisser-déposer (v61) : les handlers n'existent que
+        // quand AllowDrop est vrai (à faux, comportement
+        // d'avant la v61 au caractère près, sonde texte du
+        // champ comprise). Désactivation ou passage en Save
+        // pendant un survol : le visuel de survol retombe.
+        if (e.Property == AllowDropProperty) BrancherDepot(AllowDrop);
+        else if (e.Property == IsEnabledProperty && !IsEnabled) PoserSurvolDepot(false);
+        else if (e.Property == ModeProperty && Mode == FilePickerMode.Save) PoserSurvolDepot(false);
     }
 
     /// <inheritdoc/>
@@ -1604,6 +1758,170 @@ public class FilePickerCustom : Control
         }
         // Annulé (resultat != true) : rien ne change, pas d'événement.
     }
+
+    // ---- Glisser-déposer de fichiers (nouveau v61) ----
+    //
+    // Activation : AllowDrop hérité de WPF (défaut faux, pas
+    // de doublon maison). Les handlers sont en TUNNEL
+    // (PreviewDragOver/PreviewDrop) au niveau du contrôle :
+    // ils voient le dépôt AVANT la sonde texte
+    // ProtegerDepot du champ (CollageTextePlain), qui
+    // refuse les dépôts non-texte — un FileDrop intercepté
+    // ici n'atteint jamais la sonde, et tout dépôt sans
+    // FileDrop la laisse travailler comme avant (texte
+    // légitime accepté par le natif, texte hostile refusé).
+    // Aucune E/S disque, aucune canonisation, aucun
+    // filtrage d'extension : les chemins sont des chaînes
+    // brutes bornées (1 024 par dépôt, 32 767 caractères
+    // par chemin — la borne de SelectedFilePath), la
+    // validation est le veto FilesDropped de l'app hôte.
+    private bool _depotBranche;
+    private bool _depotEnCours;
+
+    private void BrancherDepot(bool brancher)
+    {
+        if (brancher == _depotBranche)
+        {
+            if (!brancher) PoserSurvolDepot(false);
+            return;
+        }
+        _depotBranche = brancher;
+        if (brancher)
+        {
+            AddHandler(DragDrop.PreviewDragOverEvent, new DragEventHandler(SurPreviewDragOverDepot));
+            AddHandler(DragDrop.PreviewDropEvent, new DragEventHandler(SurPreviewDropDepot));
+            AddHandler(DragDrop.DragLeaveEvent, new DragEventHandler(SurDragLeaveDepot));
+        }
+        else
+        {
+            RemoveHandler(DragDrop.PreviewDragOverEvent, new DragEventHandler(SurPreviewDragOverDepot));
+            RemoveHandler(DragDrop.PreviewDropEvent, new DragEventHandler(SurPreviewDropDepot));
+            RemoveHandler(DragDrop.DragLeaveEvent, new DragEventHandler(SurDragLeaveDepot));
+            PoserSurvolDepot(false);
+        }
+    }
+
+    private void PoserSurvolDepot(bool survol)
+        => SetValue(IsFileDragOverPropertyKey, survol);
+
+    // Présence du format FileDrop, gardée : le DataObject
+    // d'un dépôt est non fiable (GetDataPresent peut lever,
+    // Securite.cs). Pendant le survol on ne lit JAMAIS
+    // GetData (coûteux et hostile) : seule la présence du
+    // format décide de l'effet affiché.
+    private static bool ContientFichiers(IDataObject? donnees)
+    {
+        if (donnees == null) return false;
+        try { return donnees.GetDataPresent(DataFormats.FileDrop); }
+        catch { return false; }
+    }
+
+    private void SurPreviewDragOverDepot(object sender, DragEventArgs e)
+    {
+        if (!ContientFichiers(e.Data))
+        {
+            PoserSurvolDepot(false);
+            return; // dépôt texte : le chemin actuel continue
+        }
+        // Mode Save : le contrôle choisit une destination —
+        // écraser silencieusement le chemin par un fichier
+        // déposé serait un piège, le dépôt est refusé. Mode
+        // hors énumération = Open (même repli que le
+        // dialogue). Désactivé : refusé aussi.
+        if (!IsEnabled || Mode == FilePickerMode.Save)
+        {
+            PoserSurvolDepot(false);
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
+        PoserSurvolDepot(true);
+        e.Effects = DragDropEffects.Copy;
+        e.Handled = true;
+    }
+
+    private void SurPreviewDropDepot(object sender, DragEventArgs e)
+    {
+        PoserSurvolDepot(false);
+        if (!ContientFichiers(e.Data)) return; // dépôt texte : sonde ProtegerDepot, comme avant
+        // FileDrop : notre dépôt, consommé dans tous les cas
+        // (refus propre plutôt que la sonde texte).
+        e.Handled = true;
+        // Réentrance : un handler FilesDropped qui redépose
+        // (RaiseEvent synchrone) ne relance pas le mécanisme.
+        if (!IsEnabled || Mode == FilePickerMode.Save || _depotEnCours)
+        {
+            e.Effects = DragDropEffects.None;
+            return;
+        }
+        // Extraction gardée, échec fermé : GetData peut
+        // lever, rendre autre chose qu'un string[] — dans
+        // tous ces cas aucun événement, aucune pose.
+        string[]? cheminsBruts;
+        try { cheminsBruts = e.Data.GetData(DataFormats.FileDrop) as string[]; }
+        catch { cheminsBruts = null; }
+        if (cheminsBruts == null)
+        {
+            e.Effects = DragDropEffects.None;
+            return;
+        }
+        // Bornage : entrées nulles/vides ignorées, chemins
+        // au-delà de 32 767 caractères écartés (jamais
+        // tronqués), 1 024 acceptés au maximum. Aucun
+        // File.Exists, aucun Path.GetFullPath : la librairie
+        // ne touche pas au disque.
+        var acceptes = new List<string>();
+        int total = 0;
+        foreach (string? chemin in cheminsBruts)
+        {
+            if (string.IsNullOrEmpty(chemin)) continue;
+            total++;
+            if (chemin.Length > FilePickerDialogue.MaxLongueurChemin) continue;
+            if (acceptes.Count < BornesSecurite.MaxFichiersDeposes) acceptes.Add(chemin);
+        }
+        if (acceptes.Count == 0)
+        {
+            e.Effects = DragDropEffects.None;
+            return;
+        }
+        var args = new FilesDroppedEventArgs(FilesDroppedEvent, this,
+            acceptes, total, total > BornesSecurite.MaxFichiersDeposes);
+        _depotEnCours = true;
+        try
+        {
+            RaiseEvent(args);
+        }
+        catch (Exception ex)
+        {
+            // Handler qui lève = échec fermé (pas de pose),
+            // exception tracée — même patron que le handler
+            // PasteRefused qui lève (Securite.cs).
+            System.Diagnostics.Trace.TraceWarning(
+                "FilePickerCustom : handler FilesDropped en exception ({0} : {1}) — dépôt refusé, aucun chemin posé.",
+                ex.GetType().Name, ex.Message);
+            e.Effects = DragDropEffects.None;
+            return;
+        }
+        finally
+        {
+            _depotEnCours = false;
+        }
+        if (args.Handled)
+        {
+            // Veto de l'app hôte : rien n'est posé.
+            e.Effects = DragDropEffects.None;
+            return;
+        }
+        // SetCurrentValue : le dépôt met à jour la source du
+        // Binding TwoWay au lieu de le détruire (RA2.5, même
+        // geste que le choix au dialogue). FilePicked n'est
+        // pas levé : il reste réservé au dialogue.
+        SetCurrentValue(SelectedFilePathProperty, acceptes[0]);
+        e.Effects = DragDropEffects.Copy;
+    }
+
+    private void SurDragLeaveDepot(object sender, DragEventArgs e)
+        => PoserSurvolDepot(false);
 
     #endregion
 

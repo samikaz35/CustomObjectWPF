@@ -37,11 +37,16 @@ namespace CustomObjectWPF.Model;
 /// Le style des lignes (ItemContainerStyle) reste construit en
 /// code : ses liaisons visent les propriétés de cette liste par
 /// Source directe, pas des TemplateBinding du ListBoxItem.
+/// État vide : EmptyText (texte) ou EmptyContent (contenu
+/// quelconque, nouveau v61 — texte, élément visuel ou objet
+/// rendu par EmptyContentTemplate ; EmptyContent non null
+/// gagne sur EmptyText).
 /// </summary>
 [TemplatePart(Name = "PART_ListBorder", Type = typeof(Border))]
 [TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
 [TemplatePart(Name = "PART_Scroll", Type = typeof(ScrollViewerCustom))]
 [TemplatePart(Name = "PART_EmptyText", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_EmptyContent", Type = typeof(PresentateurContenuGarde))]
 public class ListBoxCustom : Controls.ListBox
 {
 
@@ -274,6 +279,63 @@ public class ListBoxCustom : Controls.ListBox
             typeof(string),
             typeof(ListBoxCustom),
             new PropertyMetadata(string.Empty, OnEmptyTextChanged));
+
+    /// <summary>
+    /// Contenu affiché au centre de la liste quand elle est
+    /// vide (nouveau v61) : un texte, un élément visuel
+    /// (ex. un StackPanel avec icône + texte + bouton
+    /// « Ajouter un élément »), ou un objet de données rendu
+    /// par EmptyContentTemplate. null (défaut) = rien (le
+    /// comportement d'avant, EmptyText seul). Quand
+    /// EmptyContent est non null, il gagne sur EmptyText.
+    /// Le contenu reçoit les clics et le focus (contrairement
+    /// au texte d'EmptyText) : un bouton dans l'état vide est
+    /// un vrai arrêt Tab. Rendu gardé : un objet dont le
+    /// ToString lève ou traîne ne roule jamais au layout ni
+    /// dans l'UIA (texte gardé borné à la place), un élément
+    /// créé sur un autre thread est refusé (texte gardé), un
+    /// contenu qui créerait un cycle d'arbre (la liste
+    /// elle-même, un ancêtre, un élément déjà parenté) est
+    /// refusé (rien ne s'affiche). Dès qu'il y a des items,
+    /// le présentateur est détaché de l'arbre (parité
+    /// VAL-62, comme PART_EmptyText) ; le contenu
+    /// consommateur n'est pas détruit, il réapparaît quand
+    /// la liste redevient vide.
+    /// </summary>
+    public static readonly DependencyProperty EmptyContentProperty =
+        DependencyProperty.Register(
+            nameof(EmptyContent),
+            typeof(object),
+            typeof(ListBoxCustom),
+            new PropertyMetadata(null, OnEmptyContentChanged));
+
+    /// <summary>
+    /// Template d'affichage d'EmptyContent quand c'est un
+    /// objet de données (nouveau v61). null (défaut) = rendu
+    /// direct : élément visuel tel quel, template implicite
+    /// du type s'il existe, sinon texte gardé borné. Un
+    /// template consommateur qui lève à l'instanciation
+    /// replie sur le texte gardé (présentateur gardé) —
+    /// jamais un crash au layout. Pas de sélecteur dans
+    /// cette version.
+    /// </summary>
+    public static readonly DependencyProperty EmptyContentTemplateProperty =
+        DependencyProperty.Register(
+            nameof(EmptyContentTemplate),
+            typeof(DataTemplate),
+            typeof(ListBoxCustom),
+            new PropertyMetadata(null, OnEmptyContentChanged));
+
+    private static void OnEmptyContentChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ListBoxCustom list)
+        {
+            list.RefreshEmptyContent();
+            // Précédence : EmptyContent non null masque le
+            // texte d'EmptyText, son retour à null le réaffiche.
+            list.RefreshEmptyText();
+        }
+    }
 
     // --- Scrollbar :
     // les 12 propriétés de ScrollViewerCustom, exposées ici pour
@@ -751,6 +813,24 @@ public class ListBoxCustom : Controls.ListBox
         set => SetValue(EmptyTextProperty, value);
     }
 
+    /// <summary>Contenu affiché au centre quand la liste est vide (défaut null = rien ; gagne sur EmptyText quand non null).</summary>
+    [Category("Comportement")]
+    [Description("Contenu affiché au centre quand la liste est vide (défaut null = rien ; gagne sur EmptyText quand non null).")]
+    public object? EmptyContent
+    {
+        get => GetValue(EmptyContentProperty);
+        set => SetValue(EmptyContentProperty, value);
+    }
+
+    /// <summary>Template d'affichage d'EmptyContent (objet de données) ; null = rendu direct gardé.</summary>
+    [Category("Comportement")]
+    [Description("Template d'affichage d'EmptyContent (objet de données) ; null = rendu direct gardé.")]
+    public DataTemplate? EmptyContentTemplate
+    {
+        get => (DataTemplate?)GetValue(EmptyContentTemplateProperty);
+        set => SetValue(EmptyContentTemplateProperty, value);
+    }
+
     // Scrollbar : transmises au ScrollViewerCustom interne du
     // template (voir ListBoxCustom.xaml).
 
@@ -962,6 +1042,20 @@ public class ListBoxCustom : Controls.ListBox
     private Controls.Panel? _emptyTextParent;
     private int _emptyTextIndex = -1;
 
+    // Présentateur de l'état vide riche (EmptyContent, v61) :
+    // même cycle de vie que PART_EmptyText (détaché dès
+    // qu'il y a des items, parité VAL-62).
+    private PresentateurContenuGarde? _emptyContent;
+    private Controls.Panel? _emptyContentParent;
+    private int _emptyContentIndex = -1;
+
+    // Présentateur vide actuellement affiché (parenté et
+    // visible), pour le peer UIA (enfants de l'état vide).
+    internal PresentateurContenuGarde? PresentateurVideAffiche
+        => _emptyContent != null && _emptyContent.Parent != null
+            && _emptyContent.Visibility == Visibility.Visible
+            ? _emptyContent : null;
+
     // Pastille du badge : créée une seule fois par
     // BadgeHelper.CreateBadge, ajoutée à la grille racine du
     // template dans OnApplyTemplate (voir RefreshBadge).
@@ -1104,6 +1198,13 @@ public class ListBoxCustom : Controls.ListBox
         _emptyTextParent = _emptyText?.Parent as Controls.Panel;
         _emptyTextIndex = _emptyTextParent != null && _emptyText != null
             ? _emptyTextParent.Children.IndexOf(_emptyText) : -1;
+        // Partie optionnelle : un template consommateur sans
+        // PART_EmptyContent retombe sur EmptyText seul.
+        _emptyContent = GetTemplateChild("PART_EmptyContent") as PresentateurContenuGarde;
+        _emptyContentParent = _emptyContent?.Parent as Controls.Panel;
+        _emptyContentIndex = _emptyContentParent != null && _emptyContent != null
+            ? _emptyContentParent.Children.IndexOf(_emptyContent) : -1;
+        RefreshEmptyContent();
         RefreshEmptyText();
 
         // Badge : la pastille est créée une seule fois et ajoutée à
@@ -1149,6 +1250,7 @@ public class ListBoxCustom : Controls.ListBox
         SelectionSelectorGarde.MaterialiserIndex(this);
         SelectionSelectorGarde.ReparerValeur(this);
         SelectionSelectorGarde.VerifierSelection(this);
+        RefreshEmptyContent();
         RefreshEmptyText();
     }
 
@@ -1394,9 +1496,190 @@ public class ListBoxCustom : Controls.ListBox
                 ? _emptyTextIndex : _emptyTextParent.Children.Count;
             _emptyTextParent.Children.Insert(index, _emptyText);
         }
-        _emptyText.Visibility = !string.IsNullOrEmpty(EmptyText)
+        // Précédence (v61) : EmptyContent non null gagne —
+        // le texte ne s'affiche que sans contenu riche.
+        _emptyText.Visibility = EmptyContent == null && !string.IsNullOrEmpty(EmptyText)
             ? Visibility.Visible
             : Visibility.Collapsed;
+    }
+
+    // État vide riche (EmptyContent, v61) : même cycle de
+    // vie que RefreshEmptyText (présentateur détaché dès
+    // qu'il y a des items — parité VAL-62 : aucun
+    // placeholder dans l'arbre quand la liste a des items,
+    // les sondes de rendu face au ListBox natif comptent
+    // les éléments). Le contenu est préparé sous garde
+    // (PreparerContenuVide) : aucun code consommateur ne
+    // roule au layout ni dans l'UIA.
+    private void RefreshEmptyContent()
+    {
+        if (_emptyContent == null) return;
+        bool afficheAvant = PresentateurVideAffiche != null;
+        object? contenu = EmptyContent;
+        if (contenu == null)
+        {
+            LibererPresentateurVide();
+            InvaliderPeerVideSiChange(afficheAvant);
+            return;
+        }
+        (object? pose, DataTemplate? template, bool accepte) = PreparerContenuVide(contenu);
+        if (!accepte)
+        {
+            LibererPresentateurVide();
+            InvaliderPeerVideSiChange(afficheAvant);
+            return;
+        }
+        try
+        {
+            if (!ReferenceEquals(_emptyContent.Content, pose))
+                _emptyContent.Content = pose;
+            if (!ReferenceEquals(_emptyContent.ContentTemplate, template))
+                _emptyContent.ContentTemplate = template;
+        }
+        catch
+        {
+            // Pose refusée par le présentateur (contenu déjà
+            // parenté malgré la garde, template qui lève à la
+            // pose) : échec fermé, rien ne s'affiche.
+            LibererPresentateurVide();
+            InvaliderPeerVideSiChange(afficheAvant);
+            return;
+        }
+        if (Items.Count > 0)
+        {
+            // Détaché, pas libéré : le contenu consommateur
+            // reste adopté par le présentateur et réapparaît
+            // quand la liste redevient vide.
+            DetacherPresentateurVide();
+            InvaliderPeerVideSiChange(afficheAvant);
+            return;
+        }
+        if (_emptyContent.Parent == null && _emptyContentParent != null)
+        {
+            int index = _emptyContentIndex >= 0 && _emptyContentIndex <= _emptyContentParent.Children.Count
+                ? _emptyContentIndex : _emptyContentParent.Children.Count;
+            _emptyContentParent.Children.Insert(index, _emptyContent);
+        }
+        _emptyContent.Visibility = Visibility.Visible;
+        InvaliderPeerVideSiChange(afficheAvant);
+    }
+
+    private void DetacherPresentateurVide()
+    {
+        if (_emptyContent == null) return;
+        _emptyContent.Visibility = Visibility.Collapsed;
+        if (_emptyContent.Parent is Controls.Panel parent)
+        {
+            _emptyContentParent = parent;
+            _emptyContentIndex = parent.Children.IndexOf(_emptyContent);
+            parent.Children.Remove(_emptyContent);
+        }
+    }
+
+    private void LibererPresentateurVide()
+    {
+        if (_emptyContent == null) return;
+        // Libère le contenu consommateur (EmptyContent null
+        // ou refusé) : l'élément redevient parentable
+        // ailleurs par l'app.
+        try { _emptyContent.Content = null; } catch { /* libération au mieux */ }
+        try { _emptyContent.ContentTemplate = null; } catch { /* idem */ }
+        DetacherPresentateurVide();
+    }
+
+    // Les enfants UIA de la liste changent quand l'état vide
+    // riche apparaît/disparaît (bouton de l'état vide) :
+    // invalider le peer existant (jamais créé ici).
+    private void InvaliderPeerVideSiChange(bool afficheAvant)
+    {
+        if ((PresentateurVideAffiche != null) == afficheAvant) return;
+        try { FrameworkElementAutomationPeer.FromElement(this)?.InvalidatePeer(); }
+        catch { /* invalidation UIA au mieux */ }
+    }
+
+    // Prépare le contenu à poser sur le présentateur, sous
+    // garde. Rend (contenu à poser, template à poser,
+    // accepté). Refusé (cycle d'arbre, déjà parenté) =
+    // rien ne s'affiche. Thread étranger = texte gardé à
+    // la place. Objet de données sans template = texte
+    // gardé borné (aucun ToString consommateur au layout).
+    private (object? Pose, DataTemplate? Template, bool Accepte) PreparerContenuVide(object contenu)
+    {
+        if (contenu is string texte)
+            return (BornerTexteVide(texte), null, true);
+        if (contenu is FrameworkElement || contenu is FrameworkContentElement)
+        {
+            var element = (DependencyObject)contenu;
+            // Thread étranger : jamais parenté (VerifyAccess
+            // au Measure) — texte gardé à la place, comme les
+            // conteneurs étrangers des items.
+            if (element is System.Windows.Threading.DispatcherObject objet
+                && FreezableHelper.EstEtranger(objet))
+                return (TexteVideGarde(contenu), null, true);
+            if (ContenuVideRefuse(element))
+                return (null, null, false);
+            return (contenu, EmptyContentTemplate, true);
+        }
+        if (EmptyContentTemplate != null)
+            return (contenu, EmptyContentTemplate, true);
+        // Template implicite du type exact (parité
+        // ContentPresenter natif) : posé explicitement, le
+        // présentateur gardé l'applique sous garde.
+        try
+        {
+            if (TryFindResource(new DataTemplateKey(contenu.GetType())) is DataTemplate implicite)
+                return (contenu, implicite, true);
+        }
+        catch { /* recherche de ressource au mieux : texte gardé ci-dessous */ }
+        return (TexteVideGarde(contenu), null, true);
+    }
+
+    // Texte gardé borné : résolution gardée partagée
+    // (ToString qui lève = texte vide), bornée avant
+    // mesure (MaxLongueurTexteVide, troncature sûre pour
+    // les paires de substitution).
+    private static string TexteVideGarde(object contenu)
+        => BornerTexteVide(ComboBoxCustom.ResoudreTexteAffiche(contenu, null));
+
+    private static string BornerTexteVide(string texte)
+    {
+        if (texte.Length <= BornesSecurite.MaxLongueurTexteVide) return texte;
+        int borne = BornesSecurite.MaxLongueurTexteVide;
+        if (char.IsHighSurrogate(texte[borne - 1])) borne--;
+        return texte.Substring(0, borne);
+    }
+
+    // Cycle d'arbre refusé : la liste elle-même, un de ses
+    // ancêtres, un élément déjà dans son arbre, ou un
+    // élément déjà parenté ailleurs (le présentateur ne
+    // vole pas un élément à son parent). Le contenu déjà
+    // posé sur notre présentateur (re-rafraîchissement)
+    // est accepté tel quel.
+    private bool ContenuVideRefuse(DependencyObject contenu)
+    {
+        if (ReferenceEquals(contenu, this)) return true;
+        if (_emptyContent != null && ReferenceEquals(_emptyContent.Content, contenu)) return false;
+        if (ReferenceEquals(contenu, _emptyContent)) return true;
+        if (EstAncetreDe(contenu, this)) return true;
+        if (EstAncetreDe(this, contenu)) return true;
+        return ParentDe(contenu) != null;
+    }
+
+    private static DependencyObject? ParentDe(DependencyObject noeud)
+        => noeud is Visual visuel
+            ? VisualTreeHelper.GetParent(visuel) ?? LogicalTreeHelper.GetParent(noeud)
+            : LogicalTreeHelper.GetParent(noeud);
+
+    private static bool EstAncetreDe(DependencyObject ancetre, DependencyObject noeud)
+    {
+        DependencyObject? courant = ParentDe(noeud);
+        int profondeur = 0;
+        while (courant != null && profondeur++ < 512)
+        {
+            if (ReferenceEquals(courant, ancetre)) return true;
+            courant = ParentDe(courant);
+        }
+        return false;
     }
 
 
@@ -2526,8 +2809,16 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
         {
             try
             {
-                if (Controle.Items.Count == 0 && !string.IsNullOrEmpty(Controle.EmptyText))
-                    return Controle.EmptyText;
+                if (Controle.Items.Count == 0)
+                {
+                    if (!string.IsNullOrEmpty(Controle.EmptyText))
+                        return Controle.EmptyText;
+                    // EmptyContent chaîne seulement : jamais de
+                    // ToString consommateur dans le peer.
+                    if (Controle.EmptyContent is string texteVide
+                        && !string.IsNullOrEmpty(texteVide))
+                        return texteVide;
+                }
             }
             catch
             {
@@ -2811,7 +3102,7 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
             Controle,
             item => FindOrCreateItemAutomationPeer(item));
         if (enfants != null)
-            return UiaHelper.ReneutraliserEnfants(enfants, this, ProviderFromPeer);
+            return AjouterEnfantsVide(UiaHelper.ReneutraliserEnfants(enfants, this, ProviderFromPeer));
         // Groupement : la marche de base crée les peers de groupe
         // natifs, dont le GetChildrenCore hache les items dans un
         // stockage local (UIA-11/15) — substitution par les peers de
@@ -2841,18 +3132,41 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
             DiagGroupeEnfants = "base=" + baseEnfants.Count
                 + " generateur=" + Controle.ItemContainerGenerator.Status
                 + " groupesVue=" + (Controle.Items.Groups?.Count.ToString() ?? "null");
-            return UiaHelper.ReneutraliserEnfants(
+            return AjouterEnfantsVide(UiaHelper.ReneutraliserEnfants(
                 UiaHelper.SansPastillesBadge(UiaHelper.SubstituerPeersGroupe(Controle,
                     baseEnfants, item => FindOrCreateItemAutomationPeer(item))),
-                this, ProviderFromPeer);
+                this, ProviderFromPeer));
         }
         catch (Exception ex)
         {
             // Journal 68 : 0 enfant sans nom — enregistrer la cause au
             // lieu de l'avaler.
             DiagGroupeEnfants = "exception=" + ex.GetType().Name;
-            return new List<AutomationPeer>();
+            return AjouterEnfantsVide(new List<AutomationPeer>());
         }
+    }
+
+    // État vide riche affiché (EmptyContent, v61) : ses
+    // enfants UIA (ex. le bouton « Ajouter un élément »)
+    // sont exposés avec ceux de la liste — sans ça, le
+    // bouton de l'état vide était invisible pour le lecteur
+    // d'écran (GetChildrenCore ne rendait que les items).
+    // Gardé : un peer ne lève jamais.
+    private List<AutomationPeer> AjouterEnfantsVide(List<AutomationPeer> enfants)
+    {
+        try
+        {
+            if (Controle.Items.Count == 0
+                && Controle.PresentateurVideAffiche is { } presentateur)
+            {
+                AutomationPeer? peerPresentateur =
+                    FrameworkElementAutomationPeer.CreatePeerForElement(presentateur);
+                List<AutomationPeer>? enfantsVide = peerPresentateur?.GetChildren();
+                if (enfantsVide != null) enfants.AddRange(enfantsVide);
+            }
+        }
+        catch { /* enfants items conservés */ }
+        return enfants;
     }
 
     /// <inheritdoc/>

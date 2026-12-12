@@ -78,9 +78,13 @@ namespace CustomObjectWPF.Model;
 ///   c'est la liste AFFICHÉE qui s'arrête au plafond, et le
 ///   balayage ne coûte plus que des comparaisons de chaînes
 ///   cachées, sans réflexion ni énumération de la source.
-/// Pas de debounce temporel : les caches + l'incrémental
-/// suppriment le gel sans changer le timing visible des
-/// suggestions (elles restent synchrones à la frappe).
+/// Le helper lui-même reste synchrone : les caches +
+/// l'incrémental suppriment le gel sans changer le timing
+/// visible des suggestions. Le report temporel optionnel
+/// (SearchDelay, v61, défaut 0 = synchrone comme avant)
+/// vit dans les contrôles, via RefiltrageDiffere
+/// ci-dessous — il retarde l'appel à Filtrer, jamais le
+/// mécanisme de filtrage.
 /// </summary>
 internal sealed class SuggestionFilterHelper
 {
@@ -523,6 +527,78 @@ internal sealed class SuggestionFilterHelper
         return texte;
     }
 }
+
+/// <summary>
+/// Refiltre différé partagé (SearchDelay, v61) : le
+/// mécanisme commun d'AutoCompleteBoxCustom et de
+/// SearchBoxCustom (RA5.8 : un seul mécanisme, pas deux
+/// copies). Chaque frappe (re)arme un DispatcherTimer
+/// paresseux en priorité Background ; seul le texte final
+/// est refiltré, une fois, après le délai. Le minuteur
+/// n'existe pas tant qu'aucun report n'est demandé
+/// (SearchDelay = 0, le défaut, ne crée rien et le
+/// refiltrage reste synchrone comme avant). Un minuteur
+/// actif retient son contrôle par la file du Dispatcher
+/// (précédent ColorPicker) : Arreter est appelé au
+/// Unloaded du contrôle hôte, et le tick s'arrête avant
+/// de refiltrer. Le refiltrage lui-même reste celui du
+/// contrôle (garde de réentrance inclus) : ce helper ne
+/// fait que décider QUAND il part.
+/// </summary>
+internal sealed class RefiltrageDiffere
+{
+    private readonly Action _refiltrer;
+    private DispatcherTimer? _minuteur;
+
+    internal RefiltrageDiffere(Action refiltrer) => _refiltrer = refiltrer;
+
+    /// <summary>Vrai tant qu'un refiltrage différé est en attente.</summary>
+    internal bool EnAttente => _minuteur?.IsEnabled == true;
+
+    /// <summary>
+    /// (Re)arme le compte à rebours : chaque frappe le
+    /// redémarre, seul le texte final est refiltré.
+    /// L'intervalle est relu à chaque armement (un
+    /// changement de SearchDelay pendant l'attente repart
+    /// avec le nouveau délai). delaiMs est déjà coercé
+    /// [1, 10 000] par le contrôle appelant.
+    /// </summary>
+    internal void Armer(int delaiMs)
+    {
+        if (_minuteur == null)
+        {
+            _minuteur = new DispatcherTimer(DispatcherPriority.Background);
+            _minuteur.Tick += SurTick;
+        }
+        _minuteur.Stop();
+        _minuteur.Interval = TimeSpan.FromMilliseconds(delaiMs);
+        _minuteur.Start();
+    }
+
+    /// <summary>
+    /// Annule le refiltrage en attente sans refiltrer
+    /// (choix d'une suggestion, refiltrage immédiat par
+    /// un autre chemin : le minuteur ne doit pas refiltrer
+    /// une seconde fois derrière).
+    /// </summary>
+    internal void Annuler() => _minuteur?.Stop();
+
+    /// <summary>
+    /// Arrête le minuteur (Unloaded du contrôle hôte) :
+    /// aucun refiltrage sur un contrôle détaché, et la
+    /// file du Dispatcher ne retient plus le contrôle
+    /// retiré. Le minuteur reste réutilisable au retour
+    /// dans l'arbre.
+    /// </summary>
+    internal void Arreter() => _minuteur?.Stop();
+
+    private void SurTick(object? sender, EventArgs e)
+    {
+        _minuteur?.Stop();
+        _refiltrer();
+    }
+}
+
 /// <summary>
 /// Teinte d'icônes partagée : recolore les
 /// pixels opaques d'un bitmap avec une couleur unie, alpha conservé.

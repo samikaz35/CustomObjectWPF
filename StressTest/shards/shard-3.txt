@@ -1,5 +1,4 @@
-# Shard 3/4 — 84 scénarios (STY-18..26 ajoutés au push 238, dénominateur 330)
-# Généré par generer-shards.py (journal 260) + insertions STY estimées (pushes 233 et 238) — régénérer après le premier journal portant STY-18..26.
+# Shard 3/4 — 91 scénarios (dénominateur 366, push 243 SMALL)
 # Un ID par ligne ; l'ordre d'exécution suit le registre.
 UIA-03
 UIA-05
@@ -85,3 +84,10 @@ VAL-44
 VAL-50
 VAL-59
 VAL-61
+DRP-10
+DLY-03
+DLY-07
+STP-03
+STP-07
+EMP-03
+EMP-07

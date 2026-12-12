@@ -1129,6 +1129,60 @@
                             <ListBoxCustom EmptyText="Aucun élément" Width="320" Height="100" />
                         </StackPanel>
                     </Border>
+                    <!-- IMPL-SMALL début -->
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="EmptyContent (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le contenu affiché au centre quand la liste est vide : ici, un simple texte — même résultat visuel qu'EmptyText. Défaut : null (rien). Quand EmptyContent est posé, il gagne sur EmptyText. Dès qu'un élément arrive, le contenu disparaît (détaché de l'arbre, comme EmptyText)." Style="{StaticResource Description}" />
+                            <ListBoxCustom EmptyContent="Aucun film dans ta collection" Width="320" Height="100" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="EmptyContent — visuel + bouton (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="EmptyContent peut être n'importe quel élément visuel, et il reçoit les clics et le focus (contrairement au texte d'EmptyText) : ici, un bouton « Ajouter un exemple » dans l'état vide. Clique-le : un élément s'ajoute et l'état vide disparaît en direct. Tab atteint le bouton comme n'importe quel contrôle." Style="{StaticResource Description}" />
+                            <ListBoxCustom x:Name="lstVideDemo" Width="320" Height="160">
+                                <ListBoxCustom.EmptyContent>
+                                    <StackPanel>
+                                        <TextBlock Text="Ta liste est vide" FontSize="16" HorizontalAlignment="Center" />
+                                        <ButtonCustom Content="Ajouter un exemple" Width="200" Height="36" Margin="0,10,0,0" Click="BtnAjouterExemple_Click" />
+                                    </StackPanel>
+                                </ListBoxCustom.EmptyContent>
+                            </ListBoxCustom>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="EmptyContentTemplate (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Quand EmptyContent est un objet de données, EmptyContentTemplate dit comment l'afficher (ici, un objet Categorie posé en code : son Nom en gros, puis un conseil). Sans template, un objet s'affiche en texte gardé borné — un ToString qui lève ou rend 1M de caractères ne casse jamais l'affichage. Défaut : null." Style="{StaticResource Description}" />
+                            <ListBoxCustom x:Name="lstVideTemplateDemo" Width="320" Height="140">
+                                <ListBoxCustom.EmptyContentTemplate>
+                                    <DataTemplate>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Nom}" FontSize="18" HorizontalAlignment="Center" />
+                                            <TextBlock Text="Essaie d'autres mots, ou efface les filtres." FontSize="13" HorizontalAlignment="Center" Margin="0,6,0,0" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBoxCustom.EmptyContentTemplate>
+                            </ListBoxCustom>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Cas d'utilisation : résultats de recherche vides" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Cas d'usage concret : une recherche qui ne donne rien affiche un état vide avec un bouton « Effacer les filtres » qui réaffiche tout. Ici, la liste part vide (comme un filtre trop strict) : clique le bouton pour voir les villes revenir, puis « Vider la liste » pour revoir l'état vide." Style="{StaticResource Description}" />
+                            <ListBoxCustom x:Name="lstFiltresDemo" Width="320" Height="180">
+                                <ListBoxCustom.EmptyContent>
+                                    <StackPanel>
+                                        <TextBlock Text="Aucun résultat pour ces filtres" FontSize="15" HorizontalAlignment="Center" />
+                                        <ButtonCustom Content="Effacer les filtres" Width="200" Height="36" Margin="0,10,0,0" Click="BtnEffacerFiltres_Click" />
+                                    </StackPanel>
+                                </ListBoxCustom.EmptyContent>
+                            </ListBoxCustom>
+                            <ButtonCustom Content="Vider la liste" Width="200" Height="36" Margin="0,10,0,0" Click="BtnViderFiltres_Click" />
+                        </StackPanel>
+                    </Border>
+                    <!-- IMPL-SMALL fin -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Cas d'utilisation : des cartes dans la liste" Style="{StaticResource TitrePropriete}" />
@@ -1846,6 +1900,28 @@
                             <SearchBoxCustom x:Name="searchMaxDemo" Watermark="Tape une ville..." MaxSuggestions="3" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
+                    <!-- IMPL-SMALL début -->
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="SearchDelay (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le délai anti-rebond du refiltrage, en millisecondes : après la dernière frappe, on attend ce délai avant de refiltrer les suggestions — seul le texte final est filtré, une fois. Défaut : 0 = refiltrage immédiat à chaque frappe. Tape vite dans les deux champs : le compteur de refiltrages compte chaque frappe à gauche (0 ms), une seule fois à droite (400 ms). TextChanged, Entrée et la loupe ne sont jamais retardés." Style="{StaticResource Description}" />
+                            <TextBlock Text="SearchDelay=&quot;0&quot; (défaut)" Style="{StaticResource Description}" Margin="0,0,0,4" />
+                            <SearchBoxCustom x:Name="searchDelay0Demo" Watermark="Tape une ville vite..." Width="320" Height="42" FontSize="16" />
+                            <TextBlock x:Name="txtRefiltrages0" Text="Refiltrages : 0" FontSize="13" Margin="0,6,0,0" />
+                            <TextBlock Text="SearchDelay=&quot;400&quot;" Style="{StaticResource Description}" Margin="0,12,0,4" />
+                            <SearchBoxCustom x:Name="searchDelay400Demo" Watermark="Tape une ville vite..." SearchDelay="400" Width="320" Height="42" FontSize="16" />
+                            <TextBlock x:Name="txtRefiltrages400" Text="Refiltrages : 0" FontSize="13" Margin="0,6,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Cas d'utilisation : recherche qui appellerait un service" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Cas d'usage concret : si chaque refiltrage appelait un service (base de données, API), SearchDelay évite un appel par lettre — on attend que tu aies fini de taper. Entrée, elle, force la recherche tout de suite : tape quelques lettres puis Entrée, le message part immédiatement." Style="{StaticResource Description}" />
+                            <SearchBoxCustom x:Name="searchDelayServiceDemo" Watermark="Recherche (service simulé)..." SearchDelay="600" Width="320" Height="42" FontSize="16" Search="SearchDelayService_Search" />
+                            <TextBlock x:Name="txtSearchDelayService" Text="Aucune recherche lancée pour l'instant." FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <!-- IMPL-SMALL fin -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="MaxDropDownHeight" Style="{StaticResource TitrePropriete}" />
@@ -3321,6 +3397,33 @@
                             <FilePickerCustom Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
+                    <!-- IMPL-SMALL début -->
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="AllowDrop — glisser-déposer (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="AllowDrop=&quot;True&quot; (propriété WPF héritée) : le contrôle accepte les fichiers glissés depuis l'Explorateur. Glisse un fichier sur le champ : la bordure prend la couleur de focus pendant le survol, et au dépôt le premier chemin devient SelectedFilePath. Défaut : faux (aucun dépôt accepté). Bornes : 1024 chemins par dépôt, 32767 caractères par chemin." Style="{StaticResource Description}" />
+                            <FilePickerCustom x:Name="pickerDropDemo" AllowDrop="True" Width="320" Height="42" FontSize="16" FilesDropped="PickerDropDemo_FilesDropped" />
+                            <TextBlock x:Name="txtDropChemin" Text="Glisse un fichier de l'Explorateur sur le champ ci-dessus." FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="FilesDropped — veto (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="L'événement FilesDropped part AVANT la pose du chemin : e.FilePaths porte les chemins déposés, et poser e.Handled = true refuse le dépôt (veto — c'est là que ton app valide : extensions, dossiers, politique maison ; la librairie ne filtre rien). Ici, la case cochée refuse tout dépôt contenant un .exe. Glisse un .exe pour voir le refus, puis décoche et réessaie." Style="{StaticResource Description}" />
+                            <FilePickerCustom x:Name="pickerVetoDemo" AllowDrop="True" Width="320" Height="42" FontSize="16" FilesDropped="PickerVetoDemo_FilesDropped" />
+                            <CheckBoxCustom x:Name="chkVetoExe" Content="Veto si .exe" FontSize="14" IsChecked="True" Margin="0,10,0,0" />
+                            <TextBlock x:Name="txtVetoResultat" Text="Aucun dépôt pour l'instant." FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Cas d'utilisation : joindre une pièce PDF" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Cas d'usage concret : joindre une pièce à un formulaire, PDF seulement. La validation vit dans le handler FilesDropped de l'app (pas dans la librairie) : tout dépôt dont le premier fichier n'est pas un .pdf est refusé avec un message. En mode Save, le dépôt est toujours refusé (le contrôle choisit une destination)." Style="{StaticResource Description}" />
+                            <FilePickerCustom x:Name="pickerPdfDemo" AllowDrop="True" Filter="PDF|*.pdf" Width="320" Height="42" FontSize="16" FilesDropped="PickerPdfDemo_FilesDropped" />
+                            <TextBlock x:Name="txtPdfResultat" Text="Glisse un PDF ici, ou clique « Parcourir… »." FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <!-- IMPL-SMALL fin -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="SelectedFilePath" Style="{StaticResource TitrePropriete}" />
@@ -3699,6 +3802,29 @@
                             <TimePickerCustom Width="220" SelectedTime="14:30:00" MinuteStep="15" />
                         </StackPanel>
                     </Border>
+                    <!-- IMPL-SMALL début -->
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="HourStep (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le pas des flèches des heures, en heures. Défaut : 1. Ici, 3 : les flèches des heures sautent par blocs de 3 h (un quart de journée de travail) — 14 h + 1 pas = 17 h, les minutes ne bougent pas. Respecté tel quel comme MinuteStep : 0 = immobile, négatif = sens inversé, 25 = +1 h (modulo 24)." Style="{StaticResource Description}" />
+                            <TimePickerCustom Width="220" SelectedTime="14:30:00" HourStep="3" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="SecondStep (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le pas des flèches des secondes, en secondes. Défaut : 1. Ici, 15 avec le format HH:mm:ss : les secondes avancent par quarts de minute (30 s + 1 pas = 45 s, puis 00 s de la minute suivante — le pas traverse les minutes). Ne sert que si le format contient les secondes." Style="{StaticResource Description}" />
+                            <TimePickerCustom Width="220" SelectedTime="14:30:30" TimeFormat="HH:mm:ss" SecondStep="15" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Cas d'utilisation : durée d'entraînement par intervalles" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Cas d'usage concret : régler une durée d'intervalle par demi-minutes. SecondStep=&quot;30&quot; : chaque pas de flèche des secondes avance de 30 secondes (00 → 30 → 00 de la minute suivante). Les flèches Haut/Bas du clavier, elles, restent sur MinuteStep comme avant." Style="{StaticResource Description}" />
+                            <TimePickerCustom Width="220" SelectedTime="00:01:00" TimeFormat="HH:mm:ss" SecondStep="30" Watermark="Durée de l'intervalle..." />
+                        </StackPanel>
+                    </Border>
+                    <!-- IMPL-SMALL fin -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="PopupForeground" Style="{StaticResource TitrePropriete}" />
@@ -4266,6 +4392,16 @@
                             <AutoCompleteBoxCustom x:Name="autoDemoMax" Watermark="Tape une ville..." MaxSuggestions="3" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
+                    <!-- IMPL-SMALL début -->
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="SearchDelay (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le même délai anti-rebond que SearchBoxCustom (même contrat) : après la dernière frappe, on attend 400 ms avant de refiltrer — seul le texte final est filtré, une fois. Tape vite : le compteur de refiltrages ne bouge qu'une fois, quand tu t'arrêtes. Défaut : 0 = immédiat, borné [0, 10000]. Entrée et le choix d'une suggestion ne sont jamais retardés." Style="{StaticResource Description}" />
+                            <AutoCompleteBoxCustom x:Name="autoDelayDemo" Watermark="Tape une ville vite..." SearchDelay="400" Width="320" Height="42" FontSize="16" />
+                            <TextBlock x:Name="txtAutoRefiltrages" Text="Refiltrages : 0" FontSize="13" Margin="0,6,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <!-- IMPL-SMALL fin -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="IsDropDownOpen" Style="{StaticResource TitrePropriete}" />

@@ -926,6 +926,13 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 new("Documents"), new("Images"), new("Code"), new("Notes")
             };
             searchMaxDemo.ItemsSource = _villes;
+            // IMPL-SMALL début : SearchDelay (v61)
+            searchDelay0Demo.ItemsSource = _villes;
+            searchDelay400Demo.ItemsSource = _villes;
+            searchDelayServiceDemo.ItemsSource = _villes;
+            BrancherCompteurRefiltrages(searchDelay0Demo, txtRefiltrages0);
+            BrancherCompteurRefiltrages(searchDelay400Demo, txtRefiltrages400);
+            // IMPL-SMALL fin
             searchHauteurDemo.ItemsSource = _villes;
             searchOuvertDemo.ItemsSource = _villes;
             searchFondSuggDemo.ItemsSource = _villes;
@@ -991,6 +998,10 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 new("Code", null),
                 new("Notes", "99+")
             };
+            // IMPL-SMALL début : EmptyContentTemplate (v61) —
+            // l'objet de données rendu par le template de la carte.
+            lstVideTemplateDemo.EmptyContent = new Categorie("Aucun résultat");
+            // IMPL-SMALL fin
         }
 
         private void InitialiserPageRichTextBox()
@@ -1020,6 +1031,10 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             autoDemoFiltreContient.ItemsSource = _villes;
             autoDemoFiltreCommence.ItemsSource = _villes;
             autoDemoMax.ItemsSource = _villes;
+            // IMPL-SMALL début : SearchDelay (v61)
+            autoDelayDemo.ItemsSource = _villes;
+            BrancherCompteurRefiltrages(autoDelayDemo, txtAutoRefiltrages);
+            // IMPL-SMALL fin
             autoDemoOuvert.ItemsSource = _villes;
             autoDemoChoix.ItemsSource = _villes;
             autoDemoFondSugg.ItemsSource = _villes;
@@ -4146,6 +4161,96 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 anneauCirculaireDemo.Value = slider.Value;
             }
         }
+
+        // IMPL-SMALL début : handlers des cartes v61
+        // (FilePicker glisser-déposer, SearchDelay, ListBox
+        // EmptyContent). La validation des dépôts vit ici, côté
+        // app : la librairie ne filtre rien, le veto
+        // (e.Handled = true) est le point de validation.
+
+        // Compteur de refiltrages des cartes SearchDelay : un
+        // Reset de la collection de suggestions = un
+        // refiltrage qui a changé la séquence affichée.
+        private static void BrancherCompteurRefiltrages(Control champ, TextBlock affichage)
+        {
+            champ.ApplyTemplate();
+            if (champ.Template?.FindName("PART_SuggestionListBox", champ) is System.Windows.Controls.ListBox liste
+                && liste.ItemsSource is System.Collections.Specialized.INotifyCollectionChanged observable)
+            {
+                int n = 0;
+                observable.CollectionChanged += (_, e) =>
+                {
+                    if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset)
+                        affichage.Text = "Refiltrages : " + (++n);
+                };
+            }
+        }
+
+        private void PickerDropDemo_FilesDropped(object sender, FilesDroppedEventArgs e)
+        {
+            if (txtDropChemin == null) return;
+            txtDropChemin.Text = e.FilePaths.Count == 1
+                ? "Fichier déposé : " + e.FilePaths[0]
+                : e.TotalCount + " fichiers déposés, le premier est posé : " + e.FilePaths[0]
+                    + (e.WasTruncated ? " (liste tronquée à 1024)" : "");
+        }
+
+        private void PickerVetoDemo_FilesDropped(object sender, FilesDroppedEventArgs e)
+        {
+            if (txtVetoResultat == null) return;
+            bool contientExe = false;
+            foreach (string chemin in e.FilePaths)
+            {
+                if (chemin.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    contientExe = true;
+            }
+            if (contientExe && chkVetoExe?.IsChecked == true)
+            {
+                // Veto : aucun chemin n'est posé.
+                e.Handled = true;
+                txtVetoResultat.Text = "Refusé : un .exe dans le dépôt (veto de l'app). Le champ n'a pas changé.";
+                return;
+            }
+            txtVetoResultat.Text = e.TotalCount + " fichier(s) déposé(s), premier posé : " + e.FilePaths[0];
+        }
+
+        private void PickerPdfDemo_FilesDropped(object sender, FilesDroppedEventArgs e)
+        {
+            if (txtPdfResultat == null) return;
+            if (!e.FilePaths[0].EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+            {
+                e.Handled = true;
+                txtPdfResultat.Text = "Refusé : seuls les PDF sont acceptés ici (validation de l'app, pas de la librairie).";
+                return;
+            }
+            txtPdfResultat.Text = "Pièce jointe : " + e.FilePaths[0];
+        }
+
+        private void SearchDelayService_Search(object sender, RoutedEventArgs e)
+        {
+            if (txtSearchDelayService == null || searchDelayServiceDemo == null) return;
+            txtSearchDelayService.Text = "Recherche lancée pour « " + searchDelayServiceDemo.Text
+                + " » (Entrée force tout de suite, sans attendre les 600 ms).";
+        }
+
+        private void BtnAjouterExemple_Click(object sender, RoutedEventArgs e)
+        {
+            lstVideDemo?.Items.Add("Exemple ajouté depuis l'état vide");
+        }
+
+        private void BtnEffacerFiltres_Click(object sender, RoutedEventArgs e)
+        {
+            if (lstFiltresDemo == null) return;
+            lstFiltresDemo.Items.Clear();
+            foreach (string ville in _villes)
+                lstFiltresDemo.Items.Add(ville);
+        }
+
+        private void BtnViderFiltres_Click(object sender, RoutedEventArgs e)
+        {
+            lstFiltresDemo?.Items.Clear();
+        }
+        // IMPL-SMALL fin
 
         private void PickerImageDemo_FilePicked(object sender, FilePickedEventArgs e)
         {
