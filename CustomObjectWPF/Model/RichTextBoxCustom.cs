@@ -7259,6 +7259,13 @@ public class RichTextBoxCustom : Control
         try
         {
             _previewBox.Document = rendu;
+            // Le document rendu vient d'être parenté à
+            // l'aperçu : forcer la coercion IsEnabled pour
+            // que FlowDocument.IsEnabledCore relise
+            // IsDocumentEnabled de l'aperçu (liens invocables
+            // souris/UIA, journal 288 LNK-11/12/13) au lieu
+            // d'une valeur coercée avant parentage.
+            rendu.CoerceValue(ContentElement.IsEnabledProperty);
         }
         finally
         {
@@ -7348,11 +7355,34 @@ public class RichTextBoxCustom : Control
         // vers un autre contrôle focalisable confirme par la perte
         // de focus. On confirme ici, puis on refait le test de
         // position sur le nouveau rendu.
+        bool editionConfirmee = _editionEnCours;
         if (_editionEnCours) TerminerEditionBloc(annuler: false);
         _previewBox.UpdateLayout();
 
         TextPointer? position = _previewBox.GetPositionFromPoint(point, true);
-        if (position != null && EstDansLien(position)) return;
+        if (position != null && EstDansLien(position))
+        {
+            // Clic sur un lien d'un autre bloc pendant une
+            // édition : la confirmation ci-dessus a re-rendu
+            // l'aperçu, le Hyperlink visé au Down n'existe
+            // plus dans le document — la route du
+            // MouseLeftButtonUp natif part d'un élément
+            // détaché et n'atteint jamais l'entonnoir
+            // LinkClicked (journal 288, LNK-12 : 0 levée).
+            // On dispatche donc nous-mêmes le clic sur le
+            // lien du NOUVEAU rendu au même point (DoClick,
+            // même chemin que UIA Invoke), et Handled
+            // supprime la navigation native détachée (une
+            // seule levée). Sans édition en cours, rien ne
+            // change : le natif navigue tout seul.
+            if (editionConfirmee && LienAuPoint(position) is Hyperlink lien
+                && lien.IsEnabled)
+            {
+                e.Handled = true;
+                lien.DoClick();
+            }
+            return;
+        }
 
         // Zone d'ajout d'abord (TXT-17) : sous le dernier bloc,
         // la position accrochée tombe à la fin du dernier bloc —
@@ -7476,14 +7506,19 @@ public class RichTextBoxCustom : Control
     // Vrai si la position est dans un lien Markdown rendu : le clic
     // doit naviguer (comportement d'origine), pas éditer le bloc.
     private static bool EstDansLien(TextPointer position)
+        => LienAuPoint(position) != null;
+
+    // Hyperlink contenant la position, ou null (même remontée
+    // que l'ancien EstDansLien, qui en est maintenant le test).
+    private static Hyperlink? LienAuPoint(TextPointer position)
     {
         DependencyObject? courant = position.Parent;
         while (courant is Inline inline)
         {
-            if (inline is Hyperlink) return true;
+            if (inline is Hyperlink lien) return lien;
             courant = inline.Parent;
         }
-        return false;
+        return null;
     }
 
     // Vrai si l'élément est dans une barre de défilement (piste,
@@ -9515,6 +9550,20 @@ public class RichTextBoxCustom : Control
             _innerBox.PreviewDragOver += Editeur_PreviewDragOver;
             _innerBox.PreviewDrop += Editeur_PreviewDrop;
             _innerBox.IsReadOnly = IsReadOnly;
+            // Document interactif dans l'éditeur aussi : sans
+            // IsDocumentEnabled, FlowDocument.IsEnabledCore
+            // coerce tout le document à désactivé — les liens
+            // de l'éditeur (Document d'hôte, StyledText,
+            // MarkdownText) ne répondaient ni au Ctrl+clic ni
+            // à UIA Invoke (ElementNotEnabledException,
+            // journal 288 LNK-13), alors que LinkClicked les
+            // promet. Le clic simple continue d'éditer
+            // (Hyperlink natif : navigation seulement si
+            // Ctrl en contenu éditable). Coercion forcée :
+            // un document assigné avant cette pose garde
+            // sinon sa valeur coercée périmée.
+            _innerBox.IsDocumentEnabled = true;
+            _innerBox.Document?.CoerceValue(ContentElement.IsEnabledProperty);
             _innerBox.Language = LangueCorrecteur();
             SpellCheck.SetIsEnabled(_innerBox, SpellCheckEnabled);
         }
@@ -9553,6 +9602,7 @@ public class RichTextBoxCustom : Control
             // et sélection actifs en lecture seule.
             _previewBox.IsReadOnly = true;
             _previewBox.IsDocumentEnabled = true;
+            _previewBox.Document?.CoerceValue(ContentElement.IsEnabledProperty);
             _previewBox.Language = LangueCorrecteur();
         }
         // Template (ré)appliqué : aucun bloc en édition, la
@@ -14249,13 +14299,18 @@ public class RichTextBoxCustom : Control
             foreach ((TextRange plage, TextDecorationCollection decos) in segments)
             {
                 var nouvelle = new TextDecorationCollection();
-                bool ont = false;
                 foreach (TextDecoration deco in decos)
                 {
-                    if (deco.Location == emplacement) ont = true;
-                    else nouvelle.Add(deco);
+                    if (deco.Location != emplacement) nouvelle.Add(deco);
                 }
-                if (!tousOnt && !ont)
+                // Uniformisation (!tousOnt) : la décoration est
+                // (re)posée sur TOUS les segments, y compris ceux
+                // qui la portaient déjà — l'ancien garde !ont la
+                // leur retirait (collection reconstruite sans
+                // elle), donc une sélection mixte ne devenait
+                // jamais uniformément soulignée (journal 288,
+                // FMT-18 : « Souligné uniformisé » faux).
+                if (!tousOnt)
                 {
                     nouvelle.Add(emplacement == TextDecorationLocation.Underline
                         ? TextDecorations.Underline[0]

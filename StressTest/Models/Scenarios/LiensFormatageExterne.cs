@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
@@ -137,14 +138,160 @@ internal static class LnkAide
         return rtb;
     }
 
+    // Journal 288 (FMT-01/03/04/07/13) : GetPositionAtOffset
+    // compte des SYMBOLES TextPointer, pas des caractères —
+    // début de Paragraph (1) + début de Run (1) décalaient
+    // chaque sélection de 2 caractères (« le » attendu,
+    // « r » lu ; gras sur « n m » au lieu de « mot »). La
+    // librairie lisait fidèlement la sélection posée :
+    // erreur de mesure du scénario, prouvée par le décalage
+    // constant de 2. PositionTexte compte les seuls
+    // caractères de texte (les bornes d'éléments ne comptent
+    // pas), ce que les commentaires des scénarios (« mot »)
+    // ont toujours voulu dire.
+    /// <summary>Position après <paramref name="offset"/> caractères de texte du document (bornes d'éléments exclues).</summary>
+    public static TextPointer? PositionTexte(RichTextBox boite, int offset)
+    {
+        if (boite.Document == null) return null;
+        TextPointer pointeur = boite.Document.ContentStart;
+        int restant = offset;
+        const int PlafondPas = 2_000_000;
+        for (int pas = 0; pas < PlafondPas; pas++)
+        {
+            if (restant <= 0) return pointeur;
+            TextPointerContext contexte =
+                pointeur.GetPointerContext(LogicalDirection.Forward);
+            if (contexte == TextPointerContext.None) return pointeur;
+            if (contexte == TextPointerContext.Text)
+            {
+                string segment = pointeur.GetTextInRun(LogicalDirection.Forward);
+                int prendre = Math.Min(restant, segment.Length);
+                TextPointer? avance = pointeur.GetPositionAtOffset(
+                    prendre, LogicalDirection.Forward);
+                if (avance == null) return pointeur;
+                pointeur = avance;
+                restant -= prendre;
+            }
+            else
+            {
+                TextPointer? suivant =
+                    pointeur.GetNextContextPosition(LogicalDirection.Forward);
+                if (suivant == null) return pointeur;
+                pointeur = suivant;
+            }
+        }
+        return pointeur;
+    }
+
+    /// <summary>Sélectionne la plage [debut, fin) en offsets de caractères de texte dans une boîte.</summary>
+    public static void SelectionnerBoite(RichTextBox boite, int debut, int fin)
+    {
+        TextPointer? d = PositionTexte(boite, debut);
+        TextPointer? f = PositionTexte(boite, fin);
+        if (d != null && f != null) boite.Selection.Select(d, f);
+    }
+
     /// <summary>Sélectionne la plage [debut, fin) en offsets de caractères du document de l'éditeur.</summary>
     public static void Selectionner(RichTextBoxCustom rtb, int debut, int fin)
     {
         RichTextBox? boite = TxtAide.BoiteInterne(rtb);
-        if (boite?.Document == null) return;
-        TextPointer? d = boite.Document.ContentStart.GetPositionAtOffset(debut, LogicalDirection.Forward);
-        TextPointer? f = boite.Document.ContentStart.GetPositionAtOffset(fin, LogicalDirection.Forward);
-        if (d != null && f != null) boite.Selection.Select(d, f);
+        if (boite != null) SelectionnerBoite(boite, debut, fin);
+    }
+
+    /// <summary>Chaîne d'activation d'un lien (piège journal 288 LNK-11/12/13 : nomme le maillon désactivé).</summary>
+    public static string ChaineActivation(RichTextBoxCustom rtb, RichTextBox boite, Hyperlink lien)
+        => $"lien.IsEnabled={lien.IsEnabled} doc.IsEnabled={boite.Document?.IsEnabled} "
+         + $"doc.Parent={boite.Document?.Parent?.GetType().Name ?? "(null)"} "
+         + $"boite.IsDocumentEnabled={boite.IsDocumentEnabled} boite.IsEnabled={boite.IsEnabled} "
+         + $"rtb.IsEnabled={rtb.IsEnabled}";
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MouseInput
+    {
+        public int dx, dy;
+        public uint mouseData, dwFlags, time;
+        public IntPtr dwExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct KeybdInput
+    {
+        public ushort wVk, wScan;
+        public uint dwFlags, time;
+        public IntPtr dwExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Explicit)]
+    private struct InputUnion
+    {
+        [FieldOffset(0)] public MouseInput Mouse;
+        [FieldOffset(0)] public KeybdInput Keyboard;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Input
+    {
+        public uint type;
+        public InputUnion union;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint SendInput(uint nInputs, Input[] pInputs, int cbSize);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetCursorPos(int x, int y);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    private static Input Souris(uint flags) => new()
+    {
+        type = 0,
+        union = new InputUnion { Mouse = new MouseInput { dwFlags = flags } }
+    };
+
+    /// <summary>
+    /// Vrai clic souris OS (SendInput) sur le lien : fenêtre au
+    /// premier plan prouvée, curseur posé sur le premier
+    /// caractère du lien, hit-test journalisé, Down/Up réels.
+    /// Journal 288 (LNK-11/12) : l'ancien clic levait les
+    /// événements routés sur la boîte d'aperçu — le Hyperlink
+    /// n'était pas dans la route, son OnMouseLeftButtonDown
+    /// natif ne partait jamais, et ButtonState synthétique
+    /// valait Released (pas de capture, pas de
+    /// IsHyperlinkPressed, pas de navigation). Seule l'entrée
+    /// OS met le lien dans la route avec un vrai état bouton.
+    /// </summary>
+    public static async Task<bool> CliquerLienSourisAsync(
+        ContexteScenario ctx, RichTextBoxCustom rtb, RichTextBox apercu, Hyperlink lien)
+    {
+        Window? fenetre = Window.GetWindow(apercu);
+        if (fenetre == null) return false;
+        fenetre.Activate();
+        IntPtr handle = new System.Windows.Interop.WindowInteropHelper(fenetre).Handle;
+        SetForegroundWindow(handle);
+        await ctx.AttendreAsync(150);
+        Point point = PointLien(lien);
+        TextPointer? touche = apercu.GetPositionFromPoint(point, true);
+        bool dansLien = touche != null
+            && touche.CompareTo(lien.ContentStart) >= 0
+            && touche.CompareTo(lien.ContentEnd) <= 0;
+        ctx.Journal($"PIEGE-LNK clic SendInput : fenetreActive={fenetre.IsActive} "
+            + $"premierPlanOS={GetForegroundWindow() == handle} point=({point.X:0},{point.Y:0}) "
+            + $"hitTestDansLien={dansLien} {ChaineActivation(rtb, apercu, lien)}");
+        Point ecran = apercu.PointToScreen(point);
+        SetCursorPos((int)Math.Round(ecran.X), (int)Math.Round(ecran.Y));
+        await ctx.AttendreAsync(80);
+        uint down = SendInput(1, new[] { Souris(0x0002) }, Marshal.SizeOf<Input>());
+        await ctx.AttendreAsync(60);
+        uint up = SendInput(1, new[] { Souris(0x0004) }, Marshal.SizeOf<Input>());
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(60);
+        ctx.Journal($"PIEGE-LNK SendInput envoyees down={down}/1 up={up}/1");
+        return down == 1 && up == 1;
     }
 
     /// <summary>Document d'hôte : un paragraphe par (texte, uri) ; uri null = texte brut.</summary>
@@ -642,14 +789,14 @@ public sealed class Lnk11ClicSourisApercu : ScenarioBase
             apercu!.UpdateLayout();
             Hyperlink lien = TxtAide.LiensApercu(rtb)[0];
 
-            bool clique = await V58Aide.CliquerAsync(ctx, apercu, LnkAide.PointLien(lien));
+            bool clique = await LnkAide.CliquerLienSourisAsync(ctx, rtb, apercu, lien);
             if (levees == 0 && clique)
             {
                 // Un seul réessai (layout tardif), patron V58.
                 ctx.Journal("Clic sans levée : réessai après re-layout.");
                 apercu.UpdateLayout();
                 lien = TxtAide.LiensApercu(rtb)[0];
-                await V58Aide.CliquerAsync(ctx, apercu, LnkAide.PointLien(lien));
+                await LnkAide.CliquerLienSourisAsync(ctx, rtb, apercu, lien);
             }
             await ctx.PomperAsync();
             ctx.VerifierEgal(1, levees, "LinkClicked levés au clic souris réel");
@@ -696,7 +843,7 @@ public sealed class Lnk12EditionAutreBloc : ScenarioBase
             RichTextBox? apercu = TxtAide.BoiteApercu(rtb);
             apercu!.UpdateLayout();
             Hyperlink lien = TxtAide.LiensApercu(rtb)[0];
-            await V58Aide.CliquerAsync(ctx, apercu, LnkAide.PointLien(lien));
+            await LnkAide.CliquerLienSourisAsync(ctx, rtb, apercu, lien);
             await ctx.PomperAsync();
             await ctx.AttendreAsync(30);
 
@@ -738,9 +885,41 @@ public sealed class Lnk13UiaEtSourceImbriquee : ScenarioBase
             rtb.LinkClicked += (_, e) => { recus.Add(e.Text); e.Handled = true; };
             Hyperlink lien = TxtAide.LiensApercu(rtb)[0];
 
-            // UIA Invoke sur le peer du lien.
-            AutomationPeer? peer = ContentElementAutomationPeer.CreatePeerForElement(lien);
+            // UIA Invoke sur le peer du lien. Piège journal
+            // 288 : le peer direct levait
+            // ElementNotEnabledException — on journalise la
+            // chaîne d'activation et on cherche aussi le peer
+            // par l'arbre UIA de la boîte (chemin d'un vrai
+            // client), pour nommer le maillon fautif.
+            RichTextBox? apercu = TxtAide.BoiteApercu(rtb);
+            ctx.Journal("PIEGE-LNK13 " + (apercu != null
+                ? LnkAide.ChaineActivation(rtb, apercu, lien) : "aperçu introuvable"));
+            ctx.Verifier(lien.IsEnabled,
+                "Lien d'aperçu désactivé : " + (apercu != null
+                    ? LnkAide.ChaineActivation(rtb, apercu, lien) : "?"));
+            AutomationPeer? peer = null;
+            if (apercu != null)
+            {
+                AutomationPeer? racine = UIElementAutomationPeer.CreatePeerForElement(apercu);
+                var pile = new Stack<AutomationPeer>();
+                if (racine != null) pile.Push(racine);
+                for (int pas = 0; pas < 500 && pile.Count > 0 && peer == null; pas++)
+                {
+                    AutomationPeer courant = pile.Pop();
+                    if (courant is ContentElementAutomationPeer ce
+                        && ReferenceEquals(ce.Owner, lien))
+                    {
+                        peer = courant;
+                        break;
+                    }
+                    foreach (AutomationPeer enfant in courant.GetChildren() ?? new List<AutomationPeer>())
+                        pile.Push(enfant);
+                }
+            }
+            ctx.Journal($"PIEGE-LNK13 peer par arbre UIA : {(peer != null ? "trouvé" : "absent, peer direct")}");
+            peer ??= ContentElementAutomationPeer.CreatePeerForElement(lien);
             ctx.Verifier(peer != null, "Peer UIA du Hyperlink introuvable");
+            ctx.Journal($"PIEGE-LNK13 peer.IsEnabled={peer!.IsEnabled()}");
             var invoke = peer!.GetPattern(PatternInterface.Invoke) as IInvokeProvider;
             ctx.Verifier(invoke != null, "Pattern Invoke absent sur le peer du lien");
             invoke!.Invoke();
@@ -1053,6 +1232,10 @@ public sealed class Fmt01SelectionPartielle : ScenarioBase
         RichTextBoxCustom rtb = await LnkAide.EditeurAsync(ctx, "Bonjour le monde entier");
         LnkAide.Selectionner(rtb, 8, 10);
         await ctx.PomperAsync();
+        RichTextBox? boite = TxtAide.BoiteInterne(rtb);
+        ctx.Journal($"PIEGE-FMT01 sélection native=[{boite?.Selection.Text}] SelectedText=[{rtb.SelectedText}]");
+        ctx.VerifierEgal(boite?.Selection.Text, rtb.SelectedText,
+            "SelectedText = sélection native (parité)");
         ctx.VerifierEgal("le", rtb.SelectedText, "SelectedText partiel");
         ctx.Verifier(rtb.HasSelection, "HasSelection vrai attendu");
         ctx.Journal("FMT-01 terminé : sélection partielle exacte.");
@@ -1109,9 +1292,7 @@ public sealed class Fmt03SelectionApercu : ScenarioBase
             "Un **gras** et du texte rendu.");
         RichTextBox? apercu = TxtAide.BoiteApercu(rtb);
         ctx.Verifier(apercu?.Document != null, "Aperçu introuvable");
-        TextPointer? d = apercu!.Document!.ContentStart.GetPositionAtOffset(3, LogicalDirection.Forward);
-        TextPointer? f = apercu.Document.ContentStart.GetPositionAtOffset(7, LogicalDirection.Forward);
-        apercu.Selection.Select(d!, f!);
+        LnkAide.SelectionnerBoite(apercu!, 3, 7);
         await ctx.PomperAsync();
         ctx.VerifierEgal("gras", rtb.SelectedText, "SelectedText rendu (pas **gras**)");
         ctx.Verifier(rtb.HasSelection, "HasSelection en aperçu");
@@ -1258,7 +1439,7 @@ public sealed class Fmt07CurseurSeul : ScenarioBase
         int changements = 0;
         rtb.TextChanged += (_, _) => changements++;
         RichTextBox? boite = TxtAide.BoiteInterne(rtb);
-        boite!.CaretPosition = boite.Document.ContentStart.GetPositionAtOffset(1, LogicalDirection.Forward);
+        boite!.CaretPosition = LnkAide.PositionTexte(boite, 1);
         await ctx.PomperAsync();
         int avant = changements;
 
@@ -1461,7 +1642,16 @@ public sealed class Fmt12GrosDocument : ScenarioBase
         });
         ctx.Verifier(lu.Length >= 100000,
             "SelectedText géant exact (longueur " + lu.Length + ")");
-        ctx.VerifierEgal(gros.Length, lu.Length, "Longueur SelectedText vs texte posé");
+        // Journal 288 : +2 = le « \r\n » de fin de paragraphe
+        // que TextRange.Text natif ajoute quand la sélection
+        // couvre la fin du paragraphe (SelectAll) — parité
+        // native / Ctrl+C, pas un décalage librairie.
+        // Assertion renforcée : contenu exact + suffixe exact.
+        ctx.VerifierEgal(gros.Length + 2, lu.Length,
+            "Longueur SelectedText = texte posé + CRLF de fin de paragraphe natif");
+        ctx.Verifier(lu.EndsWith("\r\n", StringComparison.Ordinal)
+            && string.Equals(lu[..^2], gros, StringComparison.Ordinal),
+            "SelectedText géant = texte posé exact + suffixe CRLF natif");
         ctx.Journal($"FMT-12 terminé : bascule {duree} ms, 5 lectures {dureeLecture} ms.");
     }
 }

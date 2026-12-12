@@ -1,4 +1,4 @@
-# Shard 3/4 — 106 scénarios (dénominateur 425, push 252 RTB)
+# Shard 3/4 — 106 scénarios (dénominateur 425, push 253)
 # Un ID par ligne ; l'ordre d'exécution suit le registre.
 UIA-03
 UIA-05
