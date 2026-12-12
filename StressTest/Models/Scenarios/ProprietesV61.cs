@@ -178,6 +178,23 @@ internal static class V61Aides
         });
     }
 
+    /// <summary>Touche complète : PreviewKeyDown, puis KeyDown si non traité (comme le gestionnaire d'entrée réel).</summary>
+    public static void ToucheComplete(UIElement element, Key touche)
+    {
+        PresentationSource? source = PresentationSource.FromVisual(element);
+        if (source == null) return;
+        var apercu = new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, touche)
+        {
+            RoutedEvent = Keyboard.PreviewKeyDownEvent
+        };
+        element.RaiseEvent(apercu);
+        if (!apercu.Handled)
+            element.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, touche)
+            {
+                RoutedEvent = Keyboard.KeyDownEvent
+            });
+    }
+
     /// <summary>Entrée complète : PreviewKeyDown, puis KeyDown si non traité (comme l'input réel).</summary>
     public static void Entree(UIElement element)
     {
@@ -518,12 +535,26 @@ public sealed class Drp06DepotTexteIntact : ScenarioBase
 
         var geant = new DataObject();
         geant.SetData(DataFormats.UnicodeText, new string('x', 10_000_001));
-        DragEventArgs refuse = V61Aides.Deposer(champ!, geant);
-        ctx.Verifier(refuse.Handled && refuse.Effects == DragDropEffects.None,
-            $"DRP-06 : le texte géant n'est plus refusé par la sonde (Handled={refuse.Handled}, Effects={refuse.Effects})");
+        // La sonde PreviewDrop (Champ_PreviewDrop) ne refuse
+        // que les GetData hostiles ; le plafond global de
+        // 10M refuse au Pasting du Drop natif (journal 278 :
+        // l'attente « refusé à la sonde » était fausse). On
+        // prouve donc les deux maillons : PreviewDrop non
+        // consommé par le mécanisme fichier, puis Drop
+        // natif refusé au Pasting (rien n'entre dans le champ).
+        DragEventArgs apercuGeant = V61Aides.Deposer(champ!, geant);
+        ctx.Verifier(!apercuGeant.Handled,
+            "DRP-06 : le mécanisme fichier a consommé le dépôt texte géant");
+        DragEventArgs dropGeant = Equipe3Aides.CreerDepot(geant,
+            DragDropEffects.Copy | DragDropEffects.Move, champ!);
+        dropGeant.RoutedEvent = DragDrop.DropEvent;
+        champ!.RaiseEvent(dropGeant);
+        await ctx.PomperAsync();
+        ctx.Verifier(champ.Text == "",
+            $"DRP-06 : le texte géant est entré dans le champ ({champ.Text.Length} caractères)");
         ctx.Verifier(depots == 0 && picker.SelectedFilePath == "",
             "DRP-06 : le refus texte a changé l'état du contrôle");
-        ctx.Journal("DRP-06 : texte légitime laissé au natif, texte géant refusé par la sonde, comme avant la v61.");
+        ctx.Journal("DRP-06 : texte légitime laissé au natif, texte géant refusé au Pasting, comme avant la v61.");
     }
 }
 
@@ -821,7 +852,10 @@ public sealed class Dly03Entree : ScenarioBase
             suggestionsAuSearch = liste?.Items.Count ?? -1;
         };
 
-        box.Text = "zz";
+        // "qq" : aucune correspondance dans SourcePrefixes
+        // ("zz" correspondait à zz9 — Entrée choisissait la
+        // suggestion au lieu de lever Search, journal 278).
+        box.Text = "qq";
         V61Aides.Entree(box);
         ctx.Verifier(recherches == 1, $"DLY-03 : Search levé {recherches} fois, attendu 1");
         ctx.Verifier(suggestionsAuSearch == 0,
@@ -1094,7 +1128,7 @@ public sealed class Stp02PasZero : ScenarioBase
         picker.MinuteStep = 0;
         picker.SecondStep = 0;
         picker.MillisecondStep = 0;
-        picker.SelectedTime = new TimeSpan(10, 20, 30, 400);
+        picker.SelectedTime = new TimeSpan(0, 10, 20, 30, 400);
         int changements = 0;
         picker.TimeChanged += (_, _) => changements++;
 
@@ -1106,7 +1140,7 @@ public sealed class Stp02PasZero : ScenarioBase
         {
             V61Aides.Cliquer(V61Aides.Partie<Button>(picker, nom));
         }
-        ctx.VerifierEgal<TimeSpan?>(new TimeSpan(10, 20, 30, 400), picker.SelectedTime, "STP-02 pas à 0");
+        ctx.VerifierEgal<TimeSpan?>(new TimeSpan(0, 10, 20, 30, 400), picker.SelectedTime, "STP-02 pas à 0");
         ctx.Verifier(changements == 0, $"STP-02 : {changements} TimeChanged parasites avec des pas à 0");
         ctx.Journal("STP-02 : pas à 0 = immobile et silencieux sur les quatre sections.");
     }
@@ -1312,11 +1346,14 @@ public sealed class Stp08ClavierInchange : ScenarioBase
         champ!.Focus();
         await ctx.PomperAsync();
 
-        V61Aides.EnvoyerTouche(champ, Key.Up, preview: true);
-        V61Aides.EnvoyerTouche(champ, Key.Up, preview: false);
+        // Touche complète comme l'input réel : le gestionnaire
+        // d'entrée ne lève KeyDown que si PreviewKeyDown
+        // n'est pas Handled (le handler du champ marque
+        // Handled) — lever les deux sans condition doublait
+        // le pas (journal 278 : +30 au lieu de +15).
+        V61Aides.ToucheComplete(champ, Key.Up);
         ctx.VerifierEgal<TimeSpan?>(new TimeSpan(10, 45, 0), picker.SelectedTime, "STP-08 Haut = +15 min");
-        V61Aides.EnvoyerTouche(champ, Key.Down, preview: true);
-        V61Aides.EnvoyerTouche(champ, Key.Down, preview: false);
+        V61Aides.ToucheComplete(champ, Key.Down);
         ctx.VerifierEgal<TimeSpan?>(new TimeSpan(10, 30, 0), picker.SelectedTime, "STP-08 Bas = -15 min");
         ctx.Journal("STP-08 : clavier inchangé (MinuteStep seul).");
     }
@@ -1697,9 +1734,24 @@ public sealed class Emp08Uia : ScenarioBase
         liste.EmptyContent = contenu;
         await ctx.PomperAsync();
         liste.UpdateLayout();
-        List<AutomationPeer>? enfants = peer.GetChildren();
-        ctx.Verifier(enfants != null && enfants.Any(p => p.GetName() == "Ajouter"),
-            "EMP-08 : le bouton de l'état vide n'est pas exposé dans GetChildren");
+        // Arbre UIA brut : le bouton vit sous le panneau de
+        // contenu (liste -> présentateur -> panneau ->
+        // bouton) ; un lecteur d'écran le trouve par
+        // descente — on prouve l'exposition par marche
+        // récursive bornée, pas par enfant direct.
+        bool boutonExpose = false;
+        var pile = new Stack<AutomationPeer>(peer.GetChildren() ?? new List<AutomationPeer>());
+        int visites = 0;
+        while (pile.Count > 0 && visites < 200)
+        {
+            AutomationPeer courant = pile.Pop();
+            visites++;
+            if (courant.GetName() == "Ajouter") { boutonExpose = true; break; }
+            foreach (AutomationPeer enfant in courant.GetChildren() ?? new List<AutomationPeer>())
+                pile.Push(enfant);
+        }
+        ctx.Verifier(boutonExpose,
+            "EMP-08 : le bouton de l'état vide n'est pas exposé dans l'arbre UIA de la liste");
         ctx.Journal("EMP-08 : nom de repli exact, peer sans ToString, bouton exposé.");
     }
 }

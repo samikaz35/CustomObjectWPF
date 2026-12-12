@@ -1790,7 +1790,14 @@ public class FilePickerCustom : Control
         {
             AddHandler(DragDrop.PreviewDragOverEvent, new DragEventHandler(SurPreviewDragOverDepot));
             AddHandler(DragDrop.PreviewDropEvent, new DragEventHandler(SurPreviewDropDepot));
-            AddHandler(DragDrop.DragLeaveEvent, new DragEventHandler(SurDragLeaveDepot));
+            // DragLeave en handledEventsToo : le TextEditor du
+            // champ marque DragLeave Handled (journal 278,
+            // DRP-09) — sans handledEventsToo, le contrôle ne
+            // voyait jamais la sortie du survol quand le
+            // glisser quittait par le champ, et IsFileDragOver
+            // restait vrai. Le DragOver continu repose le
+            // survol aux transitions entre enfants.
+            AddHandler(DragDrop.DragLeaveEvent, new DragEventHandler(SurDragLeaveDepot), true);
         }
         else
         {
