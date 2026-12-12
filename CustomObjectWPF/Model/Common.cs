@@ -2746,7 +2746,7 @@ public static class BadgeHelper
 public enum ValidationState
 {
     /// <summary>Normal.</summary>
-    Normal,   // Aucune bordure spéciale, aucun message (espace réservé si l'état est posé)
+    Normal,   // Aucune bordure spéciale ; message de l'app affiché s'il est posé, sans glyphe (espace réservé si l'état est posé)
     /// <summary>Error.</summary>
     Error,    // Bordure + message d'erreur
     /// <summary>Success.</summary>
@@ -2805,14 +2805,56 @@ internal sealed class ValidationTextBlock : Controls.TextBlock
         System.ComponentModel.DependencyPropertyDescriptor.FromProperty(FontWeightProperty, typeof(ValidationTextBlock));
     private static readonly System.ComponentModel.DependencyPropertyDescriptor? DescripteurEtirement =
         System.ComponentModel.DependencyPropertyDescriptor.FromProperty(FontStretchProperty, typeof(ValidationTextBlock));
+    private static readonly System.ComponentModel.DependencyPropertyDescriptor? DescripteurSens =
+        System.ComponentModel.DependencyPropertyDescriptor.FromProperty(FlowDirectionProperty, typeof(ValidationTextBlock));
 
     private bool _abonnePolice;
 
+    // Glyphe d'état dessiné, hors texte (correctif journal
+    // 292) : l'ancien rendu en InlineUIContainer devant le
+    // Run du message polluait la lecture Text — un conteneur
+    // inline vaut un caractère placeholder dans le
+    // TextContainer, et chaque repose du message accumulait
+    // un espace en tête du Text relu (VALSTATE-04 : «  Bravo »
+    // au lieu de « Bravo » ; VALSTATE-02 : 1 002 caractères
+    // au lieu du plafond 1 000 + « … »). Le glyphe est donc
+    // dessiné en enfant visuel (DrawingVisual — TextBlock.
+    // OnRender est scellé), dans un Padding de début réservé
+    // à cet effet : Text reste exactement le message
+    // borné de l'app, Inlines ne contient que son Run, et le
+    // plafond de 1 000 caractères ne compte que le message
+    // (+ « … »), le glyphe n'étant pas un caractère du texte.
+    // _paddingBase : le Padding du template/consommateur,
+    // capturé à la première pose ; l'extra du glyphe
+    // s'ajoute du côté du début (gauche en LTR, droite en
+    // RTL) et se retire quand le glyphe disparaît.
+    private string _glyphe = string.Empty;
+    private Thickness? _paddingBase;
+    private readonly DrawingVisual _visuelGlyphe = new();
+    private Brush? _pinceauDessine;
+    private string _glypheMesure = string.Empty;
+    private double _largeurGlypheMesuree;
+    private double _tailleMesuree = -1;
+    private FontFamily? _familleMesuree;
+
     public ValidationTextBlock()
     {
+        // Enfant visuel unique : le glyphe dessiné. Le bloc
+        // est réservé au mécanisme de validation (son Text
+        // est réécrit à chaque refresh) : un InlineUIContainer
+        // posé par un consommateur dans ses Inlines ne serait
+        // pas rendu, VisualChildrenCount étant dédié au glyphe.
+        AddVisualChild(_visuelGlyphe);
+        SizeChanged += (_, _) => DessinerGlyphe();
         Loaded += SurCharge;
         Unloaded += SurDecharge;
     }
+
+    protected override int VisualChildrenCount => 1;
+
+    protected override Visual GetVisualChild(int index)
+        => index == 0 ? _visuelGlyphe
+            : throw new ArgumentOutOfRangeException(nameof(index));
 
     private void SurCharge(object sender, RoutedEventArgs e)
     {
@@ -2824,8 +2866,13 @@ internal sealed class ValidationTextBlock : Controls.TextBlock
             DescripteurStyle?.AddValueChanged(this, SurPoliceChangee);
             DescripteurPoids?.AddValueChanged(this, SurPoliceChangee);
             DescripteurEtirement?.AddValueChanged(this, SurPoliceChangee);
+            DescripteurSens?.AddValueChanged(this, SurSensChange);
         }
         ReappliquerReserve();
+        // Police ou sens changés hors arbre : padding et
+        // dessin du glyphe rattrapés au retour dans l'arbre.
+        AjusterPaddingGlyphe();
+        DessinerGlyphe();
     }
 
     private void SurDecharge(object sender, RoutedEventArgs e)
@@ -2837,9 +2884,133 @@ internal sealed class ValidationTextBlock : Controls.TextBlock
         DescripteurStyle?.RemoveValueChanged(this, SurPoliceChangee);
         DescripteurPoids?.RemoveValueChanged(this, SurPoliceChangee);
         DescripteurEtirement?.RemoveValueChanged(this, SurPoliceChangee);
+        DescripteurSens?.RemoveValueChanged(this, SurSensChange);
     }
 
-    private void SurPoliceChangee(object? sender, EventArgs e) => ReappliquerReserve();
+    private void SurPoliceChangee(object? sender, EventArgs e)
+    {
+        ReappliquerReserve();
+        AjusterPaddingGlyphe();
+        DessinerGlyphe();
+    }
+
+    private void SurSensChange(object? sender, EventArgs e)
+    {
+        AjusterPaddingGlyphe();
+        DessinerGlyphe();
+    }
+
+    // Pose le glyphe à dessiner ("" = aucun : Normal, icône
+    // désactivée, armé sans message, éteint). Appelé à
+    // chaque RefreshValidation : sans changement de glyphe
+    // ni de police, aucun recalcul ni invalidation (la
+    // mesure FormattedText est cachée par glyphe + taille +
+    // famille).
+    internal void PoserGlyphe(string glyphe)
+    {
+        _paddingBase ??= Padding;
+        bool change = !string.Equals(_glyphe, glyphe, StringComparison.Ordinal);
+        _glyphe = glyphe;
+        AjusterPaddingGlyphe();
+        // Redessin seulement si le glyphe ou le pinceau du
+        // bloc a changé (UpdateValidation pose Foreground
+        // avant PoserGlyphe).
+        if (change || !ReferenceEquals(_pinceauDessine, Foreground))
+            DessinerGlyphe();
+    }
+
+    private void AjusterPaddingGlyphe()
+    {
+        if (_paddingBase == null) return;
+        Thickness basePadding = _paddingBase.Value;
+        double extra = _glyphe.Length == 0 ? 0 : Math.Ceiling(LargeurGlyphe()) + 4;
+        Thickness cible = FlowDirection == FlowDirection.RightToLeft
+            ? new Thickness(basePadding.Left, basePadding.Top, basePadding.Right + extra, basePadding.Bottom)
+            : new Thickness(basePadding.Left + extra, basePadding.Top, basePadding.Right, basePadding.Bottom);
+        if (Math.Abs(Padding.Left - cible.Left) > 0.01
+            || Math.Abs(Padding.Top - cible.Top) > 0.01
+            || Math.Abs(Padding.Right - cible.Right) > 0.01
+            || Math.Abs(Padding.Bottom - cible.Bottom) > 0.01)
+            Padding = cible;
+    }
+
+    private double LargeurGlyphe()
+    {
+        if (string.Equals(_glypheMesure, _glyphe, StringComparison.Ordinal)
+            && _tailleMesuree == FontSize
+            && ReferenceEquals(_familleMesuree, FontFamily))
+            return _largeurGlypheMesuree;
+        double largeur = 0;
+        FormattedText? texte = CreerTexteGlyphe(Media.Brushes.Black);
+        if (texte != null && double.IsFinite(texte.Width) && texte.Width > 0)
+            largeur = Math.Min(texte.Width, 200);
+        _glypheMesure = _glyphe;
+        _tailleMesuree = FontSize;
+        _familleMesuree = FontFamily;
+        _largeurGlypheMesuree = largeur;
+        return largeur;
+    }
+
+    // FormattedText du glyphe dans la police du bloc, ou
+    // null si la police est hostile/illisible (jamais de
+    // levée depuis un rendu : un glyphe absent vaut mieux
+    // qu'un crash MediaContext).
+    private FormattedText? CreerTexteGlyphe(Brush pinceau)
+    {
+        try
+        {
+            double taille = FontSize;
+            if (!double.IsFinite(taille) || taille <= 0) return null;
+            double dpi = 1.0;
+            try { dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip; }
+            catch { /* DPI illisible : 1.0 */ }
+            if (!double.IsFinite(dpi) || dpi <= 0) dpi = 1.0;
+            var typeface = new Typeface(
+                FontFamily ?? new FontFamily("Segoe UI"),
+                FontStyle, FontWeight, FontStretch);
+            return new FormattedText(
+                _glyphe, CultureInfo.CurrentCulture, FlowDirection,
+                typeface, taille, pinceau, dpi);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    // Dessine le glyphe dans l'enfant visuel, du côté du
+    // début du texte (gauche LTR, droite RTL), aligné sur la
+    // première ligne (Padding.Top). Jamais de levée : un
+    // glyphe absent vaut mieux qu'un crash de rendu, le
+    // message texte reste affiché.
+    private void DessinerGlyphe()
+    {
+        _pinceauDessine = Foreground;
+        try
+        {
+            using DrawingContext drawingContext = _visuelGlyphe.RenderOpen();
+            if (_glyphe.Length == 0) return;
+            FormattedText? texte = CreerTexteGlyphe(Foreground ?? Media.Brushes.Black);
+            if (texte == null) return;
+            double x = FlowDirection == FlowDirection.RightToLeft
+                ? ActualWidth - (_paddingBase?.Right ?? 0) - texte.Width
+                : (_paddingBase?.Left ?? 0);
+            drawingContext.PushClip(new RectangleGeometry(
+                new Rect(0, 0, Math.Max(0, ActualWidth), Math.Max(0, ActualHeight))));
+            try
+            {
+                drawingContext.DrawText(texte, new Point(x, Padding.Top));
+            }
+            finally
+            {
+                drawingContext.Pop();
+            }
+        }
+        catch
+        {
+            // Rendu au mieux : le message texte reste affiché.
+        }
+    }
 
     private void ReappliquerReserve()
     {
@@ -2916,10 +3087,12 @@ public static class ValidationHelper
     public static Brush DefaultSuccessBrush => VertValidation;
 
     // Plafonds d'affichage (données hostiles) : le message
-    // affiché est borné à 1 000 caractères, le HelpText UIA
-    // à 4 000. La propriété ValidationMessage de l'app
-    // n'est jamais touchée ; seul le rendu est borné (miroir
-    // de TexteAfficheBadge).
+    // affiché est borné à 1 000 caractères + « … » (Text lu
+    // = 1 001 au maximum, glyphe dessiné hors texte et hors
+    // compte — journal 292), le HelpText UIA à 4 000 + « … ».
+    // La propriété ValidationMessage de l'app n'est jamais
+    // touchée ; seul le rendu est borné (miroir de
+    // TexteAfficheBadge).
     internal const int PlafondMessageAffiche = 1000;
     internal const int PlafondMessageUia = 4000;
 
@@ -2995,10 +3168,20 @@ public static class ValidationHelper
     /// TextBoxCustom : la bordure reste, la rangée non).
     /// MessageAffiche : le message de l'app s'il est non
     /// vide, sinon le message interne en Error (si affiché),
-    /// sinon rien (bordure seule) ; toujours rien en Normal.
-    /// MessageUia : même choix, mais le message interne y
-    /// reste servi même quand son affichage visuel est
-    /// masqué (comportement historique du HelpText TextBox).
+    /// sinon rien (bordure seule). En Normal posé par l'app,
+    /// son message s'affiche dans la réserve, sans glyphe et
+    /// en pinceau neutre (contrat journal 292, VALSTATE-06 :
+    /// l'app qui pose Normal + message veut le montrer —
+    /// imposer le moins possible ; sans message, rangée
+    /// Hidden). Un Normal venu de la seule règle interne
+    /// n'affiche pas un message d'app périmé : il faut
+    /// l'état Normal explicite de l'app.
+    /// MessageUia : même choix en Error/Success, mais le
+    /// message interne y reste servi même quand son
+    /// affichage visuel est masqué (comportement historique
+    /// du HelpText TextBox) ; en Normal, rien : le HelpText
+    /// reste réservé aux verdicts Error/Success
+    /// (VALSTATE-05), le message Normal est visuel seulement.
     /// </summary>
     internal static (ValidationState? Effectif, string? MessageAffiche, string? MessageUia, bool EspaceArme) Calculer(
         ValidationState? etatApp, string? messageApp,
@@ -3027,6 +3210,8 @@ public static class ValidationHelper
             ValidationState.Error => !string.IsNullOrEmpty(messageApp) ? messageApp
                 : (afficherMessageInterne && !string.IsNullOrEmpty(messageInterne)) ? messageInterne : null,
             ValidationState.Success => string.IsNullOrEmpty(messageApp) ? null : messageApp,
+            ValidationState.Normal => etatApp == ValidationState.Normal
+                && !string.IsNullOrEmpty(messageApp) ? messageApp : null,
             _ => null
         };
 
@@ -3056,9 +3241,10 @@ public static class ValidationHelper
     // en Success) : la couleur seule ne doit pas porter
     // l'information (daltonisme, impression noir et blanc).
     // Aucun glyphe en Normal (fonction pure, extraite pour
-    // les tests console). Le glyphe est rendu en conteneur
-    // inline (voir UpdateValidationCore) : le Text du bloc
-    // reste exactement le message, sans préfixe.
+    // les tests console). Le glyphe est dessiné par le bloc
+    // (enfant visuel de ValidationTextBlock, voir UpdateValidationCore) :
+    // le Text du bloc reste exactement le message, sans
+    // préfixe ni placeholder.
     internal static string GlypheValidation(ValidationState effectif, bool icone)
     {
         if (!icone) return string.Empty;
@@ -3128,9 +3314,12 @@ public static class ValidationHelper
     // ErrorForeground hérité de TextBoxCustom, puis
     // ValidationErrorBrush, puis ErrorBorderBrush hérité,
     // puis le rouge gelé — priorité de compatibilité
-    // TextBox, fiche §3.5). En Normal il n'y a pas de texte :
-    // le pinceau d'erreur sert de repli inoffensif.
-    internal static Brush PinceauMessage(
+    // TextBox, fiche §3.5). En Normal (message visuel de
+    // l'app, journal 292) sans ValidationMessageForeground :
+    // null = neutre, UpdateValidation laisse le bloc hériter
+    // du Foreground du champ (suivi de thème par héritage,
+    // jamais le rouge d'erreur pour un message neutre).
+    internal static Brush? PinceauMessage(
         ValidationState? effectif, Brush? messageForeground,
         Brush? errorBrush, Brush? successBrush,
         Brush? legacyErrorForeground = null, Brush? legacyErrorBorderBrush = null)
@@ -3138,7 +3327,9 @@ public static class ValidationHelper
         if (messageForeground != null) return messageForeground;
         if (effectif == ValidationState.Success)
             return successBrush ?? VertValidation;
-        return legacyErrorForeground ?? errorBrush ?? legacyErrorBorderBrush ?? RougeValidation;
+        if (effectif == ValidationState.Error)
+            return legacyErrorForeground ?? errorBrush ?? legacyErrorBorderBrush ?? RougeValidation;
+        return null;
     }
 
     /// <summary>
@@ -3149,7 +3340,9 @@ public static class ValidationHelper
     /// est la grille à 3 rangées des templates de la
     /// librairie (un template consommateur garde sa propre
     /// géométrie : seuls le texte, la visibilité, le plafond
-    /// de lignes et le MinHeight sont posés). bloc null
+    /// de lignes et le MinHeight sont posés). pinceauMessage
+    /// null = le bloc hérite du Foreground du champ (message
+    /// Normal neutre). bloc null
     /// (template sans la partie) : ne fait rien, la bordure
     /// et le HelpText fonctionnent quand même (RA6.1).
     /// Threads : renvoi synchrone sur le thread d'interface,
@@ -3184,7 +3377,11 @@ public static class ValidationHelper
             return;
         if (!espaceArme || effectif == null)
         {
-            if (bloc is ValidationTextBlock blocEteint) blocEteint.LignesReserve = 0;
+            if (bloc is ValidationTextBlock blocEteint)
+            {
+                blocEteint.LignesReserve = 0;
+                blocEteint.PoserGlyphe(string.Empty);
+            }
             bloc.Text = string.Empty;
             bloc.MinHeight = 0;
             bloc.MaxHeight = double.PositiveInfinity;
@@ -3204,7 +3401,16 @@ public static class ValidationHelper
         if (bloc is ValidationTextBlock blocArme) blocArme.LignesReserve = bornees;
         bloc.MinHeight = reserve;
         bloc.MaxHeight = reserve;
-        bloc.Foreground = PinceauHelper.Transfere(pinceauMessage) ?? RougeValidation;
+        if (pinceauMessage == null)
+        {
+            // Neutre (Normal sans pinceau d'app) : hériter du
+            // Foreground du champ plutôt qu'un snapshot.
+            bloc.ClearValue(Controls.TextBlock.ForegroundProperty);
+        }
+        else
+        {
+            bloc.Foreground = PinceauHelper.Transfere(pinceauMessage) ?? RougeValidation;
+        }
 
         if (string.IsNullOrEmpty(messageAffiche))
         {
@@ -3212,42 +3418,28 @@ public static class ValidationHelper
             // se dessine (Hidden, pas Collapsed — c'est toute
             // la contrainte « aucun saut »).
             bloc.Text = string.Empty;
+            if (bloc is ValidationTextBlock blocVide) blocVide.PoserGlyphe(string.Empty);
             bloc.Visibility = Visibility.Hidden;
         }
         else
         {
             string texte = TexteAfficheValidation(messageAffiche);
             string glyphe = GlypheValidation(effectif.Value, icone);
-            // Text d'abord (correctif journal 291) : poser le
-            // message par Inlines.Clear()+Run laissait la
-            // propriété Text à sa valeur précédente (vide) —
-            // le message se voyait mais bloc.Text lisait «  »
-            // (VALSTATE-04/08, SEC-20 : les consommateurs et
-            // les scénarios historiques lisent Text). Poser
-            // Text crée le Run du message et fixe la
-            // propriété à exactement le message ; le glyphe
-            // s'insère ensuite AVANT ce Run, en conteneur
-            // inline Raw-only, sans toucher à Text.
+            // Text = exactement le message borné (contrat
+            // journal 292) : les consommateurs et les
+            // scénarios historiques lisent Text (VALSTATE-04,
+            // SEC-20). Le glyphe n'entre ni dans Text ni dans
+            // Inlines : l'ancien InlineUIContainer valait un
+            // caractère placeholder dans le TextContainer et
+            // chaque repose accumulait un espace en tête du
+            // Text relu («  Bravo », plafond 1 002 au lieu de
+            // 1 001). ValidationTextBlock le dessine en enfant
+            // visuel dans son Padding de début. Un template
+            // consommateur en TextBlock plain reçoit le texte
+            // exact et la visibilité, sans glyphe (dégradation
+            // nommée, comme la perte du Raw-only).
             bloc.Text = texte;
-            if (glyphe.Length > 0)
-            {
-                var iconeBloc = new ValidationTextBlock
-                {
-                    Text = glyphe,
-                    Foreground = bloc.Foreground,
-                    FontSize = bloc.FontSize,
-                    FontFamily = bloc.FontFamily,
-                    Margin = new Thickness(0, 0, 4, 0)
-                };
-                var conteneur = new System.Windows.Documents.InlineUIContainer(iconeBloc)
-                {
-                    BaselineAlignment = BaselineAlignment.Center
-                };
-                if (bloc.Inlines.FirstInline != null)
-                    bloc.Inlines.InsertBefore(bloc.Inlines.FirstInline, conteneur);
-                else
-                    bloc.Inlines.Add(conteneur);
-            }
+            if (bloc is ValidationTextBlock blocGlyphe) blocGlyphe.PoserGlyphe(glyphe);
             bloc.Visibility = Visibility.Visible;
         }
 

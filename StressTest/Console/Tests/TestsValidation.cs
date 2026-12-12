@@ -42,10 +42,19 @@ public static class TestsValidation
         Cadre.Verifier(succes.Effectif == ValidationState.Success && succes.MessageAffiche == null,
             "Success sans message : bordure seule attendue");
 
-        // En Normal, un message posé ne s'affiche pas.
-        var normalMsg = ValidationExtrait.Calculer(ValidationState.Normal, "Caché", false, false, null, true);
-        Cadre.Verifier(normalMsg.MessageAffiche == null && normalMsg.MessageUia == null,
-            "Normal + message : aucun message attendu");
+        // En Normal posé par l'app, son message s'affiche
+        // dans la réserve (contrat journal 292, VALSTATE-06 :
+        // imposer le moins possible), mais le HelpText reste
+        // réservé Error/Success (VALSTATE-05).
+        var normalMsg = ValidationExtrait.Calculer(ValidationState.Normal, "Visible", false, false, null, true);
+        Cadre.Verifier(normalMsg.MessageAffiche == "Visible" && normalMsg.MessageUia == null,
+            "Normal + message app : affiché attendu, UIA vide attendu");
+
+        // Un Normal venu de la seule règle interne n'affiche
+        // pas un message d'app périmé (état app null).
+        var normalInterne = ValidationExtrait.Calculer(null, "Périmé", true, false, null, true);
+        Cadre.Verifier(normalInterne.Effectif == ValidationState.Normal && normalInterne.MessageAffiche == null,
+            "Normal interne seul + message app : aucun affichage attendu");
     }
 
     public static void Test_Validation_RegleInterne()
@@ -171,7 +180,10 @@ public static class TestsValidation
             else
                 Cadre.Verifier(r.Effectif == ValidationState.Normal, cas + " : Normal attendu (aucun Success interne)");
             if (r.Effectif == ValidationState.Normal)
-                Cadre.Verifier(r.MessageAffiche == null, cas + " : Normal sans message attendu");
+                Cadre.Verifier(r.MessageAffiche == (app == ValidationState.Normal ? "M" : null),
+                    cas + " : Normal affiche le message seulement si l'app a posé Normal");
+            if (r.Effectif == ValidationState.Normal)
+                Cadre.Verifier(r.MessageUia == null, cas + " : Normal sans HelpText attendu");
         }
     }
 }

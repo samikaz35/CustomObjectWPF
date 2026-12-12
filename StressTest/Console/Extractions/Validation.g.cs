@@ -18,7 +18,7 @@ namespace StressConsole.Extractions;
 public enum ValidationState
 {
     /// <summary>Normal.</summary>
-    Normal,   // Aucune bordure spéciale, aucun message (espace réservé si l'état est posé)
+    Normal,   // Aucune bordure spéciale ; message de l'app affiché s'il est posé, sans glyphe (espace réservé si l'état est posé)
     /// <summary>Error.</summary>
     Error,    // Bordure + message d'erreur
     /// <summary>Success.</summary>
@@ -65,6 +65,8 @@ public static class ValidationExtrait
             ValidationState.Error => !string.IsNullOrEmpty(messageApp) ? messageApp
                 : (afficherMessageInterne && !string.IsNullOrEmpty(messageInterne)) ? messageInterne : null,
             ValidationState.Success => string.IsNullOrEmpty(messageApp) ? null : messageApp,
+            ValidationState.Normal => etatApp == ValidationState.Normal
+                && !string.IsNullOrEmpty(messageApp) ? messageApp : null,
             _ => null
         };
 

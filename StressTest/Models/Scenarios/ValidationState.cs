@@ -29,8 +29,11 @@ namespace StressTest.Models.Scenarios;
 // l'app, Succès jamais produit par une règle interne seule) ;
 // UIA par le HelpText du champ (aide de l'app prioritaire,
 // événement sur changement effectif seulement, TextBlock du
-// message Raw-only, ItemStatus reste au badge) ; glyphe ⚠/✓ ;
-// aucun vol de focus.
+// message Raw-only, ItemStatus reste au badge) ; glyphe ⚠/✓
+// dessiné hors texte (Text lu = exactement le message borné,
+// journal 292) ; Normal posé par l'app + message = message
+// visible dans la réserve, sans glyphe, HelpText réservé
+// Error/Success ; aucun vol de focus.
 //
 // VALSTATE-02/03/14 manipulent des entrées hostiles : ensemble
 // hostile du runner (filet Dispatcher 0 exigé). Plafonds Lent
@@ -224,8 +227,9 @@ public sealed class ValStateMessageHostile : ScenarioBase
     public override string Titre => "ValidationState : message hostile de 100 000 caractères borné à l'affichage";
     public override string Controle => "TextBoxCustom";
     public override string Description =>
-        "ValidationMessage de 100 000 caractères + retours à la ligne + caractères de contrôle : affichage borné (1 000 + « … »), " +
-        "HelpText borné (4 000), hauteur réservée inchangée, propriété de l'app intacte, aucun gel.";
+        "ValidationMessage de 100 000 caractères + retours à la ligne + caractères de contrôle : affichage borné exactement " +
+        "1 000 + « … » = 1 001 caractères lus (glyphe dessiné hors texte, hors compte), HelpText borné exactement 4 001, " +
+        "hauteur réservée inchangée, propriété de l'app intacte, aucun gel.";
 
     // Plafond : pose + layout d'un message borné ; coût
     // dominant = layout du TextBlock tronqué.
@@ -246,11 +250,15 @@ public sealed class ValStateMessageHostile : ScenarioBase
 
         TextBlock? bloc = ValStateAide.Bloc(champ);
         ctx.Verifier(bloc != null, "PART_ErrorText introuvable");
-        ctx.Verifier(bloc!.Text.Length <= 1001, $"texte affiché : {bloc.Text.Length} caractères, plafond 1 000 + « … » attendu");
+        // Plafond exact (journal 292) : 1 000 caractères du
+        // message + « … » = 1 001 lus ; le glyphe ⚠ est
+        // dessiné hors texte et ne compte pas (l'ancien
+        // conteneur inline ajoutait un placeholder : 1 002).
+        ctx.Verifier(bloc!.Text.Length == 1001, $"texte affiché : {bloc.Text.Length} caractères, plafond exact 1 000 + « … » = 1 001 attendu");
         ctx.Verifier(bloc.Text.EndsWith("…", StringComparison.Ordinal), "texte affiché tronqué sans « … »");
         ctx.Verifier(champ.ValidationMessage == hostile, "la propriété ValidationMessage de l'app a été modifiée par la librairie");
         string aide = ValStateAide.HelpText(champ);
-        ctx.Verifier(aide.Length <= 4001, $"HelpText : {aide.Length} caractères, plafond 4 000 + « … » attendu");
+        ctx.Verifier(aide.Length == 4001, $"HelpText : {aide.Length} caractères, plafond exact 4 000 + « … » = 4 001 attendu");
         ctx.Journal($"VALSTATE-02 : affiché {bloc.Text.Length} car., HelpText {aide.Length} car., hauteur {hHostile:F1} inchangée");
     }
 }
@@ -416,6 +424,9 @@ public sealed class ValStateUia : ScenarioBase
         ctx.Verifier(ValStateAide.HelpText(champ) == "Format refusé", "HelpText en Success : le message doit rester servi");
         champ.ValidationState = ValidationState.Normal;
         await ctx.PomperAsync();
+        // Contrat journal 292 : le message Normal de l'app
+        // s'affiche visuellement (VALSTATE-06), mais le
+        // HelpText reste réservé aux verdicts Error/Success.
         ctx.Verifier(ValStateAide.HelpText(champ) == string.Empty, $"HelpText en Normal : « {ValStateAide.HelpText(champ)} », attendu vide");
 
         // Aide de l'app prioritaire.
@@ -470,7 +481,8 @@ public sealed class ValStateArmement : ScenarioBase
     public override string Controle => "TextBoxCustom, PasswordBoxCustom";
     public override string Description =>
         "null (défaut) : hauteur strictement égale à celle d'avant la fonction, bloc Collapsed, effectif null — même avec un ValidationMessage posé seul. " +
-        "Normal posé : réserve dès le premier layout. InputMask actif sans état d'app : réserve dès le départ (correctif du saut historique). " +
+        "Normal posé : réserve dès le premier layout, et le message posé par l'app s'y affiche (Visible, texte exact, sans glyphe). " +
+        "InputMask actif sans état d'app : réserve dès le départ (correctif du saut historique). " +
         "CustomRegex actif : même armement sur PasswordBoxCustom, rendu enfin visible.";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -490,7 +502,8 @@ public sealed class ValStateArmement : ScenarioBase
         champ.ValidationState = ValidationState.Normal;
         double hNormal = await ValStateAide.HauteurAsync(ctx, champ);
         ctx.Verifier(hNormal > hEteint, $"Normal posé : réserve attendue dès la pose (éteint={hEteint:F1}, Normal={hNormal:F1})");
-        ctx.Verifier(bloc.Visibility == Visibility.Visible, "Normal + message posé : message attendu Visible");
+        ctx.Verifier(bloc.Visibility == Visibility.Visible && bloc.Text == "Message sans état",
+            $"Normal + message posé : message attendu Visible et exact, obtenu « {bloc.Text} » / {bloc.Visibility}");
 
         champ.ValidationState = null;
         champ.ValidationMessage = null;

@@ -2067,7 +2067,7 @@ public class SearchBoxCustom : Controls.TextBox
         string ancienUia = _messageValidationUia;
         if (ancienEffectif != effectif) SetValue(EffectiveValidationStatePropertyKey, effectif);
         _messageValidationUia = messageUia == null ? string.Empty : ValidationHelper.TexteUiaValidation(messageUia);
-        Brush pinceau = ValidationHelper.PinceauMessage(
+        Brush? pinceau = ValidationHelper.PinceauMessage(
             effectif, ValidationMessageForeground, ValidationErrorBrush, ValidationSuccessBrush);
         ValidationHelper.UpdateValidation(
             _validationText, this, effectif, messageAffiche, espaceArme,

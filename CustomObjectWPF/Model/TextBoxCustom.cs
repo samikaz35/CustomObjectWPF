@@ -1347,7 +1347,7 @@ public class TextBoxCustom : Controls.TextBox
         string ancienUia = _messageValidationUia;
         if (ancienEffectif != effectif) SetValue(EffectiveValidationStatePropertyKey, effectif);
         _messageValidationUia = messageUia == null ? string.Empty : ValidationHelper.TexteUiaValidation(messageUia);
-        Brush pinceau = ValidationHelper.PinceauMessage(
+        Brush? pinceau = ValidationHelper.PinceauMessage(
             effectif, ValidationMessageForeground, ValidationErrorBrush, ValidationSuccessBrush,
             legacyErrorForeground: ErrorForeground, legacyErrorBorderBrush: ErrorBorderBrush);
         ValidationHelper.UpdateValidation(
