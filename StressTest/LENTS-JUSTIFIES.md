@@ -306,3 +306,7 @@ Journal 318 : 440/440 OK. Compteur strict 1/5. Code jugé 5f7197e inchangé. Rel
 ## Preuve ×5 master — journal 319 (438/440, PERF-09 + TXT-27 Lent), relance
 
 Journal 319 : 438/440, Lent PERF-09 92906 ms et TXT-27 3377 ms. Comptage strict compteur 0. Code jugé 5f7197e inchangé. Relance documentation seule.
+
+## Preuve ×5 master — journal 320 (438/440, PERF-09 + STY-15 Lent), relance
+
+Journal 320 : 438/440, Lent PERF-09 12510 ms et STY-15 48415 ms. Comptage strict compteur 0. Code jugé 5f7197e inchangé. Relance documentation seule.
