@@ -32,7 +32,8 @@ namespace CustomObjectWPF.Model;
 /// <remarks>
 /// <para>
 /// Correspondance bloc à bloc : chaque <see cref="MarkdownBlock"/>
-/// du modèle produit exactement un <see cref="Block"/> WPF, dans
+/// du modèle produit exactement un <see cref="Block"/> WPF (un
+/// tableau GFM produit un <see cref="Table"/>), dans
 /// le même ordre, sans ajout ni retrait. Un appelant peut donc
 /// relier le i-ème bloc rendu au i-ème bloc du modèle (et, par
 /// <see cref="MarkdownBlock.SourceStart"/> et
@@ -87,7 +88,20 @@ public static class MarkdownRenderer
         ArgumentNullException.ThrowIfNull(document);
 
         var effectives = new OptionsEffectives(options ?? new MarkdownOptions());
-        var doc = new FlowDocument();
+        var doc = new FlowDocument
+        {
+            // Épinglage d'héritage (STY-10, push 237) :
+            // TextAlignment hérite et son défaut WPF sur un
+            // document détaché est Justify ; posé une fois sur
+            // le FlowDocument, il donne Left (le défaut Gauche
+            // du modèle) à tous les paragraphes sans local,
+            // hébergé ou non — la lecture du modèle lit la
+            // valeur effective, elle ne dépend plus du
+            // contexte d'hébergement. Les alignements
+            // Centre/Droite des cellules gardent leur local,
+            // qui gagne sur l'hérité.
+            TextAlignment = TextAlignment.Left
+        };
 
         IReadOnlyList<MarkdownBlock>? blocs = document.Blocks;
         if (blocs is null) return doc;
@@ -125,6 +139,7 @@ public static class MarkdownRenderer
             RuleBlock => CreerRegle(options),
             CodeBlock code => CreerBlocCode(code, options),
             ListBlock liste => CreerListe(liste, options),
+            TableBlock tableau => CreerTableau(tableau, options),
             // Bloc inconnu ou nul : paragraphe vide plutôt qu'un
             // plantage, pour garder exactement un Block par bloc
             // du modèle (correspondance bloc↔source).
@@ -141,11 +156,17 @@ public static class MarkdownRenderer
 
     private static Paragraph CreerTitre(HeadingBlock bloc, OptionsEffectives options)
     {
+        // Niveaux 4-6 (étape 5) : tailles fixes décroissantes,
+        // sous la taille du niveau 3 par défaut — un ######
+        // reste sous 20 (scénario TXT existant).
         double taille = bloc.Level switch
         {
             1 => options.TailleTitre1,
             2 => options.TailleTitre2,
-            _ => options.TailleTitre3
+            3 => options.TailleTitre3,
+            4 => 14,
+            5 => 13,
+            _ => 12
         };
         var para = new Paragraph
         {
@@ -195,11 +216,33 @@ public static class MarkdownRenderer
     }
 
     private static List CreerListe(ListBlock bloc, OptionsEffectives options)
+        => CreerListeNiveau(bloc, options, 0);
+
+    // Liste imbriquée (étape 5) : Elements porte la
+    // structure ; un ListItem contient son paragraphe puis
+    // ses sous-listes, comme ConstruireListe du modèle
+    // StyledText — LireModele relit les niveaux. Repli plat
+    // sur Items quand Elements est absent (modèle construit
+    // autrement). Profondeur bornée comme les inlines.
+    private static List CreerListeNiveau(ListBlock bloc, OptionsEffectives options, int profondeur)
     {
         var liste = new List
         {
             MarkerStyle = bloc.Ordered ? TextMarkerStyle.Decimal : TextMarkerStyle.Disc
         };
+        if (bloc.Elements != null && profondeur < ProfondeurMax)
+        {
+            foreach (ElementListe element in bloc.Elements)
+            {
+                var para = new Paragraph();
+                AjouterInlines(para.Inlines, element.Inlines, options, 0);
+                var item = new ListItem(para);
+                foreach (ListBlock sous in element.SousListes)
+                    item.Blocks.Add(CreerListeNiveau(sous, options, profondeur + 1));
+                liste.ListItems.Add(item);
+            }
+            return liste;
+        }
         IReadOnlyList<IReadOnlyList<MarkdownInline>>? elements = bloc.Items;
         if (elements is null) return liste;
         foreach (IReadOnlyList<MarkdownInline> element in elements)
@@ -209,6 +252,170 @@ public static class MarkdownRenderer
             liste.ListItems.Add(new ListItem(para));
         }
         return liste;
+    }
+
+    // Plafond de cellules rendues par tableau : le parseur
+    // borne déjà ses tableaux (20 000 cellules), ceci couvre un
+    // modèle construit autrement (réflexion, futur code) — le
+    // layout d'un Table WPF croît avec le nombre de cellules,
+    // un tableau sans borne gèlerait la mesure. Au-delà, les
+    // rangées excédentaires sont omises (l'en-tête toujours
+    // rendu).
+    private const int CellulesMaxRendu = 20_000;
+
+    // Tableau GFM en vrai Table WPF (D2) : colonnes de largeur
+    // égale (étoile), en-tête gras sur le fond des blocs de
+    // code, alignement par colonne porté par le paragraphe de
+    // chaque cellule, grille sobre dans le pinceau des règles.
+    // Un seul Block WPF pour le bloc tableau : la
+    // correspondance bloc↔source de l'aperçu tient, et
+    // l'édition par bloc révèle la source Markdown entière du
+    // tableau (dégradation documentée : on édite la source,
+    // jamais une cellule à la fois, aucune corruption).
+    // Épaisseurs de cellule partagées (push 234, levier
+    // build STY-15) : mêmes valeurs qu'avant, construites
+    // une fois au lieu de 20 000 fois par tableau géant.
+    private static readonly Thickness PaddingCellule = new(6, 3, 6, 3);
+    private static readonly Thickness BordureCellule = new(0, 0, 1, 1);
+
+    private static Table CreerTableau(TableBlock bloc, OptionsEffectives options)
+    {
+        var tableau = new Table
+        {
+            CellSpacing = 0,
+            BorderThickness = new Thickness(1, 1, 0, 0),
+            BorderBrush = options.Regle,
+            Margin = new Thickness(0, 0, 0, options.EspacementParagraphe),
+            // Épinglage d'héritage (push 236, levier build
+            // STY-15) : TextAlignment hérite — posé une fois
+            // sur le Table, il donne Left à toutes les
+            // cellules sans local par paragraphe (les
+            // alignements Centre/Droite gardent leur local,
+            // qui gagne sur l'hérité). La lecture
+            // (LireAlignementCellule) lit la valeur
+            // effective : inchangée.
+            TextAlignment = TextAlignment.Left
+        };
+        IReadOnlyList<IReadOnlyList<MarkdownInline>>? entete = bloc.Header;
+        int colonnes = entete?.Count ?? 0;
+        for (int c = 0; c < colonnes; c++)
+        {
+            tableau.Columns.Add(new TableColumn
+            {
+                Width = new GridLength(1, GridUnitType.Star)
+            });
+        }
+        // Alignements résolus une fois par colonne (push
+        // 234) : le rendu les re-résolvait par cellule
+        // (test de nullité, borne et switch × 20 000) pour
+        // un résultat identique par colonne. Push 236
+        // (levier build STY-15) : Left n'est plus posé en
+        // local par paragraphe — l'épinglage sur le Table
+        // ci-dessus le fournit par héritage, et la lecture
+        // lit la valeur effective.
+        IReadOnlyList<AlignementColonne>? alignements = bloc.Alignments;
+        int colonnesRangee = alignements?.Count ?? colonnes;
+        var alignementsResolus = new TextAlignment[colonnesRangee];
+        for (int c = 0; c < colonnesRangee; c++)
+        {
+            alignementsResolus[c] = (alignements != null && c < alignements.Count
+                ? alignements[c]
+                : AlignementColonne.Aucun) switch
+            {
+                AlignementColonne.Centre => TextAlignment.Center,
+                AlignementColonne.Droite => TextAlignment.Right,
+                _ => TextAlignment.Left
+            };
+        }
+        // Le groupe est construit détaché et ajouté au
+        // tableau en dernier (push 237, levier build
+        // STY-15) : ajouter chaque rangée à un groupe
+        // déjà parenté au Table paie la notification
+        // Table par rangée (2 000 fois sur un tableau
+        // géant) ; le témoin structure égale du piège
+        // STY-15 v3, qui ajoute le groupe en dernier,
+        // construit la même structure en 767 ms contre
+        // 1 300 ms pour le rendu (journal 271). Structure
+        // produite identique : mêmes locaux, même grille.
+        var groupe = new TableRowGroup();
+        int cellulesRendues = 0;
+        if (entete != null)
+        {
+            groupe.Rows.Add(CreerRangee(entete, alignementsResolus, options, enteteVrai: true));
+            cellulesRendues += colonnes;
+        }
+        IReadOnlyList<IReadOnlyList<IReadOnlyList<MarkdownInline>>>? rangees = bloc.Rows;
+        if (rangees != null)
+        {
+            foreach (IReadOnlyList<IReadOnlyList<MarkdownInline>> rangee in rangees)
+            {
+                if (rangee is null) continue;
+                if (cellulesRendues + colonnes > CellulesMaxRendu) break;
+                groupe.Rows.Add(CreerRangee(rangee, alignementsResolus, options, enteteVrai: false));
+                cellulesRendues += colonnes;
+            }
+        }
+        tableau.RowGroups.Add(groupe);
+        return tableau;
+    }
+
+    private static TableRow CreerRangee(
+        IReadOnlyList<IReadOnlyList<MarkdownInline>> cellules,
+        TextAlignment[] alignementsResolus,
+        OptionsEffectives options,
+        bool enteteVrai)
+    {
+        var rangee = new TableRow();
+        // Pinceaux résolus une fois par rangée (push 237) :
+        // la boucle cellule ne relit plus les propriétés
+        // d'options à chaque cellule.
+        Brush pinceauRegle = options.Regle;
+        Brush fondEntete = options.FondBlocCode;
+        // Bornée aux colonnes du tableau : une rangée d'un
+        // modèle construit autrement, plus longue que les
+        // colonnes, est tronquée ; plus courte, complétée de
+        // cellules vides (le parseur garantit déjà la
+        // cohérence, ceci est la défense du rendu).
+        int colonnes = alignementsResolus.Length;
+        int nbCellules = cellules.Count;
+        for (int c = 0; c < colonnes; c++)
+        {
+            // Push 236 (levier build STY-15) : Margin = 0
+            // est le défaut de Paragraph (non hérité) et
+            // Left arrive par l'épinglage du Table — les
+            // poser en locaux coûtait 40 000 entrées de
+            // propriété par tableau géant pour des valeurs
+            // effectives identiques. Padding, bordures et
+            // fond d'en-tête restent posés : ce ne sont pas
+            // des défauts (grille D2).
+            Paragraph para;
+            IReadOnlyList<MarkdownInline>? modeles = c < nbCellules ? cellules[c] : null;
+            if (modeles is { Count: 1 } && modeles[0] is TextInline texteSeul)
+            {
+                // Cellule typique à un seul inline texte : le
+                // Paragraph naît avec son Run, sans l'accès
+                // para.Inlines ni un appel d'aide par cellule
+                // (chemin rapide du push 234, resserré au 237).
+                para = new Paragraph(new Run(texteSeul.Text ?? string.Empty));
+            }
+            else
+            {
+                para = new Paragraph();
+                if (modeles != null) AjouterInlines(para.Inlines, modeles, options, 0);
+            }
+            if (enteteVrai) para.FontWeight = FontWeights.Bold;
+            if (alignementsResolus[c] != TextAlignment.Left)
+                para.TextAlignment = alignementsResolus[c];
+            var cellule = new TableCell(para)
+            {
+                Padding = PaddingCellule,
+                BorderThickness = BordureCellule,
+                BorderBrush = pinceauRegle
+            };
+            if (enteteVrai) cellule.Background = fondEntete;
+            rangee.Cells.Add(cellule);
+        }
+        return rangee;
     }
 
     // Profondeur maximale d'imbrication gras/italique rendue en
@@ -227,6 +434,20 @@ public static class MarkdownRenderer
         int profondeur)
     {
         if (modeles is null) return;
+        // Boucle indexée sur la liste concrète du parseur
+        // (push 234) : le foreach sur IReadOnlyList boxe un
+        // énumérateur par liste traversée — 20 000 cellules
+        // sur un tableau géant.
+        if (modeles is List<MarkdownInline> liste)
+        {
+            for (int i = 0; i < liste.Count; i++)
+            {
+                MarkdownInline modele = liste[i];
+                if (modele is null) continue;
+                inlines.Add(CreerInline(modele, options, profondeur));
+            }
+            return;
+        }
         foreach (MarkdownInline modele in modeles)
         {
             if (modele is null) continue;
@@ -261,6 +482,14 @@ public static class MarkdownRenderer
                 if (profondeur >= ProfondeurMax) return Aplatir(italique, options);
                 var span = new Span { FontStyle = FontStyles.Italic };
                 AjouterInlines(span.Inlines, italique.Inlines, options, profondeur + 1);
+                return span;
+            }
+
+            case StrikeInline barre:
+            {
+                if (profondeur >= ProfondeurMax) return Aplatir(barre, options);
+                var span = new Span { TextDecorations = TextDecorations.Strikethrough };
+                AjouterInlines(span.Inlines, barre.Inlines, options, profondeur + 1);
                 return span;
             }
 
@@ -313,6 +542,9 @@ public static class MarkdownRenderer
                     break;
                 case ItalicInline italique:
                     Empiler(pile, italique.Inlines);
+                    break;
+                case StrikeInline barre:
+                    Empiler(pile, barre.Inlines);
                     break;
             }
         }

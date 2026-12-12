@@ -198,6 +198,84 @@ public class RichTextBoxCustom : Control
                 CoerceDocumentValue));
 
     /// <summary>
+    /// Vue stylée du document en balises courtes (nouveau v60) :
+    /// [bold], [italic], [underline], [strikethrough],
+    /// [font=Arial], [size=14], [color=#FF0000], [highlight=],
+    /// [sup], [sub], [link=], [code], blocs [h1]–[h6], [quote],
+    /// [list]/[item], [align=], [codeblock], [hr]. Poser
+    /// StyledText remplace le document par le contenu décrit
+    /// (une unité Undo, comme poser Text) ; la lecture rend la
+    /// forme canonique du document courant — poser puis relire
+    /// peut donc normaliser la chaîne (ordre des balises, runs
+    /// fusionnés, couleurs #RRGGBB majuscules), et
+    /// poser(relire) est stable. Lié TwoWay par défaut : un
+    /// Binding reçoit la forme canonique à chaque mutation du
+    /// document (frappe, barre d'outils, pose de Text ou de
+    /// Document) ; sans Binding, la lecture recalcule à la
+    /// demande (cache). Règles : balise inconnue ou mal formée =
+    /// texte littéral, jamais d'exception ; couleurs en hex
+    /// seulement (#RRGGBB ou #AARRGGBB, un nom de couleur reste
+    /// littéral) ; [size=] ramené dans 1–512 ; liens http,
+    /// https et mailto seulement (un autre schéma perd le lien,
+    /// le texte reste) ; l'entrée est tronquée à
+    /// MaxPasteTextChars avant lecture. Pertes documentées :
+    /// police/taille/gras/italique/décorations portés par un
+    /// paragraphe entier (hors titre et citation) deviennent
+    /// des défauts ; un tableau se lit en texte seul (cellules
+    /// séparées par des espaces, rangées par des sauts de
+    /// ligne) ; les objets embarqués (images) se lisent en
+    /// texte seul ; [code] impose police et fond de code.
+    /// null est ramené à "" (coercition, comme Text).
+    /// </summary>
+    public static readonly DependencyProperty StyledTextProperty =
+        DependencyProperty.Register(
+            nameof(StyledText),
+            typeof(string),
+            typeof(RichTextBoxCustom),
+            new FrameworkPropertyMetadata(
+                string.Empty,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnStyledTextChanged,
+                CoerceTextValue));
+
+    /// <summary>
+    /// Vue Markdown standard du document (nouveau v60) :
+    /// titres #, gras/italique/barré, code, listes
+    /// imbriquées, citations, liens, règles --- et tableaux
+    /// GFM affichés pour vrai. Poser MarkdownText remplace
+    /// le document par le Markdown décrit (une unité Undo,
+    /// comme poser Text) ; la lecture rend la forme
+    /// canonique du document courant — poser puis relire
+    /// peut donc normaliser la chaîne (titres en #, listes
+    /// renumérotées, tableaux ré-émis avec leurs
+    /// alignements), et poser(relire) est stable. En mode
+    /// aperçu Markdown, la lecture rend la source courante
+    /// (Text) et la pose remplace la source puis re-rend
+    /// l'aperçu : une seule vérité. Lié TwoWay par défaut,
+    /// même mécanisme que StyledText. Règles : jamais
+    /// d'exception ; liens http, https et mailto seulement
+    /// (un autre schéma perd le lien, le texte reste) ; HTML
+    /// inline lu comme texte littéral ; images dégradées en
+    /// texte alternatif ; l'entrée est tronquée à
+    /// MaxPasteTextChars avant lecture. Pertes documentées :
+    /// police, couleur, taille, souligné, surlignage,
+    /// exposant/indice et alignement ne survivent pas à
+    /// MarkdownText (StyledText les conserve) ; un saut de
+    /// ligne dans un paragraphe devient un espace. null est
+    /// ramené à "" (coercition, comme Text).
+    /// </summary>
+    public static readonly DependencyProperty MarkdownTextProperty =
+        DependencyProperty.Register(
+            nameof(MarkdownText),
+            typeof(string),
+            typeof(RichTextBoxCustom),
+            new FrameworkPropertyMetadata(
+                string.Empty,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnMarkdownTextChanged,
+                CoerceTextValue));
+
+    /// <summary>
     /// Affiche la barre d'outils de mise en forme au-dessus du texte.
     /// Faux par défaut : le contrôle ressemble à un RichTextBox normal.
     /// </summary>
@@ -888,6 +966,102 @@ public class RichTextBoxCustom : Control
         set => SetValue(DocumentProperty, value);
     }
 
+    /// <summary>Vue stylée du document en balises courtes (nouveau v60) : poser remplace le document (une unité Undo), lire rend la forme canonique du document courant.</summary>
+    [Category("Données")]
+    [Description("Vue stylée du document en balises courtes (nouveau v60) : poser remplace le document (une unité Undo), lire rend la forme canonique du document courant.")]
+    public string StyledText
+    {
+        get
+        {
+            string canonique = LireStyledTextCanonique();
+            // Aligner la valeur DP (lecture GetValue, Binding
+            // attaché après coup) sur la forme canonique, sans
+            // détruire un Binding (SetCurrentValue).
+            AlignerValeurStyledText(canonique);
+            return canonique;
+        }
+        set
+        {
+            string valeur = value ?? string.Empty;
+            // Push 235 (STY-08, contournement DP) : reposer
+            // la valeur déjà portée par la DP ne lève aucun
+            // callback (le moteur DP ne notifie pas une
+            // valeur égale) — or la DP est alignée sur la
+            // forme canonique après chaque pose et chaque
+            // lecture, donc la repose get→set de la
+            // canonique contournait AppliquerStyledTextInterne
+            // et son court-circuit durci (un document tableau
+            // gardait son tableau sous sa dégradation D2).
+            // La pose explicite laisse le court-circuit
+            // interne décider : remplacement si les modèles
+            // diffèrent, aucun remplacement s'ils sont
+            // vraiment égaux. Une valeur différente passe
+            // par SetValue : un seul callback, une seule
+            // application. Sous _isSyncing, le garde du
+            // callback s'applique : aucune réentrance.
+            // Avant le template, AppliquerStyledText suit
+            // le même chemin
+            // d'attente que le callback. Limite nommée : une
+            // poussée Binding égale à la DP reste sans
+            // callback (parité du moteur DP).
+            if (!_isSyncing && string.Equals(valeur,
+                    GetValue(StyledTextProperty) as string,
+                    StringComparison.Ordinal))
+            {
+                AppliquerStyledText(valeur);
+                return;
+            }
+            SetValue(StyledTextProperty, valeur);
+        }
+    }
+
+    /// <summary>Vue Markdown standard du document (nouveau v60) : poser remplace le document (une unité Undo), lire rend la forme canonique du document courant (la source courante en mode aperçu Markdown).</summary>
+    [Category("Données")]
+    [Description("Vue Markdown standard du document (nouveau v60) : poser remplace le document (une unité Undo), lire rend la forme canonique du document courant (la source courante en mode aperçu Markdown).")]
+    public string MarkdownText
+    {
+        get
+        {
+            string canonique = LireMarkdownTextCanonique();
+            AlignerValeurMarkdownText(canonique);
+            return canonique;
+        }
+        set
+        {
+            string valeur = value ?? string.Empty;
+            // Push 235 (STY-08, contournement DP) : reposer
+            // la valeur déjà portée par la DP ne lève aucun
+            // callback (le moteur DP ne notifie pas une
+            // valeur égale) — or la DP est alignée sur la
+            // forme canonique après chaque pose et chaque
+            // lecture, donc la repose get→set de la
+            // canonique dégradée contournait
+            // AppliquerMarkdownTextInterne et son
+            // court-circuit durci : le Run code de la
+            // première pose survivait (journal 269). La pose
+            // explicite laisse le court-circuit interne
+            // décider : remplacement si les modèles
+            // diffèrent, aucun remplacement s'ils sont
+            // vraiment égaux. Une valeur différente passe
+            // par SetValue : un seul callback, une seule
+            // application. Sous _isSyncing, le garde du
+            // callback s'applique : aucune réentrance.
+            // Avant le template, AppliquerMarkdownText suit
+            // le même chemin
+            // d'attente que le callback. Limite nommée : une
+            // poussée Binding égale à la DP reste sans
+            // callback (parité du moteur DP).
+            if (!_isSyncing && string.Equals(valeur,
+                    GetValue(MarkdownTextProperty) as string,
+                    StringComparison.Ordinal))
+            {
+                AppliquerMarkdownText(valeur);
+                return;
+            }
+            SetValue(MarkdownTextProperty, valeur);
+        }
+    }
+
     /// <summary>Affiche la barre d'outils de mise en forme au-dessus du texte.</summary>
     [Category("Comportement")]
     [Description("Affiche la barre d'outils de mise en forme au-dessus du texte.")]
@@ -1487,6 +1661,34 @@ public class RichTextBoxCustom : Control
     // complète, toujours juste).
     private string? _texteCache;
 
+    // Cache de la vue StyledText (v60) : forme canonique du
+    // document au dernier point de synchronisation. Même
+    // discipline que _texteCache, sans splice : invalidé
+    // (null) à toute mutation du document (frappe, formatage,
+    // poses Text/Document/StyledText, réapplication du
+    // template), recalculé à la demande par
+    // LireStyledTextCanonique — une lecture répétée sans
+    // mutation coûte O(1), jamais de valeur périmée.
+    private string? _styledCache;
+
+    // Cache de la vue MarkdownText (v60) : même discipline
+    // que _styledCache, invalidé aux mêmes points. En mode
+    // aperçu Markdown, la valeur cachée est la source
+    // courante (Text) ; hors aperçu, la forme canonique du
+    // document.
+    private string? _markdownCache;
+
+    // Poses StyledText/MarkdownText avant l'application du
+    // template (XAML, leçon v52 : le callback part avant
+    // _innerBox) : gardées ici et appliquées à la fin du
+    // premier OnApplyTemplate, comme la base initiale de
+    // Text. _poseEnAttente retient l'ordre des poses
+    // d'avant template : la dernière pose gagne (0 = Text
+    // ou Document, 1 = StyledText, 2 = MarkdownText).
+    private string? _styledEnAttente;
+    private string? _markdownEnAttente;
+    private int _poseEnAttente;
+
     // Carte des bords du splice : positions symboles et deltas
     // caractères (chars - 1) des bords non-texte du document
     // interne, avec sommes préfixes. Elle donne
@@ -1633,6 +1835,22 @@ public class RichTextBoxCustom : Control
     private readonly HashSet<ScrollViewer> _moletteListesAttachee = new();
 
     // --- Aperçu Markdown éditable ---
+    // Entrée en aperçu depuis un document riche (STY-25,
+    // journal 273) : l'aperçu rend la source Markdown, or
+    // Text porte alors le texte brut du document (un
+    // tableau y perd ses pipes, l'aperçu ne rendait aucun
+    // Table). À l'entrée, Text devient la forme canonique
+    // MarkdownText du document (source de l'aperçu, le
+    // document riche reste intact dans le champ interne) ;
+    // à la sortie, si la source n'a pas bougé, Text
+    // redevient le texte brut du document riche — vues
+    // intactes, aucune unité Undo. Source modifiée en
+    // aperçu (édition de bloc, pose) : les chemins
+    // existants ont déjà converti le document en source,
+    // la sortie garde la sémantique source (STY-06).
+    private bool _apercuDepuisRiche;
+    private string? _sourceApercuEntree;
+
     // Correspondance bloc rendu ↔ source du dernier rendu de
     // l'aperçu (remplie par RendreApercu via MarkdownParser/MarkdownRenderer).
     private List<BlocSource> _blocsApercu = new();
@@ -2062,6 +2280,16 @@ public class RichTextBoxCustom : Control
             // deux fois (ici pendant le SetCurrentValue, puis
             // dans InnerBox_TextChanged).
             bool poseExterne = !c._isSyncing;
+            // Pose d'avant template : Text gagne sur un
+            // StyledText posé avant lui (ordre des poses,
+            // appliqué au premier OnApplyTemplate) et le cache
+            // StyledText suit le nouveau texte.
+            if (poseExterne && c._innerBox == null)
+            {
+                c._poseEnAttente = 0;
+                c._styledCache = null;
+                c._markdownCache = null;
+            }
             bool compteursFaits = c.SyncTextToInner();
             // Les compteurs viennent de Text : on les recalcule meme si
             // le template n'est pas encore applique (Text pose en
@@ -2191,6 +2419,656 @@ public class RichTextBoxCustom : Control
     private static object CoerceTextValue(DependencyObject d, object baseValue)
         => baseValue as string ?? string.Empty;
 
+    // Pose externe de StyledText (code, XAML, Binding) : le
+    // document est remplacé par le contenu décrit. Pose
+    // interne (forme canonique remontée sous _isSyncing) :
+    // l'appelant a déjà synchronisé, rien à faire.
+    private static void OnStyledTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not RichTextBoxCustom c) return;
+        if (c._isSyncing) return;
+        c.AppliquerStyledText(e.NewValue as string ?? string.Empty);
+    }
+
+    private void AppliquerStyledText(string valeur)
+    {
+        EntrerFenetrePose();
+        try { AppliquerStyledTextInterne(valeur); }
+        finally { SortirFenetrePose(); }
+    }
+
+    // Remplace le document par le contenu StyledText posé :
+    // même patron que SyncTextToInner (contenu remplacé en
+    // place sous BeginChange quand le document est le nôtre —
+    // une unité Undo, historique préservé ; instance remplacée
+    // quand le document est au consommateur ; pose initiale
+    // non enregistrée). Entrée tronquée à MaxPasteTextChars
+    // (frontière de paire de substitution) avant le parseur,
+    // qui ne lève jamais. Même contenu canonique que le
+    // document courant : aucun remplacement (l'historique
+    // survit, comme poser le même Text).
+    private void AppliquerStyledTextInterne(string valeur)
+    {
+        if (_innerBox == null)
+        {
+            // Avant le template (leçon v52) : la pose est
+            // gardée et appliquée au premier OnApplyTemplate.
+            _styledEnAttente = valeur;
+            _poseEnAttente = 1;
+            _styledCache = null;
+            _markdownCache = null;
+            return;
+        }
+        string tronquee = TronquerStyledText(valeur, MaxPasteTextChars);
+        StyledDocument modele = StyledTextParser.Parse(tronquee);
+        string canoniqueModele = StyledTextSerializer.Serialize(modele);
+        // Même canonique ET même modèle (push 234, jumeau
+        // STY-08) : la sérialisation StyledText dégrade les
+        // tableaux en texte seul (D2), donc un document
+        // tableau et sa dégradation partagent la même
+        // chaîne ; le court-circuit exige aussi des modèles
+        // égaux, normalisés symétriquement (push 235,
+        // STY-10 : ModelesEgauxNormalises).
+        // Porte chaîne canonique (push 236, STY-11) : la
+        // sérialisation est une fonction pure et
+        // déterministe du modèle (même modèle => même
+        // chaîne), donc des chaînes différentes prouvent
+        // des modèles différents — aucune construction ni
+        // lecture détachée n'est payée dans ce cas (le
+        // document de remplacement n'est construit
+        // qu'après la porte). Chaînes égales : la
+        // comparaison de modèles décide, en comparant le
+        // modèle vivant relu au modèle parsé — l'ancien
+        // code comparait à LireModele(Construire(modele)),
+        // c'est-à-dire à la normalisation du modèle parsé,
+        // puis normalisait encore des deux côtés ; sous la
+        // porte chaîne, les deux formes concluent pareil
+        // (la normalisation ne change que des champs que
+        // la sérialisation émet, et elle préserve la
+        // dégradation tableau/code de STY-08 des deux
+        // côtés).
+        if (string.Equals(LireStyledTextCanonique(), canoniqueModele,
+                StringComparison.Ordinal)
+            && StyledTextFlowDocument.ModelesEgauxNormalises(
+                StyledTextFlowDocument.LireModele(_innerBox.Document),
+                modele))
+        {
+            if (_editionEnCours)
+            {
+                _editionEnCours = false;
+                _editeurBloc = null;
+            }
+            AlignerValeurStyledText(canoniqueModele);
+            if (MarkdownPreview) RendreApercu();
+            return;
+        }
+        // Porte franchie (contenu différent) : le document
+        // de remplacement est construit maintenant, une
+        // seule fois (push 236, STY-11).
+        var nouveauDoc = new FlowDocument();
+        foreach (Block bloc in StyledTextFlowDocument.ConstruireBlocs(modele))
+            nouveauDoc.Blocks.Add(bloc);
+        if (nouveauDoc.Blocks.Count == 0)
+            nouveauDoc.Blocks.Add(new Paragraph());
+        string nouveauTexte = LireTexteDocument(nouveauDoc);
+        string ancienTexte = LireTexteInner();
+        bool texteChange = ancienTexte != nouveauTexte;
+        _positionRecherche = -1;
+        if (_editionEnCours)
+        {
+            _editionEnCours = false;
+            _editeurBloc = null;
+        }
+        _isSyncing = true;
+        try
+        {
+            if (nouveauTexte.Length > 50000)
+                PreparerBarrePourGrosDocument(_innerBox, texteEntrant: nouveauTexte);
+            DebutRemplacementPilote(_innerBox);
+            try
+            {
+                if (_documentInterne)
+                {
+                    FlowDocument document = _innerBox.Document;
+                    bool documentVierge =
+                        ancienTexte.TrimEnd('\r', '\n').Length == 0
+                        && !_innerBox.CanUndo && !_innerBox.CanRedo;
+                    bool poseInitiale = !_premiereSynchronisationFaite
+                        || documentVierge;
+                    bool undoAvant = _innerBox.IsUndoEnabled;
+                    if (poseInitiale) _innerBox.IsUndoEnabled = false;
+                    _innerBox.BeginChange();
+                    try
+                    {
+                        document.Blocks.Clear();
+                        var blocs = new List<Block>(nouveauDoc.Blocks);
+                        nouveauDoc.Blocks.Clear();
+                        foreach (Block bloc in blocs)
+                            document.Blocks.Add(bloc);
+                    }
+                    finally
+                    {
+                        _innerBox.EndChange();
+                        if (poseInitiale) _innerBox.IsUndoEnabled = undoAvant;
+                    }
+                    _innerBox.CaretPosition =
+                        document.ContentStart.GetInsertionPosition(LogicalDirection.Forward)
+                        ?? document.ContentStart;
+                }
+                else
+                {
+                    _innerBox.Document = nouveauDoc;
+                    _documentInterne = true;
+                }
+            }
+            finally
+            {
+                FinRemplacementPilote(_innerBox);
+            }
+            _documentTexteBrut = false;
+            _texteCache = nouveauTexte;
+            _styledCache = null;
+            _markdownCache = null;
+            _positionRecherche = -1;
+            ReconstruireCarteBords();
+            // SetCurrentValue : les Bindings Text/Document
+            // survivent et reçoivent le nouveau contenu.
+            if (texteChange) SetCurrentValue(TextProperty, nouveauTexte);
+        }
+        finally
+        {
+            _isSyncing = false;
+        }
+        SetCurrentValue(DocumentProperty, _innerBox.Document);
+        InvaliderCarteRecherche();
+        RefreshCounts();
+        RefreshWatermark();
+        if (MarkdownPreview) RendreApercu();
+        // La source liée reçoit la forme canonique relue du
+        // document posé (poser(relire) est stable).
+        AlignerValeurStyledText(LireStyledTextCanonique());
+        // Audit caches STY-06 (push 233) : la pose StyledText
+        // remplace le document mais ne remontait pas la vue
+        // Markdown aux consommateurs liés — le cache était
+        // invalidé (lecture CLR juste) mais la source TwoWay
+        // MarkdownText gardait l'ancienne valeur. Même
+        // remontée que la pose MarkdownText vers StyledText.
+        PousserMarkdownTextSiLie();
+        LeverTextChanged(texteChange: texteChange);
+    }
+
+    // Troncature d'entrée StyledText : MaxPasteTextChars
+    // caractères au plus, jamais au milieu d'une paire de
+    // substitution (un emoji coupé en deux deviendrait un
+    // caractère de remplacement).
+    private static string TronquerStyledText(string texte, int max)
+    {
+        if (max < 0) max = 0;
+        if (texte.Length <= max) return texte;
+        int n = max;
+        if (n > 0 && char.IsHighSurrogate(texte[n - 1])) n--;
+        return texte.Substring(0, n);
+    }
+
+    // Forme canonique StyledText du document courant, cachée
+    // dans _styledCache (invalidé à chaque mutation). Ne lève
+    // jamais : une lecture qui échoue rend "" plutôt que de
+    // casser un Binding ou un layout.
+    private string LireStyledTextCanonique()
+    {
+        if (_styledCache != null) return _styledCache;
+        string canonique;
+        try
+        {
+            FlowDocument? doc = _innerBox?.Document ?? Document;
+            if (doc != null)
+            {
+                canonique = StyledTextSerializer.Serialize(
+                    StyledTextFlowDocument.LireModele(doc));
+            }
+            else if (_poseEnAttente == 2 && _markdownEnAttente != null)
+            {
+                // Audit caches STY-06 (push 233) : la dernière
+                // pose d'avant template est MarkdownText — la
+                // vue StyledText se calcule depuis elle (même
+                // conversion que la lecture Markdown), pas
+                // depuis un StyledText posé avant elle.
+                canonique = StyledTextSerializer.Serialize(
+                    StyledTextFlowDocument.LireModele(
+                        MarkdownRenderer.Render(MarkdownParser.Parse(
+                            TronquerStyledText(_markdownEnAttente, MaxPasteTextChars)))));
+            }
+            else if (_styledEnAttente != null)
+            {
+                canonique = StyledTextSerializer.Serialize(
+                    StyledTextParser.Parse(
+                        TronquerStyledText(_styledEnAttente, MaxPasteTextChars)));
+            }
+            else
+            {
+                // Avant le template, sans document : la vue
+                // stylée du texte posé (un paragraphe brut).
+                string texte = Text ?? string.Empty;
+                var modele = new StyledDocument();
+                if (texte.Length > 0)
+                {
+                    var paragraphe = new StyledParagraphe();
+                    paragraphe.Inlines.Add(new StyledRun(texte, new StyledStyle()));
+                    modele.Blocs.Add(paragraphe);
+                }
+                canonique = StyledTextSerializer.Serialize(modele);
+            }
+        }
+        catch (Exception)
+        {
+            canonique = string.Empty;
+        }
+        _styledCache = canonique;
+        return canonique;
+    }
+
+    // Pose la forme canonique dans la DP sans détruire un
+    // Binding (SetCurrentValue sous _isSyncing : le callback
+    // voit une pose interne et ne réapplique rien).
+    private void AlignerValeurStyledText(string canonique)
+    {
+        if (string.Equals(canonique, (string)GetValue(StyledTextProperty),
+                StringComparison.Ordinal))
+            return;
+        bool avant = _isSyncing;
+        _isSyncing = true;
+        try { SetCurrentValue(StyledTextProperty, canonique); }
+        finally { _isSyncing = avant; }
+    }
+
+    // Remontée StyledText après une mutation du document :
+    // seulement quand un Binding observe la propriété (sans
+    // Binding, la lecture CLR recalcule à la demande — la
+    // sérialisation O(n) n'est pas payée à chaque frappe).
+    private void PousserStyledTextSiLie()
+    {
+        if (_innerBox == null) return;
+        if (BindingOperations.GetBindingExpressionBase(this, StyledTextProperty) == null)
+            return;
+        AlignerValeurStyledText(LireStyledTextCanonique());
+    }
+
+    // Pose externe de MarkdownText (code, XAML, Binding) : le
+    // document est remplacé par le Markdown décrit. Pose
+    // interne (forme canonique remontée sous _isSyncing) :
+    // l'appelant a déjà synchronisé, rien à faire.
+    private static void OnMarkdownTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not RichTextBoxCustom c) return;
+        if (c._isSyncing) return;
+        c.AppliquerMarkdownText(e.NewValue as string ?? string.Empty);
+    }
+
+    private void AppliquerMarkdownText(string valeur)
+    {
+        EntrerFenetrePose();
+        try { AppliquerMarkdownTextInterne(valeur); }
+        finally { SortirFenetrePose(); }
+    }
+
+    // Remplace le document par le Markdown posé : même patron
+    // que AppliquerStyledTextInterne (contenu remplacé en
+    // place sous BeginChange — une unité Undo, historique
+    // préservé ; pose initiale non enregistrée). En mode
+    // aperçu Markdown, la source (Text) est remplacée et
+    // l'aperçu re-rendu : une seule vérité. Même contenu
+    // canonique que le document courant : aucun remplacement
+    // (l'historique survit). Entrée tronquée à
+    // MaxPasteTextChars avant le parseur, qui ne lève jamais.
+    private void AppliquerMarkdownTextInterne(string valeur)
+    {
+        if (_innerBox == null)
+        {
+            // Avant le template (leçon v52) : la pose est
+            // gardée et appliquée au premier OnApplyTemplate.
+            _markdownEnAttente = valeur;
+            _poseEnAttente = 2;
+            _markdownCache = null;
+            // Audit caches STY-06 (push 233) : sans cette
+            // invalidation, une lecture StyledText d'avant
+            // template déjà cachée (repli sur Text) survivait
+            // à la pose MarkdownText et servait l'ancienne vue.
+            _styledCache = null;
+            return;
+        }
+        string tronquee = TronquerStyledText(valeur, MaxPasteTextChars);
+        if (MarkdownPreview)
+        {
+            AppliquerMarkdownSource(tronquee);
+            return;
+        }
+        FlowDocument nouveauDoc;
+        StyledDocument modeleNouveau;
+        string canoniqueModele;
+        try
+        {
+            nouveauDoc = MarkdownRenderer.Render(MarkdownParser.Parse(tronquee));
+            modeleNouveau = StyledTextFlowDocument.LireModele(nouveauDoc);
+            canoniqueModele = MarkdownSerializer.Serialize(modeleNouveau);
+        }
+        catch (Exception)
+        {
+            // Le parseur et le rendu ne lèvent pas sur une
+            // entrée string ; repli défensif : document vide.
+            nouveauDoc = new FlowDocument();
+            modeleNouveau = new StyledDocument();
+            canoniqueModele = string.Empty;
+        }
+        if (nouveauDoc.Blocks.Count == 0)
+            nouveauDoc.Blocks.Add(new Paragraph());
+        // Même canonique ET même modèle (push 234, STY-08) :
+        // la sérialisation Markdown est perteuse (code de
+        // cellule dégradé en texte échappé, styles non
+        // exprimables), donc une chaîne égale ne prouve pas
+        // un document égal — au journal 268, la repose de la
+        // forme dégradée laissait le Run code de la première
+        // pose dans le document. Le court-circuit exige les
+        // deux égalités ; modèles relus des deux côtés par
+        // LireModele et normalisés symétriquement (push
+        // 235, STY-10 : ModelesEgauxNormalises — la lecture
+        // du document vivant hébergé, après Undo/Redo
+        // natifs, ne normalisait pas comme celle du
+        // document détaché de la pose).
+        if (string.Equals(LireMarkdownTextCanonique(), canoniqueModele,
+                StringComparison.Ordinal)
+            && StyledTextFlowDocument.ModelesEgauxNormalises(
+                StyledTextFlowDocument.LireModele(_innerBox.Document),
+                modeleNouveau))
+        {
+            if (_editionEnCours)
+            {
+                _editionEnCours = false;
+                _editeurBloc = null;
+            }
+            AlignerValeurMarkdownText(canoniqueModele);
+            return;
+        }
+        string nouveauTexte = LireTexteDocument(nouveauDoc);
+        string ancienTexte = LireTexteInner();
+        bool texteChange = ancienTexte != nouveauTexte;
+        _positionRecherche = -1;
+        if (_editionEnCours)
+        {
+            _editionEnCours = false;
+            _editeurBloc = null;
+        }
+        _isSyncing = true;
+        try
+        {
+            if (nouveauTexte.Length > 50000)
+                PreparerBarrePourGrosDocument(_innerBox, texteEntrant: nouveauTexte);
+            DebutRemplacementPilote(_innerBox);
+            try
+            {
+                if (_documentInterne)
+                {
+                    FlowDocument document = _innerBox.Document;
+                    bool documentVierge =
+                        ancienTexte.TrimEnd('\r', '\n').Length == 0
+                        && !_innerBox.CanUndo && !_innerBox.CanRedo;
+                    bool poseInitiale = !_premiereSynchronisationFaite
+                        || documentVierge;
+                    bool undoAvant = _innerBox.IsUndoEnabled;
+                    if (poseInitiale) _innerBox.IsUndoEnabled = false;
+                    _innerBox.BeginChange();
+                    try
+                    {
+                        document.Blocks.Clear();
+                        var blocs = new List<Block>(nouveauDoc.Blocks);
+                        nouveauDoc.Blocks.Clear();
+                        foreach (Block bloc in blocs)
+                            document.Blocks.Add(bloc);
+                    }
+                    finally
+                    {
+                        _innerBox.EndChange();
+                        if (poseInitiale) _innerBox.IsUndoEnabled = undoAvant;
+                    }
+                    _innerBox.CaretPosition =
+                        document.ContentStart.GetInsertionPosition(LogicalDirection.Forward)
+                        ?? document.ContentStart;
+                }
+                else
+                {
+                    _innerBox.Document = nouveauDoc;
+                    _documentInterne = true;
+                }
+            }
+            finally
+            {
+                FinRemplacementPilote(_innerBox);
+            }
+            _documentTexteBrut = false;
+            _texteCache = nouveauTexte;
+            _styledCache = null;
+            _markdownCache = null;
+            _positionRecherche = -1;
+            ReconstruireCarteBords();
+            if (texteChange) SetCurrentValue(TextProperty, nouveauTexte);
+        }
+        finally
+        {
+            _isSyncing = false;
+        }
+        SetCurrentValue(DocumentProperty, _innerBox.Document);
+        InvaliderCarteRecherche();
+        RefreshCounts();
+        RefreshWatermark();
+        AlignerValeurMarkdownText(LireMarkdownTextCanonique());
+        PousserStyledTextSiLie();
+        LeverTextChanged(texteChange: texteChange);
+    }
+
+    // Branche aperçu : MarkdownText est la source. Même
+    // contenu canonique que la source courante : la source
+    // n'est pas touchée (aucune unité Undo), l'aperçu est
+    // re-rendu. Sinon la source est remplacée en place (une
+    // unité Undo dans l'éditeur source, comme une pose de
+    // Text) et l'aperçu suit.
+    private void AppliquerMarkdownSource(string tronquee)
+    {
+        if (_innerBox == null) return;
+        string sourceActuelle = Text ?? string.Empty;
+        if (string.Equals(
+                CanoniqueMarkdownDepuisSource(tronquee),
+                CanoniqueMarkdownDepuisSource(sourceActuelle),
+                StringComparison.Ordinal))
+        {
+            if (_editionEnCours)
+            {
+                _editionEnCours = false;
+                _editeurBloc = null;
+            }
+            AlignerValeurMarkdownText(sourceActuelle);
+            RendreApercu();
+            return;
+        }
+        string ancienTexte = LireTexteInner();
+        bool texteChange = ancienTexte != tronquee;
+        _positionRecherche = -1;
+        if (_editionEnCours)
+        {
+            _editionEnCours = false;
+            _editeurBloc = null;
+        }
+        _isSyncing = true;
+        try
+        {
+            if (tronquee.Length > 50000)
+                PreparerBarrePourGrosDocument(_innerBox, texteEntrant: tronquee);
+            DebutRemplacementPilote(_innerBox);
+            try
+            {
+                if (_documentInterne)
+                {
+                    FlowDocument document = _innerBox.Document;
+                    bool documentVierge =
+                        ancienTexte.TrimEnd('\r', '\n').Length == 0
+                        && !_innerBox.CanUndo && !_innerBox.CanRedo;
+                    bool poseInitiale = !_premiereSynchronisationFaite
+                        || documentVierge;
+                    bool undoAvant = _innerBox.IsUndoEnabled;
+                    if (poseInitiale) _innerBox.IsUndoEnabled = false;
+                    _innerBox.BeginChange();
+                    try
+                    {
+                        document.Blocks.Clear();
+                        document.Blocks.Add(new Paragraph(new Run(tronquee)));
+                    }
+                    finally
+                    {
+                        _innerBox.EndChange();
+                        if (poseInitiale) _innerBox.IsUndoEnabled = undoAvant;
+                    }
+                    _innerBox.CaretPosition =
+                        document.ContentStart.GetInsertionPosition(LogicalDirection.Forward)
+                        ?? document.ContentStart;
+                }
+                else
+                {
+                    _innerBox.Document = new FlowDocument(new Paragraph(new Run(tronquee)));
+                    _documentInterne = true;
+                }
+            }
+            finally
+            {
+                FinRemplacementPilote(_innerBox);
+            }
+            _documentTexteBrut = true;
+            _texteCache = tronquee;
+            _styledCache = null;
+            _markdownCache = null;
+            _positionRecherche = -1;
+            ReconstruireCarteBords();
+            if (texteChange) SetCurrentValue(TextProperty, tronquee);
+        }
+        finally
+        {
+            _isSyncing = false;
+        }
+        SetCurrentValue(DocumentProperty, _innerBox.Document);
+        InvaliderCarteRecherche();
+        RefreshCounts();
+        RefreshWatermark();
+        RendreApercu();
+        AlignerValeurMarkdownText(tronquee);
+        PousserStyledTextSiLie();
+        LeverTextChanged(texteChange: texteChange);
+    }
+
+    // Forme canonique Markdown d'une source (parse -> rendu
+    // -> lecture -> sérialisation) : la comparaison de
+    // contenu de la branche aperçu. Ne lève jamais.
+    private static string CanoniqueMarkdownDepuisSource(string source)
+    {
+        try
+        {
+            return MarkdownSerializer.Serialize(
+                StyledTextFlowDocument.LireModele(
+                    MarkdownRenderer.Render(MarkdownParser.Parse(source))));
+        }
+        catch (Exception)
+        {
+            return string.Empty;
+        }
+    }
+
+    // Forme canonique MarkdownText du document courant,
+    // cachée dans _markdownCache (invalidé à chaque
+    // mutation). En mode aperçu, c'est la source courante
+    // (Text). Ne lève jamais.
+    private string LireMarkdownTextCanonique()
+    {
+        if (_markdownCache != null) return _markdownCache;
+        string canonique;
+        try
+        {
+            if (MarkdownPreview && _innerBox != null)
+            {
+                canonique = Text ?? string.Empty;
+            }
+            else
+            {
+                FlowDocument? doc = _innerBox?.Document ?? Document;
+                if (doc != null)
+                {
+                    canonique = MarkdownSerializer.Serialize(
+                        StyledTextFlowDocument.LireModele(doc));
+                }
+                else if (_poseEnAttente == 1 && _styledEnAttente != null)
+                {
+                    // Audit caches STY-06 (push 233) : la
+                    // dernière pose d'avant template est
+                    // StyledText — elle gagne sur un
+                    // MarkdownText posé avant elle (ordre des
+                    // poses, comme OnApplyTemplate).
+                    canonique = MarkdownSerializer.Serialize(
+                        StyledTextParser.Parse(
+                            TronquerStyledText(_styledEnAttente, MaxPasteTextChars)));
+                }
+                else if (_markdownEnAttente != null)
+                {
+                    canonique = CanoniqueMarkdownDepuisSource(
+                        TronquerStyledText(_markdownEnAttente, MaxPasteTextChars));
+                }
+                else if (_styledEnAttente != null)
+                {
+                    canonique = MarkdownSerializer.Serialize(
+                        StyledTextParser.Parse(
+                            TronquerStyledText(_styledEnAttente, MaxPasteTextChars)));
+                }
+                else
+                {
+                    // Avant le template, sans document : la vue
+                    // Markdown du texte posé (un paragraphe brut).
+                    string texte = Text ?? string.Empty;
+                    var modele = new StyledDocument();
+                    if (texte.Length > 0)
+                    {
+                        var paragraphe = new StyledParagraphe();
+                        paragraphe.Inlines.Add(new StyledRun(texte, new StyledStyle()));
+                        modele.Blocs.Add(paragraphe);
+                    }
+                    canonique = MarkdownSerializer.Serialize(modele);
+                }
+            }
+        }
+        catch (Exception)
+        {
+            canonique = string.Empty;
+        }
+        _markdownCache = canonique;
+        return canonique;
+    }
+
+    // Pose la forme canonique dans la DP sans détruire un
+    // Binding (SetCurrentValue sous _isSyncing).
+    private void AlignerValeurMarkdownText(string canonique)
+    {
+        if (string.Equals(canonique, (string)GetValue(MarkdownTextProperty),
+                StringComparison.Ordinal))
+            return;
+        bool avant = _isSyncing;
+        _isSyncing = true;
+        try { SetCurrentValue(MarkdownTextProperty, canonique); }
+        finally { _isSyncing = avant; }
+    }
+
+    // Remontée MarkdownText après une mutation du document :
+    // seulement quand un Binding observe la propriété.
+    private void PousserMarkdownTextSiLie()
+    {
+        if (_innerBox == null) return;
+        if (BindingOperations.GetBindingExpressionBase(this, MarkdownTextProperty) == null)
+            return;
+        AlignerValeurMarkdownText(LireMarkdownTextCanonique());
+    }
+
     private static void OnSearchTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         // Le texte recherché a changé : la prochaine recherche repart
@@ -2216,6 +3094,20 @@ public class RichTextBoxCustom : Control
     private static void OnDocumentChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not RichTextBoxCustom c) return;
+        // Pose d'avant template : Document gagne sur un
+        // StyledText/MarkdownText posé avant lui (ordre des
+        // poses).
+        if (!c._isSyncing && c._innerBox == null)
+        {
+            c._poseEnAttente = 0;
+            // Audit caches STY-06 (push 233) : Document gagne
+            // sur une pose StyledText/MarkdownText d'avant
+            // template, mais les caches remplis depuis la pose
+            // perdante n'étaient pas invalidés — la lecture
+            // servait la vue de la pose perdante.
+            c._styledCache = null;
+            c._markdownCache = null;
+        }
         if (e.NewValue is not FlowDocument doc)
         {
             // Document mis a null : effacement (TXT-07 R).
@@ -2423,6 +3315,8 @@ public class RichTextBoxCustom : Control
             // était posé avant l'assignation et restait faux si elle
             // levait.
             _texteCache = doc != null || effacement ? nouveauTexte : null;
+            _styledCache = null;
+            _markdownCache = null;
             ReconstruireCarteBords();
             texteChange = Text != nouveauTexte;
             // SetCurrentValue : Text est TwoWay par défaut, un SetValue
@@ -2460,6 +3354,8 @@ public class RichTextBoxCustom : Control
         RefreshCounts();
         RefreshWatermark();
         if (MarkdownPreview) RendreApercu();
+        PousserStyledTextSiLie();
+        PousserMarkdownTextSiLie();
         if (texteChange) LeverTextChanged();
         else if (documentRemplace) LeverTextChanged(texteChange: false);
         if (_innerBox != null) PiegeMax04Noter(_innerBox, "finCallbackDocument");
@@ -2686,13 +3582,122 @@ public class RichTextBoxCustom : Control
 
     // Texte brut d'un document (meme lecture que LireTexteInner,
     // pour un document pas encore pose dans le champ interne).
+    // Forme brute (lot correctif STY-07, journal 262) : deux
+    // paragraphes sont joints par une ligne vide (\r\n\r\n),
+    // comme le texte pose par Text (« a\r\n\r\nb ») — TextRange
+    // ne met qu'un \r\n par fin de paragraphe, donc le meme
+    // texte brut donne par Text, StyledText ou Document
+    // rendait deux Text differents (28 vs 26 caracteres) et
+    // des compteurs differents selon le chemin de pose. La
+    // marche ci-dessous produit la forme brute : fin de
+    // paragraphe = \r\n\r\n, LineBreak = \r\n, autres bords
+    // triviaux = 0 ; le bord final est retire comme avant.
+    // Element non trivial (liste, tableau, embarque...) :
+    // repli sur la lecture TextRange historique, inchangee
+    // pour ces documents. Les compteurs suivent Text
+    // (RefreshCounts), donc la meme source partout.
     private static string LireTexteDocument(FlowDocument? doc)
     {
         if (doc == null) return string.Empty;
+        string? brut = LireTexteBrut(doc);
+        if (brut != null) return brut;
         string t = new TextRange(doc.ContentStart, doc.ContentEnd).Text;
         if (t.EndsWith("\r\n", StringComparison.Ordinal)) return t[..^2];
         if (t.EndsWith("\n", StringComparison.Ordinal)) return t[..^1];
         return t;
+    }
+
+    // Marche des symboles produisant la forme brute de
+    // LireTexteDocument ; null si un element non trivial est
+    // rencontre (l'appelant replie sur TextRange) ou si le
+    // plafond de pas est depasse.
+    private static string? LireTexteBrut(FlowDocument doc)
+    {
+        var sb = new StringBuilder();
+        TextPointer pointeur = doc.ContentStart;
+        const int PlafondPas = 4_000_000;
+        for (int pas = 0; pas < PlafondPas; pas++)
+        {
+            TextPointerContext contexte =
+                pointeur.GetPointerContext(LogicalDirection.Forward);
+            if (contexte == TextPointerContext.None)
+            {
+                string t = sb.ToString();
+                if (t.EndsWith("\r\n\r\n", StringComparison.Ordinal)) return t[..^4];
+                if (t.EndsWith("\r\n", StringComparison.Ordinal)) return t[..^2];
+                return t;
+            }
+            if (contexte == TextPointerContext.Text)
+            {
+                string run = pointeur.GetTextInRun(LogicalDirection.Forward);
+                if (run.Length == 0) return null;
+                sb.Append(run);
+            }
+            else
+            {
+                if (ContexteNonTrivial(pointeur, contexte, LogicalDirection.Forward))
+                    return null;
+                int bord = CharsContexteAvant(pointeur, contexte);
+                if (bord == 4) sb.Append("\r\n\r\n");
+                else if (bord == 2) sb.Append("\r\n");
+            }
+            TextPointer? suivant =
+                pointeur.GetNextContextPosition(LogicalDirection.Forward);
+            if (suivant == null) return null;
+            pointeur = suivant;
+        }
+        return null;
+    }
+
+    // Texte brut entre deux pointeurs (fenetres de controle et
+    // segment ajoute du splice) : meme production que
+    // LireTexteBrut, bornee a [debut, fin). Null si la marche
+    // sort des bornes ou rencontre un element non trivial.
+    private static string? LireTexteBrutEntre(TextPointer debut, TextPointer fin)
+    {
+        var sb = new StringBuilder();
+        TextPointer pointeur = debut;
+        const int PlafondPas = 1_000_000;
+        for (int pas = 0; pas < PlafondPas; pas++)
+        {
+            if (pointeur.CompareTo(fin) >= 0) return sb.ToString();
+            TextPointerContext contexte =
+                pointeur.GetPointerContext(LogicalDirection.Forward);
+            if (contexte == TextPointerContext.None) return null;
+            if (contexte == TextPointerContext.Text)
+            {
+                string run = pointeur.GetTextInRun(LogicalDirection.Forward);
+                if (run.Length == 0) return null;
+                TextPointer? suivantRun =
+                    pointeur.GetNextContextPosition(LogicalDirection.Forward);
+                if (suivantRun == null) return null;
+                if (suivantRun.CompareTo(fin) <= 0)
+                {
+                    sb.Append(run);
+                    pointeur = suivantRun;
+                }
+                else
+                {
+                    int symboles = pointeur.GetOffsetToPosition(fin);
+                    if (symboles < 0 || symboles > run.Length) return null;
+                    sb.Append(run.AsSpan(0, symboles));
+                    return sb.ToString();
+                }
+            }
+            else
+            {
+                if (ContexteNonTrivial(pointeur, contexte, LogicalDirection.Forward))
+                    return null;
+                TextPointer? suivant =
+                    pointeur.GetNextContextPosition(LogicalDirection.Forward);
+                if (suivant == null || suivant.CompareTo(fin) > 0) return null;
+                int bord = CharsContexteAvant(pointeur, contexte);
+                if (bord == 4) sb.Append("\r\n\r\n");
+                else if (bord == 2) sb.Append("\r\n");
+                pointeur = suivant;
+            }
+        }
+        return null;
     }
 
     // Splice vérifié du cache de texte : après un changement
@@ -2705,7 +3710,8 @@ public class RichTextBoxCustom : Control
     // vérifié borne les offsets. Le splice est interdit dès que
     // le document contient un élément dont GetTextInternal
     // produit des caractères hors du modèle
-    // Paragraph-end/LineBreak = 2 (marqueurs de liste, \t de
+    // Paragraph-end = 4 / LineBreak = 2 en forme brute
+    // (marqueurs de liste, \t de
     // cellule, éléments embarqués, BlockUIContainer,
     // AnchoredBlock, AccessText) : la carte tombe alors et la
     // lecture complète prend le relais. Deux fenêtres de
@@ -2744,9 +3750,18 @@ public class RichTextBoxCustom : Control
         // carte incohérents : repli lecture complète, comme avant.
         int caracteresDoc = CharsAvantSymboles(_totalSymbolesCache);
         int suffixeRetire = caracteresDoc - ancien.Length;
-        if (suffixeRetire < 0 || suffixeRetire > 2) return false;
-        string ancienDoc = suffixeRetire == 0 ? ancien
-            : ancien + (suffixeRetire == 2 ? "\r\n" : "\n");
+        // Forme brute (STY-07) : la fin de paragraphe finale
+        // vaut 4 caractères (\r\n\r\n) en espace document.
+        if (suffixeRetire < 0 || suffixeRetire > 4) return false;
+        string ancienDoc = suffixeRetire switch
+        {
+            0 => ancien,
+            4 => ancien + "\r\n\r\n",
+            2 => ancien + "\r\n",
+            1 => ancien + "\n",
+            _ => string.Empty,
+        };
+        if (ancienDoc.Length == 0 && ancien.Length > 0) return false;
         if (changement.Offset < 0 || changement.Offset > _totalSymbolesCache
             || changement.RemovedLength < 0
             || changement.Offset + changement.RemovedLength > _totalSymbolesCache
@@ -2754,18 +3769,47 @@ public class RichTextBoxCustom : Control
             return false;
 
         int debutChars = CharsAvantSymboles(changement.Offset);
-        TextPointer? debut = PointerPourSymboles(doc, changement.Offset);
+        TextPointer? debut = PointerPourSymboles(doc, changement);
         if (debut == null) return false;
+        // Vérification d'offset du pointeur de début (lot
+        // correctif TXT-07, journal 263) : l'ancre du splice
+        // précédent est un TextPointer vivant — une insertion
+        // exactement à sa position le déplace selon sa
+        // gravité, et les fenêtres de contrôle ne rattrapent
+        // pas un début décalé quand le texte est homogène
+        // (500 « x » : toute fenêtre de 64 « x » concorde).
+        // Le segment relu partait alors un symbole trop loin
+        // (le bord de fin de paragraphe relu comme segment
+        // ajouté) et le cache gagnait un retour de ligne
+        // fantôme (500 Redo : longueur 502). GetOffsetToPosition
+        // est en O(log n) (arbre splay du TextContainer) :
+        // tout début qui ne tombe pas exactement sur
+        // l'offset du changement fait échouer le splice
+        // (repli lecture complète, toujours correct).
+        if (doc.ContentStart.GetOffsetToPosition(debut) != changement.Offset)
+            return false;
         TextPointer? fin = debut.GetPositionAtOffset(
             changement.AddedLength, LogicalDirection.Forward);
         if (fin == null) return false;
-        string ajoute = new TextRange(debut, fin).Text;
+        // Segment ajouté relu en forme brute (STY-07) : un
+        // TextRange rendrait un seul \r\n par fin de
+        // paragraphe, incohérent avec le cache.
+        string? ajouteBrut = LireTexteBrutEntre(debut, fin);
+        if (ajouteBrut == null) return false;
+        string ajoute = ajouteBrut;
 
         // Bords du segment ajouté : marche bornée au segment ;
         // tout élément non trivial fait échouer le splice.
         if (!MarcherSegmentAjoute(debut, changement.AddedLength,
                 out List<(int Symbole, int Delta)> bordsAjoutes))
             return false;
+        // Cohérence segment relu / bords marches : la longueur
+        // du segment relu doit égaler symboles ajoutés +
+        // deltas de ses bords (même marche, deux lectures —
+        // un désaccord nomme un début faux).
+        int ajoutesAttendus = changement.AddedLength;
+        foreach ((int _, int deltaBord) in bordsAjoutes) ajoutesAttendus += deltaBord;
+        if (ajoute.Length != ajoutesAttendus) return false;
 
         int supprimes = changement.RemovedLength
             + SommeDeltasBords(changement.Offset,
@@ -2781,7 +3825,8 @@ public class RichTextBoxCustom : Control
         {
             TextPointer? debutFenetre = ReculerChars(debut, kAvant, out int recule);
             if (debutFenetre == null || recule != kAvant) return false;
-            string fenetre = new TextRange(debutFenetre, debut).Text;
+            string? fenetre = LireTexteBrutEntre(debutFenetre, debut);
+            if (fenetre == null) return false;
             if (!ancienDoc.AsSpan(debutChars - kAvant, kAvant).SequenceEqual(fenetre))
                 return false;
         }
@@ -2792,8 +3837,8 @@ public class RichTextBoxCustom : Control
         if (finFenetre == null) return false;
         if (avance > 0)
         {
-            string fenetre = new TextRange(fin, finFenetre).Text;
-            if (fenetre.Length != avance) return false;
+            string? fenetre = LireTexteBrutEntre(fin, finFenetre);
+            if (fenetre == null || fenetre.Length != avance) return false;
             if (debutChars + supprimes + avance > ancienDoc.Length) return false;
             if (!ancienDoc.AsSpan(debutChars + supprimes, avance).SequenceEqual(fenetre))
                 return false;
@@ -2805,14 +3850,24 @@ public class RichTextBoxCustom : Control
         if (texteDoc.Length != totalChars) return false;
         // Retour à l'espace cache : même retrait du retour
         // final que LireTexteDocument.
-        texte = texteDoc.EndsWith("\r\n", StringComparison.Ordinal)
-            ? texteDoc[..^2]
-            : texteDoc.EndsWith("\n", StringComparison.Ordinal)
-                ? texteDoc[..^1]
-                : texteDoc;
+        texte = texteDoc.EndsWith("\r\n\r\n", StringComparison.Ordinal)
+            ? texteDoc[..^4]
+            : texteDoc.EndsWith("\r\n", StringComparison.Ordinal)
+                ? texteDoc[..^2]
+                : texteDoc.EndsWith("\n", StringComparison.Ordinal)
+                    ? texteDoc[..^1]
+                    : texteDoc;
         MettreAJourCarteBords(changement, bordsAjoutes);
         _texteCache = texte;
-        _ancreSplice = fin;
+        // Ancre à gravité arrière (lot correctif TXT-07,
+        // journal 263) : une insertion exactement à la
+        // position de l'ancre (frappe/Redo séquentiels en fin
+        // de document) ne la déplace pas — le prochain début
+        // calculé depuis l'ancre tombe avant le texte inséré,
+        // là où le changement le déclare. À gravité avant,
+        // l'ancre glissait après le texte inséré et le
+        // splice relisait le bord suivant comme segment.
+        _ancreSplice = fin.GetPositionAtOffset(0, LogicalDirection.Backward) ?? fin;
         _ancreSpliceSymboles = changement.Offset + changement.AddedLength;
         _ancreSpliceDoc = doc;
         // Offsets rendus en espace cache : les compteurs
@@ -2849,7 +3904,8 @@ public class RichTextBoxCustom : Control
     }
 
     // Élément dont GetTextInternal produit des caractères hors
-    // du modèle Paragraph-end/LineBreak = 2, autres bords = 0 :
+    // du modèle Paragraph-end = 4 / LineBreak = 2 (forme
+    // brute), autres bords = 0 :
     // marqueurs de liste (longueur variable), \t de fin de
     // cellule mono-paragraphe, espace d'élément embarqué,
     // \r\n de BlockUIContainer et d'AnchoredBlock, marqueur
@@ -2972,13 +4028,25 @@ public class RichTextBoxCustom : Control
 
     // Pointeur d'un offset symboles : depuis l'ancre du dernier
     // splice quand elle est dans le même document (frappe
-    // séquentielle quasi O(1)), sinon depuis ContentStart. Un
-    // pointeur faux est rattrapé par les fenêtres de contrôle.
-    private TextPointer? PointerPourSymboles(FlowDocument doc, int symboles)
+    // séquentielle quasi O(1)), sinon depuis ContentStart.
+    // L'offset de l'ancre est ajusté du changement courant :
+    // un changement strictement avant l'ancre la décale de
+    // (ajoutés - supprimés) ; un changement exactement à
+    // l'ancre ne la décale pas (gravité arrière). Le début
+    // obtenu est de toute façon vérifié par offset exact
+    // dans EssayerSpliceTexte (lot correctif TXT-07,
+    // journal 263) : les fenêtres de contrôle seules ne
+    // rattrapent pas un début décalé sur texte homogène.
+    private TextPointer? PointerPourSymboles(FlowDocument doc, TextChange changement)
     {
+        int symboles = changement.Offset;
         if (_ancreSplice != null && ReferenceEquals(_ancreSpliceDoc, doc))
         {
-            int delta = symboles - _ancreSpliceSymboles;
+            int ancreApres = _ancreSpliceSymboles
+                + (changement.Offset < _ancreSpliceSymboles
+                    ? changement.AddedLength - changement.RemovedLength
+                    : 0);
+            int delta = symboles - ancreApres;
             TextPointer? p = _ancreSplice.GetPositionAtOffset(
                 delta, delta >= 0 ? LogicalDirection.Forward : LogicalDirection.Backward);
             if (p != null) return p;
@@ -3087,13 +4155,16 @@ public class RichTextBoxCustom : Control
         return totalSymboles + decalage;
     }
 
-    // Caractères d'un contexte non-texte en marche avant :
-    // fin de paragraphe et LineBreak valent 2 (\r\n dans
-    // TextRange.Text), tout autre bord trivial vaut 0.
+    // Caractères d'un contexte non-texte en marche avant, en
+    // forme brute (lot correctif STY-07, journal 262) : fin
+    // de paragraphe vaut 4 (\r\n\r\n, ligne vide entre
+    // paragraphes), LineBreak vaut 2 (\r\n), tout autre bord
+    // trivial vaut 0. La carte des bords, le splice et
+    // LireTexteDocument comptent tous dans cette forme.
     private static int CharsContexteAvant(TextPointer pointeur, TextPointerContext contexte)
     {
         if (contexte == TextPointerContext.ElementEnd
-            && pointeur.Parent is Paragraph) return 2;
+            && pointeur.Parent is Paragraph) return 4;
         if (contexte == TextPointerContext.ElementStart
             && pointeur.GetAdjacentElement(LogicalDirection.Forward) is LineBreak) return 2;
         return 0;
@@ -3110,8 +4181,10 @@ public class RichTextBoxCustom : Control
     // les 2 caractères que ces symboles produisent.
     private static int CharsContexteArriere(TextPointer pointeur, TextPointerContext contexte)
     {
+        // Miroir de la marche avant en forme brute : fin de
+        // paragraphe franchie en arrière = 4 caractères.
         if (contexte == TextPointerContext.ElementEnd
-            && pointeur.GetAdjacentElement(LogicalDirection.Backward) is Paragraph) return 2;
+            && pointeur.GetAdjacentElement(LogicalDirection.Backward) is Paragraph) return 4;
         if (contexte == TextPointerContext.ElementStart
             && pointeur.GetAdjacentElement(LogicalDirection.Backward) is LineBreak) return 2;
         return 0;
@@ -3369,6 +4442,8 @@ public class RichTextBoxCustom : Control
             }
             _documentTexteBrut = true;
             _texteCache = texte;
+            _styledCache = null;
+            _markdownCache = null;
             _positionRecherche = -1;
             ReconstruireCarteBords();
         }
@@ -3390,6 +4465,8 @@ public class RichTextBoxCustom : Control
         RefreshWatermark();
         // En aperçu, le rendu suit Text.
         if (MarkdownPreview) RendreApercu();
+        PousserStyledTextSiLie();
+        PousserMarkdownTextSiLie();
         return true;
     }
 
@@ -3466,6 +4543,8 @@ public class RichTextBoxCustom : Control
             FinRemplacementPilote(_innerBox);
         }
         _texteCache = texte;
+        _styledCache = null;
+        _markdownCache = null;
         if (bordsAvant != null && prefixeAvant != null && symbolesInsertion >= 0)
         {
             for (int i = 0; i < bordsAvant.Count; i++)
@@ -3506,6 +4585,8 @@ public class RichTextBoxCustom : Control
         // — comptage complet, comme avant.
         if (editionAbandonnee) RefreshCounts();
         else AppliquerCompteursAjout(ancien, texte, suffixe);
+        PousserStyledTextSiLie();
+        PousserMarkdownTextSiLie();
         return true;
     }
 
@@ -3591,6 +4672,8 @@ public class RichTextBoxCustom : Control
                 // invalidée (les symboles ont bougé).
                 string? texteAvantSync = _texteCache;
                 _texteCache = null;
+                _styledCache = null;
+                _markdownCache = null;
                 InvaliderCarteBords();
                 // Mutation imbriquée (formatage inclus) : la
                 // carte de recherche et le cache pointeur P1
@@ -3640,6 +4723,8 @@ public class RichTextBoxCustom : Control
             // étrangère, jamais mutée en place (TXT-07).
             _documentInterne = false;
             _texteCache = null;
+            _styledCache = null;
+            _markdownCache = null;
             string relu = LireTexteInner();
             _isSyncing = true;
             try
@@ -3663,6 +4748,8 @@ public class RichTextBoxCustom : Control
             RefreshWatermark();
             RefreshBarreOutils();
             if (MarkdownPreview) RendreApercu();
+            PousserStyledTextSiLie();
+            PousserMarkdownTextSiLie();
             LeverTextChanged();
             return;
         }
@@ -3678,8 +4765,14 @@ public class RichTextBoxCustom : Control
         }
         if (!texteModifie)
         {
+            // Le texte ne bouge pas, la vue stylée si (gras,
+            // couleur...) : cache invalidé et remontée.
+            _styledCache = null;
+            _markdownCache = null;
             _positionRecherche = positionAvant;
             RefreshBarreOutils();
+            PousserStyledTextSiLie();
+            PousserMarkdownTextSiLie();
             LeverTextChanged(texteChange: false);
             return;
         }
@@ -3697,6 +4790,11 @@ public class RichTextBoxCustom : Control
             _editionEnCours = false;
             _editeurBloc = null;
         }
+        // Le document a muté (splice ou relecture, formatage
+        // par scission de Run inclus) : la vue stylée est à
+        // recalculer, remontée en fin de chemin.
+        _styledCache = null;
+        _markdownCache = null;
 
         string ancienTexte = Text ?? string.Empty;
         int anciensMots = WordCount;
@@ -3809,6 +4907,8 @@ public class RichTextBoxCustom : Control
         }
         RefreshBarreOutils();
         if (MarkdownPreview) RendreApercu();
+        PousserStyledTextSiLie();
+        PousserMarkdownTextSiLie();
         LeverTextChanged(texteChange: !formatageSeul);
     }
 
@@ -4213,6 +5313,78 @@ public class RichTextBoxCustom : Control
         // Bascule pendant l'édition d'un bloc : on confirme
         // l'édition d'abord, le travail tapé n'est pas perdu.
         if (_editionEnCours) TerminerEditionBloc(annuler: false);
+        // Le sens du cache MarkdownText change avec le mode
+        // (en aperçu : la source Text ; hors aperçu : la
+        // forme canonique du document) : sans invalidation,
+        // la bascule servait la valeur de l'autre mode —
+        // au retour en aperçu, la forme canonique périmée
+        // au lieu de la source (STY-16, journal 266). On
+        // invalide après la confirmation d'édition (la
+        // source confirmée est finale) et on remonte la
+        // valeur recalculée aux consommateurs liés.
+        _markdownCache = null;
+        // Conversion aperçu-depuis-riche (STY-25) : voir les
+        // champs _apercuDepuisRiche. À l'entrée, la source
+        // canonique du document riche remplace Text (sous
+        // _isSyncing : le champ interne garde le document
+        // riche, seul le DP Text porte la source, comme en
+        // mode aperçu ordinaire). À la sortie sans
+        // modification de source, Text redevient le texte
+        // brut du document riche.
+        if (MarkdownPreview && !_apercuDepuisRiche
+            && !_documentTexteBrut && _innerBox != null)
+        {
+            string source = MarkdownSerializer.Serialize(
+                StyledTextFlowDocument.LireModele(_innerBox.Document));
+            _sourceApercuEntree = source;
+            _apercuDepuisRiche = true;
+            // TXT-12 (push 240) : la conversion ne lève
+            // TextChanged que si la valeur Text change
+            // vraiment. Document riche dont la forme
+            // canonique égale le texte brut (ex. un
+            // paragraphe nu) : SetCurrentValue est un
+            // no-op, lever quand même comptait un
+            // changement fantôme (même précédent que la
+            // confirmation de bloc sans changement,
+            // TerminerEditionBloc). Source différente
+            // (tableau, styles) : la valeur Text change
+            // de représentation, une levée, comme une
+            // pose externe qui change la DP.
+            bool sourceChange = !string.Equals(
+                Text ?? string.Empty, source,
+                StringComparison.Ordinal);
+            _isSyncing = true;
+            try { SetCurrentValue(TextProperty, source); }
+            finally { _isSyncing = false; }
+            if (sourceChange) LeverTextChanged(texteChange: true);
+        }
+        else if (!MarkdownPreview && _apercuDepuisRiche)
+        {
+            bool sourceIntacte = string.Equals(
+                Text ?? string.Empty, _sourceApercuEntree,
+                StringComparison.Ordinal);
+            _apercuDepuisRiche = false;
+            _sourceApercuEntree = null;
+            if (sourceIntacte)
+            {
+                // TXT-12 (push 240) : symétrique de
+                // l'entrée — restauration du texte brut
+                // sans levée quand il égale déjà la source
+                // (aller-retour sans aucun changement de
+                // valeur : aucune levée CLR, contrat
+                // TXT-12). Brut différent de la source :
+                // la valeur Text change, une levée.
+                string texteBrut = LireTexteInner();
+                bool brutChange = !string.Equals(
+                    Text ?? string.Empty, texteBrut,
+                    StringComparison.Ordinal);
+                _isSyncing = true;
+                try { SetCurrentValue(TextProperty, texteBrut); }
+                finally { _isSyncing = false; }
+                if (brutChange) LeverTextChanged(texteChange: true);
+            }
+        }
+        PousserMarkdownTextSiLie();
         // Source et aperçu ne partagent pas les mêmes offsets de
         // recherche (la source porte les marqueurs Markdown, le
         // rendu non) : la position mémorisée repart de zéro.
@@ -5005,8 +6177,45 @@ public class RichTextBoxCustom : Control
     {
         if (doc == null) return false;
         if (doc.Blocks.Count > 200) return true;
+        // Bloc unique géant (push 234, STY-15) : un tableau
+        // de 20 000 cellules ne compte qu'un bloc et peut
+        // rester sous les 50 000 caractères (cellules d'un
+        // caractère), mais sa masse de formatage est celle
+        // de 20 000 paragraphes. Même seuil que les blocs
+        // (> 200), compté récursivement avec sortie dès le
+        // seuil : cellules, items de liste et sections
+        // compris.
+        int paragraphes = 0;
+        if (CompterParagraphesBlocs(doc.Blocks, ref paragraphes)) return true;
         long caracteres = 0;
         return CompterCaracteresBlocs(doc.Blocks, ref caracteres);
+    }
+
+    private static bool CompterParagraphesBlocs(BlockCollection blocs, ref int paragraphes)
+    {
+        foreach (Block bloc in blocs)
+        {
+            switch (bloc)
+            {
+                case Paragraph:
+                    if (++paragraphes > 200) return true;
+                    break;
+                case List liste:
+                    foreach (ListItem item in liste.ListItems)
+                        if (CompterParagraphesBlocs(item.Blocks, ref paragraphes)) return true;
+                    break;
+                case Table tableau:
+                    foreach (TableRowGroup groupe in tableau.RowGroups)
+                        foreach (TableRow ligne in groupe.Rows)
+                            foreach (TableCell cellule in ligne.Cells)
+                                if (CompterParagraphesBlocs(cellule.Blocks, ref paragraphes)) return true;
+                    break;
+                case Section section:
+                    if (CompterParagraphesBlocs(section.Blocks, ref paragraphes)) return true;
+                    break;
+            }
+        }
+        return false;
     }
 
     // Estimation bornée de la hauteur formatée, pour le
@@ -5351,12 +6560,65 @@ public class RichTextBoxCustom : Control
                 case Section section:
                     if (!EstimerHauteurMinBlocs(section.Blocks, ref hauteurMin, largeur)) return false;
                     break;
+                case Table tableau:
+                    if (!EstimerHauteurMinTableau(tableau, ref hauteurMin)) return false;
+                    break;
                 default:
                     return false;
             }
             if (!double.IsFinite(hauteurMin)) return false;
         }
         hauteurMin += margeBasPrecedente;
+        return double.IsFinite(hauteurMin);
+    }
+
+    // Borne inférieure de hauteur d'un tableau (push 234,
+    // STY-15) : sans elle, DebordementProuve rendait
+    // « estimation-non-fiable » sur tout document à
+    // tableau, la barre restait au transitoire restauré
+    // avant la passe froide, et un tableau géant payait
+    // le double formatage Auto à chaque rendu frais.
+    // Borne par rangée : le maximum, sur ses cellules, de
+    // (borne des blocs de la cellule + padding vertical
+    // de la cellule) — la hauteur réelle d'une rangée
+    // vaut au moins celle de chacune de ses cellules.
+    // Les paragraphes de cellule sont bornés à largeur
+    // infinie (une ligne par paragraphe, plus les sauts
+    // explicites) : aucune hypothèse sur les largeurs de
+    // colonne (étoile, fixe ou auto), la borne ne peut
+    // que sous-estimer. Bordures et CellSpacing ignorés
+    // (ils n'ajoutent que de la hauteur réelle). Padding
+    // négatif ou non fini, bloc imprévisible dans une
+    // cellule : non fiable, aucune preuve. Parcours
+    // borné : au-delà du plafond de cellules, la borne
+    // partielle accumulée reste une borne inférieure
+    // valide. Une preuve trop optimiste résiduelle est
+    // corrigée par l'auto-correction de surLayout, comme
+    // pour les paragraphes.
+    private static bool EstimerHauteurMinTableau(Table tableau, ref double hauteurMin)
+    {
+        const int PlafondCellules = 200_000;
+        int cellulesVues = 0;
+        foreach (TableRowGroup groupe in tableau.RowGroups)
+        {
+            foreach (TableRow ligne in groupe.Rows)
+            {
+                double borneRangee = 0;
+                foreach (TableCell cellule in ligne.Cells)
+                {
+                    if (++cellulesVues > PlafondCellules) return double.IsFinite(hauteurMin);
+                    Thickness pad = cellule.Padding;
+                    if (!double.IsFinite(pad.Top) || !double.IsFinite(pad.Bottom)
+                        || pad.Top < 0 || pad.Bottom < 0) return false;
+                    double borneCellule = 0;
+                    if (!EstimerHauteurMinBlocs(cellule.Blocks, ref borneCellule, 1e12))
+                        return false;
+                    borneRangee = Math.Max(borneRangee, borneCellule + pad.Top + pad.Bottom);
+                }
+                hauteurMin += borneRangee;
+                if (!double.IsFinite(hauteurMin)) return false;
+            }
+        }
         return double.IsFinite(hauteurMin);
     }
 
@@ -5673,9 +6935,15 @@ public class RichTextBoxCustom : Control
                 blocModele.SourceLength,
                 source.Substring(blocModele.SourceStart, blocModele.SourceLength)));
         }
-        // Gros rendu : barre Visible transitoire avant la
-        // première mesure (voir PreparerBarrePourGrosDocument).
-        if (modele.Blocks.Count > 200)
+        // Gros rendu : barre préparée avant la première
+        // mesure (voir PreparerBarrePourGrosDocument). Le
+        // critère porte sur le document rendu (push 234,
+        // STY-15) : un tableau géant ne compte qu'un bloc
+        // modèle, le compte de blocs manquait sa masse de
+        // formatage et l'aperçu payait le double formatage
+        // Auto (pleine largeur, puis largeur finale quand
+        // la barre apparaît).
+        if (DocumentEstGros(rendu))
             PreparerBarrePourGrosDocument(_previewBox, rendu);
         DebutRemplacementPilote(_previewBox);
         try
@@ -6350,6 +7618,17 @@ public class RichTextBoxCustom : Control
         RefreshCounts();
         RefreshWatermark();
         RendreApercu();
+        // Audit caches STY-06 (push 233) : quand la plage du
+        // bloc s'applique en place, SyncTextToInner voit le
+        // même texte et retourne sans remonter les vues —
+        // les caches sont invalidés par le handler imbriqué
+        // (lecture CLR juste) mais les sources TwoWay
+        // StyledText/MarkdownText gardaient l'ancienne
+        // valeur. Remontées idempotentes : sur le chemin de
+        // remplacement complet, SyncTextToInner les a déjà
+        // faites et Aligner ne repose rien.
+        PousserStyledTextSiLie();
+        PousserMarkdownTextSiLie();
         LeverTextChanged();
     }
 
@@ -7178,13 +8457,14 @@ public class RichTextBoxCustom : Control
         var texte = new StringBuilder();
         // Marche des symboles alignée sur GetTextInternal : chaque
         // symbole non-texte contribue exactement les caractères que
-        // TextRange.Text produit pour lui (marqueurs de liste, \t de
-        // cellule, \r\n de LineBreak/BlockUIContainer/AnchoredBlock,
-        // espace d'élément embarqué, marqueur AccessText), relus par
-        // un TextRange borné au symbole au lieu de recopier les
-        // règles à la main. La marche est itérative (aucune
-        // récursion sur la profondeur) et plafonnée : au-delà, la
-        // carte couvre le préfixe mappé.
+        // TextRange.Text produit pour lui (\t de cellule, \r\n de
+        // LineBreak/BlockUIContainer/AnchoredBlock, espace
+        // d'élément embarqué). La conversion passe par
+        // MarqueurSymbole : un TextRange borné au symbole suffit
+        // hors fins de paragraphe/LineBreak, dont la normalisation
+        // WPF écrase le segment à "" (voir MarqueurSymbole). La
+        // marche est itérative (aucune récursion sur la profondeur)
+        // et plafonnée : au-delà, la carte couvre le préfixe mappé.
         const int PlafondElements = 1_000_000;
         int elements = 0;
         TextPointer pointeur = boite.Document.ContentStart;
@@ -7208,7 +8488,7 @@ public class RichTextBoxCustom : Control
             }
             else
             {
-                string marqueur = new TextRange(pointeur, suivant).Text;
+                string marqueur = MarqueurSymbole(pointeur, suivant, contexte);
                 if (marqueur.Length > 0)
                 {
                     segments.Add(new SegmentTexte(pointeur, texte.Length, marqueur, 1));
@@ -7223,6 +8503,74 @@ public class RichTextBoxCustom : Control
         _carteTexteCache = texte.ToString();
         _carteSegmentsCache = segments;
         return (_carteTexteCache, segments);
+    }
+
+    // Marqueur plain-text d'un symbole non-texte. Un TextRange
+    // borné au symbole ne suffit pas : sa normalisation
+    // (CreateNormalizedTextSegment) écrase le segment des fins
+    // de paragraphe/LineBreak (début normalisé Forward >= fin
+    // normalisée Backward -> segment vide), donc aucun
+    // séparateur \t/\r\n n'entrait dans la carte et la fin
+    // d'une occurrence en fin de cellule/paragraphe retombait
+    // sur le Run suivant (sélection de cellule entière,
+    // Selection.Text = "chat\t"). Les fins
+    // Paragraph/BlockUIContainer/LineBreak sont donc
+    // converties directement, comme GetTextInternal
+    // (PlainConvertParagraphEnd) ; les symboles de structure
+    // de tableau (Table/TableRowGroup/TableRow/TableCell,
+    // débuts et fins) rendent "" directement, comme
+    // GetTextInternal les saute : relus par un TextRange
+    // borné au symbole, ils ne sont pas locaux — le
+    // constructeur passe par SelectPrivate ->
+    // BuildTableRange, qui normalise les bornes vers les
+    // cellules voisines et construit une sélection de
+    // cellules ; le .Text relu duplique alors le texte des
+    // cellules (segment marqueur Symboles=1 au texte long,
+    // occurrences trouvées dans du texte dupliqué, bornes
+    // écrasées par PointerVersIndex sur les arêtes du
+    // symbole). Les autres symboles gardent
+    // la relecture TextRange (espace d'élément embarqué,
+    // \r\n d'AnchoredBlock, "" structurel).
+    private static string MarqueurSymbole(
+        TextPointer pointeur, TextPointer suivant, TextPointerContext contexte)
+    {
+        if (contexte == TextPointerContext.ElementEnd)
+        {
+            if (pointeur.Parent is Paragraph paragraphe)
+                return SeparateurFinParagraphe(paragraphe, suivant);
+            if (pointeur.Parent is BlockUIContainer bloc)
+                return SeparateurFinParagraphe(bloc, suivant);
+            if (pointeur.Parent is LineBreak)
+                return "\r\n";
+            if (pointeur.Parent is Table or TableRowGroup or TableRow or TableCell)
+                return "";
+        }
+        else if (contexte == TextPointerContext.ElementStart)
+        {
+            if (pointeur.GetAdjacentElement(LogicalDirection.Forward)
+                is Table or TableRowGroup or TableRow or TableCell)
+                return "";
+        }
+        return new TextRange(pointeur, suivant).Text;
+    }
+
+    private static string SeparateurFinParagraphe(TextElement bloc, TextPointer apresFin)
+    {
+        // Premier bloc de sa collection et fin de cellule juste
+        // après : \t si une cellule suit, \r\n si la rangée
+        // finit (PlainConvertParagraphEnd).
+        if (apresFin.GetPointerContext(LogicalDirection.Forward) == TextPointerContext.ElementEnd
+            && apresFin.Parent is TableCell cellule
+            && cellule.Blocks.FirstBlock == bloc)
+        {
+            TextPointer? apresCellule =
+                apresFin.GetNextContextPosition(LogicalDirection.Forward);
+            return apresCellule != null
+                && apresCellule.GetPointerContext(LogicalDirection.Forward) == TextPointerContext.ElementStart
+                ? "\t"
+                : "\r\n";
+        }
+        return "\r\n";
     }
 
     /// <summary>
@@ -7272,11 +8620,21 @@ public class RichTextBoxCustom : Control
                     // début et l'index visé) et la carte n'a
                     // pas changé — avancer depuis lui coûte
                     // seulement le delta restant.
+                    // Le pointeur doit aussi être à l'intérieur
+                    // du segment (CompareTo) : un pointeur
+                    // résolu sur un segment marqueur précédent
+                    // (fin d'un \r\n de fin de rangée) porte
+                    // l'index du début du segment suivant tout
+                    // en étant avant son Debut de plusieurs
+                    // symboles structurels ; avancer en
+                    // symboles depuis lui tomberait dans la
+                    // structure du tableau, pas dans le texte.
                     resultat = _pointeurResolu != null
                         && _versionPointeurResolu == _carteVersion
                         && ReferenceEquals(_documentPointeurResolu, boite.Document)
                         && _indexPointeurResolu >= segment.IndexDebut
                         && _indexPointeurResolu <= index
+                        && _pointeurResolu.CompareTo(segment.Debut) >= 0
                         ? _pointeurResolu.GetPositionAtOffset(index - _indexPointeurResolu)
                         : segment.Debut.GetPositionAtOffset(delta);
                     indexResultat = index;
@@ -7639,6 +8997,8 @@ public class RichTextBoxCustom : Control
         // Nouvelle boîte interne possible : le cache de texte
         // repart de zéro (SyncTextToInner le réalimente).
         _texteCache = null;
+        _styledCache = null;
+        _markdownCache = null;
         InvaliderCarteBords();
         // État initial : le document et le texte posés en XAML/code
         // avant le chargement doivent remplir le champ interne.
@@ -7710,6 +9070,23 @@ public class RichTextBoxCustom : Control
             }
         }
         SyncTextToInner();
+        // Poses StyledText/MarkdownText d'avant template
+        // (v60) : appliquée seulement si c'était la dernière
+        // pose (Text ou Document posé après gagne) et avant
+        // l'établissement de la base — la pose initiale n'est
+        // pas une unité Undo, comme celle de Text.
+        if (_styledEnAttente != null)
+        {
+            string enAttente = _styledEnAttente;
+            _styledEnAttente = null;
+            if (_poseEnAttente == 1) AppliquerStyledText(enAttente);
+        }
+        if (_markdownEnAttente != null)
+        {
+            string enAttente = _markdownEnAttente;
+            _markdownEnAttente = null;
+            if (_poseEnAttente == 2) AppliquerMarkdownText(enAttente);
+        }
         // La base initiale est établie (TXT-07) : les poses
         // différentes suivantes sont des unités Undo.
         _premiereSynchronisationFaite = true;
@@ -9460,7 +10837,7 @@ public class RichTextBoxCustom : Control
                 // tout formatage, une seule unité
                 // d'annulation comme le collage natif.
                 e.CancelCommand();
-                cible.Selection.Text = secoursInstance;
+                InsererTextePlainAssaini(cible, secoursInstance);
                 return;
             }
             if (decision.KeepBitmap && payload.Bitmap != null
@@ -9559,7 +10936,7 @@ public class RichTextBoxCustom : Control
                     // pu s'insérer (Load RTF en échec des deux
                     // côtés) mais le compte réel pur tient
                     // dans le plafond : texte extrait du RTF.
-                    cible.Selection.Text = secoursRtf;
+                    InsererTextePlainAssaini(cible, secoursRtf);
                     insereManuel = LongueurTexteCible(cible)
                         - avantManuel + supprimesManuel;
                 }
@@ -9570,6 +10947,32 @@ public class RichTextBoxCustom : Control
                         insereManuel, MaxPasteTextChars, e.IsDragDrop);
                 }
                 return;
+            }
+            // Repli texte après écart d'un format riche
+            // (STY-25, journal 273) : le collage natif du
+            // texte assaini héritait du formatage du run au
+            // curseur — coller le repli texte d'un XAML refusé
+            // après un [bold] absorbait le texte collé dans
+            // le gras ([bold]protégéTEXTE[/bold]). L'insertion
+            // assainie pose le texte sans formatage hérité :
+            // le contenu stylé d'origine garde ses bornes.
+            // Un collage texte-seul sans format riche écarté
+            // garde le chemin natif (parité frappe).
+            bool richeEcarte = decision.XamlRefused
+                || (input.HasRtf && !decision.KeepRtf)
+                || (input.HasXamlPackage && !decision.KeepXamlPackage);
+            bool prefereTexte = formatPrefere == DataFormats.UnicodeText
+                || formatPrefere == DataFormats.Text;
+            if (richeEcarte && prefereTexte)
+            {
+                string? texteRepli = formatPrefere == DataFormats.UnicodeText
+                    ? payload.UnicodeText : payload.Text;
+                if (texteRepli != null)
+                {
+                    e.CancelCommand();
+                    InsererTextePlainAssaini(cible, texteRepli);
+                    return;
+                }
             }
             // Toujours reconstruire : même sans format écarté, l'objet
             // d'origine ne passe plus tel quel. Le TextEditor relisait
@@ -9891,6 +11294,151 @@ public class RichTextBoxCustom : Control
     // essayé). Le bloc de changement de l'appelant (Paste ou
     // dépôt) groupe l'annulation ; le curseur finit après le
     // contenu inséré, comme le collage natif.
+    // Insertion d'un texte assaini sans héritage de
+    // formatage (STY-25, journal 273) : Selection.Text
+    // insère dans le run au curseur et le texte collé
+    // prenait son formatage (gras absorbé). Ici le texte
+    // est inséré puis la plage insérée est découpée aux
+    // bornes (ApplyPropertyValue) et chaque run inséré
+    // perd ses locaux de formatage : il hérite du
+    // paragraphe (un titre reste gras visuellement, sans
+    // [bold] explicite), sauf quand un Inline ancêtre
+    // (Span gras du rendu Markdown, Hyperlink) imposerait
+    // le sien — un local neutre le contre alors. Une
+    // seule unité Undo (BeginChange). Échec de la
+    // neutralisation : le texte reste inséré (repli
+    // natif), jamais de perte de contenu.
+    private static void InsererTextePlainAssaini(
+        Controls.RichTextBox cible, string texte)
+    {
+        cible.BeginChange();
+        try
+        {
+            TextPointer debut = cible.Selection.Start
+                .GetPositionAtOffset(0, LogicalDirection.Backward);
+            cible.Selection.Text = texte;
+            TextPointer fin = cible.Selection.End
+                .GetPositionAtOffset(0, LogicalDirection.Forward);
+            if (fin.CompareTo(debut) <= 0)
+                fin = cible.CaretPosition
+                    .GetPositionAtOffset(0, LogicalDirection.Forward);
+            if (fin.CompareTo(debut) > 0)
+                NeutraliserFormatagePlage(debut, fin);
+            cible.CaretPosition = fin;
+        }
+        finally
+        {
+            cible.EndChange();
+        }
+    }
+
+    private static void NeutraliserFormatagePlage(
+        TextPointer debut, TextPointer fin)
+    {
+        try
+        {
+            var plage = new TextRange(debut, fin);
+            // Découpe les runs aux bornes de la plage : le
+            // texte inséré devient des runs isolés, les runs
+            // voisins gardent leur formatage.
+            plage.ApplyPropertyValue(
+                TextElement.FontWeightProperty, FontWeights.Normal);
+            var runs = new System.Collections.Generic.List<Run>();
+            TextPointer? pointeur = debut
+                .GetPositionAtOffset(0, LogicalDirection.Forward);
+            while (pointeur != null && pointeur.CompareTo(fin) < 0)
+            {
+                if (pointeur.GetPointerContext(LogicalDirection.Forward)
+                        == TextPointerContext.Text
+                    && pointeur.Parent is Run run)
+                {
+                    runs.Add(run);
+                }
+                pointeur = pointeur.GetNextContextPosition(
+                    LogicalDirection.Forward);
+            }
+            DependencyProperty[] proprietes =
+            {
+                TextElement.FontWeightProperty,
+                TextElement.FontStyleProperty,
+                TextElement.FontFamilyProperty,
+                TextElement.FontSizeProperty,
+                TextElement.ForegroundProperty,
+                TextElement.BackgroundProperty,
+                Inline.TextDecorationsProperty,
+                Inline.BaselineAlignmentProperty
+            };
+            foreach (Run run in runs)
+            {
+                Paragraph? paragraphe = run.Parent is Paragraph p
+                    ? p : AncetreParagraphe(run);
+                foreach (DependencyProperty propriete in proprietes)
+                {
+                    if (AncetreInlineLocal(run, propriete))
+                    {
+                        object? neutre = ValeurNeutre(propriete, paragraphe);
+                        if (neutre != null) run.SetValue(propriete, neutre);
+                        else run.ClearValue(propriete);
+                    }
+                    else
+                    {
+                        run.ClearValue(propriete);
+                    }
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // Plage périmée ou document hostile : le texte
+            // inséré reste, formatage natif conservé.
+        }
+    }
+
+    private static Paragraph? AncetreParagraphe(DependencyObject element)
+    {
+        DependencyObject? courant = element;
+        while (courant != null)
+        {
+            if (courant is Paragraph paragraphe) return paragraphe;
+            courant = courant is FrameworkContentElement fce
+                ? fce.Parent
+                : courant is FrameworkElement fe ? fe.Parent : null;
+        }
+        return null;
+    }
+
+    // Vrai si un Inline ancêtre du run (Span, Hyperlink,
+    // Bold...) porte un local pour la propriété : sans
+    // local neutre sur le run, l'héritage de l'ancêtre
+    // formaterait le texte assaini.
+    private static bool AncetreInlineLocal(
+        Run run, DependencyProperty propriete)
+    {
+        DependencyObject? courant = run.Parent;
+        while (courant is Inline element)
+        {
+            if (element.ReadLocalValue(propriete)
+                    != DependencyProperty.UnsetValue)
+                return true;
+            courant = element.Parent;
+        }
+        return false;
+    }
+
+    private static object? ValeurNeutre(
+        DependencyProperty propriete, Paragraph? paragraphe)
+    {
+        if (propriete == TextElement.FontWeightProperty)
+            return FontWeights.Normal;
+        if (propriete == TextElement.FontStyleProperty)
+            return FontStyles.Normal;
+        if (propriete == Inline.TextDecorationsProperty)
+            return new TextDecorationCollection();
+        if (propriete == Inline.BaselineAlignmentProperty)
+            return BaselineAlignment.Baseline;
+        return paragraphe?.GetValue(propriete);
+    }
+
     private static void InsererColleAssaini(
         Controls.RichTextBox cible, PastePayload payload, PasteDecision decision,
         System.Collections.Generic.HashSet<string> formatsRefuses, int plafondTexte)
@@ -9931,13 +11479,13 @@ public class RichTextBoxCustom : Control
         if (!insere && decision.KeepUnicodeText && payload.UnicodeText != null
             && payload.UnicodeText.Length <= plafondTexte)
         {
-            cible.Selection.Text = payload.UnicodeText;
+            InsererTextePlainAssaini(cible, payload.UnicodeText);
             insere = true;
         }
         else if (!insere && decision.KeepText && payload.Text != null
             && payload.Text.Length <= plafondTexte)
         {
-            cible.Selection.Text = payload.Text;
+            InsererTextePlainAssaini(cible, payload.Text);
             insere = true;
         }
         if (!insere && decision.KeepBitmap && payload.Bitmap != null)
@@ -12641,7 +14189,36 @@ public class RichTextBoxCustom : Control
     private Media.Color CouleurSelection(DependencyProperty propriete, Media.Color defaut)
     {
         if (_innerBox == null) return defaut;
-        if (_innerBox.Selection.GetPropertyValue(propriete) is SolidColorBrush pinceau)
+        TextSelection selection = _innerBox.Selection;
+        // Curseur réduit en fin de plage colorée (push 234,
+        // STY-06) : après la fermeture de la palette, la
+        // sélection est réduite au curseur à la frontière
+        // entre le texte coloré et le suivant ; lu à cette
+        // frontière, GetPropertyValue rend la couleur du
+        // caractère suivant (noir hérité), et le
+        // rafraîchissement différé écrasait la barre posée
+        // en synchrone par AppliquerCouleurTexte. Si le
+        // caractère précédant le curseur porte la dernière
+        // couleur choisie, c'est elle la couleur courante
+        // (celle qu'un clic sur le bouton appliquerait).
+        // Sélection vide seulement : une mise en forme de
+        // frappe explicite reste lue sur la sélection
+        // elle-même quand le caractère précédent ne porte
+        // pas la dernière couleur.
+        if (selection.IsEmpty)
+        {
+            TextPointer debut = selection.Start;
+            TextPointer? avant = debut.GetNextInsertionPosition(
+                LogicalDirection.Backward);
+            if (avant != null && avant.CompareTo(debut) < 0
+                && new TextRange(avant, debut).GetPropertyValue(propriete)
+                    is SolidColorBrush precedent
+                && precedent.Color == defaut)
+            {
+                return defaut;
+            }
+        }
+        if (selection.GetPropertyValue(propriete) is SolidColorBrush pinceau)
         {
             return pinceau.Color;
         }
@@ -13444,7 +15021,15 @@ public class RichTextBoxCustom : Control
     private void ReduireSelectionPourVoirResultat()
     {
         if (_innerBox == null) return;
-        TextPointer fin = _innerBox.Selection.End;
+        // Affinité arrière (push 234, STY-06) : le curseur
+        // reste à la fin de la plage colorée, rattaché au
+        // texte qui précède — la frappe continue dans la
+        // couleur appliquée et les lectures de style au
+        // curseur voient la plage colorée, pas le caractère
+        // suivant.
+        TextPointer fin = _innerBox.Selection.End
+            .GetInsertionPosition(LogicalDirection.Backward)
+            ?? _innerBox.Selection.End;
         _innerBox.Selection.Select(fin, fin);
     }
 

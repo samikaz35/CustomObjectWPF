@@ -59,7 +59,22 @@ public sealed class ScenarioRunner
         "SEC-38", "SEC-39", "SEC-40", "THM-02", "TPL-05", "TPL-08", "TPL-09",
         "UIA-10", "UIA-11", "UIA-13", "UIA-15", "UIA-20", "VAL-08", "VAL-13", "VAL-21",
         "VAL-25", "VAL-37", "VAL-55", "VAL-56", "VAL-57", "VAL-58", "VAL-60",
-        "VAL-61", "VAL-62", "VAL-63", "VIE-15", "VIE-16"
+        "VAL-61", "VAL-62", "VAL-63", "VIE-15", "VIE-16",
+        // v60 STY partie 1 (push 227) : entrées hostiles StyledText/
+        // tableaux — filet Dispatcher 0 exigé (spec v60 §7).
+        "STY-04", "STY-05", "STY-11", "STY-13", "STY-15",
+        // v60 STY étape 7 (push 238) : fuzz des deux vues et
+        // conversions croisées, matrice des tableaux mal formés
+        // — filet Dispatcher 0 exigé, même contrat.
+        "STY-18", "STY-19", "STY-20", "STY-23",
+        // v61 propriétés (équipe SMALL) : dépôts hostiles,
+        // handlers qui lèvent/reposent, pas extrêmes, contenus
+        // vides hostiles — filet Dispatcher 0 exigé.
+        "DRP-03", "DRP-04", "DRP-10", "DLY-07", "DLY-08",
+        "STP-04", "EMP-02", "EMP-03", "EMP-04", "EMP-10",
+        // v61 MSGTHEME : arguments/configure hostiles et
+        // handler ThemeChanging qui lève — filet 0 exigé.
+        "MSG-11", "THC-03"
     };
 
     public ScenarioRunner(JournalService journal)

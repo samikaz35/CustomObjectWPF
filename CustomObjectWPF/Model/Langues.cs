@@ -233,6 +233,16 @@ internal static class StringTable
         { "RangeSlider_LowerThumb", "Borne basse" },
         { "RangeSlider_UpperThumb", "Borne haute" },
         { "Badge_Dot", "notification" },
+        { "MessageBox_OK", "OK" },
+        { "MessageBox_Cancel", "Annuler" },
+        { "MessageBox_Yes", "Oui" },
+        { "MessageBox_No", "Non" },
+        { "MessageBox_Retry", "Réessayer" },
+        { "MessageBox_Abort", "Abandonner" },
+        { "MessageBox_Ignore", "Ignorer" },
+        { "MessageBox_TryAgain", "Réessayer" },
+        { "MessageBox_Continue", "Continuer" },
+        { "MessageBox_Truncated", "[texte tronqué à l'affichage]" },
     };
 
     private static readonly Dictionary<string, string> En = new()
@@ -309,6 +319,16 @@ internal static class StringTable
         { "RangeSlider_LowerThumb", "Lower bound" },
         { "RangeSlider_UpperThumb", "Upper bound" },
         { "Badge_Dot", "notification" },
+        { "MessageBox_OK", "OK" },
+        { "MessageBox_Cancel", "Cancel" },
+        { "MessageBox_Yes", "Yes" },
+        { "MessageBox_No", "No" },
+        { "MessageBox_Retry", "Retry" },
+        { "MessageBox_Abort", "Abort" },
+        { "MessageBox_Ignore", "Ignore" },
+        { "MessageBox_TryAgain", "Try Again" },
+        { "MessageBox_Continue", "Continue" },
+        { "MessageBox_Truncated", "[text truncated for display]" },
     };
 
     private static readonly Dictionary<string, string> De = new()
@@ -385,6 +405,16 @@ internal static class StringTable
         { "RangeSlider_LowerThumb", "Untere Grenze" },
         { "RangeSlider_UpperThumb", "Obere Grenze" },
         { "Badge_Dot", "Benachrichtigung" },
+        { "MessageBox_OK", "OK" },
+        { "MessageBox_Cancel", "Abbrechen" },
+        { "MessageBox_Yes", "Ja" },
+        { "MessageBox_No", "Nein" },
+        { "MessageBox_Retry", "Wiederholen" },
+        { "MessageBox_Abort", "Abbrechen" },
+        { "MessageBox_Ignore", "Ignorieren" },
+        { "MessageBox_TryAgain", "Erneut versuchen" },
+        { "MessageBox_Continue", "Weiter" },
+        { "MessageBox_Truncated", "[Text zur Anzeige gekürzt]" },
     };
 
     private static readonly Dictionary<string, string> Es = new()
@@ -461,6 +491,16 @@ internal static class StringTable
         { "RangeSlider_LowerThumb", "Límite inferior" },
         { "RangeSlider_UpperThumb", "Límite superior" },
         { "Badge_Dot", "notificación" },
+        { "MessageBox_OK", "Aceptar" },
+        { "MessageBox_Cancel", "Cancelar" },
+        { "MessageBox_Yes", "Sí" },
+        { "MessageBox_No", "No" },
+        { "MessageBox_Retry", "Reintentar" },
+        { "MessageBox_Abort", "Anular" },
+        { "MessageBox_Ignore", "Omitir" },
+        { "MessageBox_TryAgain", "Volver a intentar" },
+        { "MessageBox_Continue", "Continuar" },
+        { "MessageBox_Truncated", "[texto truncado para mostrar]" },
     };
 
     /// <summary>

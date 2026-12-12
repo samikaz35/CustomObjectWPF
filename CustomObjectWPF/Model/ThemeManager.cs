@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Media;
@@ -145,6 +146,37 @@ public class ThemeChangedEventArgs : EventArgs
     /// <summary>NewTheme.</summary>
     public Theme NewTheme { get; }
     /// <summary>Name.</summary>
+    public string? Name { get; }
+}
+
+/// <summary>
+/// Arguments de l'événement ThemeChanging (nouveau v61) : levé
+/// AVANT l'installation des ressources d'une bascule demandée
+/// par un ApplyTheme public. Cancel = true veto la bascule :
+/// ressources, Current et CurrentName restent intacts et
+/// ThemeChanged n'est pas levé. Pendant l'émission, Current
+/// vaut encore l'ancien thème. Les bascules internes de
+/// cohérence (UnregisterTheme du thème actif, RegisterTheme
+/// qui remplace l'actif) ne lèvent jamais ThemeChanging :
+/// elles ne sont pas vetoables, sinon un veto créerait un
+/// état orphelin (Current pointant sur un thème absent du
+/// registre).
+/// </summary>
+public class ThemeChangingEventArgs : CancelEventArgs
+{
+    /// <summary>ThemeChangingEventArgs(Theme?, Theme, string?).</summary>
+    public ThemeChangingEventArgs(Theme? oldTheme, Theme newTheme, string? name)
+    {
+        OldTheme = oldTheme;
+        NewTheme = newTheme;
+        Name = name;
+    }
+
+    /// <summary>Thème actif avant la bascule (null si aucun).</summary>
+    public Theme? OldTheme { get; }
+    /// <summary>Thème demandé.</summary>
+    public Theme NewTheme { get; }
+    /// <summary>Nom canonique du registre, ou le Name du thème non enregistré.</summary>
     public string? Name { get; }
 }
 
@@ -372,6 +404,9 @@ public static class ThemeManager
     /// <summary>Déclenché après chaque changement de thème (aussi à la repose du même thème). Réentrance : ApplyTheme depuis un handler est mis en file, pas récursif (voir ThemeManager). Un handler qui lève n'empêche pas les suivants ; sa première exception remonte à l'appelant après l'émission.</summary>
     public static event EventHandler<ThemeChangedEventArgs>? ThemeChanged;
 
+    /// <summary>Déclenché AVANT l'installation des ressources, seulement sur les ApplyTheme publics (nouveau v61). Un handler peut préparer la bascule ou la vetoer (Cancel = true : rien ne change, ThemeChanged n'est pas levé, ApplyTheme(string) retourne false). Émission isolée : tous les handlers sont appelés même après un veto ; un handler qui lève annule la bascule (échec fermé) et sa première exception remonte à l'appelant. Les bascules internes (retrait du thème actif, remplacement de l'actif) ne lèvent pas cet événement. Levée aussi à la repose du même thème. Réentrance : ApplyTheme depuis un handler entre dans la même file bornée à 100 que depuis ThemeChanged, et chaque bascule en file reçoit son propre ThemeChanging.</summary>
+    public static event EventHandler<ThemeChangingEventArgs>? ThemeChanging;
+
     /// <summary>
     /// Enregistre un thème sous un nom (remplace celui qui portait ce
     /// nom, s'il y en avait un). Le nom ne peut pas être vide.
@@ -401,7 +436,7 @@ public static class ThemeManager
                 && string.Equals(CurrentName, name, StringComparison.OrdinalIgnoreCase);
             _themes[name] = theme;
         }
-        if (remplaceActif) Apply(theme, NomCanonique(name));
+        if (remplaceActif) Apply(theme, NomCanonique(name), vetoable: false);
     }
 
     /// <summary>
@@ -472,7 +507,7 @@ public static class ThemeManager
             if (autreNom != null)
                 CurrentName = autreNom;
             else
-                Apply(DefaultTheme, "Light");
+                Apply(DefaultTheme, "Light", vetoable: false);
         }
         return true;
     }
@@ -511,7 +546,8 @@ public static class ThemeManager
 
     /// <summary>
     /// Applique le thème enregistré sous ce nom. Faux si le nom
-    /// n'existe pas (rien ne change). Insensible à la casse.
+    /// n'existe pas ou si un handler ThemeChanging veto la
+    /// bascule (rien ne change dans les deux cas). Insensible à la casse.
     /// Appelable depuis n'importe quel thread (renvoi
     /// synchrone, voir RegisterTheme) ; Dispatcher en arrêt
     /// = faux. ThemeChanged part sur le thread d'interface.
@@ -526,8 +562,9 @@ public static class ThemeManager
         Theme? theme;
         lock (_verrouThemes) { _themes.TryGetValue(name, out theme); }
         if (theme == null) return false;
-        Apply(theme, NomCanonique(name));
-        return true;
+        // Faux aussi sur veto ThemeChanging (décision 7.3 :
+        // même signal que « nom inconnu »).
+        return Apply(theme, NomCanonique(name), vetoable: true);
     }
 
     // Nom canonique : CurrentName gardait la casse de l'appelant
@@ -569,7 +606,7 @@ public static class ThemeManager
                 if (ReferenceEquals(paire.Value, theme)) { name = paire.Key; break; }
             }
         }
-        Apply(theme, name ?? theme.Name);
+        Apply(theme, name ?? theme.Name, vetoable: true);
     }
 
     // Les 10 clés du thème, dans l'ordre historique de pose.
@@ -612,7 +649,16 @@ public static class ThemeManager
     // déchirés entre deux bascules).
     private static readonly object _verrouApply = new();
     private static bool _emissionEnCours;
-    private static readonly Queue<(Theme Theme, string? Nom)> _fileReentrance = new();
+    // Journal 282 (THC-04) : bascule en cours d'émission
+    // (Changing puis Changed). La déduplication réentrante
+    // compare à CETTE bascule, pas à Current : pendant
+    // ThemeChanging, Current vaut encore l'ancien thème, donc
+    // comparer à Current avalait exactement la demande
+    // ping-pong de retour à l'ancien thème (2 événements au
+    // lieu de la borne 100). Pendant ThemeChanged, la bascule
+    // en cours == Current : comportement inchangé.
+    private static (Theme Theme, string? Nom)? _basculeEnCours;
+    private static readonly Queue<(Theme Theme, string? Nom, bool Vetoable)> _fileReentrance = new();
     private const int BorneReentrance = 100;
 
     // Pose le thème : dictionnaire fusionné d'abord (si
@@ -621,43 +667,84 @@ public static class ThemeManager
     // CurrentName, puis l'événement isolé. Les contrôles qui
     // utilisent les clés en DynamicResource suivent le
     // changement tout seuls.
-    private static void Apply(Theme theme, string? name)
+    // Retourne vrai si la bascule initiale a été appliquée,
+    // faux si elle a été vetoée (ThemeChanging) ou annulée
+    // par un handler qui lève (l'exception est alors relancée
+    // après le drainage de la file). Une demande réentrante
+    // mise en file retourne vrai (acceptée ; son veto éventuel
+    // se joue quand son tour vient, sans retour synchrone
+    // possible vers le handler qui l'a demandée).
+    private static bool Apply(Theme theme, string? name, bool vetoable)
     {
         lock (_verrouApply)
         {
             if (_emissionEnCours)
             {
-                if (ReferenceEquals(Current, theme)
-                    && string.Equals(name, CurrentName, StringComparison.OrdinalIgnoreCase))
-                    return;
-                _fileReentrance.Enqueue((theme, name));
-                return;
+                Theme? themeEnCours = _basculeEnCours?.Theme ?? Current;
+                string? nomEnCours = _basculeEnCours?.Nom ?? CurrentName;
+                if (ReferenceEquals(themeEnCours, theme)
+                    && string.Equals(name, nomEnCours, StringComparison.OrdinalIgnoreCase))
+                    return true;
+                _fileReentrance.Enqueue((theme, name, vetoable));
+                return true;
             }
             _emissionEnCours = true;
         }
         System.Runtime.ExceptionServices.ExceptionDispatchInfo? erreurHandler = null;
+        bool resultatInitial = false;
+        bool premier = true;
         try
         {
-            (Theme Theme, string? Nom) courant = (theme, name);
+            (Theme Theme, string? Nom, bool Vetoable) courant = (theme, name, vetoable);
             int bascules = 0;
             while (true)
             {
-                Theme? ancien;
-                lock (_verrouApply)
+                lock (_verrouApply) { _basculeEnCours = (courant.Theme, courant.Nom); }
+                // ThemeChanging (nouveau v61) : avant
+                // l'installation, seulement sur les bascules
+                // vetoables (ApplyTheme publics). Veto ou
+                // handler qui lève = bascule annulée, état
+                // intact, ThemeChanged jamais levé pour cette
+                // bascule ; la file continue (chaque bascule
+                // en file reçoit son propre ThemeChanging).
+                bool veto = false;
+                if (courant.Vetoable)
                 {
-                    ancien = Current;
-                    InstallerRessources(courant.Theme);
-                    Current = courant.Theme;
-                    CurrentName = courant.Nom;
+                    Theme? avant;
+                    lock (_verrouApply) { avant = Current; }
+                    (bool annule, System.Runtime.ExceptionServices.ExceptionDispatchInfo? erreurChanging)
+                        = EmettreThemeChanging(avant, courant.Theme, courant.Nom);
+                    if (erreurChanging != null)
+                    {
+                        // Échec fermé (décision 7.4) : avant
+                        // l'installation, annuler ne laisse
+                        // aucun état à moitié fait.
+                        erreurHandler ??= erreurChanging;
+                        annule = true;
+                    }
+                    veto = annule;
                 }
-                erreurHandler ??= EmettreThemeChanged(ancien, courant.Theme, courant.Nom);
+                if (!veto)
+                {
+                    Theme? ancien;
+                    lock (_verrouApply)
+                    {
+                        ancien = Current;
+                        InstallerRessources(courant.Theme);
+                        Current = courant.Theme;
+                        CurrentName = courant.Nom;
+                    }
+                    erreurHandler ??= EmettreThemeChanged(ancien, courant.Theme, courant.Nom);
+                    if (premier) resultatInitial = true;
+                }
+                premier = false;
                 bascules++;
                 lock (_verrouApply)
                 {
                     bool suivant = false;
                     while (_fileReentrance.Count > 0)
                     {
-                        (Theme Theme, string? Nom) prochain = _fileReentrance.Dequeue();
+                        (Theme Theme, string? Nom, bool Vetoable) prochain = _fileReentrance.Dequeue();
                         if (ReferenceEquals(prochain.Theme, Current)
                             && string.Equals(prochain.Nom, CurrentName, StringComparison.OrdinalIgnoreCase))
                             continue;
@@ -679,10 +766,33 @@ public static class ThemeManager
             lock (_verrouApply)
             {
                 _emissionEnCours = false;
+                _basculeEnCours = null;
                 _fileReentrance.Clear();
             }
         }
         erreurHandler?.Throw();
+        return resultatInitial;
+    }
+
+    // Émission isolée de ThemeChanging : même patron que
+    // EmettreThemeChanged (liste d'invocation figée, chaque
+    // handler appelé même après un veto ou une exception —
+    // un veto n'empêche pas les autres handlers de préparer
+    // ou de nettoyer). Rend le veto final et la première
+    // exception éventuelle ; l'appelant annule la bascule
+    // dans les deux cas.
+    private static (bool Annule, System.Runtime.ExceptionServices.ExceptionDispatchInfo? Erreur) EmettreThemeChanging(Theme? ancien, Theme theme, string? name)
+    {
+        EventHandler<ThemeChangingEventArgs>? handlers = ThemeChanging;
+        if (handlers == null) return (false, null);
+        var args = new ThemeChangingEventArgs(ancien, theme, name);
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? erreur = null;
+        foreach (Delegate handler in handlers.GetInvocationList())
+        {
+            try { ((EventHandler<ThemeChangingEventArgs>)handler)(null, args); }
+            catch (Exception ex) { erreur ??= System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex); }
+        }
+        return (args.Cancel, erreur);
     }
 
     // Émission isolée : ThemeChanged?.Invoke (multicast)

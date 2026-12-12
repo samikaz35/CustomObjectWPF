@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 59
+// VERSION : 61
 // RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version de la librairie on a sous les yeux.
@@ -616,6 +616,252 @@
 //        Tests : console 287 OK, harnais 197 scénarios
 //        (dont UIA-01..08, DSG-01, TXT-19/20). Détails :
 //        Log-v59.txt.
+//   v60 (2026-12-11) — RichTextBox : parseur StyledText pur +
+//        sérialiseur canonique (fichiers internes, étapes 1-2
+//        de la v60 ; aucune DP branchée encore, API publique
+//        inchangée). Détails : spec v60 amendée D1-D5.
+//        Étape 3 (push 225) : DP StyledText branchée (TwoWay,
+//        forme canonique, cache, conversion document <->
+//        modèle interne StyledTextFlowDocument) ; API
+//        publique +1 propriété (StyledText).
+//        Étape 4 (push 226) : tableaux Markdown GFM affichés
+//        pour vrai (D2) — parseur étendu (en-tête +
+//        séparation |---| avec alignements, \| échappé,
+//        bornes 64 colonnes / 20 000 cellules, mal formé =
+//        paragraphe littéral), rendu en vrai
+//        Table WPF ; bloc tableau interne, API publique
+//        inchangée ; StyledText dégrade un tableau en texte
+//        seul (D2, inchangé).
+//        Étape 8 partie 1 (push 227) : scénarios StressTest
+//        STY-01…05, 07, 09…12, 14, 15, 17 (surface des
+//        étapes 1-4 ; dénominateur 304 -> 317) ; aucun code
+//        librairie touché.
+//        Lot correctif STY (push 228, journal 262) :
+//        sérialiseur StyledText par diff de pile (STY-17,
+//        forme canonique stable) ; lien relu en chaîne
+//        d'origine validée, sans « / » ajouté (STY-01) ;
+//        vue Text en forme brute — paragraphes joints par
+//        ligne vide, compteurs sur la même source que Text
+//        quel que soit le chemin de pose (STY-07) ; harnais :
+//        parcours des liens descend dans les Table (STY-15),
+//        témoin natif STY-09 (parité frappe). HORM-05 :
+//        discrimination au journal 263, aucun correctif.
+//        Correctifs fuzz de la vérification exhaustive
+//        repliés dans ce push (9 mécanismes B1-B9 : sauts
+//        consécutifs, [hr] en citation, ! collé à un lien,
+//        accents graves de frontière, lien http:// sans
+//        hôte, fusion des liens par valeur rendue, emphase
+//        sur code, fermeture d'emphase bornée, citation
+//        dégradée stable) — parseur StyledText, parseur et
+//        sérialiseur Markdown, conversion modèle/document ;
+//        fuzz re-prouvé 165 084 cas, 0 échec. Le sérialiseur
+//        Markdown arrive avec ces correctifs ; la DP
+//        MarkdownText se branche à l'étape 5 sur ce code.
+//        Lot correctif 263 (push 229) : dégradation D2 du
+//        sérialiseur StyledText (cas tableau : cellules en
+//        texte seul, STY-15) ; splice du cache Text —
+//        ancre à gravité arrière, offset du début vérifié
+//        exactement, cohérence segment/bords (TXT-07 :
+//        longueur fantôme après 500 Redo) ; parseur
+//        Markdown : niveau de liste relatif au premier
+//        élément (TXT-03 : liste indentée sans parent) ;
+//        rendu Markdown : listes imbriquées et barré
+//        consommés (texte perdu à l'aperçu sinon) ;
+//        piège discriminant HORM-05 journal-seul (X Toast
+//        UIA absent aux 262+263, discrimination au journal
+//        suivant).
+//        Correctif HORM-05 (push 230, journal 264 : cache
+//        d'enfants du peer Toast calculé toast fermé, X
+//        présent et visible dans l'arbre visuel mais absent
+//        des enfants UIA après la 2e pompe) :
+//        réinitialisation gardée du cache d'enfants
+//        (ResetChildrenCache, peer jamais créé sans client)
+//        aux transitions IsOpen, à OnApplyTemplate, au
+//        rechargement et au changement de ShowCloseButton,
+//        différée d'un tick Background coalescé (le recalcul
+//        lit IsVisible du X ; le StructureChanged est levé
+//        par le recalcul lui-même, sources WPF).
+//        Étape 5 v60 (push 231) : DP publique MarkdownText
+//        (TwoWay, même patron que StyledText : troncature
+//        MaxPasteTextChars alignée paire de substitution,
+//        remplacement en place une unité Undo, cache, pose
+//        avant template gardée, ordre des poses respecté)
+//        branchée sur le sérialiseur Markdown canonique
+//        (aller-retour stable, tableaux GFM ré-émis avec
+//        alignements) ; titres 4-6 rendus ; scénarios
+//        STY-13/16 et moitiés MarkdownText (dénominateur
+//        319) ; piège discriminant STY-15 journal-seul
+//        (Lent 6 821 au 265 : split build/pompe/layout/GC
+//        + témoin natif 20 000 cellules, seuils
+//        pré-enregistrés, plafond et assertions inchangés).
+//        Lot correctif journal 266 (push 232) : STY-15
+//        dégradation StyledText des tableaux en texte seul
+//        (D2 : styles perdus, perte documentée) ; STY-17
+//        blancs de tête et de queue sortis des marqueurs
+//        d'emphase partout (forme standard-valide, défaut B) ;
+//        STY-16 invalidation du cache MarkdownText aux
+//        bascules de mode d'affichage. Corrections sincères
+//        STY-13/17 et pièges PERSO-06/STY-15 v2 côté harnais.
+//        Étape 6 v60 (push 233) : cohérence des trois
+//        vues Text/StyledText/MarkdownText — invalidation
+//        et remontée des vues sœurs fermées sur cinq
+//        chemins (pose StyledText, confirmation d'édition
+//        de bloc, poses avant template) ; conversions
+//        croisées par le document-moyeu prouvées par
+//        STY-06/08 (dénominateur 321) ; cellule de
+//        tableau code+pipe : émission GFM \| en code de
+//        cellule et découpe en clôture N-accents (pipe
+//        restitué dans le span) ; piège discriminant
+//        STY-15 v3 journal-seul (structure égale, seuils
+//        pré-enregistrés, plafond 4 000 inchangé).
+//        Lot correctif journal 268 (push 234) : STY-06
+//        barre couleur après réduction de sélection
+//        (couleur courante lue au caractère précédent,
+//        affinité arrière) et construction titre du
+//        scénario alignée sur la signature du renderer
+//        (correction sincère) ; STY-08 court-circuit des
+//        poses chaîne durci par égalité de modèles (la
+//        dégradation code→texte de cellule ne laisse plus
+//        le code survivre à la repose, jumeau StyledText
+//        D2 inclus) ; STY-15 leviers du piège v3 —
+//        préparation de barre engagée pour les gros
+//        documents d'un bloc (aperçu : critère sur le
+//        document rendu, paragraphes récursifs), preuve
+//        de débordement par borne inférieure de hauteur
+//        des tableaux (barre stable, un seul formatage),
+//        rendu tableau sans travail redondant par cellule
+//        (alignements résolus par colonne, chemin rapide
+//        cellule texte, boucle indexée) ; piège v3 et
+//        plafond 4 000 inchangés.
+//        Lot correctif journal 269 (push 235) : STY-08
+//        repose dégradée sans effet — la DP déjà alignée
+//        sur la canonique dégradée ne levait aucun
+//        callback, le court-circuit du 234 n'était jamais
+//        atteint : les setters StyledText/MarkdownText
+//        appliquent explicitement une pose égale à la
+//        valeur DP courante (le court-circuit interne
+//        décide, remplacement si modèles différents) ;
+//        STY-10 pose équivalente créant une unité
+//        fantôme — comparaison des modèles rendue
+//        symétrique (le modèle vivant est relu par le
+//        même pipeline détaché que le côté pose avant
+//        ModelesEgaux) ; pièges journal-seul PERF-09
+//        (témoin natif entrelacé avant/après seg1,
+//        lecture règle A révisée) et HORM-18 (split par
+//        contrôle + témoin natif, seuils pré-enregistrés),
+//        plafonds et assertions inchangés ; STY-15 sans
+//        changement (décision Lent OK en attente).
+//        Lot correctif journal 270 (push 236) : STY-11
+//        Lent nouveau (13 561, plafond 12 500) — la
+//        normalisation du 235 payait deux constructions
+//        détachées de 120 000 inlines à chaque repose
+//        canonique : porte chaîne canonique explicite
+//        (chaînes différentes => modèles différents, la
+//        sérialisation est une fonction pure du modèle),
+//        chemin direct dans ModelesEgauxNormalises
+//        (modèles directs égaux => normalisés égaux,
+//        même fonction déterministe), document de
+//        remplacement StyledText construit après la
+//        porte seulement, modèle parsé comparé sans
+//        relecture du document construit ; piège
+//        journal-seul STY-11 (coût de comparaison géant
+//        et budget, seuils pré-enregistrés). STY-15
+//        levier build (jugée 3 987/4 000) : les locaux
+//        égaux aux défauts ne sont plus posés par
+//        cellule de tableau (Margin = 0, défaut non
+//        hérité ; TextAlignment Left épinglé une fois
+//        sur le Table, l'héritage le donne aux cellules
+//        et la lecture lit la valeur effective) —
+//        Padding, bordures et fond d'en-tête gardés (ce
+//        ne sont pas des défauts, grille D2). STY-10
+//        Anomalie persistante : le champ divergent
+//        n'est pas nommable par lecture du code seul
+//        (dumps 235 identiques, candidat restant :
+//        Souligne/Position, invisibles au dump 235 et à
+//        la sérialisation Markdown) — piège élargi
+//        journal-seul (modèles directs et normalisés
+//        champ par champ par réflexion, locaux complets
+//        GetLocalValueEnumerator, verdicts de
+//        comparaison), aucun correctif librairie pour
+//        ce sous-item avant le nommage au journal 271 ;
+//        aller-retour canonique rejeté avec preuve
+//        (les deux vues perdent la distinction STY-08 :
+//        StyledText dégrade le tableau D2, Markdown
+//        dégrade le code accent+pipe en cellule).
+//        Plafonds, assertions et dénominateur 321
+//        inchangés ; PERF-09 et HORM-18 sans changement.
+//        Lot correctif journal 271 (push 237) : STY-10
+//        Anomalie fermée par le mécanisme nommé au piège
+//        v2 (Alignement Gauche vivant contre Justifie
+//        détaché) — le FlowDocument de
+//        MarkdownRenderer.Render épingle TextAlignment =
+//        Left (défaut Gauche du modèle) : la lecture du
+//        modèle ne dépend plus du contexte d'hébergement
+//        (défaut WPF Justify du document détaché contre
+//        Left hébergé), aucun masque de comparaison,
+//        Justifie explicite intact. STY-15 levier build
+//        (jugée 4 186/4 000) : le groupe de rangées des
+//        tableaux est construit détaché et ajouté au
+//        Table en dernier (ordre du témoin structure
+//        égale à 767 ms contre rendu 1 300 ms au journal
+//        271), pinceaux résolus par rangée, Paragraph
+//        naissant avec son Run sur le chemin rapide —
+//        structure produite identique. STY-06 Lent
+//        nouveau (3 211/3 000, barre police/couleur) :
+//        piège discriminant journal-seul (phases, chaud,
+//        témoins natifs, seuils pré-enregistrés), aucun
+//        levier aveugle. Fuzz élargi (800 064 cas) : trois
+//        instabilités canoniques préexistantes corrigées
+//        — numérotation continue des sous-listes
+//        ordonnées adjacentes (MarkdownSerializer),
+//        séparation saut+blancs+saut (StyledTextParser),
+//        blancs de bord des lignes citées dégradées.
+//        PERF-09 sans changement (C4 décision Samuel).
+//        Plafonds, assertions et dénominateur 321
+//        inchangés.
+//        Étape 7 v60 (push 238) : scénarios STY-18..26
+//        (vérification exhaustive, dénominateur 321 → 330)
+//        et correctif librairie trouvé par leur préparation
+//        — un paragraphe vide fait de balises ([h1][/h1],
+//        [align=center][/align], [bold][/bold]) suivi
+//        d'exactement une ligne vide faisait manger le
+//        premier caractère du paragraphe suivant par la
+//        sécurité anti-boucle de LireBlocs (StyledTextParser) :
+//        l'avance d'un caractère ne se fait plus que si la
+//        lecture n'a pas progressé. Aucun changement d'API
+//        publique, aucun plafond ni assertion existant touché.
+//   v61 (2026-12-11) — Propriétés post-v60 (équipe SMALL,
+//        décision Samuel 2026-12-11 : implémenter puis
+//        fusionner, ×5 100 % sur master). FilePickerCustom :
+//        glisser-déposer de fichiers (AllowDrop hérité
+//        réutilisé, handlers tunnel avant la sonde texte
+//        ProtegerDepot ; événement routé FilesDropped levé
+//        avant la pose, e.Handled = veto, handler qui lève
+//        = pas de pose ; bornes 1 024 chemins / 32 767
+//        caractères, aucune E/S disque, aucun filtrage
+//        d'extension ; mode Save refusé ; IsFileDragOver
+//        lecture seule, visuel FocusedBorderBrush ;
+//        FilePicked reste réservé au dialogue).
+//        SearchBoxCustom + AutoCompleteBoxCustom :
+//        SearchDelay (int ms, défaut 0 = immédiat, clamp
+//        [0, 10 000]) — retarde seulement le refiltrage de
+//        frappe (DispatcherTimer paresseux Background,
+//        arrêté au Unloaded ; TextChanged, Entrée, loupe,
+//        choix et GotFocus jamais retardés).
+//        TimePickerCustom : HourStep (modulo 24, minutes
+//        conservées) + SecondStep (modulo 86 400, traverse
+//        les minutes), respectés tels quels comme
+//        MinuteStep/MillisecondStep, arithmétique long.
+//        ListBoxCustom : EmptyContent (objet, défaut null)
+//        + EmptyContentTemplate ; EmptyText conservé,
+//        EmptyContent gagne quand non null ; présentateur
+//        gardé (ToString hostile borné, thread étranger et
+//        cycle d'arbre refusés), détaché dès qu'il y a des
+//        items (parité VAL-62), cliquable/focalisable, nom
+//        UIA de repli EmptyText ou chaîne EmptyContent.
+//        Scénarios DRP/DLY/STP/EMP ajoutés (dénominateur
+//        330 → 366). Aucun plafond ni assertion existant
+//        touché.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -628,6 +874,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const int Version = 59;
+    public const int Version = 61;
 }
 

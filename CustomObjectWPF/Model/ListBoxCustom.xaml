@@ -59,7 +59,13 @@
                              ScrollViewer n'était pas nommé)
            PART_EmptyText  : TextBlock du texte « liste vide »
                              (visibilité pilotée en code :
-                             aucun item ET EmptyText non vide) -->
+                             aucun item ET EmptyText non vide
+                             ET EmptyContent null)
+           PART_EmptyContent : présentateur gardé du contenu
+                             « liste vide » riche (EmptyContent,
+                             v61 ; contenu et template posés en
+                             code sous garde, détaché dès qu'il
+                             y a des items, comme PART_EmptyText) -->
 
     <Style TargetType="{x:Type local:ListBoxCustom}" BasedOn="{StaticResource {x:Type ListBox}}">
         <!-- Pas de MinWidth/MinHeight de style : ils
@@ -130,6 +136,15 @@
                                        IsHitTestVisible="False" Visibility="Collapsed"
                                        Text="{TemplateBinding EmptyText}"
                                        Foreground="{TemplateBinding Foreground}"/>
+                            <!-- Contenu quand la liste est vide (EmptyContent, v61) :
+                                 présentateur gardé centré, contenu/template posés en
+                                 code sous garde (RefreshEmptyContent), détaché de
+                                 l'arbre dès qu'il y a des items. Contrairement au
+                                 texte, il reçoit les clics et le focus (bouton
+                                 « Ajouter un élément » de l'état vide). -->
+                            <local:PresentateurContenuGarde x:Name="PART_EmptyContent"
+                                                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                            Visibility="Collapsed"/>
                         </Grid>
                     </Border>
                 </ControlTemplate>

@@ -4,7 +4,7 @@ Created by [samikaz35](https://github.com/samikaz35).
 
 Made with AI.
 
-> **Current version: v59** — 31 controls, 627 examples in the showcase, 778 properties, 50 events. Library = the `CustomObjectWPF` project (WPF class library, 74 files: one `.cs` + one `.xaml` template per control, plus shared helpers). v59 is the architecture transfer: all 31 controls now use real XAML templates (`Themes/Generic.xaml`, `DefaultStyleKey`, `TemplatePart`), multi-targeted net6/8/10 with no `#if`. `RichTextBoxCustom` is rebuilt on a public, hardened Markdown API (`MarkdownParser` / `MarkdownRenderer`); XAML paste is blocked by default (`AllowXamlPaste`); `DataHelper` writes versioned JSON and still reads the legacy format; `ComboBoxCustom` uses a dedicated view (dropdown order = source order, host state untouched). **Breaking**: passwords follow the base WPF contract — `Password` is no longer bindable; use `SecurePassword` (defensive copy) and `Clear()`. Hardening: UIA AutomationPeers on the 17 controls without an inherited peer, complete XML documentation, NuGet packaging (`1.0.0-beta.1`, SourceLink + symbols), `XmlnsDefinition` (controls work with no extra `xmlns` line: `<ButtonCustom />`), and a design-time assembly so toolbox drag-and-drop lands with a real size, sample content, and Width/Height resizing like native WPF controls. The showcase is French-only (the library `UiLanguage` FR/EN/DE/ES stays).
+> **Current version: v59** — 31 controls, 656 examples in the showcase, 780 properties, 50 events. Library = the `CustomObjectWPF` project (WPF class library, 74 files: one `.cs` + one `.xaml` template per control, plus shared helpers). v59 is the architecture transfer: all 31 controls now use real XAML templates (`Themes/Generic.xaml`, `DefaultStyleKey`, `TemplatePart`), multi-targeted net6/8/10 with no `#if`. `RichTextBoxCustom` is rebuilt on a public, hardened Markdown API (`MarkdownParser` / `MarkdownRenderer`); XAML paste is blocked by default (`AllowXamlPaste`); `DataHelper` writes versioned JSON and still reads the legacy format; `ComboBoxCustom` uses a dedicated view (dropdown order = source order, host state untouched). **Breaking**: passwords follow the base WPF contract — `Password` is no longer bindable; use `SecurePassword` (defensive copy) and `Clear()`. Hardening: UIA AutomationPeers on the 17 controls without an inherited peer, complete XML documentation, NuGet packaging (`1.0.0-beta.1`, SourceLink + symbols), `XmlnsDefinition` (controls work with no extra `xmlns` line: `<ButtonCustom />`), and a design-time assembly so toolbox drag-and-drop lands with a real size, sample content, and Width/Height resizing like native WPF controls. The showcase is French-only (the library `UiLanguage` FR/EN/DE/ES stays).
 
 ---
 
@@ -1924,6 +1924,8 @@ like a plain text box until you turn it on.
 | --- | --- | --- | --- |
 | `Text` | `string` | `""` | The plain text, without formatting. Setting `Text` replaces the whole document (formatting lost). Bound TwoWay by default since v56 (like the WPF `TextBox`): typing reaches your source on every change (not only on focus loss), and `null` from a binding is coerced to `""`. |
 | `Document` | `FlowDocument` | `null` (= a fresh empty document) | The full document (text + formatting). Set it to start from formatted text; `Text` replaces it afterwards. Bound TwoWay by default since v57. Setting `Text`/`Document` to the content already shown (line endings normalized) keeps the Undo/Redo history (v57); different content replaces the document and clears it. |
+| `StyledText` | `string` | `""` | The styled view of the document (new in v60): short tags (`[bold]`, `[color=#FF0000]`, `[h1]`, `[list]`, `[codeblock]`, `[hr]`…) covering every toolbar style. Setting it replaces the document (one Undo unit); reading it returns the canonical form of the current document, so set → get may normalize the string and get → set is stable. Bound TwoWay by default. Unknown or malformed tags degrade to literal text, never an exception; colors are hex only (`#RRGGBB` / `#AARRGGBB`), `[size=]` is clamped to 1–512, links keep http/https/mailto only, and the input is truncated to `MaxPasteTextChars` before parsing. See [StyledText and MarkdownText](#styledtext-and-markdowntext-new-in-v60). |
+| `MarkdownText` | `string` | `""` | The standard-Markdown view of the same document (new in v60): `#` headings, `**bold**`, lists (nested, ordered), quotes, fenced code, `---` rules and GFM tables rendered as real tables. Setting it replaces the document with the Markdown described (one Undo unit); reading it returns the canonical Markdown (headings as `#`, lists renumbered, tables re-emitted with their alignments). Bound TwoWay by default. In Markdown preview mode it reflects the current source, and setting it replaces the source and re-renders the preview: one truth. Font, color, size, underline, highlight, superscript/subscript and alignment do not survive `MarkdownText` (documented losses; `StyledText` keeps them). See [StyledText and MarkdownText](#styledtext-and-markdowntext-new-in-v60). |
 | `ShowToolbar` | `bool` | `False` | Shows the formatting toolbar above the field: font, size, bold / italic / underline / strikethrough, text color, highlighter, alignment, bullets, numbering, undo / redo, clear formatting, the search button (magnifier) and the visible “Source ⇄ Preview” switch at the end. |
 | `MarkdownPreview` | `bool` | `False` | Reads the text as Markdown (like Obsidian): titles, bold, italic, code, lists, quotes, links and rules. Use the visible “Source ⇄ Preview” button at the end of the toolbar to switch between the source and the preview: in preview, the formatting buttons are disabled (greyed out), only the switch stays clickable. The source text is never changed. In preview, **click a block to edit its Markdown source in place** (like Obsidian's live preview, simplified): the block is replaced by an editable field with its source — **Esc cancels, Ctrl+Enter (or clicking elsewhere) confirms** and the preview re-renders. Enter or F2 on a focused block does the same; clicking below the last block starts a new one. One block at a time, and never when `IsReadOnly` is true. The word/character counts update live while you type in the block (Esc restores the previous counts). The mouse wheel scrolls the preview even while a block is being edited, and at the top/bottom ends the wheel is handed over to the surrounding page instead of getting stuck. Editing is per block (a whole list at once), not character-by-character WYSIWYG. |
 | `MarkdownBlockEditingEnabled` | `bool` | `True` | Allows editing a Markdown block in place inside the preview (new in v57). `False` = the preview stays read-only (selection and copy still work) while source mode stays editable — unlike `IsReadOnly`, which locks everything. Switching to `False` during a block edit confirms the edit. |
@@ -1976,14 +1978,16 @@ first measure, so a fitting document in a giant viewport
 can still pay that one extra formatting (~0.75 s at the
 50,000-character threshold, scaling with size).
 
-**Markdown is a subset** (titles `#` / `##` / `###`, bold
-`**x**`, italic `*x*`, inline code `` `x` `` and fenced
-blocks `` ``` ``, lists `-` / `1.`, quotes `>`, links
-`[text](url)`, rules `---`). A marker without its closing
-marker stays plain text (nothing crashes, nothing is eaten).
-Links open in the default browser — only `http`, `https` and `mailto` become clickable since v57: a `javascript:` or `file:` link, and relative links, stay plain text, and the same allowlist is checked again before opening, so a document loaded from elsewhere can't smuggle a dangerous link. Two documented limits of the link syntax: a URL longer than **8 192 characters** stays literal text, and the URL ends at the first `)` — a URL containing balanced parentheses (`[x](http://a/(b))`) is cut there (rare in practice; percent-encode the parentheses, `%28` / `%29`, to link such an address). A `mailto:` link carrying an `attach=` parameter (some mail clients would attach a local file) is rejected and stays plain text; `subject=` / `body=` keep working. No nested bold+italic,
-no escapes: it's the useful subset for quick reading, not
-a full Markdown parser.
+**Markdown is a subset** (titles `#` … `######`, bold
+`**x**`, italic `*x*`, strikethrough `~~x~~`, inline code
+`` `x` `` and fenced blocks `` ``` ``, lists `-` / `1.`
+(nested), quotes `>`, links `[text](url)`, rules `---`,
+GFM tables, and backslash escapes). A marker without its
+closing marker stays plain text (nothing crashes, nothing
+is eaten).
+Links open in the default browser — only `http`, `https` and `mailto` become clickable since v57: a `javascript:` or `file:` link, and relative links, stay plain text, and the same allowlist is checked again before opening, so a document loaded from elsewhere can't smuggle a dangerous link. Two documented limits of the link syntax: a URL longer than **8 192 characters** stays literal text, and the URL ends at the first `)` — a URL containing balanced parentheses (`[x](http://a/(b))`) is cut there (rare in practice; percent-encode the parentheses, `%28` / `%29`, to link such an address). A `mailto:` link carrying an `attach=` parameter (some mail clients would attach a local file) is rejected and stays plain text; `subject=` / `body=` keep working. It's the useful
+subset for quick reading and round-tripping, not a full
+CommonMark parser.
 
 **Markdown safety caps (v59)**: the public `MarkdownParser` / `MarkdownRenderer` API is hardened against hostile input. `MarkdownOptions` bounds the work: `MaxInputLength` (1 000 000 characters analyzed), `MaxBlocks` (10 000 blocks) and `MaxInlines` (100 000 inline elements + list items in total — a single block stuffed with 300 000 emphasis spans can't freeze the layout). Past a cap, the rest renders as plain text and `MarkdownDocument.Truncated` is `true` (the preview's status bar shows a “preview truncated” note). Pathological bracket nesting stays linear-time. Heading sizes are clamped to what WPF accepts, so a hostile `Heading1FontSize` can't crash `Render`.
 
@@ -2004,9 +2008,89 @@ observes typing. To load a text **without** the event, set it
 inside a [`SilentUpdate` scope](#silent-loading-silentupdate):
 the value and the binding circulate, the event is held back.
 
+**StyledText and MarkdownText (new in v60)**: the document
+is the hub — `Text`, `StyledText` and `MarkdownText` are
+three string views of the same document. Setting any view
+replaces the document (one Undo unit, like setting `Text`);
+reading any view returns its canonical form, and
+set → get → set is stable. Both new properties are bound
+TwoWay by default: a binding receives the canonical form on
+every mutation (typing, toolbar, `Text`/`Document` set).
+The word/character counters always stay on `Text`.
+`null` is coerced to `""`.
+
+`StyledText` keeps every toolbar style with short tags.
+Inline: `[bold]`, `[italic]`, `[underline]`,
+`[strikethrough]`, `[font=Arial]`, `[size=14]`,
+`[color=#FF0000]`, `[highlight=#FFFF00]`, `[sup]`, `[sub]`,
+`[code]`, `[link=https://example.com]text[/link]`. Blocks:
+`[h1]`…`[h6]`, `[quote]` (several paragraphs),
+`[list][item]…[/item][/list]`, `[list=ordered]`,
+`[codeblock]…[/codeblock]` (literal text; escape a typed
+`[/codeblock]` as `\[/codeblock]`), `[align=center]`
+(`left`/`center`/`right`/`justify`), `[hr]`. A blank line
+separates paragraphs; a single newline is a line break.
+Nested tags are re-emitted in a fixed canonical order
+(link, font, size, color, highlight, bold, italic,
+underline, strikethrough, sup/sub, code), so two visually
+identical documents give the same string.
+
+Escaping is the contract that protects user text: when
+serializing, `\` is doubled and `[` becomes `\[` — nothing
+else. Typed text `C:\dossier` reads back as
+`C:\\dossier` in `StyledText`, and a typed `[font=Arial]`
+reads back as `\[font=Arial]` and stays literal text when
+set again. `*`, `#` and backticks mean nothing in
+`StyledText` and are never escaped. An unknown or malformed
+tag is literal text, an unclosed tag styles to the end of
+its block, crossed tags (`[bold][italic]x[/bold]y[/italic]`)
+close the inner tag with the outer one and leave the rest
+literal — never an exception, whatever the input. Colors
+are hex only (`#RRGGBB` or `#AARRGGBB`; `[color=red]` stays
+literal text), `[size=]` is clamped to 1–512
+(`[size=0]` reads back `[size=1]`, `[size=9999]` reads back
+`[size=512]`), links keep http/https/mailto only, and the
+input is truncated to `MaxPasteTextChars` before parsing.
+
+`MarkdownText` is pure standard Markdown — no house tags —
+so Markdown pasted from the real world works as-is, and
+the canonical form re-emits headings as `#`, renumbers
+ordered lists and re-emits tables with their alignments.
+**Documented losses**: font, size, color, highlight,
+underline, superscript/subscript and paragraph alignment
+exist in the document and in `StyledText`, but they do not
+survive a round trip through `MarkdownText`; the text
+itself always survives. That is exactly why the two
+entities are separate. A line break inside a paragraph
+becomes a space in `MarkdownText`. Hostile Markdown
+degrades the same honest way: `javascript:` links lose the
+link and keep the text, inline HTML is read as literal
+text, images become their alternative text.
+
+**GFM tables** render as real tables (header, left/center/
+right column alignments, bold/links/code in cells, `\|`
+for a literal pipe in a cell) and round-trip with their
+alignments. A malformed table (missing separator row,
+inconsistent rows) stays literal text. `StyledText` has no
+table tag: reading a document with a table as `StyledText`
+degrades it to plain text (cells joined by spaces, rows by
+line breaks, cell styles lost) — a documented loss, with
+the `Text` counters unchanged.
+
+The intended use: save a formatted note as a string.
+`note.StyledText` goes into JSON or a database column as-is
+(`"note": "[bold]Vu[/bold] le [color=#FF0000]10 décembre[/color]"`);
+setting it back restores the note with its styles, typed
+characters intact. Read `Text` instead when you only want
+the plain text, e.g. for full-text search. The showcase's
+`RichTextBoxCustom` page shows every tag and block live,
+with the recovered string under each example.
+
 ```xml
 <custom:RichTextBoxCustom ShowToolbar="True" Text="Hello world" Watermark="Write your note here..." />
 <custom:RichTextBoxCustom ShowToolbar="True" MarkdownPreview="True" Text="# My note&#10;&#10;Some **bold** text." />
+<custom:RichTextBoxCustom ShowToolbar="True" StyledText="[bold]Vu[/bold] le [color=#FF0000]10 décembre[/color]" />
+<custom:RichTextBoxCustom ShowToolbar="True" MarkdownText="# My note&#10;&#10;Some **bold** text and a list:&#10;&#10;- first&#10;- second" />
 ```
 
 ```csharp
@@ -2016,6 +2100,10 @@ monTexte.MarkdownPreview = true;
 monTexte.SearchText = "fox";
 bool trouve = monTexte.FindNext(); // selects the next "fox"
 int mots = monTexte.WordCount; // read-only
+monTexte.StyledText = "[bold]Vu[/bold] le [color=#FF0000]10 décembre[/color]"; // styled view (v60)
+string sauvegarde = monTexte.StyledText; // store as-is (JSON, database); set it back to restore the styles
+monTexte.MarkdownText = "# My note"; // standard-Markdown view of the same document (v60)
+string markdown = monTexte.MarkdownText; // canonical: "#" headings, renumbered lists, tables with alignments
 ```
 
 ## Events

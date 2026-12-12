@@ -1129,6 +1129,60 @@
                             <ListBoxCustom EmptyText="Aucun élément" Width="320" Height="100" />
                         </StackPanel>
                     </Border>
+                    <!-- IMPL-SMALL début -->
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="EmptyContent (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le contenu affiché au centre quand la liste est vide : ici, un simple texte — même résultat visuel qu'EmptyText. Défaut : null (rien). Quand EmptyContent est posé, il gagne sur EmptyText. Dès qu'un élément arrive, le contenu disparaît (détaché de l'arbre, comme EmptyText)." Style="{StaticResource Description}" />
+                            <ListBoxCustom EmptyContent="Aucun film dans ta collection" Width="320" Height="100" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="EmptyContent — visuel + bouton (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="EmptyContent peut être n'importe quel élément visuel, et il reçoit les clics et le focus (contrairement au texte d'EmptyText) : ici, un bouton « Ajouter un exemple » dans l'état vide. Clique-le : un élément s'ajoute et l'état vide disparaît en direct. Tab atteint le bouton comme n'importe quel contrôle." Style="{StaticResource Description}" />
+                            <ListBoxCustom x:Name="lstVideDemo" Width="320" Height="160">
+                                <ListBoxCustom.EmptyContent>
+                                    <StackPanel>
+                                        <TextBlock Text="Ta liste est vide" FontSize="16" HorizontalAlignment="Center" />
+                                        <ButtonCustom Content="Ajouter un exemple" Width="200" Height="36" Margin="0,10,0,0" Click="BtnAjouterExemple_Click" />
+                                    </StackPanel>
+                                </ListBoxCustom.EmptyContent>
+                            </ListBoxCustom>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="EmptyContentTemplate (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Quand EmptyContent est un objet de données, EmptyContentTemplate dit comment l'afficher (ici, un objet Categorie posé en code : son Nom en gros, puis un conseil). Sans template, un objet s'affiche en texte gardé borné — un ToString qui lève ou rend 1M de caractères ne casse jamais l'affichage. Défaut : null." Style="{StaticResource Description}" />
+                            <ListBoxCustom x:Name="lstVideTemplateDemo" Width="320" Height="140">
+                                <ListBoxCustom.EmptyContentTemplate>
+                                    <DataTemplate>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Nom}" FontSize="18" HorizontalAlignment="Center" />
+                                            <TextBlock Text="Essaie d'autres mots, ou efface les filtres." FontSize="13" HorizontalAlignment="Center" Margin="0,6,0,0" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBoxCustom.EmptyContentTemplate>
+                            </ListBoxCustom>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Cas d'utilisation : résultats de recherche vides" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Cas d'usage concret : une recherche qui ne donne rien affiche un état vide avec un bouton « Effacer les filtres » qui réaffiche tout. Ici, la liste part vide (comme un filtre trop strict) : clique le bouton pour voir les villes revenir, puis « Vider la liste » pour revoir l'état vide." Style="{StaticResource Description}" />
+                            <ListBoxCustom x:Name="lstFiltresDemo" Width="320" Height="180">
+                                <ListBoxCustom.EmptyContent>
+                                    <StackPanel>
+                                        <TextBlock Text="Aucun résultat pour ces filtres" FontSize="15" HorizontalAlignment="Center" />
+                                        <ButtonCustom Content="Effacer les filtres" Width="200" Height="36" Margin="0,10,0,0" Click="BtnEffacerFiltres_Click" />
+                                    </StackPanel>
+                                </ListBoxCustom.EmptyContent>
+                            </ListBoxCustom>
+                            <ButtonCustom Content="Vider la liste" Width="200" Height="36" Margin="0,10,0,0" Click="BtnViderFiltres_Click" />
+                        </StackPanel>
+                    </Border>
+                    <!-- IMPL-SMALL fin -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Cas d'utilisation : des cartes dans la liste" Style="{StaticResource TitrePropriete}" />
@@ -1846,6 +1900,28 @@
                             <SearchBoxCustom x:Name="searchMaxDemo" Watermark="Tape une ville..." MaxSuggestions="3" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
+                    <!-- IMPL-SMALL début -->
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="SearchDelay (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le délai anti-rebond du refiltrage, en millisecondes : après la dernière frappe, on attend ce délai avant de refiltrer les suggestions — seul le texte final est filtré, une fois. Défaut : 0 = refiltrage immédiat à chaque frappe. Tape vite dans les deux champs : le compteur de refiltrages compte chaque frappe à gauche (0 ms), une seule fois à droite (400 ms). TextChanged, Entrée et la loupe ne sont jamais retardés." Style="{StaticResource Description}" />
+                            <TextBlock Text="SearchDelay=&quot;0&quot; (défaut)" Style="{StaticResource Description}" Margin="0,0,0,4" />
+                            <SearchBoxCustom x:Name="searchDelay0Demo" Watermark="Tape une ville vite..." Width="320" Height="42" FontSize="16" />
+                            <TextBlock x:Name="txtRefiltrages0" Text="Refiltrages : 0" FontSize="13" Margin="0,6,0,0" />
+                            <TextBlock Text="SearchDelay=&quot;400&quot;" Style="{StaticResource Description}" Margin="0,12,0,4" />
+                            <SearchBoxCustom x:Name="searchDelay400Demo" Watermark="Tape une ville vite..." SearchDelay="400" Width="320" Height="42" FontSize="16" />
+                            <TextBlock x:Name="txtRefiltrages400" Text="Refiltrages : 0" FontSize="13" Margin="0,6,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Cas d'utilisation : recherche qui appellerait un service" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Cas d'usage concret : si chaque refiltrage appelait un service (base de données, API), SearchDelay évite un appel par lettre — on attend que tu aies fini de taper. Entrée, elle, force la recherche tout de suite : tape quelques lettres puis Entrée, le message part immédiatement." Style="{StaticResource Description}" />
+                            <SearchBoxCustom x:Name="searchDelayServiceDemo" Watermark="Recherche (service simulé)..." SearchDelay="600" Width="320" Height="42" FontSize="16" Search="SearchDelayService_Search" />
+                            <TextBlock x:Name="txtSearchDelayService" Text="Aucune recherche lancée pour l'instant." FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <!-- IMPL-SMALL fin -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="MaxDropDownHeight" Style="{StaticResource TitrePropriete}" />
@@ -3321,6 +3397,33 @@
                             <FilePickerCustom Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
+                    <!-- IMPL-SMALL début -->
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="AllowDrop — glisser-déposer (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="AllowDrop=&quot;True&quot; (propriété WPF héritée) : le contrôle accepte les fichiers glissés depuis l'Explorateur. Glisse un fichier sur le champ : la bordure prend la couleur de focus pendant le survol, et au dépôt le premier chemin devient SelectedFilePath. Défaut : faux (aucun dépôt accepté). Bornes : 1024 chemins par dépôt, 32767 caractères par chemin." Style="{StaticResource Description}" />
+                            <FilePickerCustom x:Name="pickerDropDemo" AllowDrop="True" Width="320" Height="42" FontSize="16" FilesDropped="PickerDropDemo_FilesDropped" />
+                            <TextBlock x:Name="txtDropChemin" Text="Glisse un fichier de l'Explorateur sur le champ ci-dessus." FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="FilesDropped — veto (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="L'événement FilesDropped part AVANT la pose du chemin : e.FilePaths porte les chemins déposés, et poser e.Handled = true refuse le dépôt (veto — c'est là que ton app valide : extensions, dossiers, politique maison ; la librairie ne filtre rien). Ici, la case cochée refuse tout dépôt contenant un .exe. Glisse un .exe pour voir le refus, puis décoche et réessaie." Style="{StaticResource Description}" />
+                            <FilePickerCustom x:Name="pickerVetoDemo" AllowDrop="True" Width="320" Height="42" FontSize="16" FilesDropped="PickerVetoDemo_FilesDropped" />
+                            <CheckBoxCustom x:Name="chkVetoExe" Content="Veto si .exe" FontSize="14" IsChecked="True" Margin="0,10,0,0" />
+                            <TextBlock x:Name="txtVetoResultat" Text="Aucun dépôt pour l'instant." FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Cas d'utilisation : joindre une pièce PDF" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Cas d'usage concret : joindre une pièce à un formulaire, PDF seulement. La validation vit dans le handler FilesDropped de l'app (pas dans la librairie) : tout dépôt dont le premier fichier n'est pas un .pdf est refusé avec un message. En mode Save, le dépôt est toujours refusé (le contrôle choisit une destination)." Style="{StaticResource Description}" />
+                            <FilePickerCustom x:Name="pickerPdfDemo" AllowDrop="True" Filter="PDF|*.pdf" Width="320" Height="42" FontSize="16" FilesDropped="PickerPdfDemo_FilesDropped" />
+                            <TextBlock x:Name="txtPdfResultat" Text="Glisse un PDF ici, ou clique « Parcourir… »." FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <!-- IMPL-SMALL fin -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="SelectedFilePath" Style="{StaticResource TitrePropriete}" />
@@ -3699,6 +3802,29 @@
                             <TimePickerCustom Width="220" SelectedTime="14:30:00" MinuteStep="15" />
                         </StackPanel>
                     </Border>
+                    <!-- IMPL-SMALL début -->
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="HourStep (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le pas des flèches des heures, en heures. Défaut : 1. Ici, 3 : les flèches des heures sautent par blocs de 3 h (un quart de journée de travail) — 14 h + 1 pas = 17 h, les minutes ne bougent pas. Respecté tel quel comme MinuteStep : 0 = immobile, négatif = sens inversé, 25 = +1 h (modulo 24)." Style="{StaticResource Description}" />
+                            <TimePickerCustom Width="220" SelectedTime="14:30:00" HourStep="3" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="SecondStep (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le pas des flèches des secondes, en secondes. Défaut : 1. Ici, 15 avec le format HH:mm:ss : les secondes avancent par quarts de minute (30 s + 1 pas = 45 s, puis 00 s de la minute suivante — le pas traverse les minutes). Ne sert que si le format contient les secondes." Style="{StaticResource Description}" />
+                            <TimePickerCustom Width="220" SelectedTime="14:30:30" TimeFormat="HH:mm:ss" SecondStep="15" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Cas d'utilisation : durée d'entraînement par intervalles" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Cas d'usage concret : régler une durée d'intervalle par demi-minutes. SecondStep=&quot;30&quot; : chaque pas de flèche des secondes avance de 30 secondes (00 → 30 → 00 de la minute suivante). Les flèches Haut/Bas du clavier, elles, restent sur MinuteStep comme avant." Style="{StaticResource Description}" />
+                            <TimePickerCustom Width="220" SelectedTime="00:01:00" TimeFormat="HH:mm:ss" SecondStep="30" Watermark="Durée de l'intervalle..." />
+                        </StackPanel>
+                    </Border>
+                    <!-- IMPL-SMALL fin -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="PopupForeground" Style="{StaticResource TitrePropriete}" />
@@ -4266,6 +4392,16 @@
                             <AutoCompleteBoxCustom x:Name="autoDemoMax" Watermark="Tape une ville..." MaxSuggestions="3" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
+                    <!-- IMPL-SMALL début -->
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="SearchDelay (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le même délai anti-rebond que SearchBoxCustom (même contrat) : après la dernière frappe, on attend 400 ms avant de refiltrer — seul le texte final est filtré, une fois. Tape vite : le compteur de refiltrages ne bouge qu'une fois, quand tu t'arrêtes. Défaut : 0 = immédiat, borné [0, 10000]. Entrée et le choix d'une suggestion ne sont jamais retardés." Style="{StaticResource Description}" />
+                            <AutoCompleteBoxCustom x:Name="autoDelayDemo" Watermark="Tape une ville vite..." SearchDelay="400" Width="320" Height="42" FontSize="16" />
+                            <TextBlock x:Name="txtAutoRefiltrages" Text="Refiltrages : 0" FontSize="13" Margin="0,6,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <!-- IMPL-SMALL fin -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="IsDropDownOpen" Style="{StaticResource TitrePropriete}" />
@@ -5343,7 +5479,7 @@
                 <!-- ===== RichTextBoxCustom ===== -->
                 <StackPanel x:Name="page_RichTextBoxCustom" Visibility="Collapsed">
                     <TextBlock Text="RichTextBoxCustom" Style="{StaticResource TitrePage}" />
-                    <TextBlock Text="Un champ de texte riche comme la zone d'édition de Word : barre d'outils de mise en forme, lecture Markdown, recherche, zoom et compte de mots. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
+                    <TextBlock Text="Un champ de texte riche comme la zone d'édition de Word : barre d'outils de mise en forme, lecture Markdown, recherche, zoom et compte de mots. Trois vues chaîne du même document : Text, StyledText et MarkdownText (nouveau v60). Une carte = une propriété (ou une balise, pour StyledText)." Style="{StaticResource DescriptionPage}" />
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
@@ -5376,6 +5512,297 @@
                                     </FlowDocument>
                                 </RichTextBoxCustom.Document>
                             </RichTextBoxCustom>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Trois vues du même document : Text, StyledText, MarkdownText (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le document est le moyeu : Text (texte brut), StyledText (balises maison qui gardent tous les styles de la barre d'outils) et MarkdownText (Markdown standard pur) sont trois vues chaîne du même document. Poser l'une remplace le document ; lire l'une donne la forme canonique du document courant. Liées TwoWay par défaut, comme Text : un Binding reçoit la nouvelle forme à chaque frappe ou clic de barre d'outils. Ici, un exemple StyledText complet est posé (titre, gras, souligné, police/taille/couleur, liste, surlignage, chemin Windows et fausse balise en texte). Tape, sélectionne et mets en gras avec la barre : les trois lectures en dessous suivent en direct. Text perd les styles, MarkdownText perd la police, la taille, la couleur, le souligné et le surlignage (pertes documentées, carte plus bas), StyledText garde tout. Poser une vue = une seule unité Undo (Ctrl+Z ramène l'ancien document entier), et l'entrée est tronquée à MaxPasteTextChars avant lecture, jamais d'exception." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="styVuesDemo" ShowToolbar="True" StyledText="[h1]Critique du film[/h1]&#10;&#10;Un film [bold]excellent[/bold], surtout la [underline]scène finale[/underline].&#10;&#10;Note : [font=Georgia][size=14][color=#FF0000]9/10[/color][/size][/font]&#10;&#10;[list][item]Acteurs solides[/item][item][highlight=#FFFF00]À revoir[/highlight] en famille[/item][/list]&#10;&#10;Chemin de l'affiche : C:\\Films\\affiche.jpg et \[font=Arial] en texte littéral" Width="400" Height="200" />
+                            <TextBlock Text="Text récupéré (texte brut)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="140" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding Text, ElementName=styVuesDemo, Mode=OneWay}" />
+                            <TextBlock Text="StyledText récupéré (forme canonique)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="140" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=styVuesDemo, Mode=OneWay}" />
+                            <TextBlock Text="MarkdownText récupéré (même document, pertes documentées)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="140" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding MarkdownText, ElementName=styVuesDemo, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="StyledText [bold] — gras (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le gras. La balise entoure le texte à mettre en gras ; la fermeture nommée [/bold] dit ce qu'elle ferme. Poser puis relire rend exactement la même chaîne (forme canonique). Tape dans le champ ou mets un mot en gras avec la barre d'outils d'une autre carte : la lecture suit." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="styBold" StyledText="Un mot [bold]important[/bold] ici." Width="400" Height="80" />
+                            <TextBlock Text="StyledText récupéré" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="80" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=styBold, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="StyledText [italic] — italique (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="L'italique. Même mécanique que [bold] : [italic]…[/italic], aller-retour stable, lecture en direct en dessous." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="styItalic" StyledText="Un mot [italic]doux[/italic] ici." Width="400" Height="80" />
+                            <TextBlock Text="StyledText récupéré" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="80" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=styItalic, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="StyledText [underline] — souligné (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le souligné. Attention, perte documentée : le souligné n'existe pas en Markdown standard, il ne survit pas à un aller-retour par MarkdownText (voir la carte des pertes). StyledText, lui, le garde." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="styUnderline" StyledText="Un mot [underline]souligné[/underline] ici." Width="400" Height="80" />
+                            <TextBlock Text="StyledText récupéré" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="80" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=styUnderline, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="StyledText [strikethrough] — barré (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le barré. En Markdown, c'est ~~rayé~~ : celui-là survit à la conversion croisée." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="styStrike" StyledText="Un mot [strikethrough]rayé[/strikethrough] ici." Width="400" Height="80" />
+                            <TextBlock Text="StyledText récupéré" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="80" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=styStrike, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="StyledText [font=] — police (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="La police du texte entouré : [font=Arial]…[/font]. Le nom est trimé ; une valeur vide rend la balise littérale (texte ordinaire, jamais d'erreur). Perte documentée côté Markdown : Markdown ne sait pas dire la police." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="styFont" StyledText="En [font=Arial]Arial[/font] ici." Width="400" Height="80" />
+                            <TextBlock Text="StyledText récupéré" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="80" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=styFont, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="StyledText [size=] — taille (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="La taille en points : [size=20]…[/size], nombre en culture invariante (14, 13.5). À la lecture, la taille est ramenée entre 1 et 512 (voir la carte des bornes) ; la forme canonique écrit 14, pas 14.0. Perte documentée côté Markdown." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="stySize" StyledText="En [size=20]gros[/size] ici." Width="400" Height="80" />
+                            <TextBlock Text="StyledText récupéré" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="80" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=stySize, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="StyledText [color=] — couleur du texte (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="La couleur du texte, en hexadécimal seulement : #RRGGBB ou #AARRGGBB (l'alpha n'est écrit que s'il diffère de FF). Un nom de couleur comme red n'est pas une balise : il reste du texte littéral (carte des bornes). La forme canonique écrit le hex en majuscules. Perte documentée côté Markdown." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="styColor" StyledText="En [color=#FF0000]rouge[/color] ici." Width="400" Height="80" />
+                            <TextBlock Text="StyledText récupéré" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="80" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=styColor, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="StyledText [highlight=] — surlignage (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le surlignage (le fond derrière le texte), même format hex que [color=]. Perte documentée côté Markdown : le surligneur de la barre d'outils ne survit pas à MarkdownText." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="styHighlight" StyledText="Un mot [highlight=#FFFF00]surligné[/highlight] ici." Width="400" Height="80" />
+                            <TextBlock Text="StyledText récupéré" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="80" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=styHighlight, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="StyledText [sup] — exposant (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="L'exposant : le texte entouré monte et rétrécit, comme le 2 de x². Perte documentée côté Markdown (le 2 redevient un caractère ordinaire)." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="stySup" StyledText="x[sup]2[/sup] = exposant." Width="400" Height="80" />
+                            <TextBlock Text="StyledText récupéré" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="80" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=stySup, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="StyledText [sub] — indice (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="L'indice : le texte entouré descend et rétrécit, comme le 2 de H₂O. Même perte documentée côté Markdown que l'exposant." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="stySub" StyledText="H[sub]2[/sub]O = indice." Width="400" Height="80" />
+                            <TextBlock Text="StyledText récupéré" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="80" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=stySub, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="StyledText [code] — code inline (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le code inline : police monospace et fond de code imposés par la balise. En Markdown, c'est `dotnet build` : il survit à la conversion croisée." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="styCode" StyledText="Tape [code]dotnet build[/code] ici." Width="400" Height="80" />
+                            <TextBlock Text="StyledText récupéré" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="80" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=styCode, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="StyledText [link=] — lien (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le lien cliquable : [link=https://example.com]texte[/link]. Seuls http, https et mailto deviennent des liens ; un autre schéma (javascript:, file:…) perd le lien et le texte reste, sans exception. Clique le lien : il s'ouvre dans ton navigateur." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="styLink" StyledText="Voir [link=https://example.com]le site[/link] ici." Width="400" Height="80" />
+                            <TextBlock Text="StyledText récupéré" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="80" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=styLink, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="StyledText — styles combinés et forme canonique (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Les balises s'imbriquent : [bold][italic]gras et italique[/italic][/bold] donne un texte gras et italique à la fois. La lecture rend toujours la même forme canonique, avec un ordre fixe des balises imbriquées (link, font, size, color, highlight, bold, italic, underline, strikethrough, sup/sub, code) : deux documents visuellement identiques donnent la même chaîne, et poser(relire) ne change plus rien. Le deuxième champ pose les balises dans le désordre ([italic][bold][color=#FF0000]mot[/color][/bold][/italic]) : la lecture les réordonne en [color=#FF0000][bold][italic]mot[/italic][/bold][/color], même rendu." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="styCombine" StyledText="[bold][italic]gras et italique[/italic][/bold]" Width="400" Height="80" />
+                            <TextBlock Text="StyledText récupéré" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="80" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=styCombine, Mode=OneWay}" />
+                            <RichTextBoxCustom x:Name="styCanonique" StyledText="[italic][bold][color=#FF0000]mot[/color][/bold][/italic]" Width="400" Height="80" Margin="0,12,0,0" />
+                            <TextBlock Text="Posé dans le désordre, récupéré réordonné" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="80" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=styCanonique, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="StyledText [h1]…[h6] — titres (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Les six niveaux de titre, un par paragraphe entier : [h1] est le plus gros, [h6] le plus petit. Un style inline peut vivre dans un titre ([h2]Titre [italic]ital[/italic][/h2]). Si la balise de titre n'entoure qu'une partie du paragraphe à la lecture, elle s'applique quand même au paragraphe entier (documenté). En Markdown, ce sont # à ######." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="styTitres" StyledText="[h1]Titre 1[/h1]&#10;&#10;[h2]Titre 2[/h2]&#10;&#10;[h3]Titre 3[/h3]&#10;&#10;[h4]Titre 4[/h4]&#10;&#10;[h5]Titre 5[/h5]&#10;&#10;[h6]Titre 6[/h6]&#10;&#10;Texte normal." Width="400" Height="220" />
+                            <TextBlock Text="StyledText récupéré" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="140" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=styTitres, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="StyledText [align=] — alignement (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="L'alignement du paragraphe entier : left, center, right, justify. Le piège honnête : left est le défaut, donc la forme canonique ne l'écrit pas — le dernier paragraphe ci-dessous est posé avec [align=left] et récupéré sans balise, même rendu. Perte documentée côté Markdown : l'alignement ne survit pas à MarkdownText." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="styAlign" StyledText="[align=center]Centré[/align]&#10;&#10;[align=right]À droite[/align]&#10;&#10;[align=justify]Justifié : un texte assez long pour montrer la justification sur plusieurs lignes dans le champ, avec des espaces étirés entre les mots pour aligner les deux bords.[/align]&#10;&#10;[align=left]À gauche (le défaut)[/align]" Width="400" Height="200" />
+                            <TextBlock Text="StyledText récupéré (left, le défaut, n'est pas réémis)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="140" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=styAlign, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="StyledText [quote] — citation (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Un bloc de citation en retrait, qui peut contenir plusieurs paragraphes : [quote], une ligne vide sépare les paragraphes cités, [/quote] ferme le bloc. Les styles inline vivent dedans (le gras du deuxième paragraphe). En Markdown, chaque ligne citée commence par « &gt; »." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="styQuote" StyledText="[quote]&#10;Premier paragraphe cité.&#10;&#10;Deuxième paragraphe, avec du [bold]gras[/bold].&#10;[/quote]" Width="400" Height="140" />
+                            <TextBlock Text="StyledText récupéré" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="140" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=styQuote, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="StyledText [list] / [list=ordered] — listes (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="La liste à puces [list][item]…[/item][/list] et la liste numérotée [list=ordered] (décision D1 : les numéros ne sont jamais écrits dans la chaîne, c'est le rendu qui les compte — 1. premier, 2. deuxième). Un [item] hors d'un [list] est du texte littéral." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="styListes" StyledText="[list][item]pommes[/item][item]poires[/item][/list]&#10;&#10;[list=ordered][item]premier[/item][item]deuxième[/item][/list]" Width="400" Height="140" />
+                            <TextBlock Text="StyledText récupéré" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="140" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=styListes, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="StyledText — sous-liste imbriquée (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Une liste dans un item fait une sous-liste : [list] imbriqué dans un [item]. Ici, trois niveaux (fruits → pommes → rouges), profondeur bornée par les plafonds du parseur. La forme canonique garde exactement cette imbrication." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="stySousListe" StyledText="[list][item]fruits[list][item]pommes[list][item]rouges[/item][/list][/item][item]poires[/item][/list][/item][item]légumes[/item][/list]" Width="400" Height="160" />
+                            <TextBlock Text="StyledText récupéré" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="140" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=stySousListe, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="StyledText [codeblock] — bloc de code (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le bloc de code : texte littéral en monospace, aucune balise interprétée dedans — sauf [/codeblock], qui ferme le bloc. Pour taper [/codeblock] comme texte dans le bloc, on l'échappe : \[/codeblock]. Ici, le contenu contient donc un [/codeblock] tapé (échappé, il ne ferme rien) et un [bold] littéral (échappé \[bold], il ne met rien en gras). À la lecture, le bloc entier ressort caractère pour caractère." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="styCodeblock" StyledText="[codeblock]&#10;var s = &quot;\[/codeblock]&quot;;&#10;\[bold] reste&#10;[/codeblock]" Width="400" Height="120" />
+                            <TextBlock Text="StyledText récupéré" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="140" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=styCodeblock, Mode=OneWay}" />
+                            <TextBlock Text="Text récupéré (le contenu, sans les balises du bloc)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="140" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding Text, ElementName=styCodeblock, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="StyledText [hr] — règle horizontale (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="La ligne horizontale : [hr] seul, sans fermeture, entre deux paragraphes (une ligne vide sépare les blocs). En Markdown, c'est ---." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="styHr" StyledText="Avant&#10;&#10;[hr]&#10;&#10;Après" Width="400" Height="120" />
+                            <TextBlock Text="StyledText récupéré" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="140" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=styHr, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="StyledText — échappement : C:\dossier et fausses balises (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le cas piège : tu tapes un chemin Windows et une fausse balise comme texte. Dans StyledText, seuls \ et [ sont échappés à la lecture : chaque \ est doublé, chaque [ devient \[. Premier champ : le texte brut C:\dossier et [font=Arial] en texte est posé en Text — la lecture StyledText montre C:\\dossier et \[font=Arial], et rien n'est en Arial. Deuxième champ : on repose \[bold] pas gras en StyledText — le document affiche [bold] en texte ordinaire, pas en gras. Tu gardes chaque caractère tapé. Les caractères Markdown (*, #, `) n'ont aucun sens dans StyledText : **gras** tapé ressort **gras**, jamais interprété ni échappé." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="styEchappementTexte" Text="Chemin C:\dossier et [font=Arial] en texte" Width="400" Height="80" />
+                            <TextBlock Text="StyledText récupéré (antislashs doublés, crochet échappé)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="80" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=styEchappementTexte, Mode=OneWay}" />
+                            <RichTextBoxCustom x:Name="styEchappementPose" StyledText="\[bold] pas gras" Width="400" Height="80" Margin="0,12,0,0" />
+                            <TextBlock Text="StyledText récupéré (reposer donne le même texte ordinaire)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="80" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=styEchappementPose, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="StyledText — balises croisées, inconnues, non fermées (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Une chaîne mal formée dégrade en texte, elle ne plante jamais l'application. Balises croisées : [bold][italic]x[/bold]y[/italic] — fermer bold ferme aussi italic (la pile se dépile), donc x est gras+italique, y est ordinaire, et le [/italic] restant devient du texte littéral ; la lecture donne [bold][italic]x[/italic][/bold]y\[/italic]. Balise inconnue : [gras]salut[/gras] reste du texte ordinaire, crochets échappés à la lecture. Balise non fermée : [bold]sans fermeture met en gras jusqu'à la fin du bloc, et la lecture referme proprement." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="styCroisees" StyledText="[bold][italic]x[/bold]y[/italic]" Width="400" Height="80" />
+                            <TextBlock Text="StyledText récupéré" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="80" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=styCroisees, Mode=OneWay}" />
+                            <RichTextBoxCustom x:Name="styInconnue" StyledText="[gras]salut[/gras] et [bold]sans fermeture" Width="400" Height="80" Margin="0,12,0,0" />
+                            <TextBlock Text="StyledText récupéré (inconnue = texte, non fermée = refermée)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="80" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=styInconnue, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="StyledText — bornes : [size=] 1–512, couleurs hex seulement (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Les valeurs hors bornes sont ramenées, jamais une exception : [size=0] est relu [size=1] (borne basse), [size=9999] est relu [size=512] (borne haute — le « 512 » ci-dessous est vraiment affiché à 512 points, fais défiler le champ). Les couleurs sont en hex seulement (D3) : [color=red] n'est pas une balise, le texte ressort littéral avec ses crochets échappés. Une taille non numérique ([size=abc]) dégrade de la même façon en texte littéral." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="styBornes" StyledText="[size=0]petit[/size] et [size=9999]512[/size] et [color=red]rouge nommé[/color]" Width="400" Height="140" />
+                            <TextBlock Text="StyledText récupéré ([size=1], [size=512], [color=red] littéral)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="140" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=styBornes, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="StyledText — sauvegarder et recharger en JSON (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le cas d'usage réel : garder les styles d'un utilisateur dans du JSON ou une base de données. Écris et formate une note dans le champ, clique « Sérialiser en JSON » : la chaîne StyledText part dans le champ JSON ({&quot;note&quot;: &quot;…&quot;}). Modifie le JSON à la main si tu veux, puis « Recharger depuis le JSON » : la note réapparaît avec son gras et sa couleur, caractères d'origine intacts (échappements compris). Pour la recherche plein texte sur les notes, lis Text à la place : même document, vue texte seul (lecture en dessous)." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="styJsonDemo" ShowToolbar="True" StyledText="[bold]Vu[/bold] le [color=#FF0000]10 décembre[/color]" Width="400" Height="100" />
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Button Content="Sérialiser en JSON" Width="190" Height="32" Margin="0,0,8,0" Click="BtnJsonSerialiser_Click" />
+                                <Button Content="Recharger depuis le JSON" Width="230" Height="32" Click="BtnJsonRecharger_Click" />
+                            </StackPanel>
+                            <TextBox x:Name="txtJsonDemo" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="140" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Margin="0,8,0,0" />
+                            <TextBlock x:Name="txtJsonResultat" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                            <TextBlock Text="Text récupéré (pour la recherche plein texte)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="80" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding Text, ElementName=styJsonDemo, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="MarkdownText — conversion croisée Markdown → StyledText (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Du Markdown standard collé du vrai monde, posé dans MarkdownText : le titre, le gras, l'italique, le lien et la liste rendus normalement. Les deux lectures côte à côte montrent le même document dans les deux vues : MarkdownText canonique à gauche, StyledText à droite — les paragraphes y sont séparés par une ligne vide (\n\n), la forme canonique. Passer d'une vue à l'autre convertit, sans machinerie supplémentaire : le document est le moyeu. En mode aperçu Markdown (MarkdownPreview), MarkdownText reflète la source courante et la poser remplace la source puis re-rend l'aperçu : une seule vérité." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="mdCroise" MarkdownText="# Titre&#10;&#10;Du **gras**, de l'*italique* et un [lien](https://example.com).&#10;&#10;- pomme&#10;- poire" Width="400" Height="160" />
+                            <TextBlock Text="MarkdownText récupéré (canonique)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="140" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding MarkdownText, ElementName=mdCroise, Mode=OneWay}" />
+                            <TextBlock Text="StyledText récupéré (même document)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="140" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=mdCroise, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="MarkdownText — du Markdown du monde réel (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Un échantillon complet collé tel quel : titres, gras/italique/barré, listes imbriquées (puces et numérotée), citation, bloc de code, tableau GFM avec alignements et pipe littéral, liens et code inline. La lecture MarkdownText rend la forme canonique : presque identique à l'entrée, sauf le pipe du code de cellule `a|b`, réémis `a\|b` (forme GFM). La lecture StyledText montre la même note en balises maison — sauf le tableau, dégradé en texte seul (carte suivante). HTML inline, images et liens javascript: dégradent honnêtement : HTML lu comme texte littéral, image remplacée par son texte alternatif, schéma de lien non permis = texte sans lien, jamais d'exception." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="mdMondeReel" MarkdownText="# Critique du film&#10;&#10;Un film **excellent**, surtout la *scène finale* et le ~~générique~~.&#10;&#10;## Points forts&#10;&#10;- Acteurs solides&#10;- Photo soignée&#10;  - Lumière naturelle&#10;- Étapes&#10;  1. Premier pas&#10;  2. Deuxième pas&#10;&#10;&gt; À revoir en famille&#10;&#10;```&#10;note = 9/10&#10;```&#10;&#10;| critère | note | avis |&#10;| --- | ---: | :---: |&#10;| jeu \| scène | `9/10` | **fort** |&#10;| `a|b` | 8 | [fiche](https://exemple.com) |&#10;&#10;Voir [la fiche](https://exemple.com/film) et `code` inline." Width="400" Height="260" />
+                            <TextBlock Text="MarkdownText récupéré (canonique : `a|b` devient `a\|b`)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="220" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding MarkdownText, ElementName=mdMondeReel, Mode=OneWay}" />
+                            <TextBlock Text="StyledText récupéré (tableau dégradé en texte seul)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="220" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=mdMondeReel, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="MarkdownText — les pertes documentées (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Markdown ne sait pas dire la police, la taille, la couleur, le surlignage, le souligné, l'exposant/l'indice ni l'alignement. Ces styles existent dans le document et dans StyledText ; ils ne survivent pas à un aller-retour par MarkdownText. Le texte, lui, survit toujours. C'est pour ça que les deux entités sont séparées : MarkdownText reste du Markdown standard pur, sans balises maison. Premier champ : la note stylée en StyledText, et sa lecture MarkdownText en dessous — rouge, souligné, surligné et l'exposant sont devenus du texte ordinaire. Deuxième champ : ce Markdown reposé dans un champ neuf ; sa lecture StyledText confirme que les styles perdus ne reviennent pas, et rien d'autre n'est perdu." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="mdPertesSource" StyledText="[font=Arial][size=14][color=#FF0000]rouge[/color][/size][/font] et [underline]souligné[/underline] et [highlight=#FFFF00]surligné[/highlight] et x[sup]2[/sup]" Width="400" Height="100" />
+                            <TextBlock Text="MarkdownText récupéré (les pertes, montrées honnêtement)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="80" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding MarkdownText, ElementName=mdPertesSource, Mode=OneWay}" />
+                            <RichTextBoxCustom x:Name="mdPertesRepose" MarkdownText="rouge et souligné et surligné et x2" Width="400" Height="80" Margin="0,12,0,0" />
+                            <TextBlock Text="StyledText récupéré après repose du Markdown (styles perdus, texte intact)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="80" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=mdPertesRepose, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="MarkdownText — tableau GFM (nouveau v60)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Un tableau GitHub (GFM) posé dans MarkdownText est rendu en vrai tableau : en-tête en gras, alignements gauche/centre/droite par colonne, gras, lien et code dans les cellules, et \| pour un pipe littéral dans une cellule (chien | loup). La lecture MarkdownText réémet le tableau canonique avec ses alignements (| --- | :---: | ---: |). La lecture StyledText montre honnêtement la dégradation D2 : StyledText n'a pas de balise tableau, le tableau y devient du texte seul (cellules séparées par des espaces, rangées par des sauts de ligne, styles des cellules perdus) — les compteurs sur Text ne changent pas. Un tableau mal formé (séparation absente, rangées incohérentes) reste du texte littéral, jamais un tableau à moitié construit." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="mdTableau" MarkdownText="| nom | prix | note |&#10;|:---|:---:|---:|&#10;| **chat** | 10 | [site](https://exemple.com) |&#10;| chien \| loup | `code` | 9 |" Width="400" Height="160" />
+                            <TextBlock Text="MarkdownText récupéré (canonique, alignements inclus)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="140" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding MarkdownText, ElementName=mdTableau, Mode=OneWay}" />
+                            <TextBlock Text="StyledText récupéré (dégradation D2 : texte seul)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="140" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=mdTableau, Mode=OneWay}" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -5794,6 +6221,29 @@
                             <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_ThemesChanged" />
                         </StackPanel>
                     </Border>
+                    <!-- IMPL-MSGTHEME début -->
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ThemeChanging : préparer avant la bascule (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ThemeChanging part AVANT l'installation des ressources (ThemeChanged part après) : pendant ThemeChanging, ThemeManager.Current vaut encore l'ancien thème. Le journal ci-dessous écrit « avant » puis « après » à chaque bascule — change de thème avec les boutons du haut de la page et regarde l'ordre." Style="{StaticResource Description}" />
+                            <TextBox x:Name="txtThemeChangingJournal" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Height="120" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" Margin="0,8,0,0" Text="(aucune bascule pour l'instant)" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ThemeChanging : veto (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Un handler peut vetoer une bascule demandée par ApplyTheme (e.Cancel = true) : rien ne change et ApplyTheme retourne false. Coche « Verrouiller le thème », puis essaie de basculer : le veto bloque. Les bascules internes (retrait du thème actif, remplacement) ne sont jamais vetoables." Style="{StaticResource Description}" />
+                            <CheckBoxCustom x:Name="chkVerrouillerTheme" Content="Verrouiller le thème (veto actif)" Margin="0,8,0,0" />
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Button Content="Essayer Sombre" Width="160" Height="36" Margin="0,0,8,0" Click="ThemeChangingEssai_Click" Tag="Dark" />
+                                <Button Content="Essayer Clair" Width="160" Height="36" Click="ThemeChangingEssai_Click" Tag="Light" />
+                            </StackPanel>
+                            <TextBlock x:Name="txtThemeChangingVeto" Text="Thème actif : —" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,10,0,0" />
+                            <TextBox x:Name="code_ThemesChanging" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" Margin="0,10,0,0" />
+                            <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_ThemesChanging" />
+                        </StackPanel>
+                    </Border>
+                    <!-- IMPL-MSGTHEME fin -->
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
@@ -5803,6 +6253,78 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
+                <!-- IMPL-MSGTHEME début -->
+                <!-- ===== MessageBoxCustom ===== -->
+                <StackPanel x:Name="page_MessageBoxCustom" Visibility="Collapsed">
+                    <TextBlock Text="MessageBoxCustom" Style="{StaticResource TitrePage}" />
+                    <TextBlock Text="La copie du MessageBox natif qui suit le thème actif (nouveau v61) : mêmes surcharges Show, mêmes énumérations natives — on remplace MessageBox.Show par MessageBoxCustom.Show et rien d'autre. Rien à définir pour suivre le thème ; si on ne veut pas ce thème, on prend le natif. Entrée active le bouton par défaut, Échap annule, Ctrl+C copie titre + texte." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Show — combinaisons de boutons (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Chaque combinaison de boutons du natif (plus RetryCancel, AbortRetryIgnore et CancelTryContinue, absents de l'énumération WPF : constantes MessageBoxCustom.RetryCancel etc.). Le résultat choisi s'affiche sous les boutons." Style="{StaticResource Description}" />
+                            <WrapPanel Margin="0,8,0,0">
+                                <Button Content="OK" Width="150" Height="36" Margin="0,0,8,8" Click="MsgBoutons_Click" Tag="OK" />
+                                <Button Content="OKCancel" Width="150" Height="36" Margin="0,0,8,8" Click="MsgBoutons_Click" Tag="OKCancel" />
+                                <Button Content="YesNo" Width="150" Height="36" Margin="0,0,8,8" Click="MsgBoutons_Click" Tag="YesNo" />
+                                <Button Content="YesNoCancel" Width="150" Height="36" Margin="0,0,8,8" Click="MsgBoutons_Click" Tag="YesNoCancel" />
+                                <Button Content="RetryCancel" Width="150" Height="36" Margin="0,0,8,8" Click="MsgBoutons_Click" Tag="RetryCancel" />
+                                <Button Content="AbortRetryIgnore" Width="170" Height="36" Margin="0,0,8,8" Click="MsgBoutons_Click" Tag="AbortRetryIgnore" />
+                                <Button Content="CancelTryContinue" Width="180" Height="36" Margin="0,0,8,8" Click="MsgBoutons_Click" Tag="CancelTryContinue" />
+                            </WrapPanel>
+                            <TextBlock x:Name="txtMsgResultat" Text="Résultat : (aucun pour l'instant)" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Icônes et sons système (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Information, Question, Warning et Error affichent leur icône (teintée par le thème) et jouent leur son système, comme le natif. None n'affiche rien." Style="{StaticResource Description}" />
+                            <WrapPanel Margin="0,8,0,0">
+                                <Button Content="Information" Width="150" Height="36" Margin="0,0,8,8" Click="MsgIcone_Click" Tag="Information" />
+                                <Button Content="Question" Width="150" Height="36" Margin="0,0,8,8" Click="MsgIcone_Click" Tag="Question" />
+                                <Button Content="Warning" Width="150" Height="36" Margin="0,0,8,8" Click="MsgIcone_Click" Tag="Warning" />
+                                <Button Content="Error" Width="150" Height="36" Margin="0,0,8,8" Click="MsgIcone_Click" Tag="Error" />
+                                <Button Content="None" Width="150" Height="36" Margin="0,0,8,8" Click="MsgIcone_Click" Tag="None" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Propriétaire par défaut et thème en direct (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Sans propriétaire explicite, la boîte se centre sur la fenêtre active (cette vitrine). Le bouton ci-dessous ouvre une boîte et bascule le thème après 2 secondes, boîte ouverte : le fond suit en direct, sans rouvrir." Style="{StaticResource Description}" />
+                            <Button Content="Ouvrir et basculer le thème après 2 s" Width="320" Height="40" HorizontalAlignment="Left" Margin="0,8,0,0" Click="MsgThemeDirect_Click" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Bouton par défaut, Échap et Ctrl+C (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="YesNoCancel avec No par défaut : Entrée choisit No (le bouton focalisé), Échap choisit Cancel, Ctrl+C copie le titre, le texte et les boutons au format natif. Essaie les trois." Style="{StaticResource Description}" />
+                            <Button Content="Ouvrir (défaut : No)" Width="220" Height="40" HorizontalAlignment="Left" Margin="0,8,0,0" Click="MsgDefaut_Click" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Texte long : croissance bornée puis défilement (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Un texte très long fait grandir la boîte jusqu'à une borne (zone de travail), puis le texte défile au lieu de déborder l'écran. Le texte reste PLAIN : aucun Markdown, aucun XAML n'est interprété." Style="{StaticResource Description}" />
+                            <Button Content="Ouvrir un texte long" Width="220" Height="40" HorizontalAlignment="Left" Margin="0,8,0,0" Click="MsgLong_Click" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Pinceaux surchargés (nouveau v61)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le thème est le défaut, jamais une imposition : MessageBackground, MessageForeground, ButtonBackground, ButtonForeground et ButtonBorderBrush surchargent les couleurs (via le rappel configure de Show, ou les propriétés de l'instance)." Style="{StaticResource Description}" />
+                            <Button Content="Ouvrir en rouge et bleu" Width="240" Height="40" HorizontalAlignment="Left" Margin="0,8,0,0" Click="MsgPinceaux_Click" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Remplacement mot pour mot du natif, plus la surcharge des pinceaux." Style="{StaticResource Description}" />
+                            <TextBox x:Name="code_MessageBoxCustom" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" Margin="0,8,0,0" />
+                            <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_MessageBoxCustom" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+                <!-- IMPL-MSGTHEME fin -->
                 <!-- ===== Données ===== -->
                 <StackPanel x:Name="page_Data" Visibility="Collapsed">
                     <TextBlock Text="Data" Style="{StaticResource TitrePage}" />

@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.Text.Json;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -41,6 +42,7 @@ namespace Vitrine
             "TimePickerCustom", "TagBoxCustom", "ToastCustom", "AutoCompleteBoxCustom",
             "SegmentedControlCustom", "ScrollViewerCustom",
             "RangeSliderCustom", "PaginationCustom", "DividerCustom", "RichTextBoxCustom",
+            "MessageBoxCustom",
             "Themes", "Data",
             "Neon", "Rounded corners", "Badge", "Border", "Watermark", "Hover", "Scrollbar", "Generator"
         };
@@ -59,7 +61,9 @@ namespace Vitrine
             // RichTextBoxCustom : oublié dans _navControles à la v51
             // (il était dans _navItems, dans l'index et dans les pages
             // partagées) — rajouté à la v52.
-            "RichTextBoxCustom"
+            "RichTextBoxCustom",
+            // MessageBoxCustom (nouveau v61) : boîte de message qui suit le thème.
+            "MessageBoxCustom"
         };
         private static readonly string[] _navSystemes = { "Themes", "Data" };
         private static readonly string[] _navPartages = { "Neon", "Rounded corners", "Badge", "Border", "Watermark", "Hover", "Scrollbar" };
@@ -171,7 +175,8 @@ namespace Vitrine
             Ajouter("PaginationCustom", "CurrentPage", "TotalPages", "ShowFirstLastButtons", "ShowPreviousNextButtons", "MaxVisiblePages", "SelectedBackground", "SelectedForeground", "CornerRadius", "ButtonSpacing", "Neon", "PageChanged", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "PageButtonWidth", "PageButtonHeight", "PageButtonBackground", "PageButtonForeground", "PageButtonBorderBrush", "NeonColor", "NeonRadius", "BadgeBorderBrush", "BadgeBorderThickness");
             Ajouter("DividerCustom", "CornerRadius", "Thickness", "LineBrush", "LineStyle", "LinePattern", "Text", "TextForeground", "Spacing", "Orientation", "TextSpacing", "TextCornerRadius", "TextBackground", "TextLineGap");
             Ajouter("RichTextBoxCustom", "PasteRefused", "SilentUpdate", "Text", "Document", "ShowToolbar", "MarkdownPreview", "MarkdownBlockEditingEnabled", "Zoom", "SearchText", "WordCount", "CharacterCount", "IsReadOnly", "SpellCheckEnabled", "UiLanguage", "CornerRadius", "FocusedBorderBrush", "Watermark", "WatermarkColor", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ToolbarBackground", "ToolbarButtonBackground", "ToolbarButtonHoverBackground", "ToolbarButtonPressedBackground", "ToolbarButtonActiveBackground", "ToolbarButtonForeground", "ToolbarButtonCornerRadius", "ShowStatusBar", "ToolbarDropDownBackground", "ToolbarDropDownForeground", "ToolbarDropDownBorderBrush", "AllowXamlPaste", "MaxPasteTextChars", "Selection", "CaretPosition", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground", "WheelScrollEnabled", "BadgeBorderBrush", "BadgeBorderThickness");
-            Ajouter("Themes", "Theme", "ThemeManager", "ApplyTheme", "RegisterTheme", "CloneTheme", "ThemeChanged");
+            Ajouter("Themes", "Theme", "ThemeManager", "ApplyTheme", "RegisterTheme", "CloneTheme", "ThemeChanged", "ThemeChanging", "ThemeChangingEventArgs");
+            Ajouter("MessageBoxCustom", "MessageBoxCustom", "Show", "ShowModal", "MessageText", "Buttons", "MessageIcon", "DefaultResult", "Options", "Result", "MessageBackground", "MessageForeground", "ButtonBackground", "ButtonForeground", "ButtonBorderBrush", "UiLanguage", "RetryCancel", "AbortRetryIgnore", "CancelTryContinue");
             Ajouter("Data", "Data", "GetDataValue", "SetDataValue", "FindByData", "DataChanged", "FindByDataName", "GetAllData", "HasDataValue", "RemoveDataValue", "ClearDataValues");
             Ajouter("Neon", "Neon", "NeonColor", "NeonRadius", "NeonHelper");
             Ajouter("Rounded corners", "CornerRadius", "TabCornerRadius", "TrackCornerRadius", "ThumbCornerRadius", "TextCornerRadius", "ScrollBarCornerRadius");
@@ -263,6 +268,7 @@ namespace Vitrine
         public MainWindow()
         {
             InitializeComponent();
+            InitialiserMsgTheme(); // IMPL-MSGTHEME : journal + veto ThemeChanging (nouveau v61)
 
 
             // Une page dont le nom contient un espace n'a pas le même x:Name
@@ -679,7 +685,8 @@ separateur.CornerRadius = new CornerRadius(14); // pastille de texte (v58) ; nul
                       ToolbarDropDownForeground=""Black"" ToolbarDropDownBorderBrush=""#FFABADB3""
                       ScrollBarThumbBrush=""#FFC8C8C8"" ScrollBarTrackBrush=""#FFF0F0F0"" ScrollBarHoverBrush=""#FFA8A8A8"" ScrollBarPressedBrush=""#FF808080""
                       ScrollBarWidth=""12"" ScrollBarCornerRadius=""6"" ScrollBarOpacity=""1"" ShowArrowButtons=""False""
-                      ScrollBarTrackCornerRadius=""6"" ScrollBarArrowBackground=""Transparent"" ScrollBarArrowHoverBackground=""#FFA8A8A8"" ScrollBarArrowForeground=""#FFC8C8C8"" WheelScrollEnabled=""True"" PasteRefused=""MonTexte_PasteRefused"" />";
+                      ScrollBarTrackCornerRadius=""6"" ScrollBarArrowBackground=""Transparent"" ScrollBarArrowHoverBackground=""#FFA8A8A8"" ScrollBarArrowForeground=""#FFC8C8C8"" WheelScrollEnabled=""True"" PasteRefused=""MonTexte_PasteRefused""
+                      StyledText=""[bold]Vu[/bold] le [color=#FF0000]10 décembre[/color]"" />";
                     codeCS_RichTextBoxCustom.Text = @"var monTexte = new RichTextBoxCustom();
 monTexte.Text = ""Hello world"";
 monTexte.MaxPasteTextChars = 100000; // plafond du texte collé (défaut 10 000 000, jamais relevable)
@@ -693,6 +700,10 @@ monTexte.ShowStatusBar = true; // status bar with the counts, like Word
 monTexte.UiLanguage = ""fr-FR""; // tooltips, status bar and spell checker in French
 monTexte.ToolbarDropDownBackground = Brushes.White; // font/size lists
 int mots = monTexte.WordCount; // read-only
+monTexte.StyledText = ""[bold]Vu[/bold] le [color=#FF0000]10 décembre[/color]""; // vue stylée : tous les styles de la barre (v60)
+string sauvegarde = monTexte.StyledText; // à stocker telle quelle (JSON, base de données) ; reposer la chaîne restaure les styles
+monTexte.MarkdownText = ""# Ma note""; // vue Markdown standard du même document (v60) : police/couleur/taille/souligné n'y survivent pas (pertes documentées)
+string markdown = monTexte.MarkdownText; // forme canonique : titres en #, listes renumérotées, tableaux réémis avec alignements
 monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);
 monTexte.PasteRefused += (s, e) => AvertirCollageRefuse(e); // collage refusé en entier par un plafond (v59)
 // Text est TwoWay par défaut (v56) : Text=""{Binding Critique}"" remonte la frappe sans Mode explicite
@@ -705,7 +716,11 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                     code_ThemesAppliquer.Text = "ThemeManager.ApplyTheme(\"Dark\"); // ou \"Light\" / \"Green\" / \"Sunset\"\nTheme? actif = ThemeManager.Current; // le thème appliqué en ce moment\nstring? nom = ThemeManager.CurrentName; // son nom (\"Dark\"...)";
                     code_ThemesConsommer.Text = "<!-- En XAML : le champ suit le thème actif -->\n<TextBoxCustom Background=\"{DynamicResource ThemeSurface}\"\n                      BorderBrush=\"{DynamicResource ThemeBorder}\"\n                      Foreground=\"{DynamicResource ThemeForeground}\" />\n\n// En C# : même chose, référence dynamique (suit les changements)\nchamp.SetResourceReference(Control.BackgroundProperty, \"ThemeSurface\");\nchamp.SetResourceReference(Control.BorderBrushProperty, \"ThemeBorder\");";
                     code_ThemesAppXaml.Text = "<Application.Resources>\n    <SolidColorBrush x:Key=\"ThemeBackground\" Color=\"#FF212121\" />\n    <SolidColorBrush x:Key=\"ThemeSurface\" Color=\"#FF2D2D2D\" />\n    <SolidColorBrush x:Key=\"ThemeForeground\" Color=\"White\" />\n    <SolidColorBrush x:Key=\"ThemeForegroundSecondary\" Color=\"#FFB0B0B0\" />\n    <SolidColorBrush x:Key=\"ThemeAccent\" Color=\"#FF00D1FF\" />\n    <SolidColorBrush x:Key=\"ThemeAccentForeground\" Color=\"Black\" />\n    <SolidColorBrush x:Key=\"ThemeBorder\" Color=\"#FF555555\" />\n    <SolidColorBrush x:Key=\"ThemeError\" Color=\"#FFE53935\" />\n    <SolidColorBrush x:Key=\"ThemeSuccess\" Color=\"#FF43A047\" />\n    <SolidColorBrush x:Key=\"ThemeWarning\" Color=\"#FFFB8C00\" />\n</Application.Resources>";
+                    code_ThemesChanging.Text = "// Préparer AVANT la bascule (nouveau v61) : Current vaut encore l'ancien thème\nThemeManager.ThemeChanging += (s, e) =>\n{\n    Console.WriteLine(\"avant : \" + e.OldTheme?.Name + \" -> \" + e.Name);\n    // Veto : rien ne change, ApplyTheme retourne false\n    if (modificationsNonSauvegardees) e.Cancel = true;\n};\nbool ok = ThemeManager.ApplyTheme(\"Dark\"); // false si vetoé (ou nom inconnu)\n// Les bascules internes (retrait du thème actif, remplacement)\n// ne sont jamais vetoables : ThemeChanging n'y est pas levé.";
                     code_ThemesChanged.Text = "ThemeManager.ThemeChanged += (s, e) =>\n{\n    // e.Name = le nouveau thème actif\n    RafraichirDessins();\n};\n// Retirer le thème actif ramène à Light (DefaultTheme) :\nThemeManager.UnregisterTheme(\"Perso\"); // si \"Perso\" était actif, Light reprend";
+                    break;
+                case "MessageBoxCustom":
+                    code_MessageBoxCustom.Text = "// Remplacement mot pour mot du MessageBox natif (nouveau v61) :\n// mêmes surcharges, mêmes énumérations — la boîte suit le thème actif.\nMessageBoxResult r = MessageBoxCustom.Show(\"Enregistrer les modifications ?\", \"Mon app\",\n    MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Yes);\nif (r == MessageBoxResult.Yes) Enregistrer();\n// Propriétaire explicite (centrée sur la fenêtre) :\nMessageBoxCustom.Show(this, \"Terminé.\", \"Mon app\");\n// Ensembles hors énumération WPF (constantes castées) :\nMessageBoxResult r2 = MessageBoxCustom.Show(\"Réessayer ?\", \"Mon app\", MessageBoxCustom.RetryCancel);\n// Surcharger les pinceaux (le thème reste le défaut) :\nMessageBoxCustom.Show(null, \"Attention\", \"Mon app\", MessageBoxButton.OK,\n    MessageBoxImage.Warning, MessageBoxResult.None, MessageBoxOptions.None,\n    b => b.MessageBackground = Brushes.DarkRed);";
                     break;
                 case "Hover":
                     code_Hover.Text = "<ButtonCustom Content=\"Survole-moi\" HoverBackground=\"DarkBlue\" />\n<FilePickerCustom HoverBackground=\"#FFBBDEFB\" HoverBorderBrush=\"Green\"\n                         ButtonHoverBackground=\"#FFFFE0B2\" />\n<ListBoxCustom ItemHoverBackground=\"#FFBBDEFB\" />\n// Chaque contrôle a ses noms : BorderHover, HoverBrush,\n// HeaderHoverBackground, SuggestionHoverBackground...";
@@ -920,6 +935,13 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 new("Documents"), new("Images"), new("Code"), new("Notes")
             };
             searchMaxDemo.ItemsSource = _villes;
+            // IMPL-SMALL début : SearchDelay (v61)
+            searchDelay0Demo.ItemsSource = _villes;
+            searchDelay400Demo.ItemsSource = _villes;
+            searchDelayServiceDemo.ItemsSource = _villes;
+            BrancherCompteurRefiltrages(searchDelay0Demo, txtRefiltrages0);
+            BrancherCompteurRefiltrages(searchDelay400Demo, txtRefiltrages400);
+            // IMPL-SMALL fin
             searchHauteurDemo.ItemsSource = _villes;
             searchOuvertDemo.ItemsSource = _villes;
             searchFondSuggDemo.ItemsSource = _villes;
@@ -985,6 +1007,10 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 new("Code", null),
                 new("Notes", "99+")
             };
+            // IMPL-SMALL début : EmptyContentTemplate (v61) —
+            // l'objet de données rendu par le template de la carte.
+            lstVideTemplateDemo.EmptyContent = new Categorie("Aucun résultat");
+            // IMPL-SMALL fin
         }
 
         private void InitialiserPageRichTextBox()
@@ -1014,6 +1040,10 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             autoDemoFiltreContient.ItemsSource = _villes;
             autoDemoFiltreCommence.ItemsSource = _villes;
             autoDemoMax.ItemsSource = _villes;
+            // IMPL-SMALL début : SearchDelay (v61)
+            autoDelayDemo.ItemsSource = _villes;
+            BrancherCompteurRefiltrages(autoDelayDemo, txtAutoRefiltrages);
+            // IMPL-SMALL fin
             autoDemoOuvert.ItemsSource = _villes;
             autoDemoChoix.ItemsSource = _villes;
             autoDemoFondSugg.ItemsSource = _villes;
@@ -3647,6 +3677,38 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             }
         }
 
+
+        // ===== StyledText / MarkdownText (v60) : sauvegarde JSON =====
+
+        private void BtnJsonSerialiser_Click(object sender, RoutedEventArgs e)
+        {
+            if (styJsonDemo == null || txtJsonDemo == null) return;
+            // La note formatée part en JSON telle quelle : la chaîne
+            // StyledText garde gras, couleurs et échappements.
+            txtJsonDemo.Text = JsonSerializer.Serialize(new { note = styJsonDemo.StyledText });
+            if (txtJsonResultat != null)
+                txtJsonResultat.Text = "Sérialisé : la chaîne StyledText est dans le champ JSON. Modifie-la si tu veux, puis recharge.";
+        }
+
+        private void BtnJsonRecharger_Click(object sender, RoutedEventArgs e)
+        {
+            if (styJsonDemo == null || txtJsonDemo == null) return;
+            try
+            {
+                using JsonDocument doc = JsonDocument.Parse(txtJsonDemo.Text);
+                string note = doc.RootElement.GetProperty("note").GetString() ?? string.Empty;
+                styJsonDemo.StyledText = note;
+                if (txtJsonResultat != null)
+                    txtJsonResultat.Text = "Rechargé : la note est reposée dans StyledText, styles compris.";
+            }
+            catch (Exception ex)
+            {
+                // JSON illisible : on le dit, on ne plante pas la vitrine.
+                if (txtJsonResultat != null)
+                    txtJsonResultat.Text = "JSON illisible (" + ex.GetType().Name + ") : rien n'a été rechargé. Sérialise d'abord, ou corrige le champ.";
+            }
+        }
+
         private void BtnToastShow_Click(object sender, RoutedEventArgs e)
         {
             if (grilleToastShow == null || sender is not Button bouton) return;
@@ -4109,6 +4171,96 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             }
         }
 
+        // IMPL-SMALL début : handlers des cartes v61
+        // (FilePicker glisser-déposer, SearchDelay, ListBox
+        // EmptyContent). La validation des dépôts vit ici, côté
+        // app : la librairie ne filtre rien, le veto
+        // (e.Handled = true) est le point de validation.
+
+        // Compteur de refiltrages des cartes SearchDelay : un
+        // Reset de la collection de suggestions = un
+        // refiltrage qui a changé la séquence affichée.
+        private static void BrancherCompteurRefiltrages(Control champ, TextBlock affichage)
+        {
+            champ.ApplyTemplate();
+            if (champ.Template?.FindName("PART_SuggestionListBox", champ) is System.Windows.Controls.ListBox liste
+                && liste.ItemsSource is System.Collections.Specialized.INotifyCollectionChanged observable)
+            {
+                int n = 0;
+                observable.CollectionChanged += (_, e) =>
+                {
+                    if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset)
+                        affichage.Text = "Refiltrages : " + (++n);
+                };
+            }
+        }
+
+        private void PickerDropDemo_FilesDropped(object sender, FilesDroppedEventArgs e)
+        {
+            if (txtDropChemin == null) return;
+            txtDropChemin.Text = e.FilePaths.Count == 1
+                ? "Fichier déposé : " + e.FilePaths[0]
+                : e.TotalCount + " fichiers déposés, le premier est posé : " + e.FilePaths[0]
+                    + (e.WasTruncated ? " (liste tronquée à 1024)" : "");
+        }
+
+        private void PickerVetoDemo_FilesDropped(object sender, FilesDroppedEventArgs e)
+        {
+            if (txtVetoResultat == null) return;
+            bool contientExe = false;
+            foreach (string chemin in e.FilePaths)
+            {
+                if (chemin.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    contientExe = true;
+            }
+            if (contientExe && chkVetoExe?.IsChecked == true)
+            {
+                // Veto : aucun chemin n'est posé.
+                e.Handled = true;
+                txtVetoResultat.Text = "Refusé : un .exe dans le dépôt (veto de l'app). Le champ n'a pas changé.";
+                return;
+            }
+            txtVetoResultat.Text = e.TotalCount + " fichier(s) déposé(s), premier posé : " + e.FilePaths[0];
+        }
+
+        private void PickerPdfDemo_FilesDropped(object sender, FilesDroppedEventArgs e)
+        {
+            if (txtPdfResultat == null) return;
+            if (!e.FilePaths[0].EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+            {
+                e.Handled = true;
+                txtPdfResultat.Text = "Refusé : seuls les PDF sont acceptés ici (validation de l'app, pas de la librairie).";
+                return;
+            }
+            txtPdfResultat.Text = "Pièce jointe : " + e.FilePaths[0];
+        }
+
+        private void SearchDelayService_Search(object sender, RoutedEventArgs e)
+        {
+            if (txtSearchDelayService == null || searchDelayServiceDemo == null) return;
+            txtSearchDelayService.Text = "Recherche lancée pour « " + searchDelayServiceDemo.Text
+                + " » (Entrée force tout de suite, sans attendre les 600 ms).";
+        }
+
+        private void BtnAjouterExemple_Click(object sender, RoutedEventArgs e)
+        {
+            lstVideDemo?.Items.Add("Exemple ajouté depuis l'état vide");
+        }
+
+        private void BtnEffacerFiltres_Click(object sender, RoutedEventArgs e)
+        {
+            if (lstFiltresDemo == null) return;
+            lstFiltresDemo.Items.Clear();
+            foreach (string ville in _villes)
+                lstFiltresDemo.Items.Add(ville);
+        }
+
+        private void BtnViderFiltres_Click(object sender, RoutedEventArgs e)
+        {
+            lstFiltresDemo?.Items.Clear();
+        }
+        // IMPL-SMALL fin
+
         private void PickerImageDemo_FilePicked(object sender, FilePickedEventArgs e)
         {
             if (pickerImageDemo == null || imgApercu == null || txtImageChemin == null) return;
@@ -4224,6 +4376,143 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
         // Thèmes : le bouton porte le nom du thème
         // dans son Tag. On l'applique, et la zone de démo (qui utilise
         // les pinceaux Theme* en DynamicResource) suit toute seule.
+        // IMPL-MSGTHEME début
+        // MessageBoxCustom + ThemeChanging (nouveau v61) : handlers des
+        // cartes des pages MessageBoxCustom et Thèmes.
+        private readonly List<string> _journalThemeChanging = new();
+
+        private void InitialiserMsgTheme()
+        {
+            ThemeManager.ThemeChanging += (_, e) =>
+            {
+                JournalThemeChanging($"avant : {e.OldTheme?.Name ?? "(aucun)"} → {e.Name} (Current = {ThemeManager.Current?.Name ?? "(aucun)"})");
+                if (chkVerrouillerTheme != null && chkVerrouillerTheme.IsChecked == true)
+                {
+                    e.Cancel = true;
+                    JournalThemeChanging($"veto : bascule vers {e.Name} annulée");
+                }
+            };
+            ThemeManager.ThemeChanged += (_, e) =>
+                JournalThemeChanging($"après : {e.Name} actif");
+        }
+
+        private void JournalThemeChanging(string ligne)
+        {
+            if (txtThemeChangingJournal == null) return;
+            _journalThemeChanging.Add(ligne);
+            while (_journalThemeChanging.Count > 8) _journalThemeChanging.RemoveAt(0);
+            txtThemeChangingJournal.Text = string.Join("\n", _journalThemeChanging);
+        }
+
+        private static string NomResultatMsg(MessageBoxResult resultat) => (int)resultat switch
+        {
+            0 => "None", 1 => "OK", 2 => "Cancel", 3 => "Abort", 4 => "Retry", 5 => "Ignore",
+            6 => "Yes", 7 => "No", 10 => "TryAgain", 11 => "Continue",
+            _ => resultat.ToString(),
+        };
+
+        private void AfficherResultatMsg(MessageBoxResult resultat)
+        {
+            if (txtMsgResultat != null)
+                txtMsgResultat.Text = $"Résultat : {NomResultatMsg(resultat)}";
+        }
+
+        private void MsgBoutons_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton || bouton.Tag is not string nom) return;
+            MessageBoxButton boutons = nom switch
+            {
+                "OKCancel" => MessageBoxButton.OKCancel,
+                "YesNo" => MessageBoxButton.YesNo,
+                "YesNoCancel" => MessageBoxButton.YesNoCancel,
+                "RetryCancel" => MessageBoxCustom.RetryCancel,
+                "AbortRetryIgnore" => MessageBoxCustom.AbortRetryIgnore,
+                "CancelTryContinue" => MessageBoxCustom.CancelTryContinue,
+                _ => MessageBoxButton.OK,
+            };
+            MessageBoxResult r = MessageBoxCustom.Show(
+                $"Combinaison {nom} : clique un bouton, Entrée (défaut) ou Échap.",
+                "MessageBoxCustom — boutons", boutons, MessageBoxImage.Information);
+            AfficherResultatMsg(r);
+        }
+
+        private void MsgIcone_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton || bouton.Tag is not string nom) return;
+            MessageBoxImage icone = nom switch
+            {
+                "Information" => MessageBoxImage.Information,
+                "Question" => MessageBoxImage.Question,
+                "Warning" => MessageBoxImage.Warning,
+                "Error" => MessageBoxImage.Error,
+                _ => MessageBoxImage.None,
+            };
+            MessageBoxResult r = MessageBoxCustom.Show(
+                $"Icône {nom} : l'icône est teintée par le thème actif et le son système suit.",
+                "MessageBoxCustom — icônes", MessageBoxButton.OK, icone);
+            AfficherResultatMsg(r);
+        }
+
+        private void MsgThemeDirect_Click(object sender, RoutedEventArgs e)
+        {
+            var minuteur = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            minuteur.Tick += (_, _) =>
+            {
+                minuteur.Stop();
+                ThemeManager.ApplyTheme(ThemeManager.CurrentName == "Dark" ? "Light" : "Dark");
+            };
+            minuteur.Start();
+            MessageBoxResult r = MessageBoxCustom.Show(
+                "Regarde le fond : le thème bascule dans 2 secondes, boîte ouverte. La boîte suit en direct, sans rouvrir.",
+                "Thème en direct", MessageBoxButton.OKCancel, MessageBoxImage.Information);
+            minuteur.Stop();
+            AfficherResultatMsg(r);
+        }
+
+        private void MsgDefaut_Click(object sender, RoutedEventArgs e)
+        {
+            MessageBoxResult r = MessageBoxCustom.Show(
+                "Entrée choisit No (le bouton par défaut, focalisé). Échap choisit Cancel. Ctrl+C copie ce texte. Essaie les trois, puis reviens cliquer un bouton.",
+                "Bouton par défaut", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.No);
+            AfficherResultatMsg(r);
+        }
+
+        private void MsgLong_Click(object sender, RoutedEventArgs e)
+        {
+            string paragraphe = "Un texte très long fait grandir la boîte jusqu'à une borne liée à la zone de travail, puis le texte défile au lieu de déborder l'écran. ";
+            string texte = string.Concat(Enumerable.Repeat(paragraphe, 60));
+            MessageBoxResult r = MessageBoxCustom.Show(texte, "Texte long", MessageBoxButton.OKCancel, MessageBoxImage.Information);
+            AfficherResultatMsg(r);
+        }
+
+        private void MsgPinceaux_Click(object sender, RoutedEventArgs e)
+        {
+            MessageBoxResult r = MessageBoxCustom.Show(null,
+                "Fond rouge sombre et boutons bleus : les pinceaux posés par configure gagnent sur le thème, sans rien imposer aux autres boîtes.",
+                "Pinceaux surchargés", MessageBoxButton.OK, MessageBoxImage.Warning,
+                MessageBoxResult.None, MessageBoxOptions.None,
+                b =>
+                {
+                    b.MessageBackground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF7F1D1D"));
+                    b.MessageForeground = Brushes.White;
+                    b.ButtonBackground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF1565C0"));
+                    b.ButtonForeground = Brushes.White;
+                });
+            AfficherResultatMsg(r);
+        }
+
+        private void ThemeChangingEssai_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton || bouton.Tag is not string nom) return;
+            bool ok = ThemeManager.ApplyTheme(nom);
+            if (txtThemeChangingVeto != null)
+                txtThemeChangingVeto.Text = ok
+                    ? $"Thème actif : {ThemeManager.CurrentName}"
+                    : $"Bascule vetoée — thème actif : {ThemeManager.CurrentName}";
+            if (ok) ApresChangementTheme();
+        }
+        // IMPL-MSGTHEME fin
+
         private void AppliquerTheme_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not Button bouton || bouton.Tag is not string nom) return;

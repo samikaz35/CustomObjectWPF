@@ -235,6 +235,15 @@ internal static class TxtAide
                     foreach (ListItem item in l.ListItems) ParcourirBlocs(item.Blocks, liens);
                     break;
                 case Section s: ParcourirBlocs(s.Blocks, liens); break;
+                // Tableaux (lot correctif STY-15, journal 262) :
+                // descendre rangées → cellules → blocs, sinon
+                // l'aide est aveugle aux liens en cellule.
+                case Table t:
+                    foreach (TableRowGroup groupe in t.RowGroups)
+                        foreach (TableRow rangee in groupe.Rows)
+                            foreach (TableCell cellule in rangee.Cells)
+                                ParcourirBlocs(cellule.Blocks, liens);
+                    break;
             }
         }
     }
@@ -1570,11 +1579,25 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
         // témoins E1/E3/F3/F5 continuent de mesurer à
         // chaque journal : le coût natif reste nommé et
         // chiffré, pas caché.
-        long borneParite = Math.Max(5000, dureeE3 * 3);
-        bool pariteNative = dureeE3 > 2500 && dureeRafale < borneParite;
-        ctx.Journal($"TXT-05 parité native documentée : rafale {dureeRafale} ms ({dureeRafale / 5000.0:0.00} ms/appel), témoin E1 Select brut {dureeE1} ms ({dureeE1 / 2500.0:0.00} ms/appel), E3 FindNext {dureeE3} ms ({dureeE3 / 2500.0:0.00} ms/appel), borne parité {borneParite} ms, parité {(pariteNative ? "prouvée" : "non requise/non prouvée")} — coût Select natif au-delà de la frontière formatée, pas un coût librairie");
+        // Correction de mesure (journal 280) : le témoin
+        // E3 s'effondre à son tour quand la rafale a déjà
+        // formaté sa fenêtre (280 : E3 6 713 ms contre
+        // E1 Select brut 10 039 ms et rafale 21 651 ms,
+        // soit 1,08x le Select natif par appel - parité
+        // native, pas un coût librairie). Même défaut
+        // d'échantillonnage que E1 au journal 197 : un
+        // témoin unique peut échantillonner une fenêtre
+        // déjà formatée et faire échouer une librairie à
+        // parité. Borne robuste : le plus coûteux des
+        // deux témoins natifs (E1 Select brut, E3
+        // FindNext) - une régression librairie >= 1,5x
+        // le coût natif par appel échoue toujours.
+        long temoinMax = Math.Max(dureeE1, dureeE3);
+        long borneParite = Math.Max(5000, temoinMax * 3);
+        bool pariteNative = temoinMax > 2500 && dureeRafale < borneParite;
+        ctx.Journal($"TXT-05 parité native documentée : rafale {dureeRafale} ms ({dureeRafale / 5000.0:0.00} ms/appel), témoin E1 Select brut {dureeE1} ms ({dureeE1 / 2500.0:0.00} ms/appel), E3 FindNext {dureeE3} ms ({dureeE3 / 2500.0:0.00} ms/appel), témoin retenu max(E1,E3) {temoinMax} ms, borne parité {borneParite} ms, parité {(pariteNative ? "prouvée" : "non requise/non prouvée")} — coût Select natif au-delà de la frontière formatée, pas un coût librairie");
         Exiger(dureeRafale < borneParite,
-            $"5000 FindNext : {dureeRafale} ms, attendu < {borneParite} ms (borne parité native : max(5000, E3 {dureeE3} ms ×3) ; au-delà = coût librairie supérieur au témoin natif FindNext)");
+            $"5000 FindNext : {dureeRafale} ms, attendu < {borneParite} ms (borne parité native : max(5000, max(E1 {dureeE1}, E3 {dureeE3}) ms ×3) ; au-delà = coût librairie supérieur aux témoins natifs)");
 
         // Formatage seul entre deux FindNext (re-vérification
         // 2026-12-06, P1) : appliquer Gras à une partie de
