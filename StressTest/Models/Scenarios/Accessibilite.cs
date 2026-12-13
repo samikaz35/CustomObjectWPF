@@ -1158,8 +1158,10 @@ public sealed class UiaContratsValeurRange : ScenarioBase
             new PropertyCondition(AutomationElement.AutomationIdProperty, "UIA14-NUM"));
         ctx.Verifier(elementNumerique != null, "NumericUpDown : AutomationElement introuvable");
         int evValeur = 0, evNom = 0, evLectureSeule = 0;
+        var enrContexteNum = new PiegePortesUia.EnregistreurContexteUia();
         AutomationPropertyChangedEventHandler gestionnaire = (s, e) =>
         {
+            enrContexteNum.Noter(e);
             if (e.Property == ValuePattern.ValueProperty) evValeur++;
             else if (e.Property == AutomationElement.NameProperty) evNom++;
             else if (e.Property == RangeValuePattern.IsReadOnlyProperty) evLectureSeule++;
@@ -1173,14 +1175,41 @@ public sealed class UiaContratsValeurRange : ScenarioBase
         var portesAbonnementNum = PiegePortesUia.Lire(ctx, "UIA14-NUM", "abonnement", numerique, elementNumerique);
         try
         {
+            long mutationTickNum = Environment.TickCount64;
             numerique.Value = 33;
             var portesLeveeNum = PiegePortesUia.Lire(ctx, "UIA14-NUM", "apresMutation", numerique, elementNumerique);
             await ctx.PomperAsync();
             await System.Threading.Tasks.Task.Delay(250);
             await ctx.PomperAsync();
             ctx.Journal($"NumericUpDown : événements Value={evValeur}, Name={evNom} après Value = 33");
-            ctx.Verifier(evValeur >= 1, "NumericUpDown : aucun événement Value UIA après changement en code");
-            ctx.Verifier(evNom >= 1, "NumericUpDown : aucun événement Name UIA (le nom par défaut porte la valeur)");
+            // Piège PIEGE-CONTEXTE-UIA (lot 262, journal-seul) :
+            // après la fenêtre jugée, avant les vérifications
+            // qui lèvent ; compteur jugé restauré par le piège.
+            int evValeurJugeContexteNum = evValeur, evNomJugeContexteNum = evNom;
+            await PiegePortesUia.PiegeContexteUiaAsync(ctx, "UIA14-NUM",
+                elementNumerique, numerique,
+                ValuePattern.ValueProperty, "10", "33",
+                enrContexteNum, mutationTickNum,
+                evValeurJugeContexteNum + evNomJugeContexteNum,
+                evValeurJugeContexteNum < 1 || evNomJugeContexteNum < 1,
+                () => evValeur + evNom,
+                () => { evValeur = evValeurJugeContexteNum; evNom = evNomJugeContexteNum; },
+                gestionnaire,
+                new[] { ValuePattern.ValueProperty, AutomationElement.NameProperty, RangeValuePattern.IsReadOnlyProperty },
+                async () =>
+                {
+                    long tickAge = Environment.TickCount64;
+                    numerique.Value = 34;
+                    await ctx.PomperAsync();
+                    await System.Threading.Tasks.Task.Delay(250);
+                    await ctx.PomperAsync();
+                    numerique.Value = 33;
+                    await ctx.PomperAsync();
+                    return tickAge;
+                },
+                retraitDefinitifSiDeficient: true);
+            ctx.Verifier(evValeurJugeContexteNum >= 1, "NumericUpDown : aucun événement Value UIA après changement en code");
+            ctx.Verifier(evNomJugeContexteNum >= 1, "NumericUpDown : aucun événement Name UIA (le nom par défaut porte la valeur)");
             var portesPompesNum = PiegePortesUia.Lire(ctx, "UIA14-NUM", "apresPompes", numerique, elementNumerique);
             // Piège PIEGE-PORTES : InvalidatePeer harnais
             // (sondage Name) puis 2e mutation ; compteurs
@@ -1237,8 +1266,10 @@ public sealed class UiaContratsValeurRange : ScenarioBase
             new PropertyCondition(AutomationElement.AutomationIdProperty, "UIA14-TAGS"));
         ctx.Verifier(elementTags != null, "TagBox : AutomationElement introuvable");
         int evTags = 0;
+        var enrContexteTags14 = new PiegePortesUia.EnregistreurContexteUia();
         AutomationPropertyChangedEventHandler gestionnaireTags = (s, e) =>
         {
+            enrContexteTags14.Noter(e);
             if (e.Property == ValuePattern.ValueProperty) evTags++;
         };
         Automation.AddAutomationPropertyChangedEventHandler(elementTags!, TreeScope.Element,
@@ -1246,13 +1277,37 @@ public sealed class UiaContratsValeurRange : ScenarioBase
         var portesAbonnementTags14 = PiegePortesUia.Lire(ctx, "UIA14-TAGS", "abonnement", tags, elementTags);
         try
         {
+            long mutationTickTags14 = Environment.TickCount64;
             valeurTags.SetValue("alpha, beta, gamma");
             var portesLeveeTags14 = PiegePortesUia.Lire(ctx, "UIA14-TAGS", "apresMutation", tags, elementTags);
             await ctx.PomperAsync();
             await System.Threading.Tasks.Task.Delay(250);
             await ctx.PomperAsync();
             ctx.Journal($"TagBox : événements Value après SetValue de 3 tags : {evTags}");
-            ctx.VerifierEgal(1, evTags, "TagBox : SetValue devrait lever exactement un événement Value");
+            // Piège PIEGE-CONTEXTE-UIA (lot 262, journal-seul).
+            int evTagsJugeContexte14 = evTags;
+            await PiegePortesUia.PiegeContexteUiaAsync(ctx, "UIA14-TAGS",
+                elementTags, tags,
+                ValuePattern.ValueProperty, "", "alpha, beta, gamma",
+                enrContexteTags14, mutationTickTags14,
+                evTagsJugeContexte14, evTagsJugeContexte14 != 1,
+                () => evTags,
+                () => { evTags = evTagsJugeContexte14; },
+                gestionnaireTags,
+                new[] { ValuePattern.ValueProperty },
+                async () =>
+                {
+                    long tickAge = Environment.TickCount64;
+                    valeurTags.SetValue("alpha, beta");
+                    await ctx.PomperAsync();
+                    await System.Threading.Tasks.Task.Delay(250);
+                    await ctx.PomperAsync();
+                    valeurTags.SetValue("alpha, beta, gamma");
+                    await ctx.PomperAsync();
+                    return tickAge;
+                },
+                retraitDefinitifSiDeficient: true);
+            ctx.VerifierEgal(1, evTagsJugeContexte14, "TagBox : SetValue devrait lever exactement un événement Value");
             ctx.Verifier(valeurTags.Value.Contains("beta"), $"TagBox Value après SetValue : [{valeurTags.Value}]");
             var portesPompesTags14 = PiegePortesUia.Lire(ctx, "UIA14-TAGS", "apresPompes", tags, elementTags);
             // Piège PIEGE-PORTES : sondage (Value non sondée :
@@ -4577,8 +4632,10 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         phasesPiege.Add($"findFirst2Trouve={(elementTags2 != null ? 1 : 0)}");
         phasesPiege.Add($"marchePeersN={enfantsMarchePeers}");
         int evenementsValeur = 0;
+        var enrContexte13 = new PiegePortesUia.EnregistreurContexteUia();
         AutomationPropertyChangedEventHandler gestionnaireValeur = (s, e) =>
         {
+            enrContexte13.Noter(e);
             if (e.Property.Id == ValuePattern.ValueProperty.Id) evenementsValeur++;
         };
         // Piège PIEGE-UIA13-INVOKE (Lent 146, journal-seul) :
@@ -4603,6 +4660,7 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         {
             var invocationAlpha = UiaAide.MotifClient<IInvokeProvider>(
                 boutonAlpha!, PatternInterface.Invoke, "TagBox bouton × alpha");
+            long mutationTick13 = Environment.TickCount64;
             invocationAlpha.Invoke();
             msInvokeSync = chronoInvoke.ElapsedMilliseconds;
             var portesAvantTick13 = PiegePortesUia.Lire(ctx, "UIA13-TAGS", "apresInvokeAvantTick", tags, elementTags);
@@ -4619,9 +4677,45 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
             chronoInvoke.Restart();
             ctx.Verifier(tags.Tags != null && !tags.Tags.Contains("alpha") && tags.Tags.Contains("beta"),
                 "TagBox : Invoke du × alpha n'a pas retiré alpha seul");
-            ctx.VerifierEgal(1, evenementsValeur,
-                "TagBox : événement Value UIA en double ou absent après retrait d'un tag");
             msVerifsInvoke = chronoInvoke.ElapsedMilliseconds;
+            // Piège PIEGE-CONTEXTE-UIA (lot 262, journal-seul) :
+            // après la fenêtre jugée, avant la vérification
+            // qui lève ; compteur jugé restauré par le piège.
+            // Hors chronoInvoke : la ligne PIEGE-UIA13-INVOKE
+            // garde sa sémantique (verifs jugées seules).
+            int evJugeContexte13 = evenementsValeur;
+            await PiegePortesUia.PiegeContexteUiaAsync(ctx, "UIA13-TAGS",
+                elementTags, tags,
+                ValuePattern.ValueProperty, "alpha, beta", "beta",
+                enrContexte13, mutationTick13,
+                evJugeContexte13, evJugeContexte13 != 1,
+                () => evenementsValeur,
+                () => { evenementsValeur = evJugeContexte13; },
+                gestionnaireValeur,
+                new[] { ValuePattern.ValueProperty },
+                async () =>
+                {
+                    long tickAge = Environment.TickCount64;
+                    AutomationPeer? boutonBetaAge = null;
+                    foreach (AutomationPeer enfantAge in peerTags.GetChildren())
+                    {
+                        if (enfantAge.GetAutomationControlType() == AutomationControlType.Button
+                            && enfantAge.GetName().Contains("beta")) boutonBetaAge = enfantAge;
+                    }
+                    if (boutonBetaAge != null)
+                        UiaAide.MotifClient<IInvokeProvider>(boutonBetaAge, PatternInterface.Invoke, "TagBox bouton × beta (piège contexte)").Invoke();
+                    await ctx.PomperAsync();
+                    await System.Threading.Tasks.Task.Delay(250);
+                    await ctx.PomperAsync();
+                    if (tags.Tags != null && !tags.Tags.Contains("beta")) tags.Tags.Add("beta");
+                    await ctx.PomperAsync();
+                    return tickAge;
+                },
+                retraitDefinitifSiDeficient: true);
+            chronoInvoke.Restart();
+            ctx.VerifierEgal(1, evJugeContexte13,
+                "TagBox : événement Value UIA en double ou absent après retrait d'un tag");
+            msVerifsInvoke += chronoInvoke.ElapsedMilliseconds;
             var portesPompes13 = PiegePortesUia.Lire(ctx, "UIA13-TAGS", "apresPompes", tags, elementTags);
             // Piège PIEGE-PORTES : sondage (Value non sondée)
             // puis retrait du 2e tag (beta) par Invoke ;
@@ -6207,8 +6301,10 @@ public sealed class UiaBadgeLangue : ScenarioBase
         Exiger(StatutActuel(elementRtb!) == "notification",
             $"RichTextBox fr : ItemStatus « {StatutActuel(elementRtb!)} », attendu « notification »");
         int evRtb = 0;
+        var enrContexteRtb = new PiegePortesUia.EnregistreurContexteUia();
         AutomationPropertyChangedEventHandler gestionnaireRtb = (s, e) =>
         {
+            enrContexteRtb.Noter(e);
             if (e.Property == AutomationElement.ItemStatusProperty) evRtb++;
         };
         Automation.AddAutomationPropertyChangedEventHandler(elementRtb!, TreeScope.Element,
@@ -6218,6 +6314,7 @@ public sealed class UiaBadgeLangue : ScenarioBase
         var portesAbonnementRtb = PiegePortesUia.Lire(ctx, "UIA19-RTB", "abonnement", rtb, elementRtb);
         try
         {
+            long mutationTickRtb = Environment.TickCount64;
             rtb.UiLanguage = "de";
             var portesLeveeRtb = PiegePortesUia.Lire(ctx, "UIA19-RTB", "apresMutation", rtb, elementRtb);
             await ctx.PomperAsync();
@@ -6225,6 +6322,31 @@ public sealed class UiaBadgeLangue : ScenarioBase
             await ctx.PomperAsync();
             Exiger(evRtb >= 1,
                 $"RichTextBox fr->de : {evRtb} événement(s) ItemStatus, attendu >= 1 (client attaché garde l'ancien mot)");
+            // Piège PIEGE-CONTEXTE-UIA (lot 262, journal-seul) :
+            // handler gardé pour les phases jugées suivantes
+            // (badge texte, Language), compteur jugé restauré.
+            int evRtbJugeContexte = evRtb;
+            await PiegePortesUia.PiegeContexteUiaAsync(ctx, "UIA19-RTB",
+                elementRtb, rtb,
+                AutomationElement.ItemStatusProperty, "notification", "Benachrichtigung",
+                enrContexteRtb, mutationTickRtb,
+                evRtbJugeContexte, evRtbJugeContexte < 1,
+                () => evRtb,
+                () => { evRtb = evRtbJugeContexte; },
+                gestionnaireRtb,
+                new[] { AutomationElement.ItemStatusProperty },
+                async () =>
+                {
+                    long tickAge = Environment.TickCount64;
+                    rtb.UiLanguage = "fr";
+                    await ctx.PomperAsync();
+                    await System.Threading.Tasks.Task.Delay(250);
+                    await ctx.PomperAsync();
+                    rtb.UiLanguage = "de";
+                    await ctx.PomperAsync();
+                    return tickAge;
+                },
+                retraitDefinitifSiDeficient: false);
             Exiger(StatutActuel(elementRtb!) == "Benachrichtigung",
                 $"RichTextBox de : ItemStatus « {StatutActuel(elementRtb!)} », attendu « Benachrichtigung »");
             var portesPompesRtb = PiegePortesUia.Lire(ctx, "UIA19-RTB", "apresPompes", rtb, elementRtb);

@@ -15247,7 +15247,20 @@ public class RichTextBoxCustom : Control
         {
             if (element == null) return;
             element.ToolTip = texte;
-            AutomationProperties.SetName(element, texte);
+            // SetName conditionnel (lot 262, rapport
+            // anomalies UIA §2/§6.2) : reposer le même nom
+            // sur les ~20 éléments de la barre à chaque
+            // refresh invalide le sous-arbre et le cadre
+            // relève ItemStatus par comparaison de cache
+            // UpdateSubtree — doublon prouvé au piège
+            // latence (2 livraisons par bascule de langue,
+            // ColorPicker sans barre = 1), qui alimente la
+            // file du cœur natif. Nom inchangé : aucun
+            // SetName, aucun événement ajouté ni retiré
+            // (les noms changent réellement à la bascule
+            // de langue, ce chemin-là est inchangé).
+            if (!string.Equals(AutomationProperties.GetName(element), texte, StringComparison.Ordinal))
+                AutomationProperties.SetName(element, texte);
         }
         Nommer(_comboPolice, TexteLangue("RichTextBox_Toolbar_Font", "Font"));
         Nommer(_comboTaille, TexteLangue("RichTextBox_Toolbar_Size", "Size"));
@@ -15271,8 +15284,12 @@ public class RichTextBoxCustom : Control
         if (_texteBasculeApercu != null) _texteBasculeApercu.Text = TexteLangue("RichTextBox_Toolbar_Markdown", "Source ⇄ Preview");
         Nommer(_hamburgerBtn, TexteLangue("RichTextBox_Toolbar_MoreTools", "More tools"));
         if (_texteTitreRecherche != null) _texteTitreRecherche.Text = TexteLangue("RichTextBox_Search_Title", "Search in the text");
-        if (_champRecherche != null) AutomationProperties.SetName(_champRecherche,
-            TexteLangue("RichTextBox_Search_Title", "Search in the text"));
+        if (_champRecherche != null)
+        {
+            string nomChampRecherche = TexteLangue("RichTextBox_Search_Title", "Search in the text");
+            if (!string.Equals(AutomationProperties.GetName(_champRecherche), nomChampRecherche, StringComparison.Ordinal))
+                AutomationProperties.SetName(_champRecherche, nomChampRecherche);
+        }
         if (_btnRechercheSuivant != null) _btnRechercheSuivant.Content = TexteLangue("RichTextBox_Search_Next", "Next");
         if (_btnRecherchePrecedent != null) _btnRecherchePrecedent.Content = TexteLangue("RichTextBox_Search_Previous", "Previous");
     }

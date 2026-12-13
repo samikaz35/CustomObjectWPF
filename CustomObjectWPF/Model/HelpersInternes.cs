@@ -3871,18 +3871,26 @@ internal static class UiaHelper
         catch { attente.Planifie = false; /* Dispatcher en arrêt : re-levée abandonnée. */ }
     }
 
-    // Tick de re-levée. Sans auditeur : abandon — le
-    // client qui s'abonnera plus tard lira l'état courant
-    // à sa première lecture. Auditeur présent mais
+    // Tick de re-levée. Trois échecs transitoires sont
+    // re-planifiés, bornés à 3 tentatives par peer :
     // connexion impossible au tick (reparentage
-    // transitoire) : entrées re-planifiées, borné à 3
-    // tentatives par peer (lot 261 — avant, perte
-    // silencieuse dès la première tentative). Exception
-    // isolée par entrée : une valeur hostile (Equals ou
-    // levée qui jette) ne tue plus les entrées suivantes
-    // du même tick. Tick toujours Background, aucun
-    // événement ajouté : seuls des ticks supplémentaires
-    // bornés partent, et seulement sur échec de connexion.
+    // transitoire, lot 261), ListenerExists faux au tick
+    // (dernier auditeur parti entre mutation et tick, un
+    // client qui s'abonne juste après doit recevoir
+    // l'événement) et exception à la levée (peer
+    // déconnecté entre Connecte() et la levée, valeur
+    // hostile) — lot 262, rapport anomalies UIA §4 : ces
+    // deux derniers abandons silencieux subsistaient.
+    // Sans auditeur durable, la re-planification
+    // s'épuise en 3 ticks Background puis abandonne (le
+    // client lira l'état courant à sa première lecture) :
+    // au plus 3 ticks par épisode, aucune racine ajoutée.
+    // Exception isolée par entrée : une valeur hostile
+    // (Equals ou levée qui jette) ne tue plus les entrées
+    // suivantes du même tick. Tick toujours Background,
+    // aucun événement ajouté quand tout va bien : retry
+    // seulement sur échec, jamais de double levée après
+    // succès, comptes exacts inchangés en régime sain.
     private static void ReleverUia(AutomationPeer peer)
     {
         if (!ReleveesUia.TryGetValue(peer, out ReleveesEnAttenteUia? attente) || attente == null) return;
@@ -3923,55 +3931,59 @@ internal static class UiaHelper
                 try
                 {
                     if (Equals(entree.Value.Ancien, entree.Value.Nouveau)) continue;
-                    if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) continue;
+                    if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged))
+                    { proprietesEchecConnexion.Add(entree); continue; }
                     if (!Connecte()) { proprietesEchecConnexion.Add(entree); continue; }
                     peer.RaisePropertyChangedEvent(entree.Key, entree.Value.Ancien, entree.Value.Nouveau);
                     leveeReussie = true;
                 }
-                catch { /* Entrée au mieux : les suivantes partent quand même. */ }
+                catch { proprietesEchecConnexion.Add(entree); /* Retry borné, comme la connexion ; les suivantes partent quand même. */ }
             }
             foreach (KeyValuePair<AutomationProperty, (object? Ancien, object? Nouveau)> entree in releveesManuelles)
             {
                 try
                 {
                     if (Equals(entree.Value.Ancien, entree.Value.Nouveau)) continue;
-                    if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) continue;
+                    if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged))
+                    { manuellesEchecConnexion.Add(entree); continue; }
                     if (!Connecte()) { manuellesEchecConnexion.Add(entree); continue; }
                     peer.RaisePropertyChangedEvent(entree.Key, entree.Value.Ancien, entree.Value.Nouveau);
                     leveeReussie = true;
                 }
-                catch { /* Entrée au mieux : les suivantes partent quand même. */ }
+                catch { manuellesEchecConnexion.Add(entree); /* Retry borné, comme la connexion ; les suivantes partent quand même. */ }
             }
             foreach (AutomationEvents evenement in evenements)
             {
                 try
                 {
-                    if (!AutomationPeer.ListenerExists(evenement)) continue;
+                    if (!AutomationPeer.ListenerExists(evenement))
+                    { evenementsEchecConnexion.Add(evenement); continue; }
                     if (!Connecte()) { evenementsEchecConnexion.Add(evenement); continue; }
                     peer.RaiseAutomationEvent(evenement);
                     leveeReussie = true;
                 }
-                catch { /* Entrée au mieux : les suivantes partent quand même. */ }
+                catch { evenementsEchecConnexion.Add(evenement); /* Retry borné, comme la connexion ; les suivantes partent quand même. */ }
             }
             if (notification != null)
             {
                 try
                 {
-                    if (AutomationPeer.ListenerExists(AutomationEvents.Notification))
+                    if (!AutomationPeer.ListenerExists(AutomationEvents.Notification))
                     {
-                        if (!Connecte())
-                        {
-                            notificationEchecConnexion = notification;
-                        }
-                        else
-                        {
-                            peer.RaiseNotificationEvent(notification.Value.Genre,
-                                notification.Value.Traitement, notification.Value.Texte, notification.Value.Activite);
-                            leveeReussie = true;
-                        }
+                        notificationEchecConnexion = notification;
+                    }
+                    else if (!Connecte())
+                    {
+                        notificationEchecConnexion = notification;
+                    }
+                    else
+                    {
+                        peer.RaiseNotificationEvent(notification.Value.Genre,
+                            notification.Value.Traitement, notification.Value.Texte, notification.Value.Activite);
+                        leveeReussie = true;
                     }
                 }
-                catch { /* Notification au mieux. */ }
+                catch { notificationEchecConnexion = notification; /* Retry borné, comme la connexion. */ }
             }
         }
         catch
@@ -3985,9 +3997,10 @@ internal static class UiaHelper
             leveeReussie);
     }
 
-    // Re-planification bornée des entrées dont un auditeur
-    // attendait la levée mais dont la connexion a échoué
-    // au tick (lot 261). Fusion comme PlanifierReleveeUia
+    // Re-planification bornée des entrées dont la levée a
+    // échoué au tick : connexion impossible (lot 261),
+    // ListenerExists faux ou exception à la levée
+    // (lot 262, mêmes listes, même borne). Fusion comme PlanifierReleveeUia
     // (ancien d'origine, nouveau le plus récent) : une
     // entrée plus récente arrivée pendant le tick garde
     // son Nouveau, l'ancien d'origine de l'entrée en échec
@@ -4015,8 +4028,8 @@ internal static class UiaHelper
                 if (proprietes.Count == 0 && releveesManuelles.Count == 0
                     && evenements.Count == 0 && notification == null)
                 {
-                    // Tick sans échec de connexion (levée
-                    // réussie, auditeur parti, net nul) :
+                    // Tick sans échec (levée réussie, net
+                    // nul) :
                     // épisode clos, budget entier pour le
                     // suivant.
                     attente.TentativesConnexion = 0;

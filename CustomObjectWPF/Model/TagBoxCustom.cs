@@ -2662,14 +2662,15 @@ public class TagBoxCustom : Control
         // StructureChanged, marquer seulement les enfants
         // invalides (ChildrenValid=false) au lieu de
         // poster une marche UpdateSubtree que personne ne
-        // lira ; avec auditeur et petit volume, chemin
-        // d'origine ; au-delà du seuil d'enfants exposés
-        // (lot 261), un seul ChildrenInvalidated remplace
-        // la marche (voir InvaliderSelonVolumeUIA du peer).
+        // lira ; avec auditeur, chemin d'origine
+        // InvalidatePeer() (levier A grand volume du
+        // lot 261 retiré au lot 262, réfuté par la
+        // mesure : SEC-39 43 291 -> 89 689 ms, VAL-57
+        // neutre — voir le peer).
         AutomationPeer? peer = FrameworkElementAutomationPeer.FromElement(this);
         if (peer == null) return;
         if (peer is TagBoxCustomAutomationPeer peerTags)
-            peerTags.InvaliderSelonVolumeUIA(
+            peerTags.InvaliderPeerSelonAuditeurUIA(
                 AutomationPeer.ListenerExists(AutomationEvents.StructureChanged));
         else
             peer.InvalidatePeer();
@@ -2856,24 +2857,6 @@ public class TagBoxCustom : Control
     // Champ de saisie pour le peer UIA (SetFocus, audit UIA
     // 2026-12-05 équipe D).
     internal Controls.TextBox? ChampSaisieUIA => _inputBox;
-
-    // Nombre de pastilles exposées (UIA, O(1)) : max des
-    // pastilles rendues et des attendues au plafond de
-    // rendu — avant l'application du template, aucune
-    // pastille n'est rendue mais la pose de 6 000 tags
-    // exposera 5 000 pastilles dès la construction. Sert
-    // le seuil grand volume du peer (lot 261).
-    internal int NombrePastillesUIA
-    {
-        get
-        {
-            int rendues = _tagsPanel == null
-                ? 0
-                : Math.Max(0, _tagsPanel.Children.Count - (_inputBox == null ? 0 : 1));
-            int attendues = Tags == null ? 0 : Math.Min(Tags.Count, PlafondTotalTags);
-            return Math.Max(rendues, attendues);
-        }
-    }
 
     // Tab (ou clic) sur le contrôle : le focus va au champ interne,
     // pour taper tout de suite sans deuxième clic.
@@ -4251,37 +4234,31 @@ public class TagBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IValue
         owner.IsEnabledChanged += OnOwnerIsEnabledChanged;
     }
 
-    // Seuil grand volume UIA (lot 261, même mesure que
-    // ComboBoxCustom) : au-delà de 1 000 enfants exposés,
-    // InvalidatePeer() n'est plus posté sous auditeur
-    // réel — sa marche UpdateSubtree sonde chaque peer
-    // (pastille + bouton ×, ~2 peers directs par
-    // pastille : 10 004 directs mesurés à 5 000
-    // pastilles) et lève les événements par peer vers le
-    // client, ~0,104 ms/item mesuré côté ComboBox
-    // (SEC-39/VAL-08). À la place : ChildrenValid=false
-    // (lecture synchrone toujours fraîche) + UN seul
-    // StructureChanged/ChildrenInvalidated, le client
-    // relit à la demande. À 1 000 enfants ou moins,
-    // comportement d'origine exact.
-    private const int SeuilEnfantsMarcheUIA = 1000;
-
-    // Nombre d'enfants rendus par le dernier
-    // GetChildrenCore : la marche paie l'ancien arbre
-    // autant que le nouveau, donc vider 5 000 pastilles
-    // reste grand volume même si Tags est déjà petit.
-    private int _nombreEnfantsMaterialises;
+    // Retour arrière du levier A (lot 262, rapport coûts
+    // anomalies) : le seuil grand volume du lot 261
+    // (un seul ChildrenInvalidated au lieu d'InvalidatePeer
+    // au-delà de 1 000 enfants) est RÉFUTÉ par la mesure
+    // sous auditeur réel (journal local Samuel 2026-12-12
+    // 21 h 16, Release) : SEC-39 43 291 -> 89 689 ms
+    // jugées (+107 %, segments ~22,2 s contre ~10,7 s),
+    // VAL-08 5 257 -> 5 913 ms, VAL-57 neutre à facteur
+    // égal. Mécanisme : la marche UpdateSubtree part du
+    // layout (fireAutomationEvents) indépendamment
+    // d'InvalidatePeer — retirer l'invalidation ne retire
+    // aucune marche — et le ChildrenInvalidated ajoute une
+    // relecture client complète par-dessus (+100 001
+    // enfants matérialisés par segment). Aucun segment ne
+    // gagne, aucun seuil ne rend le levier bénéfique
+    // (coût linéaire en n). Régime restauré : sans
+    // auditeur, marquage paresseux ChildrenValid=false
+    // seul (push 259, CI inchangé) ; avec auditeur,
+    // InvalidatePeer() d'origine. Le prix restant sous
+    // auditeur (~107 µs/item/mutation) est celui du
+    // contrat d'exposition liste fermée (VAL-65 B),
+    // décision Samuel — pas un levier librairie.
 
     private static readonly System.Reflection.PropertyInfo? ProprieteEnfantsValides =
         typeof(AutomationPeer).GetProperty("ChildrenValid",
-            System.Reflection.BindingFlags.NonPublic
-            | System.Reflection.BindingFlags.Instance);
-
-    // GetRuntimeId est interne au cadre (même réflexion
-    // gardée que HelpersInternes.RechaufferAppariementUia,
-    // privé là-bas, donc équivalent local ici).
-    private static readonly System.Reflection.MethodInfo? MethodeGetRuntimeId =
-        typeof(AutomationPeer).GetMethod("GetRuntimeId",
             System.Reflection.BindingFlags.NonPublic
             | System.Reflection.BindingFlags.Instance);
 
@@ -4314,79 +4291,20 @@ public class TagBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IValue
         catch { /* Au mieux : la prochaine lecture relit. */ }
     }
 
-    // Le volume d'enfants dépasse-t-il le seuil de marche
-    // (lot 261) ? Max(dernier compte matérialisé,
-    // estimation courante : ~2 peers directs par pastille
-    // — pastille focalisable + bouton × invocable — plus
-    // champ et barres de défilement). Lecture illisible :
-    // faux, chemin d'origine.
-    private bool VolumeEnfantsDepasseSeuilUIA()
-    {
-        try
-        {
-            int exposes = 2 * Controle.NombrePastillesUIA + 4;
-            return Math.Max(_nombreEnfantsMaterialises, exposes) > SeuilEnfantsMarcheUIA;
-        }
-        catch { return false; }
-    }
-
-    // UN seul événement StructureChanged/ChildrenInvalidated
-    // (lot 261, patron HelpersInternes
-    // RaiseStructureChangedEvent) : invite le client à
-    // relire les enfants à la demande au lieu de la
-    // tempête d'événements par peer de la marche
-    // UpdateSubtree. ChildrenValid=false est déjà posé
-    // par l'appelant : une relecture synchrone dans le
-    // handler client voit l'arbre frais. Sans auditeur,
-    // rien à lever. Fournisseur introuvable (peer jamais
-    // connecté à l'arbre) : aucun client ne détient
-    // l'élément, il lira l'état courant en naviguant.
-    // Jamais de levée vers l'appelant.
-    private void LeverEnfantsInvalidesUIA()
-    {
-        try
-        {
-            if (!AutomationPeer.ListenerExists(AutomationEvents.StructureChanged)) return;
-            IRawElementProviderSimple? fournisseur = ProviderFromPeer(this);
-            if (fournisseur == null) return;
-            int[]? runtimeId = MethodeGetRuntimeId?.Invoke(this, null) as int[];
-            AutomationInteropProvider.RaiseStructureChangedEvent(
-                fournisseur,
-                new StructureChangedEventArgs(
-                    StructureChangeType.ChildrenInvalidated,
-                    runtimeId ?? Array.Empty<int>()));
-        }
-        catch
-        {
-            // Notification au mieux : ChildrenValid=false
-            // garantit déjà la fraîcheur à la relecture.
-        }
-    }
-
     // Point d'entrée d'InvaliderPeerUIA du contrôle
     // (changement de collection, remplacement UIA) :
     // sans auditeur, marquage paresseux (push 259) ;
-    // avec auditeur, marche d'origine à petit volume,
-    // ChildrenInvalidated unique au-delà du seuil.
-    // Marquage impossible (propriété interne illisible,
-    // autre version WPF) : repli InvalidatePeer
-    // d'origine — la fraîcheur prime sur le coût.
-    internal void InvaliderSelonVolumeUIA(bool auditeurStructure)
+    // avec auditeur, InvalidatePeer() d'origine, quel
+    // que soit le volume (retour arrière lot 262
+    // ci-dessus).
+    internal void InvaliderPeerSelonAuditeurUIA(bool auditeurStructure)
     {
         if (!auditeurStructure)
         {
             MarquerEnfantsInvalidesSansMarche();
             return;
         }
-        if (!VolumeEnfantsDepasseSeuilUIA())
-        {
-            InvalidatePeer();
-            return;
-        }
-        if (EssayerMarquerEnfantsInvalides())
-            LeverEnfantsInvalidesUIA();
-        else
-            InvalidatePeer();
+        InvalidatePeer();
     }
 
     // GetAccessKeyCore de base passe par
@@ -4568,7 +4486,6 @@ public class TagBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IValue
             // Champ illisible : les enfants collectés restent.
         }
         List<AutomationPeer> enfants = UiaHelper.SansPastillesBadge(resultat);
-        _nombreEnfantsMaterialises = enfants.Count;
         return enfants;
     }
 

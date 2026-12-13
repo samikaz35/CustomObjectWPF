@@ -259,6 +259,448 @@ internal static class PiegePortesUia
             : "indecise";
         ctx.Journal($"PIEGE-PORTES lecture {phase} : porte={porte} sondage={sondage} (proprietesSondees={proprietesSondees}) listenerAvant={listenerAvantLevee} fournisseur={aLaLevee.FournisseurPresent} parent={aLaLevee.ParentPresent} hwnd={aLaLevee.HwndPresent} evenements1={evenements1} evenementsInval={evenementsInval} evenements2={evenements2}");
     }
+    // ===== Piège PIEGE-CONTEXTE-UIA (lot 262, journal-seul) =====
+    // Rapport anomalies UIA §5 : le piège latence mesure à
+    // froid, après drain ; le discriminant manquant est le
+    // contexte exact des phases fautives (UIA-13/14/19,
+    // VALSTATE-03). Ce piège vit DANS chaque phase, après
+    // la fenêtre jugée inchangée (Pomper + 250 ms +
+    // Pomper) et avant la vérification qui peut lever :
+    // le handler reste gardé après la fenêtre jugée, y
+    // compris quand la vérification lève ensuite (le
+    // compteur jugé est restauré avant de rendre la main,
+    // l'assertion et son message sont inchangés).
+    // Bras J (jugé, inchangé) : compte lu à la fenêtre.
+    // Si J est sain, aucun bras supplémentaire ne tourne
+    // (une ligne journal : latences horodatées, RuntimeId
+    // client/peer, auditeurs) — durée et contexte des
+    // runs sains inchangés. Si J est déficient :
+    //  F fantôme : abonnement gardé, sondage 50 ms
+    //    jusqu'à 20 s, chaque arrivée tardive horodatée
+    //    (latence depuis la mutation) ;
+    //  D directe : levée synchrone peer.RaiseProperty-
+    //    ChangedEvent même élément/propriété, sondage
+    //    borné 5 s ;
+    //  N natif : Slider WPF natif témoin dans le même
+    //    contexte immédiat, fenêtre jugée + fantôme 5 s ;
+    //  S abonnement âgé : retrait + ré-abonnement même
+    //    élément, attente passive 2 s, même mutation
+    //    (aller-retour, état restauré), fenêtre jugée +
+    //    fantôme 5 s ;
+    //  fantômes après Remove relus à +5 s seulement si le
+    //    handler va être retiré définitivement (phase qui
+    //    lève) ; sinon le handler reste pour les phases
+    //    jugées suivantes et la ligne le dit.
+    // Lectures pré-enregistrées : F arrive tard -> retard
+    // de file du cœur confirmé pour la phase ; D et N
+    // retardés pareil -> environnement, aucun correctif
+    // librairie ; D/N rapides mais F tardif -> la levée
+    // librairie entre dans une file plus lente (doublon
+    // UpdateSubtree, amplification par phase) ; F absent
+    // 20 s et D arrive -> perte dans le routage librairie
+    // (tick/coalescence/exception) ; F et D absents, N
+    // arrive -> appariement cœur/peer de cet élément
+    // (RuntimeId à comparer) ; F, D, N absents ->
+    // cœur/environnement local, CI fait foi ; S rapide à
+    // fenêtre jugée alors que J/F lents -> âge de
+    // l'abonnement / enregistrement frais discriminant.
+    // Temps des bras déficients exclu de la durée jugée ;
+    // aucune assertion, aucun plafond, aucune fenêtre
+    // jugée touchée ; jamais de levée vers le scénario.
+    internal sealed class EnregistreurContexteUia
+    {
+        internal readonly object Verrou = new();
+        internal readonly List<(long Tick, int ProprieteId, string Ancien, string Nouveau, int Thread)> Arrivees = new();
+
+        internal void Noter(AutomationPropertyChangedEventArgs e)
+        {
+            try
+            {
+                static string Tronquer(object? valeur)
+                {
+                    try
+                    {
+                        string texte = valeur == null ? "null"
+                            : valeur as string ?? valeur.ToString() ?? "null";
+                        texte = texte.Replace("\r", " ").Replace("\n", " ");
+                        return texte.Length <= 60 ? texte : texte.Substring(0, 60) + "...";
+                    }
+                    catch { return "n/d"; }
+                }
+                lock (Verrou)
+                {
+                    if (Arrivees.Count >= 64) return;
+                    Arrivees.Add((Environment.TickCount64,
+                        e.Property?.Id ?? -1, Tronquer(e.OldValue), Tronquer(e.NewValue),
+                        System.Threading.Thread.CurrentThread.ManagedThreadId));
+                }
+            }
+            catch { /* journal-seul : jamais de levée vers le cœur */ }
+        }
+
+        internal List<(long Tick, int ProprieteId, string Ancien, string Nouveau, int Thread)> Copie()
+        {
+            lock (Verrou) return new List<(long, int, string, string, int)>(Arrivees);
+        }
+    }
+
+    private static readonly HashSet<string> ContexteLecturesJournalisees = new();
+
+    internal static async System.Threading.Tasks.Task PiegeContexteUiaAsync(
+        ContexteScenario ctx, string phase,
+        AutomationElement? elementClient, FrameworkElement controle,
+        AutomationProperty proprieteDirecte, object? ancienDirect, object? nouveauDirect,
+        EnregistreurContexteUia enregistreur, long mutationTick,
+        int compteJuge, bool deficient,
+        System.Func<int> compteActuel, System.Action restaurerCompteur,
+        AutomationPropertyChangedEventHandler gestionnaire,
+        AutomationProperty[] proprietesAbonnement,
+        System.Func<System.Threading.Tasks.Task<long>>? mutationAgee,
+        bool retraitDefinitifSiDeficient)
+    {
+        var chrono = Stopwatch.StartNew();
+        try
+        {
+            if (ContexteLecturesJournalisees.Add("global"))
+                ctx.Journal("PIEGE-CONTEXTE-UIA lectures pré-enregistrées : F (fantôme gardé après fenêtre jugée, sondage 50 ms jusqu'à 20 s) arrive tard -> retard de file du cœur confirmé pour la phase ; D (levée directe peer) et N (témoin natif Slider) retardés pareil -> environnement, aucun correctif librairie ; D/N rapides mais F tardif -> levée librairie dans une file plus lente (doublon UpdateSubtree/amplification) ; F absent 20 s et D arrive -> perte routage librairie ; F et D absents, N arrive -> appariement cœur/peer (RuntimeId) ; F, D, N absents -> cœur/environnement local, CI fait foi ; S (abonnement âgé 2 s, même mutation) rapide à fenêtre jugée alors que J/F lents -> enregistrement frais discriminant ; bras seulement si le compte jugé est déficient, compteur jugé restauré, verdicts et fenêtres jugées inchangés, temps exclu, aucune assertion");
+            string runtimeClient = "n/d";
+            try { if (elementClient != null) runtimeClient = string.Join(".", elementClient.GetRuntimeId()); }
+            catch { /* lecture au mieux */ }
+            string runtimePeer = "n/d";
+            try
+            {
+                AutomationPeer? peerLecture = FrameworkElementAutomationPeer.FromElement(controle);
+                if (typeof(AutomationPeer).GetMethod("GetRuntimeId",
+                        BindingFlags.NonPublic | BindingFlags.Instance)
+                    ?.Invoke(peerLecture, null) is int[] ids)
+                    runtimePeer = string.Join(".", ids);
+            }
+            catch { /* lecture au mieux */ }
+            (int auditeurs, string dump) = AuditeursPropertyChanged();
+            var arriveesJugees = enregistreur.Copie();
+            string latencesJugees = arriveesJugees.Count == 0 ? "aucune"
+                : string.Join(",", arriveesJugees.ConvertAll(a => (a.Tick - mutationTick).ToString()));
+            ctx.Journal($"PIEGE-CONTEXTE-UIA {phase} bras J (jugé) : compteJuge={compteJuge} deficient={deficient} latencesMs=[{latencesJugees}] runtimeIdClient=[{runtimeClient}] runtimeIdPeer=[{runtimePeer}] auditeurs={auditeurs} dump=[{dump}]");
+            if (!deficient) return;
+
+            async System.Threading.Tasks.Task<bool> SondageAsync(
+                System.Func<bool> arrive, int borneMs)
+            {
+                long debutSondage = Environment.TickCount64;
+                while (!arrive()
+                    && Environment.TickCount64 - debutSondage < borneMs
+                    && !ctx.Annulation.IsCancellationRequested)
+                    await System.Threading.Tasks.Task.Delay(50);
+                return arrive();
+            }
+            void JournaliserArriveesDepuis(string bras, int depuisIndex, long tickReference)
+            {
+                var copie = enregistreur.Copie();
+                if (copie.Count <= depuisIndex)
+                {
+                    ctx.Journal($"PIEGE-CONTEXTE-UIA {phase} bras {bras} arrivées : aucune");
+                    return;
+                }
+                for (int i = depuisIndex; i < copie.Count; i++)
+                {
+                    var a = copie[i];
+                    ctx.Journal($"PIEGE-CONTEXTE-UIA {phase} bras {bras} arrivée #{i + 1} latenceMs={a.Tick - tickReference} proprieteId={a.ProprieteId} ancien=[{a.Ancien}] nouveau=[{a.Nouveau}] threadHandler={a.Thread}");
+                }
+            }
+
+            // Bras F : fantôme gardé après la fenêtre jugée.
+            int indexAvantF = enregistreur.Copie().Count;
+            bool arriveF = await SondageAsync(() => compteActuel() > compteJuge, 20000);
+            ctx.Journal($"PIEGE-CONTEXTE-UIA {phase} bras F (fantôme, sondage 50 ms jusqu'à 20 s) : arrive={arriveF} compte={compteActuel()} compteJuge={compteJuge} attenteMs={chrono.ElapsedMilliseconds}");
+            JournaliserArriveesDepuis("F", indexAvantF, mutationTick);
+
+            // Bras D : levée directe synchrone sur le peer.
+            int indexAvantD = enregistreur.Copie().Count;
+            int compteAvantD = compteActuel();
+            long tickD = Environment.TickCount64;
+            try
+            {
+                FrameworkElementAutomationPeer.FromElement(controle)
+                    ?.RaisePropertyChangedEvent(proprieteDirecte, ancienDirect, nouveauDirect);
+            }
+            catch (Exception ex)
+            {
+                ctx.Journal($"PIEGE-CONTEXTE-UIA {phase} bras D levée directe en échec : {ex.GetType().Name} (journal-seul)");
+            }
+            bool arriveD = await SondageAsync(() => compteActuel() > compteAvantD, 5000);
+            ctx.Journal($"PIEGE-CONTEXTE-UIA {phase} bras D (directe peer, sondage borné 5 s) : arrive={arriveD} delta={compteActuel() - compteAvantD}");
+            JournaliserArriveesDepuis("D", indexAvantD, tickD);
+
+            // Bras N : témoin natif Slider, même contexte.
+            System.Windows.Controls.Slider? sliderNatif = null;
+            AutomationPropertyChangedEventHandler? gestionnaireNatif = null;
+            AutomationElement? elementNatif = null;
+            try
+            {
+                var enrNatif = new EnregistreurContexteUia();
+                sliderNatif = new System.Windows.Controls.Slider
+                { Minimum = 0, Maximum = 100, Value = 10, Width = 200 };
+                string idNatif = "PIEGE-CONTEXTE-NATIF-" + phase;
+                AutomationProperties.SetAutomationId(sliderNatif, idNatif);
+                ctx.Zone.Children.Add(sliderNatif);
+                await PomperBorneeLatenceAsync(ctx, 5000);
+                elementNatif = AutomationElement.RootElement.FindFirst(
+                    TreeScope.Descendants,
+                    new PropertyCondition(AutomationElement.AutomationIdProperty, idNatif));
+                if (elementNatif == null)
+                {
+                    ctx.Journal($"PIEGE-CONTEXTE-UIA {phase} bras N (témoin natif) : élément introuvable, bras abandonné (journal-seul)");
+                }
+                else
+                {
+                    gestionnaireNatif = (s, e) => enrNatif.Noter(e);
+                    Automation.AddAutomationPropertyChangedEventHandler(elementNatif,
+                        TreeScope.Element, gestionnaireNatif, RangeValuePattern.ValueProperty);
+                    long tickN = Environment.TickCount64;
+                    sliderNatif.Value = 33;
+                    await ctx.PomperAsync();
+                    await System.Threading.Tasks.Task.Delay(250);
+                    await ctx.PomperAsync();
+                    int compteNatifJuge = enrNatif.Copie().Count;
+                    bool arriveN = compteNatifJuge > 0
+                        || await SondageAsync(() => enrNatif.Copie().Count > 0, 5000);
+                    var arriveesNatives = enrNatif.Copie();
+                    string latencesNatives = arriveesNatives.Count == 0 ? "aucune"
+                        : string.Join(",", arriveesNatives.ConvertAll(a => (a.Tick - tickN).ToString()));
+                    ctx.Journal($"PIEGE-CONTEXTE-UIA {phase} bras N (témoin natif Slider, fenêtre jugée + fantôme 5 s) : compteFenetreJugee={compteNatifJuge} arrive={arriveN} latencesMs=[{latencesNatives}]");
+                }
+            }
+            catch (Exception ex)
+            {
+                ctx.Journal($"PIEGE-CONTEXTE-UIA {phase} bras N abandonné : {ex.GetType().Name} {ex.Message} (journal-seul, verdict inchangé)");
+            }
+            finally
+            {
+                try
+                {
+                    if (elementNatif != null && gestionnaireNatif != null)
+                        Automation.RemoveAutomationPropertyChangedEventHandler(elementNatif, gestionnaireNatif);
+                }
+                catch { /* journal-seul */ }
+                try { if (sliderNatif != null) ctx.Zone.Children.Remove(sliderNatif); }
+                catch { /* journal-seul */ }
+            }
+
+            // Bras S : abonnement âgé, même mutation.
+            if (mutationAgee != null && elementClient != null)
+            {
+                try
+                {
+                    Automation.RemoveAutomationPropertyChangedEventHandler(elementClient, gestionnaire);
+                    Automation.AddAutomationPropertyChangedEventHandler(elementClient,
+                        TreeScope.Element, gestionnaire, proprietesAbonnement);
+                    await ctx.PomperAsync();
+                    await System.Threading.Tasks.Task.Delay(2000);
+                    await ctx.PomperAsync();
+                    int indexAvantS = enregistreur.Copie().Count;
+                    int compteAvantS = compteActuel();
+                    long tickS = await mutationAgee();
+                    int compteFenetreS = compteActuel() - compteAvantS;
+                    bool arriveS = compteFenetreS > 0
+                        || await SondageAsync(() => compteActuel() > compteAvantS, 5000);
+                    ctx.Journal($"PIEGE-CONTEXTE-UIA {phase} bras S (abonnement âgé 2 s, même mutation aller-retour, fenêtre jugée + fantôme 5 s) : deltaFenetreJugee={compteFenetreS} arrive={arriveS} deltaTotal={compteActuel() - compteAvantS} (delta inclut la mutation de restauration d'état)");
+                    JournaliserArriveesDepuis("S", indexAvantS, tickS);
+                }
+                catch (Exception ex)
+                {
+                    ctx.Journal($"PIEGE-CONTEXTE-UIA {phase} bras S abandonné : {ex.GetType().Name} {ex.Message} (journal-seul, verdict inchangé)");
+                }
+            }
+            else
+            {
+                ctx.Journal($"PIEGE-CONTEXTE-UIA {phase} bras S : non faisable ici (mutation âgée ou élément absent), bras sauté (journal-seul)");
+            }
+
+            // Fantômes après Remove : seulement si le
+            // handler part définitivement (la vérification
+            // jugée va lever) ; sinon il reste pour les
+            // phases jugées suivantes.
+            if (retraitDefinitifSiDeficient && elementClient != null)
+            {
+                int indexAvantRemove = enregistreur.Copie().Count;
+                int compteAvantRemove = compteActuel();
+                try { Automation.RemoveAutomationPropertyChangedEventHandler(elementClient, gestionnaire); }
+                catch { /* journal-seul : le finally de la phase retire aussi */ }
+                await System.Threading.Tasks.Task.Delay(5000);
+                ctx.Journal($"PIEGE-CONTEXTE-UIA {phase} fantômes après Remove (+5 s) : delta={compteActuel() - compteAvantRemove}");
+                JournaliserArriveesDepuis("fantomes", indexAvantRemove, mutationTick);
+            }
+            else
+            {
+                ctx.Journal($"PIEGE-CONTEXTE-UIA {phase} fantômes après Remove : non relus ici (handler gardé pour les phases jugées suivantes)");
+            }
+
+            (int auditeursApres, string dumpApres) = AuditeursPropertyChanged();
+            ctx.Journal($"PIEGE-CONTEXTE-UIA {phase} fin bras déficients : compteAvantRestauration={compteActuel()} compteJuge={compteJuge} auditeursApres={auditeursApres} dumpApres=[{dumpApres}]");
+        }
+        catch (Exception ex)
+        {
+            ctx.Journal($"PIEGE-CONTEXTE-UIA {phase} échec du piège (journal-seul, verdict inchangé) : {ex.GetType().Name} {ex.Message}");
+        }
+        finally
+        {
+            // Compteur jugé restauré dans tous les cas : les
+            // arrivées des bras journal-seul ne touchent ni
+            // l'assertion ni les deltas des phases suivantes.
+            try { restaurerCompteur(); } catch { /* journal-seul */ }
+            chrono.Stop();
+            if (deficient)
+                ctx.ExclureTempsJournalSeul(chrono.ElapsedMilliseconds,
+                    $"piège PIEGE-CONTEXTE-UIA {phase} (bras F/D/N/S)");
+        }
+    }
+
+    // ===== PIEGE-ENV palier 0 (lot 262, journal-seul) =====
+    // Rapport auditeur/Release §5 palier 0, opportuniste
+    // minimal : nom du processus parent seul (ni chemin,
+    // ni ligne de commande, ni PID journalisé), modules
+    // du propre processus filtrés par liste blanche (noms
+    // seuls), types des adornments de la fenêtre hôte
+    // (FullName + assemblage, marche bornée, aucun texte
+    // lu). Une fois par run, dans le piège livraison
+    // (temps exclu), jamais pendant un segment jugé.
+    // Signature d'environnement seulement : aucune
+    // assertion, aucune conséquence sur les verdicts.
+    private static bool EnvJournalise;
+
+    [System.Runtime.InteropServices.StructLayout(
+        System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private struct ProcessEntry32Env
+    {
+        internal uint dwSize;
+        internal uint cntUsage;
+        internal uint th32ProcessID;
+        internal IntPtr th32DefaultHeapID;
+        internal uint th32ModuleID;
+        internal uint cntThreads;
+        internal uint th32ParentProcessID;
+        internal int pcPriClassBase;
+        internal uint dwFlags;
+        [System.Runtime.InteropServices.MarshalAs(
+            System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 260)]
+        internal string szExeFile;
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr CreateToolhelp32Snapshot(uint dwFlags, uint th32ProcessID);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern bool Process32First(IntPtr hSnapshot, ref ProcessEntry32Env lppe);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern bool Process32Next(IntPtr hSnapshot, ref ProcessEntry32Env lppe);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr hObject);
+
+    private static string NomProcessusParentEnv()
+    {
+        IntPtr snapshot = IntPtr.Zero;
+        try
+        {
+            int pidCourant = Process.GetCurrentProcess().Id;
+            uint pidParent = 0;
+            var nomsParPid = new Dictionary<uint, string>();
+            snapshot = CreateToolhelp32Snapshot(0x00000002, 0); // TH32CS_SNAPPROCESS
+            if (snapshot == IntPtr.Zero || snapshot == new IntPtr(-1)) return "n/d";
+            var entree = new ProcessEntry32Env
+            {
+                dwSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<ProcessEntry32Env>(),
+                szExeFile = string.Empty,
+            };
+            if (!Process32First(snapshot, ref entree)) return "n/d";
+            do
+            {
+                nomsParPid[entree.th32ProcessID] = entree.szExeFile ?? string.Empty;
+                if (entree.th32ProcessID == (uint)pidCourant)
+                    pidParent = entree.th32ParentProcessID;
+                entree.dwSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<ProcessEntry32Env>();
+            } while (Process32Next(snapshot, ref entree));
+            return pidParent != 0 && nomsParPid.TryGetValue(pidParent, out string? nomParent)
+                && nomParent.Length > 0 ? nomParent : "n/d";
+        }
+        catch { return "n/d"; }
+        finally
+        {
+            try { if (snapshot != IntPtr.Zero && snapshot != new IntPtr(-1)) CloseHandle(snapshot); }
+            catch { /* journal-seul */ }
+        }
+    }
+
+    internal static void JournaliserEnvPalier0(ContexteScenario ctx)
+    {
+        if (EnvJournalise) return;
+        EnvJournalise = true;
+        try
+        {
+#if DEBUG
+            string configEnv = "Debug";
+#else
+            string configEnv = "Release";
+#endif
+            string modules = "n/d";
+            try
+            {
+                var trouves = new List<string>();
+                foreach (ProcessModule module in Process.GetCurrentProcess().Modules)
+                {
+                    string nomModule = module.ModuleName ?? string.Empty;
+                    if (nomModule.Contains("VisualStudio", StringComparison.OrdinalIgnoreCase)
+                        || nomModule.Contains("XamlDiagnostics", StringComparison.OrdinalIgnoreCase)
+                        || nomModule.Contains("Copilot", StringComparison.OrdinalIgnoreCase)
+                        || nomModule.Contains("UIAutomationCore", StringComparison.OrdinalIgnoreCase)
+                        || nomModule.Contains("oleacc", StringComparison.OrdinalIgnoreCase))
+                        trouves.Add(nomModule);
+                }
+                modules = trouves.Count == 0 ? "aucun (liste blanche)" : string.Join(",", trouves);
+            }
+            catch { modules = "n/d"; }
+            string adornments = "n/d";
+            try
+            {
+                var types = new HashSet<string>();
+                Window? fenetre = Window.GetWindow(ctx.Zone);
+                if (fenetre != null)
+                {
+                    var pile = new Stack<(DependencyObject Noeud, int Profondeur)>();
+                    pile.Push((fenetre, 0));
+                    int visites = 0;
+                    while (pile.Count > 0 && visites < 4000)
+                    {
+                        (DependencyObject noeud, int profondeur) = pile.Pop();
+                        visites++;
+                        Type typeNoeud = noeud.GetType();
+                        string nomType = typeNoeud.FullName ?? typeNoeud.Name;
+                        string nomAssemblage = typeNoeud.Assembly.GetName().Name ?? string.Empty;
+                        if (nomType.Contains("Adorn", StringComparison.OrdinalIgnoreCase)
+                            || nomType.Contains("InApp", StringComparison.OrdinalIgnoreCase)
+                            || nomType.Contains("Copilot", StringComparison.OrdinalIgnoreCase)
+                            || nomAssemblage.Contains("VisualStudio", StringComparison.OrdinalIgnoreCase)
+                            || nomAssemblage.Contains("XamlDiagnostics", StringComparison.OrdinalIgnoreCase))
+                            types.Add($"{nomType} ({nomAssemblage})");
+                        if (profondeur >= 30) continue;
+                        int enfants = System.Windows.Media.VisualTreeHelper.GetChildrenCount(noeud);
+                        for (int i = enfants - 1; i >= 0; i--)
+                            pile.Push((System.Windows.Media.VisualTreeHelper.GetChild(noeud, i), profondeur + 1));
+                    }
+                }
+                adornments = types.Count == 0 ? "aucun (bornes marche)" : string.Join(" ; ", types);
+            }
+            catch { adornments = "n/d"; }
+            ctx.Journal($"PIEGE-ENV palier 0 (journal-seul, signature environnement, aucune assertion) : config={configEnv} debogueur={System.Diagnostics.Debugger.IsAttached} os=[{Environment.OSVersion}] processusParent=[{NomProcessusParentEnv()}] modulesListeBlanche=[{modules}] adornments=[{adornments}]");
+        }
+        catch (Exception ex)
+        {
+            try { ctx.Journal($"PIEGE-ENV palier 0 échec (journal-seul, verdict inchangé) : {ex.GetType().Name}"); }
+            catch { /* journal-seul */ }
+        }
+    }
+
     // ===== Piège PIEGE-LIVRAISON-UIA (push 259, journal-seul) =====
     // Journal local Samuel 2026-12-12 : levée synchrone en
     // cascade perdue dans le cœur natif avec auditeurs
@@ -309,6 +751,7 @@ internal static class PiegePortesUia
         RichTextBoxCustom? rtb = null;
         try
         {
+            JournaliserEnvPalier0(ctx);
             ctx.Journal("PIEGE-LIVRAISON-UIA lectures pré-enregistrées : A>=1+C=0 -> cascade synchrone perdue, différé librairie suffit ; A>=1+B=0 -> abonnement MTA discriminant ; C>=1+D>=1+A=0 -> routage librairie perd ; tous>=1 -> livraison saine ici, perte locale = contexte burst/stalls ; tous=0 -> appariement cœur natif ; journal-seul, temps exclu, aucune assertion");
             rtb = new RichTextBoxCustom { Width = 420, Height = 140, UiLanguage = "fr", BadgeText = "" };
             AutomationProperties.SetAutomationId(rtb, "PIEGE-LIVRAISON-RTB");

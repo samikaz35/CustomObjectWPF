@@ -288,26 +288,66 @@ public sealed class ValStateBoucleEtats : ScenarioBase
         double hRef = await ValStateAide.HauteurAsync(ctx, champ);
 
         AutomationProperties.SetAutomationId(champ, "VALSTATE03");
+        // Piège PIEGE-CONTEXTE-UIA (lot 262, journal-seul) :
+        // instants FindFirst/abonnement/poses/pompes et
+        // auditeurs EventMap journalisés (absents avant :
+        // répartition des 14 s du journal local inconnue).
+        long tickFindFirstValState03 = Environment.TickCount64;
         await ctx.PomperAsync();
         AutomationElement? element = AutomationElement.RootElement.FindFirst(
             TreeScope.Descendants,
             new PropertyCondition(AutomationElement.AutomationIdProperty, "VALSTATE03"));
+        long tickAbonnementValState03 = Environment.TickCount64;
         ctx.Verifier(element != null, "AutomationElement du champ introuvable");
         int evenementsHelpText = 0;
+        var enrContexteValState03 = new PiegePortesUia.EnregistreurContexteUia();
         AutomationPropertyChangedEventHandler gestionnaire = (_, e) =>
         {
+            enrContexteValState03.Noter(e);
             if (e.Property == AutomationElement.HelpTextProperty) evenementsHelpText++;
         };
         Automation.AddAutomationPropertyChangedEventHandler(element!, TreeScope.Element,
             gestionnaire, AutomationElement.HelpTextProperty);
+        var portesAbonnementValState03 = PiegePortesUia.Lire(ctx, "VALSTATE03", "abonnement", champ, element);
+        ctx.ExclureTempsJournalSeul(portesAbonnementValState03.DureeMs, "piège PIEGE-CONTEXTE-UIA VALSTATE03 lecture abonnement");
+        ctx.Journal($"PIEGE-CONTEXTE-UIA VALSTATE03 instants : findFirstMs={tickAbonnementValState03 - tickFindFirstValState03} auditeursAbonnement={portesAbonnementValState03.AuditeursEventMap}");
         try
         {
         // 100 poses du même verdict : une seule transition réelle.
+        long mutationTickValState03 = Environment.TickCount64;
         for (int i = 0; i < 100; i++) { champ.ValidationState = ValidationState.Error; champ.ValidationMessage = "A"; }
+        long tickPosesValState03 = Environment.TickCount64;
         await ctx.PomperAsync();
+        long tickPompe1ValState03 = Environment.TickCount64;
         await System.Threading.Tasks.Task.Delay(250);
         await ctx.PomperAsync();
-        ctx.Verifier(evenementsHelpText == 1, $"100 poses Error/A identiques : {evenementsHelpText} événements HelpText, attendu 1");
+        long tickPompe2ValState03 = Environment.TickCount64;
+        ctx.Journal($"PIEGE-CONTEXTE-UIA VALSTATE03 répartition fenêtre jugée : posesMs={tickPosesValState03 - mutationTickValState03} pompe1Ms={tickPompe1ValState03 - tickPosesValState03} delayEtPompe2Ms={tickPompe2ValState03 - tickPompe1ValState03}");
+        int evJugeContexteValState03 = evenementsHelpText;
+        await PiegePortesUia.PiegeContexteUiaAsync(ctx, "VALSTATE03",
+            element, champ,
+            AutomationElement.HelpTextProperty, "", "A",
+            enrContexteValState03, mutationTickValState03,
+            evJugeContexteValState03, evJugeContexteValState03 != 1,
+            () => evenementsHelpText,
+            () => { evenementsHelpText = evJugeContexteValState03; },
+            gestionnaire,
+            new[] { AutomationElement.HelpTextProperty },
+            async () =>
+            {
+                long tickAge = Environment.TickCount64;
+                champ.ValidationState = ValidationState.Normal;
+                champ.ValidationMessage = "A";
+                await ctx.PomperAsync();
+                await System.Threading.Tasks.Task.Delay(250);
+                await ctx.PomperAsync();
+                champ.ValidationState = ValidationState.Error;
+                champ.ValidationMessage = "A";
+                await ctx.PomperAsync();
+                return tickAge;
+            },
+            retraitDefinitifSiDeficient: true);
+        ctx.Verifier(evJugeContexteValState03 == 1, $"100 poses Error/A identiques : {evJugeContexteValState03} événements HelpText, attendu 1");
 
         int avant = evenementsHelpText;
         var etats = new[] { ValidationState.Error, ValidationState.Normal, ValidationState.Success, ValidationState.Error };

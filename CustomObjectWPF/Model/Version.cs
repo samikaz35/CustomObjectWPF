@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.1.63
+// VERSION : 0.1.64
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -894,6 +894,37 @@
 //        VAL-57, compteurs de marches SEC-39. Aucune API
 //        publique supprimée ni renommée, aucun plafond ni
 //        assertion touché.
+//   v0.1.64 — Lot anomalies journal local Samuel
+//        2026-12-12 21 h 16 (push 262) : retour arrière
+//        global du levier A grand volume ComboBox/TagBox
+//        du lot 261, réfuté par la mesure sous auditeur
+//        réel (SEC-39 43 291 -> 89 689 ms jugées, VAL-08
+//        5 257 -> 5 913, VAL-57 neutre : la marche
+//        UpdateSubtree part du layout, le
+//        ChildrenInvalidated ajoutait une relecture
+//        client complète) — sans auditeur marquage
+//        paresseux du push 259, avec auditeur
+//        InvalidatePeer() d'origine ; garde conteneur
+//        réalisé sur les ResetChildrenCache de sélection
+//        ComboBox (plus de ChildrenInvalidated d'items
+//        non réalisés) ; pertes silencieuses restantes de
+//        ReleverUia fermées (exception à la levée et
+//        ListenerExists faux re-planifiés, borné 3, aucun
+//        compte changé en régime sain) ; SetName
+//        conditionnel dans la barre d'outils RichTextBox
+//        (doublon ItemStatus UpdateSubtree retiré quand
+//        le nom ne change pas) ; harnais journal-seul :
+//        piège PIEGE-CONTEXTE-UIA dans UIA-13/14/19 et
+//        VALSTATE-03 (bras fantôme gardé après fenêtre
+//        jugée, directe, témoin natif, abonnement âgé —
+//        seulement si le compte jugé est déficient),
+//        PASSES-SEC39 v2 (horodatage + source de chaque
+//        signal de structure), PIEGE-ENV palier 0
+//        (processus parent nom seul, adornments). Aucune
+//        API publique supprimée ni renommée, aucun
+//        plafond ni assertion ni fenêtre jugée touchés ;
+//        contrat d'exposition VAL-65 B inchangé (décision
+//        Samuel en attente, chiffrée au rapport).
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -906,6 +937,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.1.63";
+    public const string Version = "0.1.64";
 }
 
