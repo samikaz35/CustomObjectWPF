@@ -94,14 +94,44 @@ internal static class PiegePortesUia
     // somme. Aucune clé supposée.
     private static (int Total, string Dump) AuditeursPropertyChanged()
     {
+        (int total, string dump, _, _) = AuditeursDetailles();
+        return (total, dump);
+    }
+
+    // Lecture detaillee (lot 263, equipe B) : meme table
+    // EventMap, plus la decomposition par origine
+    // probable. Les cles sont les identifiants natifs
+    // d'evenement UIA (20002 StructureChanged, 20003
+    // MenuOpened, 20004 AutomationPropertyChanged, 20005
+    // AutomationFocusChanged, 20007 MenuClosed, 20010-
+    // 20013 Selection*, 20036 ActiveTextPositionChanged) :
+    // ce sont les 10 types que WPF suit (IsKnownEvent),
+    // pas des proprietes. Au journal local 2026-12-13,
+    // toutes les cles portent le meme compte (base) sauf
+    // 20004 = base + 1 quand le harnais est abonne, base
+    // quand il est retire (UIA-13 : 81 -> 80 apres Remove,
+    // VALSTATE-03 : 28051 -> 28050) : le surplus 20004 est
+    // donc la part connue du harnais (abonnement Element
+    // PropertyChanged), la base uniforme est un nombre
+    // d'ensembles d'avis (AdviseEventAdded par connexion /
+    // scope / HWND) qui ne vient pas des handlers du
+    // harnais (bras 4 latence : 12 handlers Descendants
+    // retires laissent +1 par cle, pas +12 ni +1 sur la
+    // seule 20004). BaseParCle = minimum des cles autres
+    // que 20004 ; Surplus20004 = compte 20004 - base.
+    private static (int Total, string Dump, int BaseParCle, int Surplus20004)
+        AuditeursDetailles()
+    {
         try
         {
             Type? typeEventMap = typeof(AutomationPeer).Assembly.GetType("MS.Internal.Automation.EventMap");
             FieldInfo? champTable = typeEventMap?.GetField("_eventsTable",
                 BindingFlags.NonPublic | BindingFlags.Static);
             if (champTable?.GetValue(null) is not IDictionary table)
-                return (-1, "table-absente");
+                return (-1, "table-absente", -1, -1);
             int total = 0;
+            int baseParCle = -1;
+            int compte20004 = -1;
             var morceaux = new List<string>();
             foreach (DictionaryEntry entree in table)
             {
@@ -120,14 +150,153 @@ internal static class PiegePortesUia
                     }
                 }
                 if (nombre > 0) total += nombre;
+                if (entree.Key is int idEvenement && nombre >= 0)
+                {
+                    if (idEvenement == 20004) compte20004 = nombre;
+                    else if (baseParCle < 0 || nombre < baseParCle)
+                        baseParCle = nombre;
+                }
                 string cle = entree.Key == null ? "null"
                     : $"{entree.Key.GetType().Name}:{entree.Key}";
                 morceaux.Add($"{cle}={nombre}");
                 if (morceaux.Count >= 24) { morceaux.Add("..."); break; }
             }
-            return (total, morceaux.Count == 0 ? "vide" : string.Join(";", morceaux));
+            int surplus20004 = compte20004 >= 0 && baseParCle >= 0
+                ? compte20004 - baseParCle : -1;
+            return (total, morceaux.Count == 0 ? "vide" : string.Join(";", morceaux),
+                baseParCle, surplus20004);
         }
-        catch (Exception ex) { return (-1, $"exception-{ex.GetType().Name}"); }
+        catch (Exception ex)
+        {
+            return (-1, $"exception-{ex.GetType().Name}", -1, -1);
+        }
+    }
+
+    // ===== PIEGE-AUDITEURS-UIA (lot 263, journal-seul) =====
+    // Accumulation des auditeurs EventMap au fil du run :
+    // journal local 2026-12-13, base par cle 7 (UIA-12),
+    // 8 (UIA-13/14), 14 (UIA-19), 15 (apres bras 4
+    // latence), 2805 (VALSTATE-03, 409 scenarios plus
+    // tard). Audit lot 263 : aucun abonnement du harnais
+    // sans retrait (tous apparies, finally ou nettoyage
+    // borne), la librairie ne s'abonne jamais (fournisseur
+    // seulement, ListenerExists en lecture). Reste a
+    // attribuer la croissance : ce piege lit les compteurs
+    // horodates a des points fixes du run (debut, apres
+    // chaque scenario UIA/VALSTATE, fin) et apres tout
+    // scenario ou le compte a change (attribution par
+    // scenario), hors duree jugee (appele par le runner
+    // apres le verdict), aucune assertion, jamais de
+    // levee vers le runner.
+    // Lectures pre-enregistrees : deltaBase > 0 sur des
+    // scenarios sans aucun abonnement du harnais (la
+    // grande majorite) -> registrations client/avis hors
+    // harnais, aucun correctif librairie ; deltaBase > 0
+    // seulement sur les scenarios a abonnement harnais et
+    // retombe au point fixe suivant apres retrait
+    // explicite -> chez nous, corriger le retrait ;
+    // deltaBase > 0 sur les scenarios a abonnement mais
+    // jamais de retombe -> avis par scope/HWND non
+    // decremente (mecanisme coeur/WPF, pas un handler
+    // oublie : l'audit les montre tous retires) ;
+    // surplus20004 dans {0,1} -> part harnais connue et
+    // bornee, > 1 -> autres registrations PropertyChanged
+    // seules ; base uniforme sur les 10 cles -> ensembles
+    // d'avis par connexion/scope/HWND, base non uniforme
+    // -> registrations par type d'evenement ; croissance
+    // correlee a sourcesPresentation -> avis par HWND
+    // (popups/fenetres), croissance sans correlation ->
+    // registrations par element/scope cote client.
+    private static int AuditeursDernierTotal = -2;
+    private static int AuditeursDerniereBase = -2;
+    private static long AuditeursTickDebutRun;
+
+    internal static void JournaliserAuditeursRun(
+        System.Action<string> journal, string point, bool toujours)
+    {
+        try
+        {
+            if (point == "debut-run")
+            {
+                AuditeursDernierTotal = -2;
+                AuditeursDerniereBase = -2;
+                AuditeursTickDebutRun = Environment.TickCount64;
+                journal("PIEGE-AUDITEURS-UIA lectures pre-enregistrees : deltaBase>0 sur scenarios sans abonnement harnais -> registrations client/avis hors harnais ; deltaBase>0 seulement sur scenarios a abonnement et retombe apres retrait explicite -> chez nous ; deltaBase>0 sur scenarios a abonnement sans retombe -> avis par scope/HWND non decremente (coeur/WPF, handlers tous retires a l'audit) ; surplus20004 dans {0,1} = part harnais connue bornee, >1 = autres registrations PropertyChanged seules ; base uniforme 10 cles = ensembles d'avis par connexion/scope/HWND, non uniforme = par type d'evenement ; correlation sourcesPresentation = avis par HWND (popups/fenetres) ; points fixes debut/apres-UIA/apres-VALSTATE/fin + tout changement attribue au scenario, hors duree jugee, aucune assertion");
+            }
+            (int total, string dump, int baseParCle, int surplus20004) =
+                AuditeursDetailles();
+            bool change = total != AuditeursDernierTotal
+                || baseParCle != AuditeursDerniereBase;
+            if (!toujours && !change) return;
+            int deltaTotal = AuditeursDernierTotal < 0 ? 0
+                : total - AuditeursDernierTotal;
+            int deltaBase = AuditeursDerniereBase < 0 || baseParCle < 0 ? 0
+                : baseParCle - AuditeursDerniereBase;
+            AuditeursDernierTotal = total;
+            AuditeursDerniereBase = baseParCle;
+            bool clients = false;
+            try
+            {
+                clients = System.Windows.Automation.Provider
+                    .AutomationInteropProvider.ClientsAreListening;
+            }
+            catch { /* lecture au mieux */ }
+            int sources = -1;
+            try
+            {
+                sources = 0;
+                foreach (object _ in PresentationSource.CurrentSources)
+                    sources++;
+            }
+            catch { sources = -1; }
+            journal($"PIEGE-AUDITEURS-UIA point={point} heure={DateTime.Now:HH:mm:ss.fff} tickMsDepuisDebutRun={Environment.TickCount64 - AuditeursTickDebutRun} total={total} baseParCle={baseParCle} surplus20004={surplus20004} deltaTotal={deltaTotal} deltaBase={deltaBase} clients={clients} sourcesPresentation={sources} dump=[{dump}]");
+        }
+        catch { /* journal-seul : jamais de levee vers le runner */ }
+    }
+
+    // Compteur coût sous auditeur (lot 263, journal-seul) :
+    // auditeurs EventMap au moment exact de SEC-39/VAL-08,
+    // âge du processus (proxy horodatage relatif au run :
+    // le runner ne donne pas son début aux scénarios) et
+    // coût par item du segment jugé. But : prouver ou
+    // réfuter l'hypothèse « auditeur de plus en plus chargé
+    // au fil du run » (81 auditeurs à ~2 min du run du
+    // 2026-12-13 11 h 11, 28 051 à VALSTATE-03 à ~66 min ;
+    // aucun relevé n'existait à SEC-39, scénario 258/440,
+    // ni à VAL-08, 368/440). Lectures pré-enregistrées
+    // journalisées au premier appel. Aucune assertion,
+    // aucun plafond, aucune levée vers le scénario.
+    private static bool CoutAuditeurSeuilsJournalises;
+
+    internal static void JournaliserCoutAuditeur(ContexteScenario ctx,
+        string etiquette, int items, long segmentMs)
+    {
+        try
+        {
+            if (!CoutAuditeurSeuilsJournalises)
+            {
+                CoutAuditeurSeuilsJournalises = true;
+                ctx.Journal("COUT-AUDITEUR seuils pré-enregistrés (lot 263) : auditeurs EventMap à SEC-39/VAL-08 de l'ordre de milliers (contre ~71-151 en début de run) ET coût/item croissant avec les auditeurs entre SEC-39 (258/440) et VAL-08 (368/440) => hypothèse auditeur chargé au fil du run confirmée, le doublement SEC-39 vs 2026-12-12 18 h 11 n'est pas un maillon librairie ; auditeurs stables ~150 mais coût/item ~2x le quantum de 18 h 11 (~107 µs/item) => hypothèse réfutée, chercher le signal/handler restant (dont le compteur PASSES lui-même, abonné Subtree depuis le lot 261) ; auditeurs en milliers mais coût/item revenu ~107 µs/item => accumulation sans coût, signature 18 h 11 restaurée ; aucun verdict ni plafond touché, plafonds SEC-39 2000 ms / VAL-08 5000 ms = plafonds sans auditeur (décision Samuel 2026-12-13, exposition liste fermée gardée, voir LENTS-JUSTIFIES.md).");
+            }
+            (int auditeurs, string dump) = AuditeursPropertyChanged();
+            double ageProcessusMin = -1;
+            try
+            {
+                ageProcessusMin = (DateTime.Now
+                    - Process.GetCurrentProcess().StartTime).TotalMinutes;
+            }
+            catch { /* âge n/d, journal-seul */ }
+            string cout = segmentMs >= 0 && items > 0
+                ? FormattableString.Invariant(
+                    $"{segmentMs * 1000.0 / items:0.0} µs/item")
+                : "n/a (avant segment)";
+            ctx.Journal(FormattableString.Invariant(
+                $"COUT-AUDITEUR [{etiquette}] auditeurs={auditeurs} dump=[{dump}] ageProcessusMin={ageProcessusMin:0.0} items={items} segmentMs={segmentMs} cout={cout}"));
+        }
+        catch (Exception ex)
+        {
+            ctx.Journal($"COUT-AUDITEUR [{etiquette}] : EXCEPTION {ex.GetType().Name} (lecture interrompue, verdict du scénario inchangé)");
+        }
     }
 
     private static int CompteurSync(System.Windows.Threading.Dispatcher dispatcher)
@@ -259,6 +428,87 @@ internal static class PiegePortesUia
             : "indecise";
         ctx.Journal($"PIEGE-PORTES lecture {phase} : porte={porte} sondage={sondage} (proprietesSondees={proprietesSondees}) listenerAvant={listenerAvantLevee} fournisseur={aLaLevee.FournisseurPresent} parent={aLaLevee.ParentPresent} hwnd={aLaLevee.HwndPresent} evenements1={evenements1} evenementsInval={evenementsInval} evenements2={evenements2}");
     }
+    // ===== Attente bornée sur compteur UIA (lot 263) =====
+    // Décision Samuel « tout ça » (2026-12-13) sur le
+    // rapport anomalies UIA lot 262 §7 : la fenêtre jugée
+    // fixe (Pomper + 250 ms + Pomper) jugeait le compte
+    // avant la livraison du cœur natif (fantôme F :
+    // UIA-13 Value à 703 ms, UIA-19 ItemStatus à
+    // 7 641 ms, compte jugé 0 dans les deux cas ; bras
+    // D/N/S rapides = retard de file du cœur, pas une
+    // perte librairie). Après la fenêtre inchangée, si
+    // le compte attendu n'est pas atteint, on attend le
+    // compteur par sondage 50 ms jusqu'à une borne
+    // finie de 15 000 ms DEPUIS LA MUTATION (~2x la
+    // latence max mesurée 7 641 ms ; le fantôme
+    // exploratoire sondait 20 s). Assertions et valeurs
+    // attendues inchangées : expiration = compte jugé
+    // tel quel, même verdict qu'avant l'attente (une
+    // vraie perte reste une anomalie, seulement plus
+    // tardive à conclure). Compte exact (== 1) atteint
+    // pendant l'extension : stabilisation 250 ms +
+    // pompes avant de juger, pour continuer à attraper
+    // un doublon qui suivrait de près (la fenêtre
+    // d'origine jouait ce rôle quand le compte y était
+    // déjà). Budget d'extension partagé par scénario
+    // (15 000 ms au total) : la file du cœur se draine
+    // pendant la première attente (bras D/N/S et phases
+    // suivantes rapides au journal du 2026-12-13), et
+    // le budget borne le temps mural du scénario même
+    // si plusieurs phases expirent (UIA-19 accumule les
+    // fautes). Temps d'extension exclu de la durée
+    // jugée (mécanisme ExclureTempsJournalSeul, nom
+    // explicite) : c'est la latence de distribution du
+    // cœur, pas le coût librairie que le plafond
+    // compare ; la latence est journalisée à chaque
+    // phase, fenêtre comprise, donc jamais cachée.
+    internal sealed class BudgetAttenteUia
+    {
+        internal const long BorneDepuisMutationMs = 15000;
+        internal long RestantMs = BorneDepuisMutationMs;
+    }
+
+    internal static async System.Threading.Tasks.Task AttendreCompteurUiaAsync(
+        ContexteScenario ctx, string phase, long mutationTick,
+        BudgetAttenteUia budget, System.Func<bool> atteint,
+        System.Func<string> compteTexte, bool stabilisationExacte)
+    {
+        long debutExtension = Environment.TickCount64;
+        if (atteint())
+        {
+            ctx.Journal($"ATTENTE-UIA {phase} : compteFenetre=[{compteTexte()}] atteintFenetre=True attenteExtensionMs=0 latenceDepuisMutationMs<={debutExtension - mutationTick} borneMs={BudgetAttenteUia.BorneDepuisMutationMs} budgetRestantMs={budget.RestantMs} verdict=fenetre");
+            return;
+        }
+        string compteFenetre = compteTexte();
+        long echeance = Math.Min(mutationTick + BudgetAttenteUia.BorneDepuisMutationMs,
+            debutExtension + budget.RestantMs);
+        while (!atteint()
+            && Environment.TickCount64 < echeance
+            && !ctx.Annulation.IsCancellationRequested)
+            await System.Threading.Tasks.Task.Delay(50);
+        bool atteintExtension = atteint();
+        bool stabilise = false;
+        if (atteintExtension && stabilisationExacte)
+        {
+            // Compte exact : laisser un éventuel doublon
+            // arriver avant de juger (250 ms, comme la
+            // fenêtre d'origine).
+            await ctx.PomperAsync();
+            await System.Threading.Tasks.Task.Delay(250);
+            await ctx.PomperAsync();
+            stabilise = true;
+        }
+        else
+        {
+            await ctx.PomperAsync();
+        }
+        long extensionMs = Environment.TickCount64 - debutExtension;
+        budget.RestantMs = Math.Max(0, budget.RestantMs - extensionMs);
+        ctx.Journal($"ATTENTE-UIA {phase} : compteFenetre=[{compteFenetre}] compteFinal=[{compteTexte()}] atteintFenetre=False attenteExtensionMs={extensionMs} latenceDepuisMutationMs<={Environment.TickCount64 - mutationTick} borneMs={BudgetAttenteUia.BorneDepuisMutationMs} budgetRestantMs={budget.RestantMs} stabilisationExacte={stabilise} verdict={(atteintExtension ? "atteint" : "expire")}");
+        ctx.ExclureTempsJournalSeul(extensionMs,
+            $"attente compteur UIA bornée {phase} (latence cœur, lot 263)");
+    }
+
     // ===== Piège PIEGE-CONTEXTE-UIA (lot 262, journal-seul) =====
     // Rapport anomalies UIA §5 : le piège latence mesure à
     // froid, après drain ; le discriminant manquant est le
@@ -270,14 +520,17 @@ internal static class PiegePortesUia
     // compris quand la vérification lève ensuite (le
     // compteur jugé est restauré avant de rendre la main,
     // l'assertion et son message sont inchangés).
-    // Bras J (jugé, inchangé) : compte lu à la fenêtre.
+    // Bras J (jugé) : compte lu après la fenêtre fixe
+    // ET l'attente bornée sur compteur (lot 263,
+    // AttendreCompteurUiaAsync ci-dessus) — le bras F
+    // fantôme du lot 262 est absorbé par cette attente
+    // jugée (15 s depuis la mutation, latence
+    // journalisée par ATTENTE-UIA) : un compte encore
+    // déficient ici a déjà attendu le fantôme.
     // Si J est sain, aucun bras supplémentaire ne tourne
     // (une ligne journal : latences horodatées, RuntimeId
     // client/peer, auditeurs) — durée et contexte des
     // runs sains inchangés. Si J est déficient :
-    //  F fantôme : abonnement gardé, sondage 50 ms
-    //    jusqu'à 20 s, chaque arrivée tardive horodatée
-    //    (latence depuis la mutation) ;
     //  D directe : levée synchrone peer.RaiseProperty-
     //    ChangedEvent même élément/propriété, sondage
     //    borné 5 s ;
@@ -287,22 +540,23 @@ internal static class PiegePortesUia
     //    élément, attente passive 2 s, même mutation
     //    (aller-retour, état restauré), fenêtre jugée +
     //    fantôme 5 s ;
-    //  fantômes après Remove relus à +5 s seulement si le
-    //    handler va être retiré définitivement (phase qui
-    //    lève) ; sinon le handler reste pour les phases
-    //    jugées suivantes et la ligne le dit.
-    // Lectures pré-enregistrées : F arrive tard -> retard
-    // de file du cœur confirmé pour la phase ; D et N
-    // retardés pareil -> environnement, aucun correctif
-    // librairie ; D/N rapides mais F tardif -> la levée
-    // librairie entre dans une file plus lente (doublon
-    // UpdateSubtree, amplification par phase) ; F absent
-    // 20 s et D arrive -> perte dans le routage librairie
-    // (tick/coalescence/exception) ; F et D absents, N
-    // arrive -> appariement cœur/peer de cet élément
-    // (RuntimeId à comparer) ; F, D, N absents ->
-    // cœur/environnement local, CI fait foi ; S rapide à
-    // fenêtre jugée alors que J/F lents -> âge de
+    //  fantômes après Remove relus immédiatement (lot
+    //    263 : l'attente +5 s est absorbée par l'attente
+    //    bornée jugée ; D/N portent la preuve de file) ;
+    //    sinon le handler reste pour les phases jugées
+    //    suivantes et la ligne le dit.
+    // Lectures pré-enregistrées (lot 263) : attente
+    // bornée expirée (15 s) et D arrive -> perte dans le
+    // routage librairie (tick/coalescence/exception) ;
+    // D et N retardés pareil -> environnement, aucun
+    // correctif librairie ; D/N rapides mais attente
+    // expirée -> la levée librairie entre dans une file
+    // plus lente (doublon UpdateSubtree, amplification
+    // par phase) ou est perdue ; D absent, N arrive ->
+    // appariement cœur/peer de cet élément (RuntimeId à
+    // comparer) ; D, N absents -> cœur/environnement
+    // local, CI fait foi ; S rapide à fenêtre jugée
+    // alors que l'attente a expiré -> âge de
     // l'abonnement / enregistrement frais discriminant.
     // Temps des bras déficients exclu de la durée jugée ;
     // aucune assertion, aucun plafond, aucune fenêtre
@@ -362,7 +616,7 @@ internal static class PiegePortesUia
         try
         {
             if (ContexteLecturesJournalisees.Add("global"))
-                ctx.Journal("PIEGE-CONTEXTE-UIA lectures pré-enregistrées : F (fantôme gardé après fenêtre jugée, sondage 50 ms jusqu'à 20 s) arrive tard -> retard de file du cœur confirmé pour la phase ; D (levée directe peer) et N (témoin natif Slider) retardés pareil -> environnement, aucun correctif librairie ; D/N rapides mais F tardif -> levée librairie dans une file plus lente (doublon UpdateSubtree/amplification) ; F absent 20 s et D arrive -> perte routage librairie ; F et D absents, N arrive -> appariement cœur/peer (RuntimeId) ; F, D, N absents -> cœur/environnement local, CI fait foi ; S (abonnement âgé 2 s, même mutation) rapide à fenêtre jugée alors que J/F lents -> enregistrement frais discriminant ; bras seulement si le compte jugé est déficient, compteur jugé restauré, verdicts et fenêtres jugées inchangés, temps exclu, aucune assertion");
+                ctx.Journal("PIEGE-CONTEXTE-UIA lectures pré-enregistrées (lot 263) : bras F fantôme absorbé par l'attente bornée jugée (15 s depuis la mutation, ligne ATTENTE-UIA) ; attente expirée et D (levée directe peer) arrive -> perte routage librairie ; D et N (témoin natif Slider) retardés pareil -> environnement, aucun correctif librairie ; D/N rapides mais attente expirée -> levée librairie dans une file plus lente (doublon UpdateSubtree/amplification) ou perdue ; D absent, N arrive -> appariement cœur/peer (RuntimeId) ; D, N absents -> cœur/environnement local, CI fait foi ; S (abonnement âgé 2 s, même mutation) rapide à fenêtre jugée alors que l'attente a expiré -> enregistrement frais discriminant ; bras seulement si le compte jugé (après attente bornée) est déficient, compteur jugé restauré, assertions inchangées, temps exclu, aucune assertion");
             string runtimeClient = "n/d";
             try { if (elementClient != null) runtimeClient = string.Join(".", elementClient.GetRuntimeId()); }
             catch { /* lecture au mieux */ }
@@ -408,12 +662,10 @@ internal static class PiegePortesUia
                 }
             }
 
-            // Bras F : fantôme gardé après la fenêtre jugée.
-            int indexAvantF = enregistreur.Copie().Count;
-            bool arriveF = await SondageAsync(() => compteActuel() > compteJuge, 20000);
-            ctx.Journal($"PIEGE-CONTEXTE-UIA {phase} bras F (fantôme, sondage 50 ms jusqu'à 20 s) : arrive={arriveF} compte={compteActuel()} compteJuge={compteJuge} attenteMs={chrono.ElapsedMilliseconds}");
-            JournaliserArriveesDepuis("F", indexAvantF, mutationTick);
-
+            // Bras F absorbé (lot 263) : l'attente bornée
+            // jugée a déjà gardé l'abonnement jusqu'à
+            // 15 s depuis la mutation (ligne ATTENTE-UIA) ;
+            // les arrivées tardives sont dans le bras J.
             // Bras D : levée directe synchrone sur le peer.
             int indexAvantD = enregistreur.Copie().Count;
             int compteAvantD = compteActuel();
@@ -519,15 +771,17 @@ internal static class PiegePortesUia
             // Fantômes après Remove : seulement si le
             // handler part définitivement (la vérification
             // jugée va lever) ; sinon il reste pour les
-            // phases jugées suivantes.
+            // phases jugées suivantes. Lot 263 : relecture
+            // immédiate, l'attente +5 s est absorbée par
+            // l'attente bornée jugée (D/N portent la
+            // preuve de file du cœur).
             if (retraitDefinitifSiDeficient && elementClient != null)
             {
                 int indexAvantRemove = enregistreur.Copie().Count;
                 int compteAvantRemove = compteActuel();
                 try { Automation.RemoveAutomationPropertyChangedEventHandler(elementClient, gestionnaire); }
                 catch { /* journal-seul : le finally de la phase retire aussi */ }
-                await System.Threading.Tasks.Task.Delay(5000);
-                ctx.Journal($"PIEGE-CONTEXTE-UIA {phase} fantômes après Remove (+5 s) : delta={compteActuel() - compteAvantRemove}");
+                ctx.Journal($"PIEGE-CONTEXTE-UIA {phase} fantômes après Remove (relecture immédiate, lot 263) : delta={compteActuel() - compteAvantRemove}");
                 JournaliserArriveesDepuis("fantomes", indexAvantRemove, mutationTick);
             }
             else
@@ -551,7 +805,7 @@ internal static class PiegePortesUia
             chrono.Stop();
             if (deficient)
                 ctx.ExclureTempsJournalSeul(chrono.ElapsedMilliseconds,
-                    $"piège PIEGE-CONTEXTE-UIA {phase} (bras F/D/N/S)");
+                    $"piège PIEGE-CONTEXTE-UIA {phase} (bras D/N/S, F absorbé lot 263)");
         }
     }
 

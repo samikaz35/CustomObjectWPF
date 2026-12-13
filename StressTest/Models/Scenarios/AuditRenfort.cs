@@ -1009,8 +1009,19 @@ public sealed class ValTracesDataPropres : ScenarioBase
         sourceRessources.Listeners.Add(ecouteurRessources);
         sourceRessources.Switch.Level = System.Diagnostics.SourceLevels.All;
         int repere = 0;
+        // Piège VAL-62 (lot 263, journal-seul) : chrono par
+        // bloc entre vérifications de traces. Le Lent local
+        // du 2026-12-13 (2 397 ms, plafond 2 000, auditeurs
+        // réels) n'avait aucun découpage par bloc : impossible
+        // de nommer où part le temps (~105 PomperAsync sur
+        // ~17 blocs, contrôles accumulés dans la zone). Une
+        // ligne PIEGE-VAL62 par bloc au prochain journal
+        // nomme le bloc dominant ; aucune assertion touchée.
+        var chronoBlocVal62 = System.Diagnostics.Stopwatch.StartNew();
         void VerifierSansTrace(string bloc)
         {
+            ctx.Journal($"PIEGE-VAL62 bloc « {bloc} » : {chronoBlocVal62.ElapsedMilliseconds} ms depuis la vérification précédente");
+            chronoBlocVal62.Restart();
             List<string> nouvelles = ecouteur.Erreurs.Skip(repere).ToList();
             repere = ecouteur.Erreurs.Count;
             ctx.Verifier(nouvelles.Count == 0,
@@ -1019,6 +1030,8 @@ public sealed class ValTracesDataPropres : ScenarioBase
         int repereRessources = 0;
         void VerifierSansWarning9(string bloc, params string[] cles)
         {
+            ctx.Journal($"PIEGE-VAL62 bloc « {bloc} » (Warning 9) : {chronoBlocVal62.ElapsedMilliseconds} ms depuis la vérification précédente");
+            chronoBlocVal62.Restart();
             List<string> fautives = ecouteurRessources.Messages
                 .Skip(repereRessources)
                 .Where(m => cles.Any(c => m.Contains(c)))
@@ -2251,6 +2264,18 @@ public sealed class ValComboCountHostileUia : ScenarioBase
     // TagBox 6 000 tags est le coût librairie réel à
     // surveiller — au-delà de 2 500 ms le scénario est
     // Lent nommé par segment même sous le plafond total.
+    // Lent OK documenté (décision Samuel 2026-12-13,
+    // « tout ça » ; registre StressTest/LENTS-JUSTIFIES.md) :
+    // en local avec auditeurs réels, le segment TagBox
+    // 6 000 tags vaut 12 441 ms (garde 2 500) mais le
+    // témoin-forme (même forme d'arbre, 5 000 pastilles
+    // sans librairie) vaut 12 726 ms, ratio 1,05 — seuil
+    // pré-enregistré ≥ 90 % atteint : excès = forme
+    // d'arbre (drain Render 11 592 ms, layout 1 passe),
+    // pas un maillon librairie. Plafond 4 500 et garde de
+    // segment 2 500 inchangés ; un flip local à cette
+    // signature est le Lent OK documenté, une signature
+    // différente rouvre l'item.
     public override long SeuilLentMs => 4500;
 
     public override IReadOnlyList<(string Etape, long PlafondMs)> GardesSegments =>

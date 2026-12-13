@@ -778,6 +778,21 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         // légitime — nouvelle couverture du round 4, pas
         // une régression du cache — borne froide 30 000
         // propre (mesuré 17 743 ms).
+        // Plafond « sans auditeur » documenté (décision
+        // Samuel 2026-12-13, « tout ça » ; registre
+        // StressTest/LENTS-JUSTIFIES.md) : la borne 15 000
+        // des bascules répétées vaut sans auditeur UIA.
+        // Local 2026-12-13 avec auditeurs réels : bascule 2
+        // = 17 136 ms (anomalie journalisée, attendue à
+        // cette signature), bascule segmentée librairie
+        // 34 619 ms dont pompe Background 75,1 % (marche
+        // client), témoin natif cycle 2 = 73 014 ms, ratio
+        // natif/librairie 2,11 — seuil pré-enregistré
+        // ≥ 50 % atteint : coût natif/client dominant, la
+        // librairie est plus rapide que le natif comparable.
+        // Borne 15 000 inchangée ; signature différente
+        // (UpdateLayout dominant, témoin natif rapide)
+        // rouvre l'item.
         string? echecBascule = null;
         for (int i = 0; i < 5; i++)
         {

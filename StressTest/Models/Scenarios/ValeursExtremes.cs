@@ -1768,6 +1768,16 @@ public sealed class ValComboItemsSource : ScenarioBase
             layoutsCombo = 0; layoutsFenetre = 0; taillesCombo = 0;
         }
         JournaliserEtatListe(ctx, combo, "avant pose 50000");
+        // Coût sous auditeur (lot 263, journal-seul) :
+        // auditeurs EventMap avant la pose jugée, puis
+        // µs/item après — aucun relevé n'existait à VAL-08
+        // (368/440) alors que VALSTATE-03 (428/440) lisait
+        // 28 051 auditeurs au journal du 2026-12-13 11 h 11.
+        // Plafond 5000 ms ci-dessous = plafond sans
+        // auditeur (décision Samuel 2026-12-13, exposition
+        // liste fermée gardée ; voir LENTS-JUSTIFIES.md).
+        PiegePortesUia.JournaliserCoutAuditeur(ctx,
+            "VAL-08 avant pose 50000", 50000, -1);
         // Pose décomposée (2026-12-05, VAL-08 récidive) : la
         // pose synchrone (matérialisation + résolution) et la
         // pompe sont chronométrées séparément — au run
@@ -1856,6 +1866,8 @@ public sealed class ValComboItemsSource : ScenarioBase
             listeInterne?.ScrollIntoView("Item 49999");
             await ctx.PomperAsync();
         });
+        PiegePortesUia.JournaliserCoutAuditeur(ctx,
+            "VAL-08 pose 50000 jugée", 50000, dureePose);
         Exiger(dureePose < 5000, $"Pose 50000 items : {dureePose} ms, attendu < 5000 ms");
         Exiger(dureeOuverture < 5000, $"Ouverture dropdown 50000 : {dureeOuverture} ms, attendu < 5000 ms");
         ctx.Journal($"Durées 50000 : pose {dureePose} ms, ouverture {dureeOuverture} ms, scroll {dureeScroll} ms");

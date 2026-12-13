@@ -338,3 +338,79 @@ Mécanisme nommé : coût de layout natif du Table WPF à 20 000 cellules, parit
 ## Continuité ×5 par substance nommée — PERF-09 et MAX-06 (décision Samuel 2026-12-12 07:49 EST)
 
 Un Lent PERF-09 dont le piège nomme stalls + cpuThread quasi nul + pauses GC réfutées + témoin natif stallé + sondes librairie rapides compte comme continuité ×5 (compte inchangé, run noté), même si un critère formel de la règle A manque. Même branche pour les épisodes machine nommés de MAX-06. Plafond PERF-09 21 000 et assertions inchangés. Signature différente (CPU librairie, témoin rapide) rouvre normalement.
+
+## SEC-39 / VAL-08 — plafonds « sans auditeur », exposition liste fermée gardée (décision Samuel 2026-12-13)
+
+- **Statut** : signature locale sous auditeur réel documentée, **pas** un classement
+  « Lent OK » et aucun verdict changé : SEC-39 reste Lent et VAL-08 reste Anomalie
+  dans les journaux locaux sous auditeur ; les plafonds (SEC-39 2 000 ms jugées,
+  VAL-08 pose 50 000 < 5 000 ms) sont des **plafonds sans auditeur** — au CI sans
+  auditeur, SEC-39 ≈ 57 ms et VAL-08 ≈ 575 ms. Samuel garde l'exposition des items
+  liste fermée (contrat VAL-65 option B) en connaissance du prix ci-dessous ;
+  relever les plafonds ou classer en silence est refusé.
+- **Mécanisme nommé** : sous auditeur UIA réel, chaque mutation (pose de source,
+  sélection) d'un ComboBox fermé à grand volume paie une marche/relecture client
+  complète des enfants exposés. Coût propre librairie ≈ 1 % (pose sync 36-53 ms,
+  `GetChildrenCore` 90-98 ms/100 000, descente cores 16-21 ms/100 000, 0 conteneur
+  réalisé) ; la tempête PropertyChanged (Name/IsEnabled/IsOffscreen, 3/item) est
+  levée par le framework (`UpdateSubtree`), pas par la librairie.
+- **Mesures locales Samuel (Release, auditeur réel)** :
+
+  | Journal | SEC-39 jugée (plafond 2 000) | par segment 100 000 | VAL-08 pose 50 000 (plafond 5 000) | chargement piège VAL-08 |
+  |---|---|---|---|---|
+  | 2026-12-12 18 h 11 (push 257, facteur 0,89) | 43 291 ms | ~10 645-10 719 ms = ~107 µs/item | 5 257 ms = 105 µs/item | 5 300 + 5 317 ms = ~106 µs/item |
+  | 2026-12-12 21 h 16 (push 261, levier A, facteur 0,95) | 89 689 ms | 22 148-22 722 ms = ~223 µs/item | 5 913 ms = 118 µs/item | 5 755 + 5 576 ms |
+  | 2026-12-13 11 h 11 (push 262, retour arrière levier A + garde P3, facteur 1,04) | 95 885 ms | 23 251-24 267 ms = ~238 µs/item | 8 887 ms = 178 µs/item | 7 387 + 7 290 ms = ~147 µs/item |
+
+  Le retour arrière du levier A n'a donc **pas** restauré l'état du 18 h 11 :
+  SEC-39 reste à ~2,2× et VAL-08 monte à 1,69× le 18 h 11. Au journal du
+  2026-12-13, les compteurs PASSES-SEC39 montrent 0-1 `ChildrenInvalidated` par
+  segment, sourcés au ComboBox seul (garde P3 prouvée : plus aucun signal des
+  peers d'items), `DiagEnfantsMaterialisesUIA +100 001` par segment (relecture
+  client complète à chaque mutation) et 67 078-113 007 PropertyChanged livrés
+  par segment (somme 371 004/400 000 : la livraison déborde d'un segment sur
+  l'autre). Le prix de référence du contrat reste ~107 µs/item/mutation (état
+  mesuré du 18 h 11) ; l'excès actuel (~2 quanta par segment SEC-39) n'est pas
+  attribué : hypothèse principale = auditeur de plus en plus chargé au fil du
+  run (81 auditeurs EventMap à ~2 min du run du 2026-12-13, 151 à ~3,5 min,
+  **28 051 à VALSTATE-03**, scénario 428/440, ~66 min ; SEC-39 est le scénario
+  258/440 à ~38 min et VAL-08 le 368/440 à ~63 min, sans relevé d'auditeurs à
+  ces instants avant le lot 263). Hypothèses concurrentes non réfutées :
+  compteur PASSES-SEC39 lui-même (abonné `TreeScope.Subtree` depuis le lot 261,
+  absent au 18 h 11) et état du client externe. Les relevés `COUT-AUDITEUR`
+  du lot 263 (auditeurs + âge du processus + µs/item à SEC-39 et VAL-08,
+  journal-seul, seuils pré-enregistrés dans le journal) tranchent au prochain
+  run local.
+- **Borne** : linéaire en nombre d'items exposés, par mutation ; 10 000 items
+  ≈ 1,1 s/mutation au quantum de référence, 50 000 ≈ 5,3 s, 100 000 ≈ 10,7 s
+  (×4 mutations SEC-39 = 43 s). Sans auditeur : aucun coût (marquage paresseux
+  `ChildrenValid=false`, push 259).
+- **Escalade** : assumée par le contrat d'exposition (c'est le prix de la
+  navigation lecteur d'écran liste fermée complète), bornée par le plafond de
+  matérialisation 100 000 items ; aucun O(n) caché supplémentaire côté librairie
+  mesuré. L'excès au-delà du quantum de référence, lui, n'est pas borné tant
+  que son mécanisme n'est pas nommé — d'où les compteurs du lot 263.
+- **Réouverture / fermeture** : si `COUT-AUDITEUR` réfute l'hypothèse auditeur
+  chargé (auditeurs stables ~150 et coût ~2× le quantum), l'excès redevient un
+  problème de fonctionnement à corriger (signal/handler restant), pas une
+  signature à documenter. Si elle est confirmée, la signature locale attendue
+  est : SEC-39 Lent et VAL-08 Anomalie sous auditeur, amplitudes lues avec le
+  relevé d'auditeurs du même journal ; tout écart de mécanisme (segment
+  différent, assertion fonctionnelle touchée, coût propre librairie en hausse)
+  rouvre l'item.
+
+## VAL-57 — Lent OK documenté, segment TagBox = forme d'arbre (décision Samuel 2026-12-13, « tout ça »)
+
+- **Verdict** : Lent OK documenté. Aucun correctif librairie à chercher ; plafond absolu 4 500 ms, garde de segment « TagBox pose 6000 tags » 2 500 ms et assertions inchangés.
+- **Mesure locale (journal 20261213-111113-231, auditeurs réels)** : jugée 15 119 ms, segment coupable « TagBox pose 6000 tags » 12 441 ms > garde 2 500 ms ; décomposition : pose 0 ms, pompe 12 439 ms, layout 0 ms ; segmenté : drain Render 11 592 ms (5 000 pastilles, layouts +1), mesure forcée panneau 37 ms, UpdateLayout 44 ms, pompe Background résiduelle 488 ms ; répétition chaude 11 999 ms (même signature, pas un épisode) ; panneau WrapPanel non virtualisant, 5 001 enfants, 6 000 tags (plafond pastilles 5 000).
+- **Mécanisme nommé, seuil pré-enregistré atteint** : témoin-forme PIEGE-VAL57-FORME (même forme d'arbre, 5 000 pastilles sans librairie) total 12 726 ms, drain Render 11 402 ms, ratio forme/TagBox 1,05 — seuil pré-enregistré « témoin-forme ≥ 90 % du TagBox segmenté ⇒ excès = forme d'arbre » atteint (105 %). Témoin natif WrapPanel 5 000 boutons : drain Render 7 971 ms (forme plus simple, ratio forme/boutons 1,45). Le coût est la génération/layout/rendu de 5 000 pastilles dans un WrapPanel non virtualisant, payé à parité par la forme témoin sans aucun code librairie ; aucun maillon librairie nommé (pose synchrone 0 ms, peers directs 10 004 lus en 22 ms).
+- **Borne et escalade** : excès borné par le plafond pastilles (5 000) ; le coût grandit avec le nombre de pastilles affichées, qui est le contrat du contrôle (pas de virtualisation du panneau de pastilles) — pas de O(n) caché au-delà de l'affiché. En CI sans auditeur le segment reste sous la garde (journaux 293-325 : VAL-57 Lent seulement aux 299 et 323, jugée 3 626 au 248) ; le flip local avec auditeurs réels à cette signature est le Lent OK documenté.
+- **Réouverture** : segment dominant différent (pose synchrone ou UpdateLayout ≥ 50 %), ratio témoin-forme ≤ 75 % à un journal suivant, ou assertion fonctionnelle touchée (Count hostile, SetValue/Binding) — correctif d'abord, reclassification seulement sur nouvelle preuve.
+
+## MAX-04 — Plafond bascule 15 000 ms documenté « sans auditeur » (décision Samuel 2026-12-13, « tout ça »)
+
+- **Verdict** : la borne interne de 15 000 ms des bascules répétées (cache) vaut **sans auditeur UIA**. Aucun correctif librairie à chercher ; borne 15 000 ms, borne froide 30 000 ms, plafond scénario 40 000 ms et assertions inchangés. Avec auditeurs réels, le dépassement à la signature ci-dessous est documenté, pas un bug.
+- **Mesure locale (journal 20261213-111113-231, auditeurs réels)** : anomalie « Bascule 2 (répétée, cache) : 17 136 ms, attendu < 15 000 » ; bascules 3-5 journal-seul 25 778 / 25 988 / 25 789 ms ; bascule segmentée contrôle du scénario 34 619 ms : parse 21 ms, construction FlowDocument 795 ms (10 000 blocs), pose source 29 ms, pompe Background 1 104 ms, pose aperçu 5 ms, UpdateLayout 8 596 ms (24,8 %), pompe Background 2 25 885 ms (75,1 % — seuil pré-enregistré « pompe ≥ 50 % + enfants peer ≈ 10 000 ⇒ marche client dominante » atteint).
+- **Parité native, seuil pré-enregistré atteint** : témoin natif PIEGE-MAX04-NATIF (même document, RichTextBox natif) cycle 2 répété 73 014 ms (pompe Background 36 466 + UpdateLayout 18 325 + pompe 18 216), ratio natif/librairie 2,11 — seuil pré-enregistré « cycle natif répété ≥ 50 % de la bascule librairie ⇒ coût natif/client dominant » atteint à 211 % : la librairie est plus de deux fois plus rapide que le natif comparable dans la même fenêtre avec auditeurs. Témoin frais sans peer matérialisé : 36 308 ms, même répartition (pompe 75,2 %) — la marche client ne vient pas d'une matérialisation librairie.
+- **Borne et escalade** : le coût est la marche UIA du client auditeur sur ~10 000 blocs promus sous le peer + le formatage natif du document de ~1M caractères ; borné par la taille du document (plafond MaxInputLength 1M), pas d'escalade cachée. Sans auditeur (CI), les bascules répétées mesurées 14 002-14 641 ms (round 4) tiennent sous la borne.
+- **Réouverture** : dépassement sans auditeur, UpdateLayout dominant (≥ 50 %) à un journal suivant, témoin natif rapide (ratio ≤ 20 % selon le seuil pré-enregistré du piège), ou assertion fonctionnelle touchée — correctif d'abord.

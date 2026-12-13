@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.1.64
+// VERSION : 0.1.65
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -925,6 +925,30 @@
 //        plafond ni assertion ni fenêtre jugée touchés ;
 //        contrat d'exposition VAL-65 B inchangé (décision
 //        Samuel en attente, chiffrée au rapport).
+//   v0.1.65 — Lot « tout ça » journal local Samuel
+//        2026-12-13 11 h 11 (push 263) : attente bornée
+//        sur compteur UIA-13/14/19 (retard de livraison
+//        prouvé par le fantôme 703 / 7 641 ms, borne
+//        15 s partagée par scénario, assertions
+//        inchangées, expiration = même verdict, latence
+//        journalisée ATTENTE-UIA ; timeout UIA-13/14
+//        30 -> 90 s pour qu'un vrai échec reste Anomalie
+//        et ne devienne pas Gel) ; piège journal-seul
+//        PIEGE-AUDITEURS-UIA (accumulation 81 -> 28 051
+//        auditeurs au fil du run, base uniforme par clé,
+//        audit : aucune fuite d'abonnement chez nous) ;
+//        compteurs COUT-AUDITEUR SEC-39/VAL-08 (excès
+//        ~2,2x le quantum 107 µs/item non attribué,
+//        hypothèse auditeur chargé à trancher) ;
+//        compteurs discriminants UIA-20/PERF-02/VAL-62/
+//        PERF-09/UIA-14 segments ; documentation
+//        approuvée : VAL-57 Lent OK (témoin-forme ratio
+//        1,05), MAX-04 plafond 15 000 « sans auditeur »
+//        (témoin natif ratio 2,11), SEC-39/VAL-08
+//        plafonds « sans auditeur », exposition liste
+//        fermée gardée. Aucun fichier librairie touché
+//        hors Version.cs, aucune API, aucun plafond
+//        Lent ni assertion touchés.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -937,6 +961,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.1.64";
+    public const string Version = "0.1.65";
 }
 

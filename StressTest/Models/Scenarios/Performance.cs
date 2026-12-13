@@ -671,6 +671,15 @@ public sealed class PerfComboBox50000 : ScenarioBase
         }
         JournaliserEtatListePerf(ctx, combo, "avant chargement");
         ctx.Etape("Chargement ItemsSource (50 000)");
+        // Piège PERF-02 (lot 263, journal-seul) : CPU processus
+        // du segment chargement, à opposer au mural. Local
+        // 2026-12-13 (auditeurs réels) : chargement 13 358 ms
+        // dont une op Background de 13 311 ms et 150 000
+        // PropertyChanged livrés, cores/passe 36 ms — sans
+        // cpuProc impossible de séparer « le processus
+        // travaillait » (marche UIA en processus) de « le
+        // processus attendait le client auditeur ».
+        long cpuProc0ChargementPerf02 = (long)Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
         DemarrerCompteurPasses("chargement");
         var swSegmentChargementPasses = Stopwatch.StartNew();
         await ctx.ChronometrerAsync("Chargement ItemsSource (50 000)", async () =>
@@ -701,6 +710,7 @@ public sealed class PerfComboBox50000 : ScenarioBase
         });
         swSegmentChargementPasses.Stop();
         ArreterCompteurPasses("chargement", swSegmentChargementPasses.ElapsedMilliseconds);
+        ctx.Journal($"PIEGE-PERF02 chargement cpuProcMs={(long)Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds - cpuProc0ChargementPerf02} muralMs={swSegmentChargementPasses.ElapsedMilliseconds} (cpuProc << mural = attente client auditeur ; cpuProc ≈ mural = travail en processus)");
         combo.LayoutUpdated -= surLayoutCombo;
 
         ctx.Etape("Ouverture du dropdown");
@@ -2779,6 +2789,23 @@ public sealed class PerfBindings10000 : ScenarioBase
             string OuiNonV5(bool v) => v ? "OUI" : "NON";
             string stallsTxtV5 = stallsV5.Count == 0 ? "aucun" : string.Join(", ", stallsV5.ConvertAll(x => $"bloc{x.Bloc} chute={ChuteTxt(seg1BlocsPiege.IndexOf(x))} Ko dGcIdx={x.DGcIdx}"));
             ctx.Journal($"PIEGE-PERF09 lecture v6 : signature v6={OuiNonV5(signatureV5)} ({raisonV5}) ; stalls seg1=[{stallsTxtV5}] seg3={stallsSeg3V5} ; C1v2={OuiNonV5(c1v2)} ; C2={OuiNonV5(c2v5)} ; C3={OuiNonV5(c3v5)} ; C4={OuiNonV5(c4v5)} ; C4v2={OuiNonV5(c4v2)} ({c4v2Txt}) ; C5={OuiNonV5(c5v5)}");
+            // Compteur journal-seul (lot 263) : attente nette
+            // par bloc stallé = sync - cpuThread - pauseGc.
+            // Local 2026-12-13 : jugée 24 007 > plafond 21 000,
+            // signature hôte incomplète (C1/C1v2 manquants :
+            // seg3 stallé aussi, chutes heap < 4 000 Ko) alors
+            // que chaque stall est une attente quasi pure
+            // (cpuThread 79-203 ms et pauseGc 6-18 ms sur
+            // 954-1 733 ms muraux). L'attente nette en un
+            // nombre par stall rend cette part lisible sans
+            // recalcul ; aucun seuil ni verdict touché.
+            string attenteNetteTxt = string.Join(", ", seg1BlocsPiege
+                .Where(b => b.SyncMs > 1000)
+                .Select(b => $"bloc{b.Bloc}={b.SyncMs - b.CpuThreadMs - (long)b.PauseGcMs}/{b.SyncMs} ms"));
+            string attenteNetteSeg3Txt = string.Join(", ", seg3BlocsPiege
+                .Where(b => b.SyncMs > 1000)
+                .Select(b => $"bloc{b.Bloc}={b.SyncMs - b.CpuThreadMs - (long)b.PauseGcMs}/{b.SyncMs} ms"));
+            ctx.Journal($"PIEGE-PERF09 attente-nette stalls (sync-cpuThread-pauseGc / sync) : seg1=[{attenteNetteTxt}] seg3=[{attenteNetteSeg3Txt}]");
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)

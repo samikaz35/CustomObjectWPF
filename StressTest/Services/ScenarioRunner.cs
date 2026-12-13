@@ -128,6 +128,13 @@ public sealed class ScenarioRunner
         _cts = new CancellationTokenSource();
 
         int faits = 0;
+        // PIEGE-AUDITEURS-UIA (lot 263, journal-seul) :
+        // compteurs EventMap horodates aux points fixes du
+        // run (debut, apres UIA/VALSTATE, fin) et a tout
+        // changement attribue a un scenario ; hors duree
+        // jugee, aucune assertion, ne leve jamais.
+        StressTest.Models.Scenarios.PiegePortesUia
+            .JournaliserAuditeursRun(_journal.Journaliser, "debut-run", true);
         try
         {
             foreach (var s in liste)
@@ -165,6 +172,11 @@ public sealed class ScenarioRunner
                     _journal.ScenarioEnCours = null;
                 }
                 faits++;
+                StressTest.Models.Scenarios.PiegePortesUia
+                    .JournaliserAuditeursRun(_journal.Journaliser,
+                        "apres-" + s.Id,
+                        s.Id.StartsWith("UIA", System.StringComparison.Ordinal)
+                        || s.Id.StartsWith("VALSTATE", System.StringComparison.Ordinal));
                 try { Progression?.Invoke(faits, liste.Count, s); } catch { }
             }
         }
@@ -174,6 +186,9 @@ public sealed class ScenarioRunner
             _cts.Dispose();
             _cts = null;
         }
+
+        StressTest.Models.Scenarios.PiegePortesUia
+            .JournaliserAuditeursRun(_journal.Journaliser, "fin-run", true);
 
         // Bilan garanti (Phase 1, bloqueur B4) : écrit
         // même si un événement de vue a levé pendant la

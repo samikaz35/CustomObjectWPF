@@ -1027,7 +1027,22 @@ public sealed class UiaContratsValeurRange : ScenarioBase
     // UIA est suivie d'une pompe pour laisser le layout se
     // stabiliser) — coût de harnais sur machine lente, les
     // opérations UIA sont O(1). Aucun coût structurel.
+    // Lot 263 : plafond INCHANGÉ malgré le Lent local du
+    // 2026-12-13 (jugée 5 367 / 4 000, événements reçus) :
+    // le tronçon ComboBox/DatePicker/PasswordBox après
+    // TagBox coûte ~4 263 ms sans ligne de journal, le
+    // mécanisme n'est pas prouvé — chronos de segment
+    // journal-seul ajoutés ci-dessous, décision
+    // plafond/Lent OK après mesure (rapport lot 263).
     public override long SeuilLentMs => 4000;
+    // Lot 263 : attente bornée sur compteur (15 s) +
+    // bras D/N/S du piège contexte sur expiration ne
+    // tiennent pas dans le Timeout défaut de 30 s — un
+    // vrai échec deviendrait Gel au lieu d'Anomalie
+    // (déjà vrai avant avec le fantôme F de 20 s).
+    // 90 s = base + attente + piège, marge nommée ;
+    // aucun seuil Lent touché.
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
 
     private sealed class SourceOuverture : System.ComponentModel.INotifyPropertyChanged
     {
@@ -1047,6 +1062,9 @@ public sealed class UiaContratsValeurRange : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Budget d'attente bornée sur compteur partagé
+        // par les phases événements (lot 263).
+        var budgetAttente14 = new PiegePortesUia.BudgetAttenteUia();
         // --- SliderCustom (peer RangeBase de base) : hors bornes
         // = ArgumentOutOfRangeException (parité RangeBase),
         // désactivé = ElementNotEnabledException.
@@ -1182,6 +1200,16 @@ public sealed class UiaContratsValeurRange : ScenarioBase
             await System.Threading.Tasks.Task.Delay(250);
             await ctx.PomperAsync();
             ctx.Journal($"NumericUpDown : événements Value={evValeur}, Name={evNom} après Value = 33");
+            // Attente bornée sur compteur (lot 263) : la
+            // fenêtre fixe ci-dessus est inchangée ; si
+            // Value/Name ne sont pas encore livrés par le
+            // cœur, attendre le compteur (borne 15 s
+            // depuis la mutation, latence journalisée).
+            await PiegePortesUia.AttendreCompteurUiaAsync(ctx, "UIA14-NUM",
+                mutationTickNum, budgetAttente14,
+                () => evValeur >= 1 && evNom >= 1,
+                () => $"Value={evValeur} Name={evNom}",
+                stabilisationExacte: false);
             // Piège PIEGE-CONTEXTE-UIA (lot 262, journal-seul) :
             // après la fenêtre jugée, avant les vérifications
             // qui lèvent ; compteur jugé restauré par le piège.
@@ -1241,10 +1269,16 @@ public sealed class UiaContratsValeurRange : ScenarioBase
             ctx.ExclureTempsJournalSeul(chronoPortesNum.ElapsedMilliseconds
                 + portesAbonnementNum.DureeMs + portesLeveeNum.DureeMs
                 + portesPompesNum.DureeMs + portesLevee2Num.DureeMs, "piège PIEGE-PORTES UIA14-NUM");
+            long mutationTickLectureSeule = Environment.TickCount64;
             numerique.IsEnabled = false;
             await ctx.PomperAsync();
             await System.Threading.Tasks.Task.Delay(250);
             await ctx.PomperAsync();
+            await PiegePortesUia.AttendreCompteurUiaAsync(ctx, "UIA14-LECTURESEULE",
+                mutationTickLectureSeule, budgetAttente14,
+                () => evLectureSeule >= 1,
+                () => $"IsReadOnly={evLectureSeule}",
+                stabilisationExacte: false);
             ctx.Verifier(evLectureSeule >= 1, "NumericUpDown : aucun événement IsReadOnly UIA après désactivation");
             numerique.IsEnabled = true;
         }
@@ -1284,6 +1318,13 @@ public sealed class UiaContratsValeurRange : ScenarioBase
             await System.Threading.Tasks.Task.Delay(250);
             await ctx.PomperAsync();
             ctx.Journal($"TagBox : événements Value après SetValue de 3 tags : {evTags}");
+            // Attente bornée (lot 263), compte exact :
+            // stabilisation 250 ms si atteint en extension.
+            await PiegePortesUia.AttendreCompteurUiaAsync(ctx, "UIA14-TAGS",
+                mutationTickTags14, budgetAttente14,
+                () => evTags >= 1,
+                () => $"Value={evTags}",
+                stabilisationExacte: true);
             // Piège PIEGE-CONTEXTE-UIA (lot 262, journal-seul).
             int evTagsJugeContexte14 = evTags;
             await PiegePortesUia.PiegeContexteUiaAsync(ctx, "UIA14-TAGS",
@@ -1341,6 +1382,13 @@ public sealed class UiaContratsValeurRange : ScenarioBase
             Automation.RemoveAutomationPropertyChangedEventHandler(elementTags!, gestionnaireTags);
         }
 
+        // Chronos de segment journal-seul (lot 263) :
+        // le Lent local du 2026-12-13 (jugée 5 367/4 000)
+        // concentre ~4 263 ms dans ce tronçon sans ligne
+        // de journal ; mêmes opérations, aucune assertion
+        // ni plafond touchés, le prochain journal nomme
+        // le bloc dominant avant toute décision plafond.
+        var chronoSegment14 = System.Diagnostics.Stopwatch.StartNew();
         // --- ComboBox : liste ouverte, items directs sous
         // le peer ComboBox (VAL-65, option B : un seul
         // fournisseur Selection, le ComboBox lui-même, comme
@@ -1395,6 +1443,8 @@ public sealed class UiaContratsValeurRange : ScenarioBase
         await ctx.PomperAsync();
         ctx.VerifierEgal("Poire", combo.SelectedItem as string, "ComboBox SetValue insensible à la casse");
 
+        ctx.Journal($"PIEGE-UIA14-SEGMENTS combo={chronoSegment14.ElapsedMilliseconds} ms");
+        chronoSegment14.Restart();
         // --- DatePicker ouvert : le calendrier est un enfant UIA.
         var date = new DatePickerCustom();
         ctx.Zone.Children.Add(date);
@@ -1411,6 +1461,8 @@ public sealed class UiaContratsValeurRange : ScenarioBase
         expansionDate.Collapse();
         await ctx.PomperAsync();
 
+        ctx.Journal($"PIEGE-UIA14-SEGMENTS date={chronoSegment14.ElapsedMilliseconds} ms");
+        chronoSegment14.Restart();
         // --- PasswordBox : Text/Scroll délégués, SetFocus réel.
         var motDePasse = new PasswordBoxCustom();
         ctx.Zone.Children.Add(motDePasse);
@@ -1424,6 +1476,7 @@ public sealed class UiaContratsValeurRange : ScenarioBase
         await ctx.PomperAsync();
         ctx.Verifier(peerMdp.HasKeyboardFocus(), "PasswordBox : HasKeyboardFocus faux après SetFocus UIA");
         ctx.Verifier(peerMdp.IsKeyboardFocusable(), "PasswordBox : IsKeyboardFocusable faux (composite)");
+        ctx.Journal($"PIEGE-UIA14-SEGMENTS password={chronoSegment14.ElapsedMilliseconds} ms");
     }
 }
 
@@ -2752,6 +2805,16 @@ public sealed class UiaCacheChurnFilet : ScenarioBase
         // sommes des lots pour la synthèse de fin.
         long totalLots152 = 0, totalFindItem152 = 0, totalAjouts152 = 0, totalRetraits152 = 0, totalPompes152 = 0;
         long totalFindItemAppels152 = 0, totalFindItemLeves152 = 0, totalFindItemSondes152 = 0, totalFindItemPeers152 = 0;
+        // Piège UIA-20 (lot 263, journal-seul) : présence
+        // d'auditeurs et CPU processus des lots. Lent local
+        // 2026-12-13 (jugée 2 054, plafond 1 800 ; CI
+        // 487-793) : coût uniforme par lot (~174 ms, aucun
+        // stall), mais la synthèse ne disait ni si un
+        // auditeur réel écoutait, ni si le processus
+        // travaillait ou attendait le client.
+        bool auditeurStructureUia20 = AutomationPeer.ListenerExists(AutomationEvents.StructureChanged);
+        bool auditeurSelectionUia20 = AutomationPeer.ListenerExists(AutomationEvents.SelectionItemPatternOnElementSelected);
+        long cpuProc0LotsUia20 = (long)System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
         for (int lot = 0; lot < 10; lot++)
         {
             var chronoLectureCache = System.Diagnostics.Stopwatch.StartNew();
@@ -2886,7 +2949,7 @@ public sealed class UiaCacheChurnFilet : ScenarioBase
         // filetLots=822, filetCacheChurn=997).
         {
             var chronoSynth153 = System.Diagnostics.Stopwatch.StartNew();
-            ctx.Journal($"PIEGE-UIA20 synthese filetLots={totalLots152} filetFinditem={totalFindItem152} filetAjouts={totalAjouts152} filetRetraits={totalRetraits152} filetPompes={totalPompes152} finditemAppelsEgalSur={totalFindItemAppels152} finditemLeves={totalFindItemLeves152} finditemSondes={totalFindItemSondes152} finditemPeersCrees={totalFindItemPeers152} (plafond 1 800, cout sain normalise ~1 052 au journal 152)");
+            ctx.Journal($"PIEGE-UIA20 synthese filetLots={totalLots152} filetFinditem={totalFindItem152} filetAjouts={totalAjouts152} filetRetraits={totalRetraits152} filetPompes={totalPompes152} finditemAppelsEgalSur={totalFindItemAppels152} finditemLeves={totalFindItemLeves152} finditemSondes={totalFindItemSondes152} finditemPeersCrees={totalFindItemPeers152} auditeurStructure={auditeurStructureUia20} auditeurSelection={auditeurSelectionUia20} cpuProcLotsMs={(long)System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds - cpuProc0LotsUia20} (plafond 1 800, cout sain normalise ~1 052 au journal 152 ; cpuProc << filetLots = attente client auditeur)");
             chronoSynth153.Stop();
             ctx.ExclureTempsJournalSeul(chronoSynth153.ElapsedMilliseconds, "synthese filet UIA-20 push 153");
         }
@@ -3949,6 +4012,14 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
     // écarts au témoin natif) et par le plafond 3 700
     // dès que la normalisée dépasse 4 300.
     public override long? SeuilNormaliseG1Ms => 4300;
+    // Lot 263 : attente bornée sur compteur (15 s) +
+    // bras D/N/S du piège contexte sur expiration ne
+    // tiennent pas dans le Timeout défaut de 30 s — un
+    // vrai échec deviendrait Gel au lieu d'Anomalie
+    // (déjà vrai avant avec le fantôme F de 20 s).
+    // 90 s = base + attente + piège, marge nommée ;
+    // plafond et garde G1 inchangés.
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
     public override string Description =>
         "LabeledBy prime sur le nom par défaut (NumericUpDown) ; SetFocus UIA aboutit sans lever " +
         "sur NumericUpDown, TagBox, FilePicker, RichTextBox et un segment (HasKeyboardFocus vrai) ; " +
@@ -4632,6 +4703,7 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         phasesPiege.Add($"findFirst2Trouve={(elementTags2 != null ? 1 : 0)}");
         phasesPiege.Add($"marchePeersN={enfantsMarchePeers}");
         int evenementsValeur = 0;
+        var budgetAttente13 = new PiegePortesUia.BudgetAttenteUia();
         var enrContexte13 = new PiegePortesUia.EnregistreurContexteUia();
         AutomationPropertyChangedEventHandler gestionnaireValeur = (s, e) =>
         {
@@ -4678,6 +4750,15 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
             ctx.Verifier(tags.Tags != null && !tags.Tags.Contains("alpha") && tags.Tags.Contains("beta"),
                 "TagBox : Invoke du × alpha n'a pas retiré alpha seul");
             msVerifsInvoke = chronoInvoke.ElapsedMilliseconds;
+            // Attente bornée sur compteur (lot 263), hors
+            // chronoInvoke comme le piège : fenêtre fixe
+            // inchangée, compte exact stabilisé 250 ms si
+            // atteint en extension, latence journalisée.
+            await PiegePortesUia.AttendreCompteurUiaAsync(ctx, "UIA13-TAGS",
+                mutationTick13, budgetAttente13,
+                () => evenementsValeur >= 1,
+                () => $"Value={evenementsValeur}",
+                stabilisationExacte: true);
             // Piège PIEGE-CONTEXTE-UIA (lot 262, journal-seul) :
             // après la fenêtre jugée, avant la vérification
             // qui lève ; compteur jugé restauré par le piège.
@@ -6280,6 +6361,9 @@ public sealed class UiaBadgeLangue : ScenarioBase
             dernierChronoAudit = t;
         }
         var fautes = new List<string>();
+        // Budget d'attente bornée sur compteur partagé
+        // par les phases ItemStatus (lot 263).
+        var budgetAttente19 = new PiegePortesUia.BudgetAttenteUia();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
 
         async Task<AutomationElement?> ElementAsync(string automationId)
@@ -6320,6 +6404,14 @@ public sealed class UiaBadgeLangue : ScenarioBase
             await ctx.PomperAsync();
             await System.Threading.Tasks.Task.Delay(250);
             await ctx.PomperAsync();
+            // Attente bornée sur compteur (lot 263) :
+            // fenêtre fixe inchangée, borne 15 s depuis
+            // la mutation, latence journalisée.
+            await PiegePortesUia.AttendreCompteurUiaAsync(ctx, "UIA19-RTB",
+                mutationTickRtb, budgetAttente19,
+                () => evRtb >= 1,
+                () => $"ItemStatus={evRtb}",
+                stabilisationExacte: false);
             Exiger(evRtb >= 1,
                 $"RichTextBox fr->de : {evRtb} événement(s) ItemStatus, attendu >= 1 (client attaché garde l'ancien mot)");
             // Piège PIEGE-CONTEXTE-UIA (lot 262, journal-seul) :
@@ -6401,11 +6493,17 @@ public sealed class UiaBadgeLangue : ScenarioBase
             await ctx.PomperAsync();
             int avantLangue = evRtb;
             var portesAbonnementLangue = PiegePortesUia.Lire(ctx, "UIA19-RTB-LANGUE", "abonnement", rtb, elementRtb);
+            long mutationTickLangue = Environment.TickCount64;
             rtb.Language = System.Windows.Markup.XmlLanguage.GetLanguage("es");
             var portesLeveeLangue = PiegePortesUia.Lire(ctx, "UIA19-RTB-LANGUE", "apresMutation", rtb, elementRtb);
             await ctx.PomperAsync();
             await System.Threading.Tasks.Task.Delay(250);
             await ctx.PomperAsync();
+            await PiegePortesUia.AttendreCompteurUiaAsync(ctx, "UIA19-RTB-LANGUE",
+                mutationTickLangue, budgetAttente19,
+                () => evRtb > avantLangue,
+                () => $"deltaItemStatus={evRtb - avantLangue}",
+                stabilisationExacte: false);
             Exiger(evRtb > avantLangue,
                 $"RichTextBox Language fr->es : {evRtb - avantLangue} événement(s) ItemStatus, attendu >= 1");
             Exiger(StatutActuel(elementRtb!) == "notificación",
@@ -6469,11 +6567,17 @@ public sealed class UiaBadgeLangue : ScenarioBase
         var portesAbonnementCouleur = PiegePortesUia.Lire(ctx, "UIA19-COULEUR", "abonnement", couleur, elementCouleur);
         try
         {
+            long mutationTickCouleur = Environment.TickCount64;
             couleur.UiLanguage = "de";
             var portesLeveeCouleur = PiegePortesUia.Lire(ctx, "UIA19-COULEUR", "apresMutation", couleur, elementCouleur);
             await ctx.PomperAsync();
             await System.Threading.Tasks.Task.Delay(250);
             await ctx.PomperAsync();
+            await PiegePortesUia.AttendreCompteurUiaAsync(ctx, "UIA19-COULEUR",
+                mutationTickCouleur, budgetAttente19,
+                () => evCouleur >= 1,
+                () => $"ItemStatus={evCouleur}",
+                stabilisationExacte: false);
             Exiger(evCouleur >= 1,
                 $"ColorPicker fr->de : {evCouleur} événement(s) ItemStatus, attendu >= 1");
             Exiger(StatutActuel(elementCouleur!) == "Benachrichtigung",
@@ -6531,11 +6635,17 @@ public sealed class UiaBadgeLangue : ScenarioBase
         var portesAbonnementFichier = PiegePortesUia.Lire(ctx, "UIA19-FICHIER", "abonnement", fichier, elementFichier);
         try
         {
+            long mutationTickFichier = Environment.TickCount64;
             fichier.UiLanguage = "de";
             var portesLeveeFichier = PiegePortesUia.Lire(ctx, "UIA19-FICHIER", "apresMutation", fichier, elementFichier);
             await ctx.PomperAsync();
             await System.Threading.Tasks.Task.Delay(250);
             await ctx.PomperAsync();
+            await PiegePortesUia.AttendreCompteurUiaAsync(ctx, "UIA19-FICHIER",
+                mutationTickFichier, budgetAttente19,
+                () => evFichier >= 1,
+                () => $"ItemStatus={evFichier}",
+                stabilisationExacte: false);
             Exiger(evFichier >= 1,
                 $"FilePicker fr->de : {evFichier} événement(s) ItemStatus, attendu >= 1");
             Exiger(StatutActuel(elementFichier!) == "Benachrichtigung",

@@ -2653,7 +2653,7 @@ public sealed class Sec39CollagePlainEtMaterialisation : ScenarioBase
             // branchement exclu ; incréments O(1) dans les
             // handlers. Aucune assertion, aucun plafond, les
             // opérations jugées sont inchangées.
-            ctx.Journal("PASSES-SEC39 v2 seuils pré-enregistrés (lot 262, retour arrière levier A + garde P3) : par mutation+pompe, PropertyChanged ~300000 (3/item) et segment ~10,7 s à 100000 items => marche UpdateSubtree du layout seule, retour à l'état mesuré du 2026-12-12 18 h 11 (SEC-39 ~43,3 s jugées) ; segment ~22,2 s ou DiagEnfantsMaterialisesUIA +100001 => une relecture client complète subsiste par-dessus la marche (signal de structure restant à attribuer par source/horodatage v2) ; 2 ChildrenInvalidated sourcés aux peers d'items sur segment sélection => garde P3 conteneur réalisé inefficace ou conteneurs réalisés présents ; 0 signal d'item sur sélection => P3 prouvé comme émetteur retiré ; signal source + signal élagage séparés par ~un quantum (~10,7 s) => la relecture client revalide le cache et désarme la garde de coalescence (coalescence par tick L2 à décider) ; PropertyChanged étalés sur tout le segment => marche unique, en rafales séparées => marches multiples ; compteurs inactifs sans auditeur préexistant (CI : NON JUGÉ par construction).");
+            ctx.Journal("PASSES-SEC39 v2 seuils pré-enregistrés (lot 262, retour arrière levier A + garde P3) : par mutation+pompe, PropertyChanged ~300000 (3/item) et segment ~10,7 s à 100000 items => marche UpdateSubtree du layout seule, retour à l'état mesuré du 2026-12-12 18 h 11 (SEC-39 ~43,3 s jugées) ; segment ~22,2 s ou DiagEnfantsMaterialisesUIA +100001 => une relecture client complète subsiste par-dessus la marche (signal de structure restant à attribuer par source/horodatage v2) ; 2 ChildrenInvalidated sourcés aux peers d'items sur segment sélection => garde P3 conteneur réalisé inefficace ou conteneurs réalisés présents ; 0 signal d'item sur sélection => P3 prouvé comme émetteur retiré ; signal source + signal élagage séparés par ~un quantum (~10,7 s) => la relecture client revalide le cache et désarme la garde de coalescence (coalescence par tick L2 à décider) ; PropertyChanged étalés sur tout le segment => marche unique, en rafales séparées => marches multiples ; compteurs inactifs sans auditeur préexistant (CI : NON JUGÉ par construction). V3 lot 263 : journal du 2026-12-13 11 h 11 = segments 23251-24267 ms malgré le retour arrière (jugée 95885 ms), ChildrenInvalidated 0-1 sourcés au ComboBox seul (garde P3 prouvée : aucun signal d'item), PropertyChanged 67078-113007 par segment (somme 371004/400000 : livraison en retard d'un segment sur l'autre), horodatages premier/dernier v2 = artefact corrigé au lot 263 ; relevés COUT-AUDITEUR ajoutés par segment pour trancher l'hypothèse auditeur chargé (28 051 auditeurs à VALSTATE-03, aucun relevé à SEC-39 avant le lot 263).");
             long[] passesStructureParTypeSec39 = new long[6];
             long passesPropNomSec39 = 0, passesPropActiveSec39 = 0, passesPropHorsEcranSec39 = 0, passesPropAutreSec39 = 0;
             bool passesActifsSec39 = false;
@@ -2678,7 +2678,7 @@ public sealed class Sec39CollagePlainEtMaterialisation : ScenarioBase
                 }
                 catch { return (-1, -1); }
             }
-            (long[] Structure, long Nom, long Active, long HorsEcran, long Autre, long Marches, long Enfants, long Tick, int IndexSignaux, long SignauxPerdus) InstantanePassesSec39()
+            (long[] Structure, long Nom, long Active, long HorsEcran, long Autre, long Marches, long Enfants, long Tick, int IndexSignaux, long SignauxPerdus, long PremierProp, long DernierProp) InstantanePassesSec39()
             {
                 var structure = new long[passesStructureParTypeSec39.Length];
                 for (int i = 0; i < structure.Length; i++)
@@ -2691,22 +2691,25 @@ public sealed class Sec39CollagePlainEtMaterialisation : ScenarioBase
                     indexSignaux = passesSignauxSec39.Count;
                     signauxPerdus = passesSignauxPerdusSec39;
                 }
-                // Premier/dernier PropertyChanged du segment :
-                // remis à zéro à l'instantané d'avant segment
-                // (un événement tardif du segment précédent
-                // serait horodaté dans celui-ci, attribution
-                // visible, journal-seul).
-                System.Threading.Interlocked.Exchange(ref passesPremierPropTickSec39, 0);
-                System.Threading.Interlocked.Exchange(ref passesDernierPropTickSec39, 0);
+                // Premier/dernier PropertyChanged : lus ici,
+                // remis à zéro par JournaliserPassesSec39
+                // APRÈS lecture (lot 263). Avant, l'instantané
+                // d'après-segment remettait à zéro avant la
+                // lecture : les horodatages v2 du journal du
+                // 2026-12-13 11 h 11 (premier=dernier=fin de
+                // segment, ou -1) sont un artefact de cet
+                // ordre, pas l'étalement réel de la marche.
                 return (structure,
                     System.Threading.Interlocked.Read(ref passesPropNomSec39),
                     System.Threading.Interlocked.Read(ref passesPropActiveSec39),
                     System.Threading.Interlocked.Read(ref passesPropHorsEcranSec39),
                     System.Threading.Interlocked.Read(ref passesPropAutreSec39),
-                    marches, enfants, Environment.TickCount64, indexSignaux, signauxPerdus);
+                    marches, enfants, Environment.TickCount64, indexSignaux, signauxPerdus,
+                    System.Threading.Interlocked.Read(ref passesPremierPropTickSec39),
+                    System.Threading.Interlocked.Read(ref passesDernierPropTickSec39));
             }
             void JournaliserPassesSec39(string segment, long segmentMs,
-                (long[] Structure, long Nom, long Active, long HorsEcran, long Autre, long Marches, long Enfants, long Tick, int IndexSignaux, long SignauxPerdus) avant)
+                (long[] Structure, long Nom, long Active, long HorsEcran, long Autre, long Marches, long Enfants, long Tick, int IndexSignaux, long SignauxPerdus, long PremierProp, long DernierProp) avant)
             {
                 var apres = InstantanePassesSec39();
                 long DeltaStructure(System.Windows.Automation.StructureChangeType type)
@@ -2726,11 +2729,24 @@ public sealed class Sec39CollagePlainEtMaterialisation : ScenarioBase
                 // V2 : signaux de structure du segment,
                 // horodatage relatif + source ; premier/
                 // dernier PropertyChanged relatif au segment.
+                // Coût sous auditeur du segment (lot 263,
+                // journal-seul) : auditeurs EventMap à cet
+                // instant + µs/item, même si le compteur
+                // PASSES est inactif (CI sans auditeur).
+                PiegePortesUia.JournaliserCoutAuditeur(ctx,
+                    $"SEC-39 {segment}", 100000, segmentMs);
                 if (passesActifsSec39)
                 {
-                    long premierProp = System.Threading.Interlocked.Read(ref passesPremierPropTickSec39);
-                    long dernierProp = System.Threading.Interlocked.Read(ref passesDernierPropTickSec39);
-                    ctx.Journal($"PASSES-SEC39 v2 [{segment}] PropertyChanged premierApresMs={(premierProp == 0 ? -1 : premierProp - avant.Tick)} dernierApresMs={(dernierProp == 0 ? -1 : dernierProp - avant.Tick)}");
+                    long premierProp = apres.PremierProp;
+                    long dernierProp = apres.DernierProp;
+                    // Remise à zéro après lecture seulement
+                    // (voir InstantanePassesSec39) : un
+                    // événement tardif du segment écoulé
+                    // horodatera le premier du suivant,
+                    // attribution visible, journal-seul.
+                    System.Threading.Interlocked.Exchange(ref passesPremierPropTickSec39, 0);
+                    System.Threading.Interlocked.Exchange(ref passesDernierPropTickSec39, 0);
+                    ctx.Journal($"PASSES-SEC39 v2 [{segment}] PropertyChanged premierApresMs={(premierProp <= avant.Tick ? -1 : premierProp - avant.Tick)} dernierApresMs={(dernierProp <= avant.Tick ? -1 : dernierProp - avant.Tick)}");
                     System.Collections.Generic.List<(long Tick, string Type, string Source)> signaux;
                     long perdus;
                     lock (passesVerrouSignauxSec39)
@@ -2917,6 +2933,8 @@ public sealed class Sec39CollagePlainEtMaterialisation : ScenarioBase
             ctx.Etape("Source IList Count=int.MaxValue");
             ctx.Journal($"SEC-39 : IsDropDownOpen={combo.IsDropDownOpen} avant pose source énorme (focus champ d'édition).");
             JournaliserEtatListeSec(ctx, combo, "avant pose source énorme");
+            PiegePortesUia.JournaliserCoutAuditeur(ctx,
+                "SEC-39 avant source énorme", 100000, -1);
             var avantPassesSourceEnorme = InstantanePassesSec39();
             var chronoPassesSourceEnorme = Stopwatch.StartNew();
             long msEnorme = ctx.Chronometrer("ComboBox source IList Count=int.MaxValue",
