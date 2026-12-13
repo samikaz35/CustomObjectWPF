@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.1.65
+// VERSION : 0.1.66
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -949,6 +949,19 @@
 //        fermée gardée. Aucun fichier librairie touché
 //        hors Version.cs, aucune API, aucun plafond
 //        Lent ni assertion touchés.
+//   v0.1.66 — Lot 264 (push 264), journal local Samuel
+//        2026-12-13 16 h 21 (431/440, Lent 6, Anomalie 3 ;
+//        CI 333 440/440) : discriminant de position
+//        VALSTATE-03 tôt/tard + piège sauts auditeurs
+//        HORM/MAX (un avis par HWND popup, client
+//        externe) ; discriminant PASSES SEC-39 bras
+//        alternés (confondant Subtree à isoler) ;
+//        chronos complets UIA-13/14 (excès = Add/Remove
+//        handler client harnais ~4 s, parité native) ;
+//        registre SEC-39 troisième état. Harnais +
+//        documentation seulement, aucun fichier librairie
+//        hors Version.cs, aucune assertion/plafond/API
+//        touché, exposition inchangée.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -961,6 +974,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.1.65";
+    public const string Version = "0.1.66";
 }
 

@@ -1065,6 +1065,24 @@ public sealed class UiaContratsValeurRange : ScenarioBase
         // Budget d'attente bornée sur compteur partagé
         // par les phases événements (lot 263).
         var budgetAttente14 = new PiegePortesUia.BudgetAttenteUia();
+        // Chronos de segments complets (lot 264, journal-seul) :
+        // le journal local du 2026-12-13 (jugée 9 293/4 000,
+        // événements <= 328 ms, combo 87/date 135 innocentés)
+        // concentre ~8 276 ms en deux blocs sans ligne : début
+        // -> seuils PIEGE-PORTES (4 195 ms, contient l'ajout du
+        // handler client NUM) et exclusion portes TAGS -> ligne
+        // combo (4 081 ms, contient le retrait du handler TAGS
+        // + combo 87). Chaque segment ci-dessous est journalisé
+        // immédiatement, INCLUS dans la durée jugée (aucune
+        // exclusion, aucune assertion ni plafond touchés) : le
+        // prochain journal nomme le bloc dominant avant toute
+        // décision d'exclusion/plafond (Samuel).
+        var chronoSegments14 = System.Diagnostics.Stopwatch.StartNew();
+        void MarquerSegment14(string nom)
+        {
+            ctx.Journal($"PIEGE-UIA14-CHRONOS {nom}={chronoSegments14.ElapsedMilliseconds} ms (journal-seul, inclus dans la jugée)");
+            chronoSegments14.Restart();
+        }
         // --- SliderCustom (peer RangeBase de base) : hors bornes
         // = ArgumentOutOfRangeException (parité RangeBase),
         // désactivé = ElementNotEnabledException.
@@ -1165,6 +1183,7 @@ public sealed class UiaContratsValeurRange : ScenarioBase
         UiaAide.ExigerLeve<ArgumentException>(() => valeurPlage.SetValue("90 - 10"),
             "RangeSlider paire inversée");
 
+        MarquerSegment14("sliderNumericRatingProgressPaginationRange");
         // --- Événements UIA par le chemin client : Value et
         // Name partent quand la valeur change en code ;
         // IsReadOnly part quand IsEnabled bascule.
@@ -1175,6 +1194,7 @@ public sealed class UiaContratsValeurRange : ScenarioBase
             TreeScope.Descendants,
             new PropertyCondition(AutomationElement.AutomationIdProperty, "UIA14-NUM"));
         ctx.Verifier(elementNumerique != null, "NumericUpDown : AutomationElement introuvable");
+        MarquerSegment14("poseIdPompeFindFirstNum");
         int evValeur = 0, evNom = 0, evLectureSeule = 0;
         var enrContexteNum = new PiegePortesUia.EnregistreurContexteUia();
         AutomationPropertyChangedEventHandler gestionnaire = (s, e) =>
@@ -1187,6 +1207,7 @@ public sealed class UiaContratsValeurRange : ScenarioBase
         Automation.AddAutomationPropertyChangedEventHandler(elementNumerique!, TreeScope.Element,
             gestionnaire, ValuePattern.ValueProperty, AutomationElement.NameProperty,
             RangeValuePattern.IsReadOnlyProperty);
+        MarquerSegment14("addHandlerNum");
         // Piège PIEGE-PORTES (journal-seul) : état des portes
         // aux instants abonnement / mutation / après pompes.
         PiegePortesUia.JournaliserSeuils(ctx, "UIA-14");
@@ -1238,6 +1259,7 @@ public sealed class UiaContratsValeurRange : ScenarioBase
                 retraitDefinitifSiDeficient: true);
             ctx.Verifier(evValeurJugeContexteNum >= 1, "NumericUpDown : aucun événement Value UIA après changement en code");
             ctx.Verifier(evNomJugeContexteNum >= 1, "NumericUpDown : aucun événement Name UIA (le nom par défaut porte la valeur)");
+            MarquerSegment14("numMutationFenetreAttenteContexte");
             var portesPompesNum = PiegePortesUia.Lire(ctx, "UIA14-NUM", "apresPompes", numerique, elementNumerique);
             // Piège PIEGE-PORTES : InvalidatePeer harnais
             // (sondage Name) puis 2e mutation ; compteurs
@@ -1281,10 +1303,12 @@ public sealed class UiaContratsValeurRange : ScenarioBase
                 stabilisationExacte: false);
             ctx.Verifier(evLectureSeule >= 1, "NumericUpDown : aucun événement IsReadOnly UIA après désactivation");
             numerique.IsEnabled = true;
+            MarquerSegment14("numPortesExcluLectureSeule");
         }
         finally
         {
             Automation.RemoveAutomationPropertyChangedEventHandler(elementNumerique!, gestionnaire);
+            MarquerSegment14("removeHandlerNum");
         }
 
         // --- TagBox : un remplacement UIA = un seul événement Value.
@@ -1299,6 +1323,7 @@ public sealed class UiaContratsValeurRange : ScenarioBase
             TreeScope.Descendants,
             new PropertyCondition(AutomationElement.AutomationIdProperty, "UIA14-TAGS"));
         ctx.Verifier(elementTags != null, "TagBox : AutomationElement introuvable");
+        MarquerSegment14("setupTagsPompeFindFirst");
         int evTags = 0;
         var enrContexteTags14 = new PiegePortesUia.EnregistreurContexteUia();
         AutomationPropertyChangedEventHandler gestionnaireTags = (s, e) =>
@@ -1308,6 +1333,7 @@ public sealed class UiaContratsValeurRange : ScenarioBase
         };
         Automation.AddAutomationPropertyChangedEventHandler(elementTags!, TreeScope.Element,
             gestionnaireTags, ValuePattern.ValueProperty);
+        MarquerSegment14("addHandlerTags");
         var portesAbonnementTags14 = PiegePortesUia.Lire(ctx, "UIA14-TAGS", "abonnement", tags, elementTags);
         try
         {
@@ -1350,6 +1376,7 @@ public sealed class UiaContratsValeurRange : ScenarioBase
                 retraitDefinitifSiDeficient: true);
             ctx.VerifierEgal(1, evTagsJugeContexte14, "TagBox : SetValue devrait lever exactement un événement Value");
             ctx.Verifier(valeurTags.Value.Contains("beta"), $"TagBox Value après SetValue : [{valeurTags.Value}]");
+            MarquerSegment14("tagsMutationFenetreAttenteContexte");
             var portesPompesTags14 = PiegePortesUia.Lire(ctx, "UIA14-TAGS", "apresPompes", tags, elementTags);
             // Piège PIEGE-PORTES : sondage (Value non sondée :
             // delta attendu 0) puis 2e SetValue.
@@ -1376,10 +1403,12 @@ public sealed class UiaContratsValeurRange : ScenarioBase
             ctx.ExclureTempsJournalSeul(chronoPortesTags14.ElapsedMilliseconds
                 + portesAbonnementTags14.DureeMs + portesLeveeTags14.DureeMs
                 + portesPompesTags14.DureeMs + portesLevee2Tags14.DureeMs, "piège PIEGE-PORTES UIA14-TAGS");
+            MarquerSegment14("tagsPortesExclu");
         }
         finally
         {
             Automation.RemoveAutomationPropertyChangedEventHandler(elementTags!, gestionnaireTags);
+            MarquerSegment14("removeHandlerTags");
         }
 
         // Chronos de segment journal-seul (lot 263) :
@@ -1477,6 +1506,7 @@ public sealed class UiaContratsValeurRange : ScenarioBase
         ctx.Verifier(peerMdp.HasKeyboardFocus(), "PasswordBox : HasKeyboardFocus faux après SetFocus UIA");
         ctx.Verifier(peerMdp.IsKeyboardFocusable(), "PasswordBox : IsKeyboardFocusable faux (composite)");
         ctx.Journal($"PIEGE-UIA14-SEGMENTS password={chronoSegment14.ElapsedMilliseconds} ms");
+        MarquerSegment14("comboDatePassword");
     }
 }
 
@@ -4717,8 +4747,20 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         // sans mutation, l'écart brut ne nomme aucun
         // mécanisme. Aucune opération changée.
         var chronoInvoke = System.Diagnostics.Stopwatch.StartNew();
+        // Chronos Add/Remove purs (lot 264, journal-seul, inclus
+        // dans la jugée) : journal local 2026-12-13, handler=
+        // 4 002 (Add + seuils + lecture portes) et reste
+        // invokeDelay non nommé 4 003 (9 447 - sous-chronos
+        // 4 307 - exclus 1 137), entre l'exclusion portes et la
+        // ligne INVOKE : seul le Remove du finally y vit. Le
+        // témoin natif paie handler=3 984 pour son Add pur.
+        // Aucune exclusion ni assertion touchée : mesure seule,
+        // décision d'exclusion/plafond réservée à Samuel.
+        var chronoAddHandler13 = System.Diagnostics.Stopwatch.StartNew();
         Automation.AddAutomationPropertyChangedEventHandler(
             elementTags!, TreeScope.Element, gestionnaireValeur, ValuePattern.ValueProperty);
+        long msAddHandler13 = chronoAddHandler13.ElapsedMilliseconds;
+        long msRemoveHandler13 = -1;
         // Piège PIEGE-PORTES (journal-seul) : la levée Value
         // part au tick L1 de la pompe 1 — lectures avant
         // Invoke, après Invoke (avant le tick), après
@@ -4843,9 +4885,11 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         }
         finally
         {
+            var chronoRemoveHandler13 = System.Diagnostics.Stopwatch.StartNew();
             Automation.RemoveAutomationPropertyChangedEventHandler(elementTags!, gestionnaireValeur);
+            msRemoveHandler13 = chronoRemoveHandler13.ElapsedMilliseconds;
         }
-        ctx.Journal($"PIEGE-UIA13-INVOKE handler={msHandlerInvoke} invoke={msInvokeSync} pompe1={msPompe1Invoke} delay={msDelayInvoke} pompe2={msPompe2Invoke} verifs={msVerifsInvoke} evenements={evenementsValeur}");
+        ctx.Journal($"PIEGE-UIA13-INVOKE handler={msHandlerInvoke} addHandler={msAddHandler13} removeHandler={msRemoveHandler13} invoke={msInvokeSync} pompe1={msPompe1Invoke} delay={msDelayInvoke} pompe2={msPompe2Invoke} verifs={msVerifsInvoke} evenements={evenementsValeur}");
         MarquerPiege("invokeDelay");
 
         // --- SegmentedControl : focus virtuel du segment.

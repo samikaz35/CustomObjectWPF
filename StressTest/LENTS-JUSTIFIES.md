@@ -399,6 +399,23 @@ Un Lent PERF-09 dont le piège nomme stalls + cpuThread quasi nul + pauses GC r�
   différent, assertion fonctionnelle touchée, coût propre librairie en hausse)
   rouvre l'item.
 
+- **Mise à jour lot 264 (journal 2026-12-13 16 h 21)** : troisième état, ni
+  confirmation ni réfutation propre de l'hypothèse « auditeur chargé
+  croissant » : SEC-39 jugée 86 718 ms (segments 214-218 µs/item,
+  26 672 auditeurs) contre VAL-08 pose 6 062 ms (121 µs/item,
+  27 190 auditeurs) — +1,9 % d'auditeurs, −44 % de coût/item. Le témoin
+  F50000 SEC-39 sans compteur PASSES paie ~118 µs/item sous les mêmes
+  auditeurs ; confondant principal restant = compteur PASSES abonné
+  `TreeScope.Subtree` pendant les seuls segments jugés SEC-39 (quantum
+  fixe supplémentaire, relecture +100 001/segment). Discriminant bras
+  alternés journal-seul du lot 264 (SANS / AVEC-LES-DEUX / SANS /
+  STRUCTURE-SEULE / PROPRIETE-SEULE, lectures pré-enregistrées) : ratio
+  ≥ 1,5 = PASSES prouvé, sortir le compteur du chemin jugé (décision
+  alors à appliquer, gain attendu jugée ~86 718 → ~47 000 ms, reste Lent
+  sous auditeur) ; 0,85-1,15 = confondant réfuté, excès à réattribuer.
+  MAX-04 reconfirmé au même journal : bascule 21 955 ms, témoin natif
+  ratio 2,15, pompe client 75,1 % ; VAL-57 ratio forme 1,06 reconfirmé.
+
 ## VAL-57 — Lent OK documenté, segment TagBox = forme d'arbre (décision Samuel 2026-12-13, « tout ça »)
 
 - **Verdict** : Lent OK documenté. Aucun correctif librairie à chercher ; plafond absolu 4 500 ms, garde de segment « TagBox pose 6000 tags » 2 500 ms et assertions inchangés.

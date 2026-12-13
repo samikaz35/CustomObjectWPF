@@ -135,6 +135,26 @@ public sealed class ScenarioRunner
         // jugee, aucune assertion, ne leve jamais.
         StressTest.Models.Scenarios.PiegePortesUia
             .JournaliserAuditeursRun(_journal.Journaliser, "debut-run", true);
+        // PIEGE-POSITION-UIA (lot 264, journal-seul) : la
+        // phase HelpText de VALSTATE-03 rejouée tôt, avant
+        // tout scénario, seulement quand VALSTATE-03 est
+        // réellement tard dans la liste (position >= 50 :
+        // run complet) — en shard ou en sélection courte,
+        // la phase jugée est déjà tôt et le discriminant
+        // n'apprend rien. Aucune assertion, aucun
+        // dénominateur touché ; la phase ne lève jamais.
+        int indexValState03 = -1;
+        for (int i = 0; i < liste.Count; i++)
+            if (liste[i].Id == "VALSTATE-03") { indexValState03 = i; break; }
+        if (indexValState03 >= 50 && _zoneTest != null)
+        {
+            await StressTest.Models.Scenarios.PiegePortesUia
+                .PhaseHelpTextTotAsync(_zoneTest, _journal.Journaliser, _cts.Token);
+        }
+        else
+        {
+            _journal.Journaliser($"PIEGE-POSITION-UIA VALSTATE03-TOT sauté : index VALSTATE-03={indexValState03} dans une liste de {liste.Count} (discriminant seulement si position >= 50 et zone attachée, journal-seul)");
+        }
         try
         {
             foreach (var s in liste)
@@ -145,6 +165,17 @@ public sealed class ScenarioRunner
                     break;
                 }
                 try { ScenarioDemarre?.Invoke(s); } catch { }
+                // PIEGE-SAUTS-UIA (lot 264, journal-seul) :
+                // points avant- appariés des quatre
+                // scénarios à saut d'auditeurs du journal
+                // local 2026-12-13, pour un delta attribué
+                // au seul scénario (lecture réflexion
+                // seule, hors durée jugée, aucune
+                // perturbation du scénario).
+                if (s.Id is "HORM-01" or "HORM-09" or "HORM-19" or "MAX-03")
+                    StressTest.Models.Scenarios.PiegePortesUia
+                        .JournaliserAuditeursRun(_journal.Journaliser,
+                            "avant-" + s.Id, true);
                 try
                 {
                     await ExecuterUnAsync(s, _cts.Token);
@@ -176,7 +207,8 @@ public sealed class ScenarioRunner
                     .JournaliserAuditeursRun(_journal.Journaliser,
                         "apres-" + s.Id,
                         s.Id.StartsWith("UIA", System.StringComparison.Ordinal)
-                        || s.Id.StartsWith("VALSTATE", System.StringComparison.Ordinal));
+                        || s.Id.StartsWith("VALSTATE", System.StringComparison.Ordinal)
+                        || s.Id is "HORM-01" or "HORM-09" or "HORM-19" or "MAX-03");
                 try { Progression?.Invoke(faits, liste.Count, s); } catch { }
             }
         }

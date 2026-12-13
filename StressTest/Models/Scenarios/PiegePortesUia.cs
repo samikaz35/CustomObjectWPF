@@ -250,8 +250,172 @@ internal static class PiegePortesUia
             }
             catch { sources = -1; }
             journal($"PIEGE-AUDITEURS-UIA point={point} heure={DateTime.Now:HH:mm:ss.fff} tickMsDepuisDebutRun={Environment.TickCount64 - AuditeursTickDebutRun} total={total} baseParCle={baseParCle} surplus20004={surplus20004} deltaTotal={deltaTotal} deltaBase={deltaBase} clients={clients} sourcesPresentation={sources} dump=[{dump}]");
+            // PIEGE-SAUTS-UIA (lot 264, journal-seul) : les
+            // quatre sauts du journal local 2026-12-13
+            // 16 h 21 (HORM-01 +637/clé pour 637 cycles à
+            // 1 popup/cycle, HORM-09 +1009 pour ~1000
+            // ouvertures, HORM-19 +635 pour 600, MAX-03
+            // +220 pour 220) collent à un ensemble d'avis
+            // par HWND popup ouvert, jamais décrémenté.
+            // Ligne d'interprétation pré-enregistrée aux
+            // seuls points apres- de ces scénarios (le
+            // runner pose aussi les points avant- appariés) :
+            // aucune mesure nouvelle, aucun verdict touché.
+            if (deltaBase > 0 && point.StartsWith("apres-", StringComparison.Ordinal))
+            {
+                string scenarioSaut = point.Substring(6);
+                int ouverturesAttendues = scenarioSaut switch
+                {
+                    "HORM-09" => 1000,
+                    "HORM-19" => 600,
+                    "MAX-03" => 220,
+                    _ => 0
+                };
+                if (scenarioSaut is "HORM-01" or "HORM-09" or "HORM-19" or "MAX-03")
+                {
+                    string ratio = ouverturesAttendues > 0
+                        ? (deltaBase / (double)ouverturesAttendues)
+                            .ToString("F2", System.Globalization.CultureInfo.InvariantCulture)
+                        : "n/d (HORM-01 : comparer aux cycles journalisés, 1 popup par cycle)";
+                    journal($"PIEGE-SAUTS-UIA point={point} deltaBase={deltaBase} ouverturesPopupAttendues={ouverturesAttendues} ratioDeltaBaseParOuverture={ratio} surplus20004={surplus20004} lecturePreEnregistree=ratio~1 et surplus20004=0 => un ensemble d'avis par HWND popup ouvert, jamais décrémenté (client externe abonné au bureau, pas un handler du harnais ni de la librairie) ; ratio nettement <1 => client absent ou avis décrémentés à la fermeture ; ratio nettement >1 => autre source d'avis dans le scénario, à attribuer");
+                }
+            }
         }
         catch { /* journal-seul : jamais de levee vers le runner */ }
+    }
+
+    // ===== PIEGE-POSITION-UIA (lot 264, journal-seul) =====
+    // Discriminant de position pour VALSTATE-03 : la
+    // MEME phase HelpText jugée (TextBoxCustom
+    // Normal/A, FindFirst, abonnement Element HelpText,
+    // 100 poses Error/A identiques, Pomper + 250 ms +
+    // Pomper, 1 événement attendu) est rejouée tôt, avant
+    // tout scénario, en piège NON jugé (aucune assertion,
+    // dénominateur et verdict de VALSTATE-03 inchangés).
+    // Journal local 2026-12-13 16 h 21 : tard (scénario
+    // ~430/440, auditeurs EventMap 28170, surplus20004=1
+    // pendant l'abonnement puis 0 après retrait), la
+    // phase jugée rend 0, et les bras directe peer /
+    // témoin natif Slider / abonnement âgé rendent aussi
+    // rien (fantômes rien) : retard NON prouvé, donc
+    // aucune attente bornée HelpText ajoutée au lot 264
+    // (elle ne ferait qu'attendre une livraison que
+    // 20 s de fantôme n'ont jamais vue). Lectures
+    // pré-enregistrées journalisées en tête de phase.
+    // Empreinte du piège mesurée (auditeurs avant /
+    // abonnement / après retrait) : l'abonnement Element
+    // est net à zéro aux journaux (UIA-13 : 81 -> 80 au
+    // retrait, base inchangée) ; si la base monte ici,
+    // la ligne le nomme au lieu de le cacher. Sondage
+    // fantôme borné 5 s seulement si la fenêtre rend 0,
+    // pour séparer retard tôt et perte tôt. Jamais de
+    // levée vers le runner, nettoyage en finally.
+    internal static async System.Threading.Tasks.Task PhaseHelpTextTotAsync(
+        System.Windows.Controls.Grid zone,
+        System.Action<string> journal,
+        System.Threading.CancellationToken annulation)
+    {
+        var ctx = new ContexteScenario(zone, journal, annulation);
+        TextBoxCustom? champ = null;
+        AutomationElement? element = null;
+        AutomationPropertyChangedEventHandler? gestionnaire = null;
+        int evenements = 0;
+        var enr = new EnregistreurContexteUia();
+        try
+        {
+            journal("PIEGE-POSITION-UIA lectures pré-enregistrées (lot 264) : même phase HelpText que VALSTATE-03 jugé (TextBoxCustom Normal/A, FindFirst, abonnement Element HelpText, 100 poses Error/A, Pomper+250ms+Pomper, attendu 1) jouée tôt avant tout scénario, non jugée ; tôt=1 et tard VALSTATE-03=0 (auditeurs ~28170) => la position/l'accumulation d'avis discrimine, mécanisme HelpText librairie sain tôt, aucun correctif librairie, décision harnais/environnement ; tôt=0 fenêtre et sondage 5 s => perte indépendante de la position, chercher mécanisme HelpText/peer ou environnement dès le début ; tôt=0 fenêtre mais arrivée au sondage => retard prouvé tôt, attente bornée HelpText devient candidate (non ajoutée lot 264 : retard tard non prouvé, bras directe/natif/âgé et fantômes rien) ; tôt>1 => doublon dès le début ; base après retrait > base avant => l'abonnement du piège laisse lui-même un avis (empreinte nommée) ; aucune assertion, dénominateur et verdict VALSTATE-03 inchangés");
+            (int audAvant, _, int baseAvant, int surplusAvant) = AuditeursDetailles();
+            zone.Children.Clear();
+            champ = new TextBoxCustom
+            {
+                Width = 320,
+                VerticalAlignment = VerticalAlignment.Top,
+                ValidationState = ValidationState.Normal,
+                ValidationMessage = "A"
+            };
+            zone.Children.Add(champ);
+            await ctx.PomperAsync();
+            champ.UpdateLayout();
+            AutomationProperties.SetAutomationId(champ, "VALSTATE03-TOT");
+            await ctx.PomperAsync();
+            element = AutomationElement.RootElement.FindFirst(
+                TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.AutomationIdProperty, "VALSTATE03-TOT"));
+            if (element == null)
+            {
+                journal("PIEGE-POSITION-UIA VALSTATE03-TOT : élément introuvable, phase abandonnée (journal-seul, verdicts inchangés)");
+                return;
+            }
+            gestionnaire = (_, e) =>
+            {
+                enr.Noter(e);
+                if (e.Property == AutomationElement.HelpTextProperty) evenements++;
+            };
+            Automation.AddAutomationPropertyChangedEventHandler(element, TreeScope.Element,
+                gestionnaire, AutomationElement.HelpTextProperty);
+            var portes = Lire(ctx, "VALSTATE03-TOT", "abonnement", champ, element);
+            long mutationTick = Environment.TickCount64;
+            for (int i = 0; i < 100; i++)
+            {
+                champ.ValidationState = ValidationState.Error;
+                champ.ValidationMessage = "A";
+            }
+            await ctx.PomperAsync();
+            await System.Threading.Tasks.Task.Delay(250);
+            await ctx.PomperAsync();
+            int compteFenetre = evenements;
+            long debutSondage = Environment.TickCount64;
+            while (evenements == 0
+                && Environment.TickCount64 - debutSondage < 5000
+                && !annulation.IsCancellationRequested)
+                await System.Threading.Tasks.Task.Delay(50);
+            int compteSondage = evenements;
+            string helpPeer = "n/d";
+            string helpClient = "n/d";
+            string runtimeClient = "n/d";
+            string runtimePeer = "n/d";
+            try { helpPeer = FrameworkElementAutomationPeer.FromElement(champ)?.GetHelpText() ?? "null"; }
+            catch { /* lecture au mieux, journal-seul */ }
+            try { helpClient = element.GetCurrentPropertyValue(AutomationElement.HelpTextProperty)?.ToString() ?? "null"; }
+            catch { /* lecture au mieux, journal-seul */ }
+            try { runtimeClient = string.Join(".", element.GetRuntimeId()); }
+            catch { /* lecture au mieux, journal-seul */ }
+            try
+            {
+                if (typeof(AutomationPeer).GetMethod("GetRuntimeId",
+                        BindingFlags.NonPublic | BindingFlags.Instance)
+                    ?.Invoke(FrameworkElementAutomationPeer.FromElement(champ), null) is int[] ids)
+                    runtimePeer = string.Join(".", ids);
+            }
+            catch { /* lecture au mieux, journal-seul */ }
+            try
+            {
+                Automation.RemoveAutomationPropertyChangedEventHandler(element, gestionnaire);
+                gestionnaire = null;
+            }
+            catch { /* le finally retente, journal-seul */ }
+            (int audApres, string dumpApres, int baseApres, int surplusApres) = AuditeursDetailles();
+            var arrivees = enr.Copie();
+            string latences = arrivees.Count == 0 ? "aucune"
+                : string.Join(",", arrivees.ConvertAll(a => (a.Tick - mutationTick).ToString()));
+            journal($"PIEGE-POSITION-UIA VALSTATE03-TOT : compteFenetre={compteFenetre} attendu=1 compteApresSondage5s={compteSondage} latencesMs=[{latences}] auditeursAvant={audAvant} baseAvant={baseAvant} surplus20004Avant={surplusAvant} auditeursAbonnement={portes.AuditeursEventMap} auditeursApresRetrait={audApres} baseApresRetrait={baseApres} surplus20004ApresRetrait={surplusApres} helpTextPeer=[{helpPeer}] helpTextClient=[{helpClient}] runtimeIdClient=[{runtimeClient}] runtimeIdPeer=[{runtimePeer}] dumpApres=[{dumpApres}] verdict=non-juge");
+        }
+        catch (Exception ex)
+        {
+            try { journal($"PIEGE-POSITION-UIA VALSTATE03-TOT abandonné : {ex.GetType().Name} {ex.Message} (journal-seul, verdicts inchangés)"); }
+            catch { /* journal-seul */ }
+        }
+        finally
+        {
+            try
+            {
+                if (element != null && gestionnaire != null)
+                    Automation.RemoveAutomationPropertyChangedEventHandler(element, gestionnaire);
+            }
+            catch { /* journal-seul */ }
+            try { if (champ != null) zone.Children.Remove(champ); }
+            catch { /* journal-seul */ }
+        }
     }
 
     // Compteur coût sous auditeur (lot 263, journal-seul) :

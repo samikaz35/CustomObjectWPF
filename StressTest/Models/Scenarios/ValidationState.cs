@@ -267,6 +267,16 @@ public sealed class ValStateMessageHostile : ScenarioBase
 // VALSTATE-03 — Boucle d'états + événements UIA sans doublon
 // =====================================================================
 
+// Discriminant de position (lot 264, journal-seul) :
+// la même phase HelpText ci-dessous est rejouée tôt,
+// avant tout scénario, par PiegePortesUia
+// .PhaseHelpTextTotAsync (PIEGE-POSITION-UIA, non
+// jugée, lectures pré-enregistrées là-bas). Aucune
+// attente bornée HelpText ici : au journal local
+// 2026-12-13 16 h 21, le retard n'est pas prouvé
+// (bras directe/natif/âgé et fantômes tous à rien
+// tard), attendre ne ferait que différer l'anomalie.
+// Assertion, fenêtre et dénominateur inchangés.
 public sealed class ValStateBoucleEtats : ScenarioBase
 {
     public override string Id => "VALSTATE-03";
