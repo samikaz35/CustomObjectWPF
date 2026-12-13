@@ -450,15 +450,60 @@ public sealed class MaxMarkdownGeant : ScenarioBase
     // parseur direct, construction du FlowDocument par le
     // rendu direct. Segments de la bascule : pose source,
     // pompe Background, pose aperçu, UpdateLayout, pompe
-    // Background. Compteurs : LayoutUpdated, enfants du
-    // peer Document (lus APRÈS la bascule pour ne pas
-    // matérialiser le peer du témoin avant sa mesure),
-    // Δ GC par segment. Seuils pré-enregistrés : pompe
+    // Background. Compteurs : LayoutUpdated, enfants
+    // directs du peer et leurs types (lot 261, lus APRÈS
+    // la bascule pour ne pas matérialiser le peer du
+    // témoin avant sa mesure), auditeurs UIA, Δ GC par
+    // segment. Retourne le total bascule (ms) pour le
+    // ratio du témoin natif lot 261. Seuils
+    // pré-enregistrés : pompe
     // Background ≥ 50 % et enfants peer ≈ 10 000 ⇒ marche
     // client dominante ; UpdateLayout ≥ 50 % ⇒ formatage
     // PTS dominant ; parse ≥ 50 % du rendu froid de
     // référence ⇒ parseur.
-    private static async Task PiegeBasculeSegmenteeAsync(
+    // Lot 261 (journal seul) : comptage réel des enfants
+    // directs du peer d'une boîte texte et de leurs types.
+    // Répare le compteur -1 aveugle : l'ancien piège
+    // cherchait un enfant de type Document sous le peer de
+    // l'aperçu et rendait -1 aux trois journaux — les
+    // enfants texte sont promus directement sous le peer.
+    // À appeler APRÈS la mesure pour ne pas matérialiser
+    // le peer avant. Retourne aussi les enfants du peer
+    // Document s'il existe (boîte native) et la durée de
+    // lecture.
+    private static (int Directs, int Document, string Types, long Ms) CompterEnfantsPeerPiege(
+        ContexteScenario ctx, FrameworkElement element, string etiquette)
+    {
+        int directs = -1, document = -1;
+        string types = "n/a";
+        var chrono = Stopwatch.StartNew();
+        try
+        {
+            var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(element);
+            var enfants = peer?.GetChildren();
+            if (enfants != null)
+            {
+                directs = enfants.Count;
+                var parType = new System.Collections.Generic.Dictionary<string, int>();
+                foreach (var enfant in enfants)
+                {
+                    string type = enfant.GetAutomationControlType().ToString();
+                    parType[type] = parType.TryGetValue(type, out int n) ? n + 1 : 1;
+                    if (enfant.GetAutomationControlType() == System.Windows.Automation.Peers.AutomationControlType.Document)
+                        document = enfant.GetChildren()?.Count ?? 0;
+                }
+                types = string.Join(", ", parType.Select(paire => $"{paire.Key}={paire.Value}"));
+            }
+        }
+        catch (Exception exPeer)
+        {
+            ctx.Journal($"PIEGE-MAX04 [{etiquette}] lecture peer : échec ({exPeer.GetType().Name}), enfants non mesurés");
+        }
+        chrono.Stop();
+        return (directs, document, types, chrono.ElapsedMilliseconds);
+    }
+
+    private static async Task<long> PiegeBasculeSegmenteeAsync(
         ContexteScenario ctx, RichTextBoxCustom rtb, Controls.RichTextBox apercu,
         string document, string etiquette)
     {
@@ -493,32 +538,14 @@ public sealed class MaxMarkdownGeant : ScenarioBase
             long msPompe2 = chrono.ElapsedMilliseconds;
             long msBascule = msPoseSource + msPompe1 + msPoseApercu + msLayout + msPompe2;
             long msPompe = msPompe1 + msPompe2;
-            int enfantsPeerDoc = -1;
-            try
-            {
-                var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(apercu);
-                var enfants = peer?.GetChildren();
-                if (enfants != null)
-                {
-                    foreach (var enfant in enfants)
-                    {
-                        if (enfant.GetAutomationControlType() == System.Windows.Automation.Peers.AutomationControlType.Document)
-                        {
-                            enfantsPeerDoc = enfant.GetChildren()?.Count ?? 0;
-                            break;
-                        }
-                    }
-                }
-            }
-            catch (Exception exPeer)
-            {
-                ctx.Journal($"PIEGE-MAX04 [{etiquette}] lecture peer Document : échec ({exPeer.GetType().Name}), enfants non mesurés");
-            }
+            var (enfantsPeerDirects, enfantsPeerDoc, typesEnfantsPeer, msLecturePeer) =
+                CompterEnfantsPeerPiege(ctx, apercu, etiquette);
             double partPompe = msBascule > 0 ? 100.0 * msPompe / msBascule : 0;
             double partLayout = msBascule > 0 ? 100.0 * msLayout / msBascule : 0;
-            ctx.Journal($"PIEGE-MAX04 bascule segmentée [{etiquette}] : parse seul {msParse} ms ; construction FlowDocument {msConstruction} ms ({blocsConstruits} blocs) ; pose source {msPoseSource} ms ; pompe Background 1 {msPompe1} ms ; pose aperçu {msPoseApercu} ms ; UpdateLayout {msLayout} ms ; pompe Background 2 {msPompe2} ms ; total bascule {msBascule} ms ; LayoutUpdated +{layouts} ; enfants peer Document {enfantsPeerDoc} ; ΔGC gen0 +{GC.CollectionCount(0) - gc0}, gen1 +{GC.CollectionCount(1) - gc1}, gen2 +{GC.CollectionCount(2) - gc2}");
+            ctx.Journal($"PIEGE-MAX04 bascule segmentée [{etiquette}] : parse seul {msParse} ms ; construction FlowDocument {msConstruction} ms ({blocsConstruits} blocs) ; pose source {msPoseSource} ms ; pompe Background 1 {msPompe1} ms ; pose aperçu {msPoseApercu} ms ; UpdateLayout {msLayout} ms ; pompe Background 2 {msPompe2} ms ; total bascule {msBascule} ms ; LayoutUpdated +{layouts} ; enfants peer directs {enfantsPeerDirects} (types : {typesEnfantsPeer}) ; enfants peer Document {enfantsPeerDoc} ; lecture peer {msLecturePeer} ms ; auditeurStructure={System.Windows.Automation.Peers.AutomationPeer.ListenerExists(System.Windows.Automation.Peers.AutomationEvents.StructureChanged)} auditeurPropriete={System.Windows.Automation.Peers.AutomationPeer.ListenerExists(System.Windows.Automation.Peers.AutomationEvents.PropertyChanged)} ; ΔGC gen0 +{GC.CollectionCount(0) - gc0}, gen1 +{GC.CollectionCount(1) - gc1}, gen2 +{GC.CollectionCount(2) - gc2}");
             ctx.Journal($"PIEGE-MAX04 parts [{etiquette}] : pompe Background {partPompe:0.0} % (seuil ≥50 % + enfants peer ≈10 000 ⇒ marche client dominante) ; UpdateLayout {partLayout:0.0} % (seuil ≥50 % ⇒ formatage PTS dominant) ; parse {msParse} ms (seuil ≥50 % du rendu froid ⇒ parseur)");
-            ctx.ExclureTempsJournalSeul(msParse + msConstruction + msBascule, $"PIEGE-MAX04 bascule segmentée {etiquette}");
+            ctx.ExclureTempsJournalSeul(msParse + msConstruction + msBascule + msLecturePeer, $"PIEGE-MAX04 bascule segmentée {etiquette}");
+            return msBascule;
         }
         finally
         {
@@ -802,9 +829,10 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         // par un client (aucun GetChildren avant sa
         // bascule) — l'écart de pompe Background nomme la
         // part client, à code identique.
+        long basculeLibrairieSegmenteeMs = -1;
         try
         {
-            await PiegeBasculeSegmenteeAsync(ctx, rtb, apercu!, document, "contrôle du scénario");
+            basculeLibrairieSegmenteeMs = await PiegeBasculeSegmenteeAsync(ctx, rtb, apercu!, document, "contrôle du scénario");
         }
         catch (Exception ex)
         {
@@ -835,6 +863,156 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         catch (Exception ex)
         {
             ctx.Journal($"PIEGE-MAX04 témoin frais : échec piège ({ex.GetType().Name}) — sans effet sur le verdict");
+        }
+        // Piège MAX-04 témoin natif bascule (lot 261,
+        // journal seul, rapport famille50k §(a)1) : le
+        // témoin qui manquait — un RichTextBox WPF plain
+        // (aucun code librairie), même document rendu
+        // (~1M, ~10 000 blocs), même géométrie 520×320,
+        // IsReadOnly/IsDocumentEnabled/barres alignés sur
+        // PART_PreviewBox, 2 cycles Visibility
+        // Collapsed/Visible segmentés comme la bascule
+        // librairie (pose, pompe, UpdateLayout, pompe,
+        // ΔGC, LayoutUpdated, ListenerExists). Il chiffre
+        // ce que le flip de visibilité du sous-arbre coûte
+        // au natif sous le même auditeur, avant tout
+        // classement. Seuils pré-enregistrés journalisés
+        // avant mesure ; temps exclu, aucune assertion,
+        // aucun plafond touché. Bornes : budget global du
+        // témoin 150 s vérifié entre segments (une pompe
+        // en cours ne s'interrompt pas : PomperAsync la
+        // borne et le heartbeat Progression précède chaque
+        // segment) ; abandon propre journalisé au-delà du
+        // budget ou sur annulation — jamais de Gel harnais
+        // fabriqué par le témoin.
+        try
+        {
+            ctx.Journal("PIEGE-MAX04-NATIF seuils pré-enregistrés : cycle natif répété (cycle 2, sinon cycle 1) >= 50 % de la bascule librairie segmentée [contrôle du scénario] => coût natif/client dominant, dossier plafond local pour Samuel ; <= 20 % => la promotion/invalidation librairie est le maillon, correctif librairie d'abord ; entre les deux => non tranché, journal suivant. Budget témoin 150 s entre segments, abandon journalisé au-delà.");
+            var chronoTemoinNatif = Stopwatch.StartNew();
+            const long budgetTemoinNatifMs = 150_000;
+            bool BudgetTemoinNatifDepasse(string segment)
+            {
+                if (ctx.Annulation.IsCancellationRequested)
+                {
+                    ctx.Journal($"PIEGE-MAX04-NATIF abandon avant {segment} : annulation demandée après {chronoTemoinNatif.ElapsedMilliseconds} ms (journal-seul, sans effet sur le verdict)");
+                    return true;
+                }
+                if (chronoTemoinNatif.ElapsedMilliseconds > budgetTemoinNatifMs)
+                {
+                    ctx.Journal($"PIEGE-MAX04-NATIF abandon avant {segment} : budget {budgetTemoinNatifMs} ms dépassé ({chronoTemoinNatif.ElapsedMilliseconds} ms écoulées, journal-seul, sans effet sur le verdict)");
+                    return true;
+                }
+                return false;
+            }
+            var boiteNative = new Controls.RichTextBox
+            {
+                Width = 520,
+                Height = 320,
+                IsReadOnly = true,
+                IsDocumentEnabled = true,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Visible,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            };
+            long layoutsNatif = 0;
+            EventHandler compteurLayoutsNatif = (_, _) => layoutsNatif++;
+            boiteNative.LayoutUpdated += compteurLayoutsNatif;
+            try
+            {
+                int gc0Natif = GC.CollectionCount(0), gc1Natif = GC.CollectionCount(1), gc2Natif = GC.CollectionCount(2);
+                ctx.Progression("PIEGE-MAX04-NATIF génération du document natif");
+                var chronoSegNatif = Stopwatch.StartNew();
+                MarkdownDocument modeleNatif = MarkdownParser.Parse(document);
+                long msParseNatif = chronoSegNatif.ElapsedMilliseconds;
+                chronoSegNatif.Restart();
+                FlowDocument docNatif = MarkdownRenderer.Render(modeleNatif);
+                long msConstructionNatif = chronoSegNatif.ElapsedMilliseconds;
+                int blocsNatif = docNatif.Blocks.Count;
+                chronoSegNatif.Restart();
+                boiteNative.Document = docNatif;
+                ctx.Zone.Children.Add(boiteNative);
+                long msPoseNatif = chronoSegNatif.ElapsedMilliseconds;
+                chronoSegNatif.Restart();
+                ctx.Progression("PIEGE-MAX04-NATIF pompe après pose");
+                await ctx.PomperAsync();
+                long msPompePoseNatif = chronoSegNatif.ElapsedMilliseconds;
+                chronoSegNatif.Restart();
+                ctx.Progression("PIEGE-MAX04-NATIF UpdateLayout après pose");
+                boiteNative.UpdateLayout();
+                long msLayoutPoseNatif = chronoSegNatif.ElapsedMilliseconds;
+                chronoSegNatif.Restart();
+                ctx.Progression("PIEGE-MAX04-NATIF pompe 2 après pose");
+                await ctx.PomperAsync();
+                long msPompe2PoseNatif = chronoSegNatif.ElapsedMilliseconds;
+                ctx.Journal($"PIEGE-MAX04-NATIF pose : parse seul {msParseNatif} ms ; construction FlowDocument {msConstructionNatif} ms ({blocsNatif} blocs) ; pose (Document + ajout zone) {msPoseNatif} ms ; pompe Background 1 {msPompePoseNatif} ms ; UpdateLayout {msLayoutPoseNatif} ms ; pompe Background 2 {msPompe2PoseNatif} ms ; LayoutUpdated +{layoutsNatif} ; auditeurStructure={System.Windows.Automation.Peers.AutomationPeer.ListenerExists(System.Windows.Automation.Peers.AutomationEvents.StructureChanged)} auditeurPropriete={System.Windows.Automation.Peers.AutomationPeer.ListenerExists(System.Windows.Automation.Peers.AutomationEvents.PropertyChanged)} ; ΔGC gen0 +{GC.CollectionCount(0) - gc0Natif}, gen1 +{GC.CollectionCount(1) - gc1Natif}, gen2 +{GC.CollectionCount(2) - gc2Natif}");
+
+                long[] cyclesNatif = { -1, -1 };
+                for (int cycle = 1; cycle <= 2; cycle++)
+                {
+                    if (BudgetTemoinNatifDepasse($"cycle {cycle}")) break;
+                    long layoutsAvantCycle = layoutsNatif;
+                    int gc0Cycle = GC.CollectionCount(0), gc1Cycle = GC.CollectionCount(1), gc2Cycle = GC.CollectionCount(2);
+                    chronoSegNatif.Restart();
+                    boiteNative.Visibility = Visibility.Collapsed;
+                    long msPoseCollapsed = chronoSegNatif.ElapsedMilliseconds;
+                    chronoSegNatif.Restart();
+                    ctx.Progression($"PIEGE-MAX04-NATIF cycle {cycle} pompe Collapsed");
+                    await ctx.PomperAsync();
+                    long msPompeCollapsed = chronoSegNatif.ElapsedMilliseconds;
+                    if (BudgetTemoinNatifDepasse($"cycle {cycle} retour Visible"))
+                    {
+                        ctx.Journal($"PIEGE-MAX04-NATIF cycle {cycle} partiel (abandonné) : pose Collapsed {msPoseCollapsed} ms ; pompe Background {msPompeCollapsed} ms ; cycle non retenu pour le ratio");
+                        break;
+                    }
+                    chronoSegNatif.Restart();
+                    boiteNative.Visibility = Visibility.Visible;
+                    long msPoseVisible = chronoSegNatif.ElapsedMilliseconds;
+                    chronoSegNatif.Restart();
+                    ctx.Progression($"PIEGE-MAX04-NATIF cycle {cycle} UpdateLayout Visible");
+                    boiteNative.UpdateLayout();
+                    long msLayoutVisible = chronoSegNatif.ElapsedMilliseconds;
+                    chronoSegNatif.Restart();
+                    ctx.Progression($"PIEGE-MAX04-NATIF cycle {cycle} pompe Visible");
+                    await ctx.PomperAsync();
+                    long msPompeVisible = chronoSegNatif.ElapsedMilliseconds;
+                    cyclesNatif[cycle - 1] = msPoseCollapsed + msPompeCollapsed + msPoseVisible + msLayoutVisible + msPompeVisible;
+                    ctx.Journal($"PIEGE-MAX04-NATIF cycle {cycle} : pose Collapsed {msPoseCollapsed} ms ; pompe Background {msPompeCollapsed} ms ; pose Visible {msPoseVisible} ms ; UpdateLayout {msLayoutVisible} ms ; pompe Background {msPompeVisible} ms ; total cycle {cyclesNatif[cycle - 1]} ms ; LayoutUpdated +{layoutsNatif - layoutsAvantCycle} ; auditeurStructure={System.Windows.Automation.Peers.AutomationPeer.ListenerExists(System.Windows.Automation.Peers.AutomationEvents.StructureChanged)} auditeurPropriete={System.Windows.Automation.Peers.AutomationPeer.ListenerExists(System.Windows.Automation.Peers.AutomationEvents.PropertyChanged)} ; ΔGC gen0 +{GC.CollectionCount(0) - gc0Cycle}, gen1 +{GC.CollectionCount(1) - gc1Cycle}, gen2 +{GC.CollectionCount(2) - gc2Cycle}");
+                }
+
+                // Comptage réel des enfants du peer, APRÈS
+                // les cycles (ne pas matérialiser avant).
+                if (!BudgetTemoinNatifDepasse("comptage peer"))
+                {
+                    var (enfantsNatifDirects, enfantsNatifDoc, typesEnfantsNatif, msLecturePeerNatif) =
+                        CompterEnfantsPeerPiege(ctx, boiteNative, "témoin natif");
+                    ctx.Journal($"PIEGE-MAX04-NATIF peer après cycles : enfants directs {enfantsNatifDirects} (types : {typesEnfantsNatif}) ; enfants peer Document {enfantsNatifDoc} ; lecture peer {msLecturePeerNatif} ms");
+                }
+                long cycleRetenuNatif = cyclesNatif[1] >= 0 ? cyclesNatif[1] : cyclesNatif[0];
+                if (cycleRetenuNatif >= 0 && basculeLibrairieSegmenteeMs > 0)
+                {
+                    double ratioNatif = (double)cycleRetenuNatif / basculeLibrairieSegmenteeMs;
+                    string lectureNatif = ratioNatif >= 0.50
+                        ? ">= 50 % => coût natif/client dominant, dossier plafond local pour Samuel"
+                        : ratioNatif <= 0.20
+                            ? "<= 20 % => la promotion/invalidation librairie est le maillon, correctif librairie d'abord"
+                            : "entre 20 % et 50 % => non tranché, journal suivant";
+                    ctx.Journal($"PIEGE-MAX04-NATIF lecture : cycle retenu {(cyclesNatif[1] >= 0 ? 2 : 1)} = {cycleRetenuNatif} ms ; bascule librairie segmentée [contrôle du scénario] = {basculeLibrairieSegmenteeMs} ms ; ratio natif/librairie = {ratioNatif:0.00} ; {lectureNatif}");
+                }
+                else
+                {
+                    ctx.Journal($"PIEGE-MAX04-NATIF lecture : ratio n/a (cycle retenu {cycleRetenuNatif} ms, bascule librairie segmentée {basculeLibrairieSegmenteeMs} ms) — non tranché, journal suivant");
+                }
+            }
+            finally
+            {
+                boiteNative.LayoutUpdated -= compteurLayoutsNatif;
+                ctx.Zone.Children.Remove(boiteNative);
+                chronoTemoinNatif.Stop();
+                ctx.ExclureTempsJournalSeul(chronoTemoinNatif.ElapsedMilliseconds, "PIEGE-MAX04 témoin natif bascule");
+            }
+        }
+        catch (Exception ex)
+        {
+            ctx.Journal($"PIEGE-MAX04-NATIF témoin natif : échec piège ({ex.GetType().Name}) — sans effet sur le verdict");
         }
         // Verdict des bascules (inchangé) : l'échec
         // enregistré à la première bascule en faute est

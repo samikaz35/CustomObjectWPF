@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.1.62
+// VERSION : 0.1.63
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -877,6 +877,23 @@
 //        du piège STY-15 v3 en régime lent, piège livraison UIA
 //        4 bras journal-seul (UIA-19). Aucune API publique
 //        supprimée ni renommée, aucun plafond touché.
+//   v0.1.62 — Vitrine : mentions v59 périmées corrigées (titre
+//        de fenêtre, étiquettes « nouveau v59 » retirées,
+//        README) (push 260).
+//   v0.1.63 — Lot correctif journal local Samuel 2026-12-12
+//        18 h 11 (push 261) : levée UIA sans sondage
+//        InvalidatePeer (double annonce retirée), pertes
+//        silencieuses de ReleverUia fermées (exception isolée
+//        par entrée, re-planification bornée 3 tentatives) ;
+//        invalidation enfants ComboBox/TagBox au-delà de
+//        1 000 enfants exposés : un seul ChildrenInvalidated
+//        au lieu de la marche UpdateSubtree complète
+//        (~0,104 ms/item sous auditeur réel, SEC-39/VAL-08) ;
+//        harnais journal-seul : piège latence UIA 4 bras,
+//        témoin natif bascule MAX-04, témoin forme pastille
+//        VAL-57, compteurs de marches SEC-39. Aucune API
+//        publique supprimée ni renommée, aucun plafond ni
+//        assertion touché.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -889,6 +906,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.1.62";
+    public const string Version = "0.1.63";
 }
 

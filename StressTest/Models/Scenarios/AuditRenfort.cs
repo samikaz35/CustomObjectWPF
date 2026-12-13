@@ -2655,6 +2655,129 @@ public sealed class ValComboCountHostileUia : ScenarioBase
             ctx.Journal($"PIEGE-VAL57-SEG témoin natif WrapPanel 5000 boutons : génération={chronoGenerationNatifSeg.ElapsedMilliseconds} ms ; pose={chronoPoseNatifSeg.ElapsedMilliseconds} ms ; drain Normal={drainNormalNatifSeg} ms ; drain DataBind={drainDataBindNatifSeg} ms ; drain Render={drainRenderNatifSeg} ms (layouts {layoutsRenderNatifSeg}) ; mesure forcée={mesureNatifSeg} ms ; UpdateLayout={chronoLayoutNatifSeg.ElapsedMilliseconds} ms ; pompe Background résiduelle={pompeResiduelleNatifSeg} ms puis {pompeResiduelle2NatifSeg} ms ; layouts total={layoutsNatifSeg} ; enfants={panneauNatifSeg.Children.Count} ; peers directs={enfantsDirectsNatifSeg} récursifs={peersNatifSeg} en {chronoPeersNatifSeg.ElapsedMilliseconds} ms ; ΔGen2={GC.CollectionCount(2) - gc2NatifAvantSeg} ; total témoin={totalNatifSeg} ms ; total TagBox segmenté={totalTagSeg} ms ; ratio témoin/TagBox={(totalTagSeg > 0 ? (double)totalNatifSeg / totalTagSeg : -1):0.00}");
             try { panneauNatifSeg.LayoutUpdated -= layoutsNatifHandlerSeg; } catch { }
             ctx.Zone.Children.Remove(panneauNatifSeg);
+            // --- Témoin « forme pastille » natif (lot 261,
+            // journal seul, rapport famille50k §(a)3) :
+            // 5 000 pastilles Border > StackPanel >
+            // TextBlock + Button (Content = TextBlock « × »)
+            // construites en harnais, géométrie/propriétés
+            // mirées sur BuildTagPill (Padding 8,2,4,2,
+            // Margin 0,2,6,2, CornerRadius 6, pastille
+            // Focusable + IsTabStop faux, libellé MaxWidth
+            // 320/ellipse/ToolTip, X 18×18 non focalisable
+            // avec ToolTip et nom UIA, nom UIA de la
+            // pastille), aucun code librairie (ni style ni
+            // template librairie ; fond plein plain, texte
+            // du X approché). Sépare « forme d'arbre »
+            // (5 éléments, ~10 000 peers) de
+            // « peer/invalidation librairie » dans l'excès
+            // de ~26 % du TagBox sur le témoin boutons.
+            // Mêmes drains segmentés, peers comptés, temps
+            // exclu par le chrono du bloc. Borne : abandon
+            // journalisé si le bloc segmenté a déjà dépassé
+            // 120 s ou sur annulation (une pompe en cours ne
+            // s'interrompt pas ; heartbeat Progression aux
+            // drains et tous les 500 pastilles).
+            ctx.Journal("PIEGE-VAL57-FORME seuils pré-enregistrés : témoin-forme >= 90 % du TagBox segmenté => excès = forme d'arbre, dossier segment ; <= 75 % => maillon librairie restant (invalidation peer, tab-stops, tooltips) à nommer avant tout classement ; entre les deux => non tranché, journal suivant.");
+            if (chronoSegVal57.ElapsedMilliseconds > 120_000 || ctx.Annulation.IsCancellationRequested)
+            {
+                ctx.Journal($"PIEGE-VAL57-FORME abandon avant génération : bloc segmenté déjà à {chronoSegVal57.ElapsedMilliseconds} ms{(ctx.Annulation.IsCancellationRequested ? ", annulation demandée" : "")} (journal-seul, sans effet sur le verdict)");
+            }
+            else
+            {
+                ctx.Progression("PIEGE-VAL57-FORME génération des 5 000 pastilles forme");
+                long layoutsFormeSeg = 0;
+                var panneauFormeSeg = new WrapPanel { Width = 300, Orientation = Orientation.Horizontal };
+                EventHandler layoutsFormeHandlerSeg = (_, _) => layoutsFormeSeg++;
+                try { panneauFormeSeg.LayoutUpdated += layoutsFormeHandlerSeg; } catch { }
+                int gc2FormeAvantSeg = GC.CollectionCount(2);
+                var chronoGenerationFormeSeg = System.Diagnostics.Stopwatch.StartNew();
+                try
+                {
+                    for (int i = 0; i < 5000; i++)
+                    {
+                        string libelleForme = $"Item {i}";
+                        var texteForme = new TextBlock
+                        {
+                            Text = libelleForme,
+                            VerticalAlignment = VerticalAlignment.Center,
+                            MaxWidth = 320,
+                            TextTrimming = TextTrimming.CharacterEllipsis,
+                            ToolTip = libelleForme,
+                        };
+                        var croixForme = new TextBlock
+                        {
+                            Text = "×",
+                            FontSize = 13,
+                            FontWeight = FontWeights.Bold,
+                            HorizontalAlignment = HorizontalAlignment.Center,
+                            VerticalAlignment = VerticalAlignment.Center,
+                        };
+                        var boutonForme = new Button
+                        {
+                            Width = 18,
+                            Height = 18,
+                            Margin = new Thickness(4, 0, 0, 0),
+                            VerticalAlignment = VerticalAlignment.Center,
+                            Focusable = false,
+                            Cursor = Cursors.Hand,
+                            Tag = libelleForme,
+                            ToolTip = $"Retirer {libelleForme}",
+                            Content = croixForme,
+                        };
+                        System.Windows.Automation.AutomationProperties.SetName(boutonForme, $"Retirer {libelleForme}");
+                        var ligneForme = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                        ligneForme.Children.Add(texteForme);
+                        ligneForme.Children.Add(boutonForme);
+                        var pastilleForme = new Border
+                        {
+                            Background = Brushes.LightGray,
+                            CornerRadius = new CornerRadius(6),
+                            Padding = new Thickness(8, 2, 4, 2),
+                            Margin = new Thickness(0, 2, 6, 2),
+                            VerticalAlignment = VerticalAlignment.Center,
+                            Focusable = true,
+                            Child = ligneForme,
+                        };
+                        KeyboardNavigation.SetIsTabStop(pastilleForme, false);
+                        System.Windows.Automation.AutomationProperties.SetName(pastilleForme, libelleForme);
+                        panneauFormeSeg.Children.Add(pastilleForme);
+                        if ((i + 1) % 500 == 0) ctx.Progression($"PIEGE-VAL57-FORME : {i + 1}/5000 pastilles générées");
+                    }
+                }
+                catch (Exception ex) { ctx.Journal($"PIEGE-VAL57-FORME génération interrompue (journal-seul, sans effet) : {ex.GetType().Name}"); }
+                chronoGenerationFormeSeg.Stop();
+                var chronoPoseFormeSeg = System.Diagnostics.Stopwatch.StartNew();
+                ctx.Zone.Children.Add(panneauFormeSeg);
+                chronoPoseFormeSeg.Stop();
+                long drainNormalFormeSeg = await DrainSegAsync(System.Windows.Threading.DispatcherPriority.Normal, "forme Normal");
+                long drainDataBindFormeSeg = await DrainSegAsync(System.Windows.Threading.DispatcherPriority.DataBind, "forme DataBind");
+                long drainRenderFormeSeg = await DrainSegAsync(System.Windows.Threading.DispatcherPriority.Render, "forme Render");
+                long layoutsRenderFormeSeg = layoutsFormeSeg;
+                long mesureFormeSeg = MesureForceeSeg(panneauFormeSeg, "forme panneau");
+                var chronoLayoutFormeSeg = System.Diagnostics.Stopwatch.StartNew();
+                try { panneauFormeSeg.UpdateLayout(); } catch (Exception ex) { ctx.Journal($"PIEGE-VAL57-FORME UpdateLayout en échec (journal-seul, sans effet) : {ex.GetType().Name}"); }
+                chronoLayoutFormeSeg.Stop();
+                long pompeResiduelleFormeSeg = await DrainSegAsync(System.Windows.Threading.DispatcherPriority.Background, "forme Background résiduelle");
+                long pompeResiduelle2FormeSeg = await DrainSegAsync(System.Windows.Threading.DispatcherPriority.Background, "forme Background résiduelle 2");
+                var chronoPeersFormeSeg = System.Diagnostics.Stopwatch.StartNew();
+                AutomationPeer? peerFormeSeg = null;
+                try { peerFormeSeg = UIElementAutomationPeer.CreatePeerForElement(panneauFormeSeg); } catch { peerFormeSeg = null; }
+                int enfantsDirectsFormeSeg = -1;
+                try { enfantsDirectsFormeSeg = peerFormeSeg?.GetChildren()?.Count ?? -1; } catch { enfantsDirectsFormeSeg = -1; }
+                int peersFormeSeg = CompterPeersRecursifSeg(peerFormeSeg, "forme");
+                chronoPeersFormeSeg.Stop();
+                long totalFormeSeg = chronoGenerationFormeSeg.ElapsedMilliseconds + chronoPoseFormeSeg.ElapsedMilliseconds + drainNormalFormeSeg + drainDataBindFormeSeg + drainRenderFormeSeg + mesureFormeSeg + chronoLayoutFormeSeg.ElapsedMilliseconds + pompeResiduelleFormeSeg;
+                double ratioFormeTagSeg = totalTagSeg > 0 ? (double)totalFormeSeg / totalTagSeg : -1;
+                ctx.Journal($"PIEGE-VAL57-FORME témoin forme pastille 5000 : génération={chronoGenerationFormeSeg.ElapsedMilliseconds} ms ; pose={chronoPoseFormeSeg.ElapsedMilliseconds} ms ; drain Normal={drainNormalFormeSeg} ms ; drain DataBind={drainDataBindFormeSeg} ms ; drain Render={drainRenderFormeSeg} ms (layouts {layoutsRenderFormeSeg}) ; mesure forcée={mesureFormeSeg} ms ; UpdateLayout={chronoLayoutFormeSeg.ElapsedMilliseconds} ms ; pompe Background résiduelle={pompeResiduelleFormeSeg} ms puis {pompeResiduelle2FormeSeg} ms ; layouts total={layoutsFormeSeg} ; enfants={panneauFormeSeg.Children.Count} ; peers directs={enfantsDirectsFormeSeg} récursifs={peersFormeSeg} en {chronoPeersFormeSeg.ElapsedMilliseconds} ms ; ΔGen2={GC.CollectionCount(2) - gc2FormeAvantSeg} ; total forme={totalFormeSeg} ms ; total TagBox segmenté={totalTagSeg} ms ; ratio forme/TagBox={ratioFormeTagSeg:0.00} ; ratio forme/témoin boutons={(totalNatifSeg > 0 ? (double)totalFormeSeg / totalNatifSeg : -1):0.00}");
+                string lectureFormeSeg = ratioFormeTagSeg >= 0.90
+                    ? ">= 90 % => excès = forme d'arbre, dossier segment"
+                    : ratioFormeTagSeg >= 0 && ratioFormeTagSeg <= 0.75
+                        ? "<= 75 % => maillon librairie restant à nommer avant tout classement"
+                        : "entre 75 % et 90 % (ou ratio n/a) => non tranché, journal suivant";
+                ctx.Journal($"PIEGE-VAL57-FORME lecture : ratio forme/TagBox = {ratioFormeTagSeg:0.00} ; {lectureFormeSeg}");
+                try { panneauFormeSeg.LayoutUpdated -= layoutsFormeHandlerSeg; } catch { }
+                ctx.Zone.Children.Remove(panneauFormeSeg);
+            }
             ctx.Journal("PIEGE-VAL57-SEG lecture pré-enregistrée : témoin >= 3000 ms et ratio 0,75-1,25 => parité génération/layout (dossier de segment pour Samuel) ; témoin <= 1500 ms et pompe résiduelle TagBox >= 50 % de sa pompe et peers TagBox >= 5000 => marche client (exposition des pastilles = décision Samuel, ou coalescence d'invalidation) ; mesure forcée >= 50 % d'un total => mesure WrapPanel dominante ; drain de génération >= 50 % des deux côtés => parité génération ; zone intermédiaire => non tranché, journal suivant.");
         }
         catch (Exception ex)
@@ -2662,7 +2785,7 @@ public sealed class ValComboCountHostileUia : ScenarioBase
             ctx.Journal($"PIEGE-VAL57-SEG échec global (journal-seul, sans effet sur le verdict) : {ex.GetType().Name} : {ex.Message}");
         }
         chronoSegVal57.Stop();
-        ctx.ExclureTempsJournalSeul(chronoSegVal57.ElapsedMilliseconds, "piège VAL-57 segmenté + témoin WrapPanel natif");
+        ctx.ExclureTempsJournalSeul(chronoSegVal57.ElapsedMilliseconds, "piège VAL-57 segmenté + témoins WrapPanel natif et forme pastille");
 
         // --- UIA SetValue : le Binding TwoWay survit ---
         var source = new SourceCombo();

@@ -6039,14 +6039,17 @@ public class ComboBoxCustom : Control
         // personne ne la lira — on marque seulement les
         // enfants invalides (ChildrenValid=false), la
         // prochaine lecture client reconstruit. Avec
-        // auditeur, chemin d'origine inchangé.
+        // auditeur et petit volume, chemin d'origine
+        // inchangé ; au-delà du seuil d'enfants exposés
+        // (lot 261), un seul ChildrenInvalidated remplace
+        // la marche (voir InvaliderSelonVolumeUIA du peer).
         AutomationPeer? peer = FrameworkElementAutomationPeer.FromElement(this);
         if (peer == null) return;
-        if (AutomationPeer.ListenerExists(AutomationEvents.StructureChanged)
-            || peer is not ComboBoxCustomAutomationPeer peerCombo)
-            peer.InvalidatePeer();
+        if (peer is ComboBoxCustomAutomationPeer peerCombo)
+            peerCombo.InvaliderSelonVolumeUIA(
+                AutomationPeer.ListenerExists(AutomationEvents.StructureChanged));
         else
-            peerCombo.MarquerEnfantsInvalidesSansMarche();
+            peer.InvalidatePeer();
     }
 
     // Enfants UIA périmés (UIA-13, run 97c6278) : tout
@@ -8963,8 +8966,41 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     // paie pas un reset par ajout).
     private bool _enfantsMaterialises;
 
+    // Seuil grand volume UIA (lot 261, SEC-39/VAL-08) :
+    // au-delà de 1 000 enfants exposés, InvalidatePeer()
+    // n'est plus posté sous auditeur réel — sa marche
+    // UpdateSubtree sonde chaque peer et lève ~3
+    // PropertyChanged/item vers le client, mesurée
+    // ~0,104 ms/item (50 000 items = 5 196 ms, 100 000 =
+    // ~10,7 s par marche, coût librairie propre ~1 %).
+    // À la place : ChildrenValid=false (lecture synchrone
+    // toujours fraîche) + UN seul StructureChanged/
+    // ChildrenInvalidated, le client relit à la demande
+    // (GetChildrenCore ~98 ms à 100 000). À 1 000 enfants
+    // ou moins, comportement d'origine exact (marche et
+    // événements par item) : le contrat petit volume ne
+    // change pas. 1 000 borne la marche résiduelle à
+    // ~104 ms, très sous les plafonds jugés.
+    private const int SeuilEnfantsMarcheUIA = 1000;
+
+    // Nombre d'enfants rendus par le dernier
+    // GetChildrenCore : la marche d'InvalidatePeer paie
+    // l'ancien arbre autant que le nouveau, donc un
+    // rétrécissement 100 000 -> 3 reste grand volume
+    // même si la source courante est petite (et
+    // inversement pour une croissance, via le compte
+    // courant dans VolumeEnfantsDepasseSeuilUIA).
+    private int _nombreEnfantsMaterialises;
+
     private static readonly System.Reflection.PropertyInfo? ProprieteEnfantsValides =
         typeof(AutomationPeer).GetProperty("ChildrenValid",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+    // GetRuntimeId est interne au cadre (même réflexion
+    // gardée que HelpersInternes.RechaufferAppariementUia,
+    // privé là-bas, donc équivalent local ici).
+    private static readonly System.Reflection.MethodInfo? MethodeGetRuntimeId =
+        typeof(AutomationPeer).GetMethod("GetRuntimeId",
             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
 
     // État du cache d'enfants natif : vrai si les enfants
@@ -8981,24 +9017,118 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         catch { return true; }
     }
 
+    // Marque les enfants invalides sans poster de marche ;
+    // vrai si le marquage a réussi (la prochaine lecture
+    // synchrone reconstruit, fraîche dans tous les cas).
+    private bool EssayerMarquerEnfantsInvalides()
+    {
+        try
+        {
+            if (ProprieteEnfantsValides?.CanWrite == true)
+            {
+                ProprieteEnfantsValides.SetValue(this, false);
+                return true;
+            }
+        }
+        catch { /* Propriété illisible : repli appelant. */ }
+        return false;
+    }
+
     // Invalidation paresseuse sans marche client (push
     // 259) : ChildrenValid=false seulement, aucun
     // InvalidatePeer posté. Repli InvalidatePeer si la
     // propriété est illisible/non inscriptible.
     internal void MarquerEnfantsInvalidesSansMarche()
     {
+        if (EssayerMarquerEnfantsInvalides()) return;
+        try { InvalidatePeer(); }
+        catch { /* Au mieux : la prochaine lecture relit. */ }
+    }
+
+    // Le volume d'enfants dépasse-t-il le seuil de marche
+    // (lot 261) ? Max(dernier compte matérialisé, borne
+    // supérieure courante) : NombreItemsUIA est O(1) et
+    // majore les visibles — compter les visibles exacts
+    // reconstruirait la carte des indices (O(n), filtre
+    // par item) à chaque mutation, et serait faux dans
+    // ApplyFilter/ClearFilter, qui invalident avant de
+    // poser le nouveau filtre. Conséquence assumée : une
+    // source énorme filtrée à quelques visibles prend le
+    // chemin grand volume (un ChildrenInvalidated au
+    // lieu du diff par item). Lecture illisible : faux,
+    // chemin d'origine.
+    private bool VolumeEnfantsDepasseSeuilUIA()
+    {
         try
         {
-            if (ProprieteEnfantsValides?.CanWrite == true)
-                ProprieteEnfantsValides.SetValue(this, false);
-            else
-                InvalidatePeer();
+            int exposes = Controle.NombreItemsUIA + (Controle.IsEditable ? 1 : 0);
+            return Math.Max(_nombreEnfantsMaterialises, exposes) > SeuilEnfantsMarcheUIA;
+        }
+        catch { return false; }
+    }
+
+    // UN seul événement StructureChanged/ChildrenInvalidated
+    // (lot 261, patron HelpersInternes
+    // RaiseStructureChangedEvent) : invite le client à
+    // relire les enfants à la demande au lieu de la
+    // tempête d'événements par item de la marche
+    // UpdateSubtree. ChildrenValid=false est déjà posé
+    // par l'appelant : une relecture synchrone dans le
+    // handler client voit l'arbre frais. Sans auditeur,
+    // rien à lever. Fournisseur introuvable (peer jamais
+    // connecté à l'arbre) : aucun client ne détient
+    // l'élément, il lira l'état courant en naviguant.
+    // Jamais de levée vers l'appelant.
+    private void LeverEnfantsInvalidesUIA()
+    {
+        try
+        {
+            if (!AutomationPeer.ListenerExists(AutomationEvents.StructureChanged)) return;
+            IRawElementProviderSimple? fournisseur = ProviderFromPeer(this);
+            if (fournisseur == null) return;
+            int[]? runtimeId = MethodeGetRuntimeId?.Invoke(this, null) as int[];
+            AutomationInteropProvider.RaiseStructureChangedEvent(
+                fournisseur,
+                new StructureChangedEventArgs(
+                    StructureChangeType.ChildrenInvalidated,
+                    runtimeId ?? Array.Empty<int>()));
         }
         catch
         {
-            try { InvalidatePeer(); }
-            catch { /* Au mieux : la prochaine lecture relit. */ }
+            // Notification au mieux : ChildrenValid=false
+            // garantit déjà la fraîcheur à la relecture.
         }
+    }
+
+    // Invalidation grand volume : marquage + un seul
+    // ChildrenInvalidated. Marquage impossible (propriété
+    // interne illisible, autre version WPF) : repli
+    // InvalidatePeer d'origine — la fraîcheur prime sur
+    // le coût de la marche.
+    private void InvaliderEnfantsGrandVolumeUIA()
+    {
+        if (EssayerMarquerEnfantsInvalides())
+            LeverEnfantsInvalidesUIA();
+        else
+            InvalidatePeer();
+    }
+
+    // Point d'entrée d'InvaliderPeerUIA du contrôle
+    // (ouverture/fermeture, IsEditable, template) :
+    // sans auditeur, marquage paresseux (push 259) ;
+    // avec auditeur, marche d'origine à petit volume,
+    // ChildrenInvalidated unique au-delà du seuil.
+    internal void InvaliderSelonVolumeUIA(bool auditeurStructure)
+    {
+        if (!auditeurStructure)
+        {
+            MarquerEnfantsInvalidesSansMarche();
+            return;
+        }
+        if (VolumeEnfantsDepasseSeuilUIA())
+            InvaliderEnfantsGrandVolumeUIA();
+        else
+            InvalidatePeer();
     }
 
     internal void ReinitialiserEnfantsSiMaterialises()
@@ -9019,10 +9149,21 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
             // coûterait un diff O(n) par ajout pendant un
             // chargement en masse client attaché ; le marquage
             // coalesce les mutations entre deux lectures.
+            // Au-delà du seuil d'enfants exposés (lot 261),
+            // la marche est remplacée par un seul
+            // ChildrenInvalidated (LeverEnfantsInvalidesUIA,
+            // sans effet sans auditeur) : SEC-39 payait 4
+            // marches de ~10,7 s à 100 000 items sous
+            // auditeur réel. La coalescence ci-dessus borne
+            // aussi les ChildrenInvalidated : un par
+            // intervalle entre deux lectures client.
             if (ProprieteEnfantsValides?.CanWrite == true)
             {
                 ProprieteEnfantsValides.SetValue(this, false);
-                InvalidatePeer();
+                if (VolumeEnfantsDepasseSeuilUIA())
+                    LeverEnfantsInvalidesUIA();
+                else
+                    InvalidatePeer();
             }
             else
             {
@@ -9078,6 +9219,7 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         _peersItemsNuls.Clear();
         _peersHorsPlage.Clear();
         _versionPeersItems = -1;
+        _nombreEnfantsMaterialises = 0;
         if (_enfantsMaterialises)
         {
             try { ProprieteEnfantsValides?.SetValue(this, false); }
@@ -9402,6 +9544,7 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         // enfants (les items virtuels portent déjà la navigation,
         // précédent ComboBoxAutomationPeer).
         _enfantsMaterialises = true;
+        _nombreEnfantsMaterialises = enfants.Count;
         if (Controle.PartieBoutonChampUIA is UIElement boutonChamp)
         {
             try

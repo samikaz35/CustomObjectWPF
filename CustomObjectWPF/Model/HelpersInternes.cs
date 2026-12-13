@@ -3535,9 +3535,14 @@ internal static class UiaHelper
     /// d'origine gardé, nouveau le plus récent, net nul
     /// abandonné au tick — mécanisme déjà éprouvé par
     /// l'ancien repli porte fermée). Au tick, ReleverUia
-    /// assure la connexion, lève une fois, puis
-    /// InvaliderSiSondeeUia (sondage Name/ItemStatus).
-    /// Aucune levée synchrone ne subsiste sur ce chemin ;
+    /// assure la connexion et lève une fois par entrée
+    /// (exception isolée par entrée ; connexion impossible
+    /// avec auditeur présent : re-planification bornée à
+    /// 3 tentatives, lot 261). Aucun sondage InvalidatePeer
+    /// après levée (retiré au lot 261 : jamais vu rattraper
+    /// aux journaux local/CI, il doublait la file du cœur
+    /// natif et l'annonce Name/ItemStatus). Aucune levée
+    /// synchrone ne subsiste sur ce chemin ;
     /// PlanifierReleveeManuelleUia et
     /// RechaufferAppariementUia sont conservés sans
     /// appelant (adjuvants porte 3 retirés du chemin,
@@ -3619,19 +3624,6 @@ internal static class UiaHelper
         {
             // Notification au mieux.
         }
-    }
-
-    // InvalidatePeer seulement pour les propriétés que le
-    // sondage UpdateSubtree relit (ItemStatus/Name, sources
-    // WPF) : invalider sur Value/RangeValue/IsReadOnly
-    // n'ajouterait qu'un sondage IsEnabled/IsOffscreen sans
-    // rattrapage de la propriété levée.
-    private static void InvaliderSiSondeeUia(AutomationPeer peer, AutomationProperty propriete)
-    {
-        if (propriete != AutomationElementIdentifiers.NameProperty
-            && propriete != AutomationElementIdentifiers.ItemStatusProperty) return;
-        try { peer.InvalidatePeer(); }
-        catch { /* Sondage au mieux. */ }
     }
 
     private static readonly System.Reflection.MethodInfo? MethodeProviderFromPeerUia =
@@ -3746,6 +3738,13 @@ internal static class UiaHelper
         internal readonly HashSet<AutomationEvents> Evenements = new();
         internal (AutomationNotificationKind Genre, AutomationNotificationProcessing Traitement, string Texte, string Activite)? Notification;
         internal bool Planifie;
+        // Re-planifications consécutives pour connexion
+        // impossible avec auditeur présent (lot 261) :
+        // borné à 3 par ReplanifierEchecsConnexionUia,
+        // remis à 0 après une levée réussie ou après
+        // abandon au plafond (l'épisode suivant repart
+        // avec son budget entier).
+        internal int TentativesConnexion;
     }
 
     private static readonly ConditionalWeakTable<AutomationPeer, ReleveesEnAttenteUia> ReleveesUia = new();
@@ -3872,10 +3871,18 @@ internal static class UiaHelper
         catch { attente.Planifie = false; /* Dispatcher en arrêt : re-levée abandonnée. */ }
     }
 
-    // Tick de re-levée : une seule tentative par entrée.
-    // Porte toujours fermée ou connexion toujours
-    // impossible : abandon — le client qui s'abonnera plus
-    // tard lira l'état courant à sa première lecture.
+    // Tick de re-levée. Sans auditeur : abandon — le
+    // client qui s'abonnera plus tard lira l'état courant
+    // à sa première lecture. Auditeur présent mais
+    // connexion impossible au tick (reparentage
+    // transitoire) : entrées re-planifiées, borné à 3
+    // tentatives par peer (lot 261 — avant, perte
+    // silencieuse dès la première tentative). Exception
+    // isolée par entrée : une valeur hostile (Equals ou
+    // levée qui jette) ne tue plus les entrées suivantes
+    // du même tick. Tick toujours Background, aucun
+    // événement ajouté : seuls des ticks supplémentaires
+    // bornés partent, et seulement sur échec de connexion.
     private static void ReleverUia(AutomationPeer peer)
     {
         if (!ReleveesUia.TryGetValue(peer, out ReleveesEnAttenteUia? attente) || attente == null) return;
@@ -3895,6 +3902,13 @@ internal static class UiaHelper
             attente.Notification = null;
             attente.Planifie = false;
         }
+        var proprietesEchecConnexion =
+            new List<KeyValuePair<AutomationProperty, (object? Ancien, object? Nouveau)>>();
+        var manuellesEchecConnexion =
+            new List<KeyValuePair<AutomationProperty, (object? Ancien, object? Nouveau)>>();
+        var evenementsEchecConnexion = new List<AutomationEvents>();
+        (AutomationNotificationKind Genre, AutomationNotificationProcessing Traitement, string Texte, string Activite)? notificationEchecConnexion = null;
+        bool leveeReussie = false;
         try
         {
             bool connecte = false;
@@ -3906,37 +3920,139 @@ internal static class UiaHelper
             }
             foreach (KeyValuePair<AutomationProperty, (object? Ancien, object? Nouveau)> entree in proprietes)
             {
-                if (Equals(entree.Value.Ancien, entree.Value.Nouveau)) continue;
-                if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) continue;
-                if (!Connecte()) continue;
-                peer.RaisePropertyChangedEvent(entree.Key, entree.Value.Ancien, entree.Value.Nouveau);
-                InvaliderSiSondeeUia(peer, entree.Key);
+                try
+                {
+                    if (Equals(entree.Value.Ancien, entree.Value.Nouveau)) continue;
+                    if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) continue;
+                    if (!Connecte()) { proprietesEchecConnexion.Add(entree); continue; }
+                    peer.RaisePropertyChangedEvent(entree.Key, entree.Value.Ancien, entree.Value.Nouveau);
+                    leveeReussie = true;
+                }
+                catch { /* Entrée au mieux : les suivantes partent quand même. */ }
             }
             foreach (KeyValuePair<AutomationProperty, (object? Ancien, object? Nouveau)> entree in releveesManuelles)
             {
-                if (Equals(entree.Value.Ancien, entree.Value.Nouveau)) continue;
-                if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) continue;
-                if (!Connecte()) continue;
-                peer.RaisePropertyChangedEvent(entree.Key, entree.Value.Ancien, entree.Value.Nouveau);
+                try
+                {
+                    if (Equals(entree.Value.Ancien, entree.Value.Nouveau)) continue;
+                    if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) continue;
+                    if (!Connecte()) { manuellesEchecConnexion.Add(entree); continue; }
+                    peer.RaisePropertyChangedEvent(entree.Key, entree.Value.Ancien, entree.Value.Nouveau);
+                    leveeReussie = true;
+                }
+                catch { /* Entrée au mieux : les suivantes partent quand même. */ }
             }
             foreach (AutomationEvents evenement in evenements)
             {
-                if (!AutomationPeer.ListenerExists(evenement)) continue;
-                if (!Connecte()) continue;
-                peer.RaiseAutomationEvent(evenement);
+                try
+                {
+                    if (!AutomationPeer.ListenerExists(evenement)) continue;
+                    if (!Connecte()) { evenementsEchecConnexion.Add(evenement); continue; }
+                    peer.RaiseAutomationEvent(evenement);
+                    leveeReussie = true;
+                }
+                catch { /* Entrée au mieux : les suivantes partent quand même. */ }
             }
-            if (notification != null
-                && AutomationPeer.ListenerExists(AutomationEvents.Notification)
-                && Connecte())
+            if (notification != null)
             {
-                peer.RaiseNotificationEvent(notification.Value.Genre,
-                    notification.Value.Traitement, notification.Value.Texte, notification.Value.Activite);
+                try
+                {
+                    if (AutomationPeer.ListenerExists(AutomationEvents.Notification))
+                    {
+                        if (!Connecte())
+                        {
+                            notificationEchecConnexion = notification;
+                        }
+                        else
+                        {
+                            peer.RaiseNotificationEvent(notification.Value.Genre,
+                                notification.Value.Traitement, notification.Value.Texte, notification.Value.Activite);
+                            leveeReussie = true;
+                        }
+                    }
+                }
+                catch { /* Notification au mieux. */ }
             }
         }
         catch
         {
             // Re-levée au mieux : aucune exception vers le
             // Dispatcher pour une notification.
+        }
+        ReplanifierEchecsConnexionUia(peer, attente,
+            proprietesEchecConnexion, manuellesEchecConnexion,
+            evenementsEchecConnexion, notificationEchecConnexion,
+            leveeReussie);
+    }
+
+    // Re-planification bornée des entrées dont un auditeur
+    // attendait la levée mais dont la connexion a échoué
+    // au tick (lot 261). Fusion comme PlanifierReleveeUia
+    // (ancien d'origine, nouveau le plus récent) : une
+    // entrée plus récente arrivée pendant le tick garde
+    // son Nouveau, l'ancien d'origine de l'entrée en échec
+    // est conservé ; une notification plus récente en
+    // attente n'est jamais écrasée par l'ancienne. Au
+    // plafond (3), abandon et compteur remis à 0 : un peer
+    // jamais connectable n'entretient pas le Dispatcher
+    // (au plus 3 ticks Background supplémentaires par
+    // épisode, aucune racine ajoutée — l'entrée vit dans
+    // la ConditionalWeakTable existante). Levée réussie :
+    // compteur remis à 0, l'épisode suivant repart entier.
+    private static void ReplanifierEchecsConnexionUia(
+        AutomationPeer peer, ReleveesEnAttenteUia attente,
+        List<KeyValuePair<AutomationProperty, (object? Ancien, object? Nouveau)>> proprietes,
+        List<KeyValuePair<AutomationProperty, (object? Ancien, object? Nouveau)>> releveesManuelles,
+        List<AutomationEvents> evenements,
+        (AutomationNotificationKind Genre, AutomationNotificationProcessing Traitement, string Texte, string Activite)? notification,
+        bool leveeReussie)
+    {
+        try
+        {
+            lock (attente)
+            {
+                if (leveeReussie) attente.TentativesConnexion = 0;
+                if (proprietes.Count == 0 && releveesManuelles.Count == 0
+                    && evenements.Count == 0 && notification == null)
+                {
+                    // Tick sans échec de connexion (levée
+                    // réussie, auditeur parti, net nul) :
+                    // épisode clos, budget entier pour le
+                    // suivant.
+                    attente.TentativesConnexion = 0;
+                    return;
+                }
+                if (attente.TentativesConnexion >= 3)
+                {
+                    attente.TentativesConnexion = 0;
+                    return;
+                }
+                attente.TentativesConnexion++;
+                foreach (KeyValuePair<AutomationProperty, (object? Ancien, object? Nouveau)> entree in proprietes)
+                {
+                    if (attente.Proprietes.TryGetValue(entree.Key, out (object? Ancien, object? Nouveau) existante))
+                        attente.Proprietes[entree.Key] = (entree.Value.Ancien, existante.Nouveau);
+                    else
+                        attente.Proprietes[entree.Key] = entree.Value;
+                }
+                foreach (KeyValuePair<AutomationProperty, (object? Ancien, object? Nouveau)> entree in releveesManuelles)
+                {
+                    if (attente.ReleveesManuelles.TryGetValue(entree.Key, out (object? Ancien, object? Nouveau) existante))
+                        attente.ReleveesManuelles[entree.Key] = (entree.Value.Ancien, existante.Nouveau);
+                    else
+                        attente.ReleveesManuelles[entree.Key] = entree.Value;
+                }
+                foreach (AutomationEvents evenement in evenements)
+                    attente.Evenements.Add(evenement);
+                if (notification != null && attente.Notification == null)
+                    attente.Notification = notification;
+                PlanifierTickReleveeUia(peer, attente);
+            }
+        }
+        catch
+        {
+            // Re-planification au mieux : aucune exception
+            // vers le Dispatcher pour une notification.
         }
     }
 

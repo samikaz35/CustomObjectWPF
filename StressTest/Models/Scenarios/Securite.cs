@@ -2559,6 +2559,13 @@ public sealed class Sec39CollagePlainEtMaterialisation : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Compteurs PASSES SEC-39 (lot 261) : état déclaré
+        // avant le try pour garantir le débranchement des
+        // handlers UIA en finally, même si une assertion
+        // des segments jugés lève entre deux pompes.
+        System.Windows.Automation.AutomationElement? passesElementSec39 = null;
+        System.Windows.Automation.StructureChangedEventHandler? passesSurStructureSec39 = null;
+        System.Windows.Automation.AutomationPropertyChangedEventHandler? passesSurProprieteSec39 = null;
         var sauvegarde = SecEAide.SauvegarderPressePapiers();
         try
         {
@@ -2613,10 +2620,208 @@ public sealed class Sec39CollagePlainEtMaterialisation : ScenarioBase
             await ctx.PomperAsync();
             ctx.VerifierEgal("DEBUT-OK", tb.Text, "TextBoxCustom : collage légitime accepté");
 
+            // Compteurs PASSES SEC-39 (lot 261, journal-seul,
+            // rapport sec39 §5 piège) : StructureChanged par
+            // type + PropertyChanged par propriété autour des
+            // 4 mutations+pompes jugées (source énorme,
+            // SelectedIndex 99999, source infinie,
+            // SelectedIndex 0), + deltas des compteurs diag
+            // librairie par réflexion (patron ScenarioBase
+            // L4B-04, lecture seule). But : prouver au
+            // prochain run local si les marches UpdateSubtree
+            // ont disparu après le levier A du lot
+            // (notification ChildrenInvalidated unique au
+            // lieu d'InvalidatePeer). Porte auditeur
+            // préexistant (patron PERF-02) : les handlers UIA
+            // ne sont branchés que si un auditeur réel écoute
+            // déjà — en CI sans auditeur, aucun handler n'est
+            // ajouté et le chemin jugé est inchangé (comptes
+            // n/a, deltas diag quand même journalisés).
+            // Résolution de l'élément par descente fenêtre
+            // élaguée bornée 15 s (jamais d'énumération des
+            // peers items du combo jugé) ; temps de
+            // branchement exclu ; incréments O(1) dans les
+            // handlers. Aucune assertion, aucun plafond, les
+            // opérations jugées sont inchangées.
+            ctx.Journal("PASSES-SEC39 seuils pré-enregistrés : par mutation+pompe, PropertyChanged (Name/IsEnabled/IsOffscreen) <= 1000 et segment mutation+pompes < 1000 ms => marches disparues (levier A prouvé sur ce segment) ; PropertyChanged >= 100000 => marche UpdateSubtree subsistante (~300000 attendus avant levier A à 100000 items) ; entre les deux => partiel (lire quel segment : source vs sélection) ; ChildrenInvalidated >= 1 par mutation source attendu avec le levier A ; delta DiagMarchesGetChildrenUIA = 0 => aucune relecture GetChildrenCore pendant la pompe, >= 1 avec enfants +100000 => relecture client après invalidation (coût déplacé, lire avec la durée du segment) ; compteurs inactifs sans auditeur préexistant (CI : NON JUGÉ par construction).");
+            long[] passesStructureParTypeSec39 = new long[6];
+            long passesPropNomSec39 = 0, passesPropActiveSec39 = 0, passesPropHorsEcranSec39 = 0, passesPropAutreSec39 = 0;
+            bool passesActifsSec39 = false;
+            (long Marches, long Enfants) LireDiagPassesSec39()
+            {
+                try
+                {
+                    var typeCombo = typeof(ComboBoxCustom);
+                    long Lire(string nom) => typeCombo.GetField(nom,
+                        System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+                        ?.GetValue(null) is long v ? v : -1;
+                    return (Lire("DiagMarchesGetChildrenUIA"), Lire("DiagEnfantsMaterialisesUIA"));
+                }
+                catch { return (-1, -1); }
+            }
+            (long[] Structure, long Nom, long Active, long HorsEcran, long Autre, long Marches, long Enfants) InstantanePassesSec39()
+            {
+                var structure = new long[passesStructureParTypeSec39.Length];
+                for (int i = 0; i < structure.Length; i++)
+                    structure[i] = System.Threading.Interlocked.Read(ref passesStructureParTypeSec39[i]);
+                (long marches, long enfants) = LireDiagPassesSec39();
+                return (structure,
+                    System.Threading.Interlocked.Read(ref passesPropNomSec39),
+                    System.Threading.Interlocked.Read(ref passesPropActiveSec39),
+                    System.Threading.Interlocked.Read(ref passesPropHorsEcranSec39),
+                    System.Threading.Interlocked.Read(ref passesPropAutreSec39),
+                    marches, enfants);
+            }
+            void JournaliserPassesSec39(string segment, long segmentMs,
+                (long[] Structure, long Nom, long Active, long HorsEcran, long Autre, long Marches, long Enfants) avant)
+            {
+                var apres = InstantanePassesSec39();
+                long DeltaStructure(System.Windows.Automation.StructureChangeType type)
+                    => apres.Structure[(int)type] - avant.Structure[(int)type];
+                string structure = passesActifsSec39
+                    ? $"ChildAdded={DeltaStructure(System.Windows.Automation.StructureChangeType.ChildAdded)}, ChildRemoved={DeltaStructure(System.Windows.Automation.StructureChangeType.ChildRemoved)}, ChildrenInvalidated={DeltaStructure(System.Windows.Automation.StructureChangeType.ChildrenInvalidated)}, ChildrenBulkAdded={DeltaStructure(System.Windows.Automation.StructureChangeType.ChildrenBulkAdded)}, ChildrenBulkRemoved={DeltaStructure(System.Windows.Automation.StructureChangeType.ChildrenBulkRemoved)}, ChildReordered={DeltaStructure(System.Windows.Automation.StructureChangeType.ChildrenReordered)}"
+                    : "n/a (compteur inactif)";
+                long deltaNom = apres.Nom - avant.Nom, deltaActive = apres.Active - avant.Active;
+                long deltaHorsEcran = apres.HorsEcran - avant.HorsEcran, deltaAutre = apres.Autre - avant.Autre;
+                string propriete = passesActifsSec39
+                    ? $"Name={deltaNom}, IsEnabled={deltaActive}, IsOffscreen={deltaHorsEcran}, autre={deltaAutre}, total={deltaNom + deltaActive + deltaHorsEcran + deltaAutre}"
+                    : "n/a (compteur inactif)";
+                string diag = avant.Marches >= 0 && apres.Marches >= 0
+                    ? $"DiagMarchesGetChildrenUIA +{apres.Marches - avant.Marches}, DiagEnfantsMaterialisesUIA +{apres.Enfants - avant.Enfants}"
+                    : "compteurs diag illisibles (-1)";
+                ctx.Journal($"PASSES-SEC39 [{segment}] segment mutation+pompes={segmentMs} ms ; StructureChanged : {structure} ; PropertyChanged : {propriete} ; {diag}");
+            }
+            passesSurStructureSec39 = (_, e) =>
+            {
+                try
+                {
+                    int type = (int)e.StructureChangeType;
+                    if (type >= 0 && type < passesStructureParTypeSec39.Length)
+                        System.Threading.Interlocked.Increment(ref passesStructureParTypeSec39[type]);
+                }
+                catch { }
+            };
+            passesSurProprieteSec39 = (_, e) =>
+            {
+                try
+                {
+                    if (e.Property == System.Windows.Automation.AutomationElement.NameProperty)
+                        System.Threading.Interlocked.Increment(ref passesPropNomSec39);
+                    else if (e.Property == System.Windows.Automation.AutomationElement.IsEnabledProperty)
+                        System.Threading.Interlocked.Increment(ref passesPropActiveSec39);
+                    else if (e.Property == System.Windows.Automation.AutomationElement.IsOffscreenProperty)
+                        System.Threading.Interlocked.Increment(ref passesPropHorsEcranSec39);
+                    else
+                        System.Threading.Interlocked.Increment(ref passesPropAutreSec39);
+                }
+                catch { }
+            };
+            System.Windows.Automation.AutomationElement? ResoudreElementPassesSec39(string automationId)
+            {
+                var swResolution = Stopwatch.StartNew();
+                int visites = 0;
+                try
+                {
+                    var fenetreResolution = Window.GetWindow(ctx.Zone);
+                    if (fenetreResolution == null)
+                    {
+                        ctx.Journal("PASSES-SEC39 résolution : fenêtre introuvable — sonde n/a, verdict inchangé");
+                        return null;
+                    }
+                    var handleResolution = new System.Windows.Interop.WindowInteropHelper(fenetreResolution).Handle;
+                    if (handleResolution == IntPtr.Zero)
+                    {
+                        ctx.Journal("PASSES-SEC39 résolution : handle fenêtre nul — sonde n/a, verdict inchangé");
+                        return null;
+                    }
+                    var racineResolution = System.Windows.Automation.AutomationElement.FromHandle(handleResolution);
+                    var marcheurResolution = System.Windows.Automation.TreeWalker.RawViewWalker;
+                    var pileResolution = new System.Collections.Generic.Stack<System.Windows.Automation.AutomationElement>();
+                    pileResolution.Push(racineResolution);
+                    while (pileResolution.Count > 0)
+                    {
+                        if (ctx.Annulation.IsCancellationRequested)
+                        {
+                            ctx.Journal("PASSES-SEC39 résolution : annulation demandée — sonde n/a, verdict inchangé");
+                            return null;
+                        }
+                        if (swResolution.ElapsedMilliseconds > 15000)
+                        {
+                            ctx.Journal($"PASSES-SEC39 résolution : plafond 15000 ms atteint après {visites} nœuds — sonde n/a, verdict inchangé");
+                            return null;
+                        }
+                        var noeudResolution = pileResolution.Pop();
+                        visites++;
+                        if (visites % 50 == 0) ctx.Progression($"PASSES-SEC39 résolution : {visites} nœuds visités");
+                        string? idNoeud = null;
+                        try { idNoeud = noeudResolution.GetCurrentPropertyValue(System.Windows.Automation.AutomationElement.AutomationIdProperty) as string; } catch { }
+                        if (idNoeud == automationId)
+                        {
+                            ctx.Journal($"PASSES-SEC39 résolution : élément {automationId} résolu par descente fenêtre élaguée en {swResolution.ElapsedMilliseconds} ms ({visites} nœuds, sans énumération des peers items)");
+                            return noeudResolution;
+                        }
+                        bool descendreResolution = true;
+                        try
+                        {
+                            var typeNoeud = noeudResolution.GetCurrentPropertyValue(System.Windows.Automation.AutomationElement.ControlTypeProperty) as System.Windows.Automation.ControlType;
+                            if (typeNoeud == System.Windows.Automation.ControlType.ComboBox || typeNoeud == System.Windows.Automation.ControlType.List || typeNoeud == System.Windows.Automation.ControlType.DataGrid || typeNoeud == System.Windows.Automation.ControlType.Tree)
+                                descendreResolution = false;
+                        }
+                        catch { }
+                        if (!descendreResolution) continue;
+                        var enfantsResolution = new System.Collections.Generic.List<System.Windows.Automation.AutomationElement>();
+                        var enfantResolution = marcheurResolution.GetFirstChild(noeudResolution);
+                        while (enfantResolution != null && enfantsResolution.Count < 5000)
+                        {
+                            enfantsResolution.Add(enfantResolution);
+                            enfantResolution = marcheurResolution.GetNextSibling(enfantResolution);
+                        }
+                        for (int i = enfantsResolution.Count - 1; i >= 0; i--) pileResolution.Push(enfantsResolution[i]);
+                    }
+                    ctx.Journal($"PASSES-SEC39 résolution : élément {automationId} introuvable après {visites} nœuds en {swResolution.ElapsedMilliseconds} ms — sonde n/a, verdict inchangé");
+                    return null;
+                }
+                catch (Exception ex)
+                {
+                    ctx.Journal($"PASSES-SEC39 résolution : échec d'instrument ({ex.GetType().Name} : {ex.Message}) — sonde n/a, verdict inchangé");
+                    return null;
+                }
+            }
+            var chronoBranchementPassesSec39 = Stopwatch.StartNew();
+            try
+            {
+                bool auditeurStructurePreexistant = System.Windows.Automation.Peers.AutomationPeer.ListenerExists(System.Windows.Automation.Peers.AutomationEvents.StructureChanged);
+                bool auditeurProprietePreexistant = System.Windows.Automation.Peers.AutomationPeer.ListenerExists(System.Windows.Automation.Peers.AutomationEvents.PropertyChanged);
+                if (auditeurStructurePreexistant && auditeurProprietePreexistant)
+                {
+                    System.Windows.Automation.AutomationProperties.SetAutomationId(combo, "SEC39-JUGE");
+                    passesElementSec39 = ResoudreElementPassesSec39("SEC39-JUGE");
+                    if (passesElementSec39 != null)
+                    {
+                        System.Windows.Automation.Automation.AddStructureChangedEventHandler(passesElementSec39, System.Windows.Automation.TreeScope.Subtree, passesSurStructureSec39);
+                        System.Windows.Automation.Automation.AddAutomationPropertyChangedEventHandler(passesElementSec39, System.Windows.Automation.TreeScope.Subtree, passesSurProprieteSec39,
+                            System.Windows.Automation.AutomationElement.NameProperty,
+                            System.Windows.Automation.AutomationElement.IsEnabledProperty,
+                            System.Windows.Automation.AutomationElement.IsOffscreenProperty);
+                        passesActifsSec39 = true;
+                    }
+                }
+                ctx.Journal($"PASSES-SEC39 compteur démarré : auditeurs préexistants structure={auditeurStructurePreexistant} propriété={auditeurProprietePreexistant}, comptage événements={(passesActifsSec39 ? "actif" : "inactif (porte fermée ou élément non résolu : aucun auditeur ajouté, chemin jugé inchangé)")}");
+            }
+            catch (Exception ex)
+            {
+                passesActifsSec39 = false;
+                ctx.Journal($"PASSES-SEC39 compteur : échec de démarrage ({ex.GetType().Name} : {ex.Message}) — comptage n/a, verdict inchangé");
+            }
+            chronoBranchementPassesSec39.Stop();
+            ctx.ExclureTempsJournalSeul(chronoBranchementPassesSec39.ElapsedMilliseconds, "PASSES-SEC39 branchement compteur");
+
             // (b) Sources hostiles : matérialisation bornée, pas de gel.
             ctx.Etape("Source IList Count=int.MaxValue");
             ctx.Journal($"SEC-39 : IsDropDownOpen={combo.IsDropDownOpen} avant pose source énorme (focus champ d'édition).");
             JournaliserEtatListeSec(ctx, combo, "avant pose source énorme");
+            var avantPassesSourceEnorme = InstantanePassesSec39();
+            var chronoPassesSourceEnorme = Stopwatch.StartNew();
             long msEnorme = ctx.Chronometrer("ComboBox source IList Count=int.MaxValue",
                 () => combo.ItemsSource = new ListeEnorme());
             ctx.Journal($"SEC-39 : pose source énorme terminée, IsDropDownOpen={combo.IsDropDownOpen}.");
@@ -2637,22 +2842,46 @@ public sealed class Sec39CollagePlainEtMaterialisation : ScenarioBase
             JournaliserEtatListeSec(ctx, combo, "après pompe Render");
             await ctx.PomperAvecCompteursF50000Async("Pompe après source énorme");
             JournaliserEtatListeSec(ctx, combo, "après pompe Background");
+            chronoPassesSourceEnorme.Stop();
+            JournaliserPassesSec39("source énorme", chronoPassesSourceEnorme.ElapsedMilliseconds, avantPassesSourceEnorme);
             ctx.Verifier(msEnorme < 10000, $"Source énorme : matérialisation trop lente ({msEnorme} ms), plafond absent ?");
             ctx.Etape("SelectedIndex = 99999 (dernier borné)");
+            var avantPassesSelection99999 = InstantanePassesSec39();
+            var chronoPassesSelection99999 = Stopwatch.StartNew();
             combo.SelectedIndex = 99999;
             await ctx.PomperAvecCompteursF50000Async("Pompe après SelectedIndex 99999");
+            chronoPassesSelection99999.Stop();
+            JournaliserPassesSec39("SelectedIndex 99999", chronoPassesSelection99999.ElapsedMilliseconds, avantPassesSelection99999);
             ctx.CompterConteneursF50000(combo, "SEC-39 après SelectedIndex 99999");
             ctx.VerifierEgal("item-99999", combo.SelectedItem as string,
                 "Source énorme : sélection cohérente au dernier item borné");
 
             ctx.Etape("Source énumérateur infini");
+            var avantPassesSourceInfinie = InstantanePassesSec39();
+            var chronoPassesSourceInfinie = Stopwatch.StartNew();
             long msInfinie = ctx.Chronometrer("ComboBox source énumérateur infini",
                 () => combo.ItemsSource = new SourceInfinie());
             await ctx.PomperSurveilleAsync("Pompe après source infinie");
+            chronoPassesSourceInfinie.Stop();
+            JournaliserPassesSec39("source infinie", chronoPassesSourceInfinie.ElapsedMilliseconds, avantPassesSourceInfinie);
             ctx.Verifier(msInfinie < 10000, $"Source infinie : matérialisation trop lente ({msInfinie} ms), plafond absent ?");
             ctx.Etape("SelectedIndex = 0 (source infinie)");
+            var avantPassesSelection0 = InstantanePassesSec39();
+            var chronoPassesSelection0 = Stopwatch.StartNew();
             combo.SelectedIndex = 0;
             await ctx.PomperSurveilleAsync("Pompe après SelectedIndex 0");
+            chronoPassesSelection0.Stop();
+            JournaliserPassesSec39("SelectedIndex 0", chronoPassesSelection0.ElapsedMilliseconds, avantPassesSelection0);
+            try
+            {
+                if (passesElementSec39 != null && passesSurStructureSec39 != null)
+                    System.Windows.Automation.Automation.RemoveStructureChangedEventHandler(passesElementSec39, passesSurStructureSec39);
+                if (passesElementSec39 != null && passesSurProprieteSec39 != null)
+                    System.Windows.Automation.Automation.RemoveAutomationPropertyChangedEventHandler(passesElementSec39, passesSurProprieteSec39);
+            }
+            catch { }
+            passesElementSec39 = null;
+            if (passesActifsSec39) ctx.Journal("PASSES-SEC39 compteur débranché après les 4 segments.");
             ctx.VerifierEgal("infini-0", combo.SelectedItem as string,
                 "Source infinie : premier item sélectionnable après bornage");
             ctx.Journal($"Matérialisation bornée : énorme {msEnorme} ms, infinie {msInfinie} ms.");
@@ -2660,6 +2889,18 @@ public sealed class Sec39CollagePlainEtMaterialisation : ScenarioBase
         }
         finally
         {
+            try
+            {
+                if (passesElementSec39 != null && passesSurStructureSec39 != null)
+                    System.Windows.Automation.Automation.RemoveStructureChangedEventHandler(passesElementSec39, passesSurStructureSec39);
+            }
+            catch { }
+            try
+            {
+                if (passesElementSec39 != null && passesSurProprieteSec39 != null)
+                    System.Windows.Automation.Automation.RemoveAutomationPropertyChangedEventHandler(passesElementSec39, passesSurProprieteSec39);
+            }
+            catch { }
             SecEAide.RestaurerPressePapiers(sauvegarde);
         }
     }
