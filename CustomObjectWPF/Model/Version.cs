@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.1.68
+// VERSION : 0.1.69
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -962,6 +962,25 @@
 //        documentation seulement, aucun fichier librairie
 //        hors Version.cs, aucune assertion/plafond/API
 //        touché, exposition inchangée.
+//   v0.1.69 — Lot 267 (push 267), partiel local Samuel
+//        2026-12-13 21 h 40 (34/40, Lent 5, Anomalie 1) :
+//        UIA-13/14 abonnements PropertyChanged jugés en
+//        thread de fond awaité (attente réelle comptée
+//        dans la jugée, aucune exclusion des quanta,
+//        assertions/plafonds inchangés ; quanta sync
+//        7 993/7 980 ms, fond mesuré 78+31 ms au
+//        discriminant v1) + discriminant v2 journal-seul
+//        fenêtres fraîches sync d'abord (lectures pré-
+//        enregistrées) ; nettoyage pièges journal-seul
+//        prouvés MAX-04 (témoin natif ratio 2,05 4e
+//        confirmation + bascule après échec, ~112,7 s
+//        mural) et UIA-13 (témoin natif A2 + POMPE1,
+//        ~29,8 s mural, ISENABLED conservé chrono
+//        propre), jugées/verdicts/plafonds inchangés.
+//        Aucun fichier librairie hors Version.cs, aucune
+//        exclusion UIA-13/14, aucun changement de contrat
+//        d'exposition, aucun connu non bloquant appliqué :
+//        décisions Samuel présentées chiffres à l'appui.
 //   v0.1.68 — Lot 266 (push 266), partiel local Samuel
 //        2026-12-13 20 h 27 (73/81, Lent 5, Anomalie 3) :
 //        VALSTATE-03 attente bornée HelpText (preuve
@@ -1012,6 +1031,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.1.68";
+    public const string Version = "0.1.69";
 }
 

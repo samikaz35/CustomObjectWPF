@@ -466,3 +466,45 @@ Réouvertures : segment SEC-39 > ~135 µs/item, ouverture VAL-08 jugée
 dominant ou ratio natif <= 20 %, STY-15 egal < 70 % libDirect ou hôte
 >= 30 % à 5000 cellules -> ré-ajouter le piège retiré (historique git)
 ou re-mesurer à taille pleine avant tout classement.
+
+## Lot 267 — partiel « À regarder » 2026-12-13 21 h 40 (34/40), signatures restantes et nettoyage MAX-04
+
+Journal `journal-20261213-214051-651.txt`, push 266 `9f69f5a`, facteur 0,97,
+durée murale 10 min 18 s, composition 40/440 (pas-OK 8, zones 40, signes 2
+[UIA-12, UIA-19]), historique 81 verdicts sauvegardé, recomposition pas-OK 6.
+Aucun échec nouveau : VAL-08 (OK 5212, pose 4470 ms = 89,4 µs/item contre
+117,4 à 20 h 27) et VALSTATE-03 (OK 765 ms, attente extension 0, auditeurs
+251) rentrés ; restent UIA-13/14, MAX-04, SEC-39, STY-15, VAL-57, tous à
+signature documentée. MAX-04 Anomalie bascule 2 20835/15000 (segmentée
+pompe 75,7 %, UpdateLayout 24,2 %, parse 15 ms ; témoin natif cycle 57766,
+ratio 2,05, 4e confirmation après 2,11/2,15/1,88) ; SEC-39 Lent jugée
+36472 (segments 88-92 µs/item, sous le seuil de réouverture ~135) ; STY-15
+Lent jugée 137493 (aperçu sync 1340 ms ; piège 5000 cellules : EGAL 8774 =
+102 % LIBDIRECT, structureEgale=True, LIBCUSTOM 10024 = hôte +16,5 % —
+entre le seuil Lent OK proposable < 10 % et le seuil levier hôte 30 %,
+secondaires sautées en régime lent : discriminant conservé, aucun nettoyage
+sûr) ; VAL-57 Lent jugée 5453, segment TagBox 3484/garde 2500 (pose 0,
+pompe 3482, layout 0). Planchers sous auditeur reconfirmés, aucun levier
+librairie à exposition égale, plafonds/assertions/verdicts inchangés.
+Nettoyage journal-seul lot 267 (durée murale seulement, jugée inchangée) :
+MAX-04 témoin natif retiré (~91,9 s) et bascule après échec retirée
+(~20,8 s), bascule segmentée contrôle conservée comme discriminant
+(~28,9 s exclues). Gain mural attendu ~112,7 s à signature égale.
+Réouvertures : MAX-04 segmentée pompe < 50 % ou UpdateLayout >= 50 % ou
+bascule jugée hors zone 17-23 s sous auditeur ou bascules jugées 1-2
+divergentes > 10 % -> ré-ajouter le piège retiré (historique git) avant
+tout classement ; STY-15 hôte >= 30 % ou egal < 70 % libDirect ->
+re-mesurer à 20000 cellules.
+
+Nettoyage UIA-13 intégré au lot 267 (§3.2) : témoin natif A2
+PIEGE-UIA13-NATIF (~4,5 s mural, parité quanta native répétée :
+invokeDelayNatif 4282 contre quanta librairie 4001 + 3992) et
+PIEGE-UIA13-POMPE1 (~25,3 s mural, pompe1 jugée 60 ms au régime
+actuel, discriminant conçu pour pompe1 > 600 ms) retirés,
+journal-seul, jugée UIA-13 inchangée ; PIEGE-UIA13-ISENABLED +
+LireCompteursUia13 conservés avec chrono d'exclusion propre,
+synthèse PIEGE-UIA13-COMPTABILITE conservée. Gain mural combiné
+~29,8 s ; avec MAX-04, partiel attendu ~7 min 56 s à signature
+et composition égales (composition réduite par les zones lot 267
+en plus). Réouverture : pompe1 jugée > 600 ms à un journal
+suivant -> ré-ajouter le piège (historique git).

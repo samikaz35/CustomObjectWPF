@@ -69,6 +69,52 @@ internal static class UiaAide
         }
         throw new AnomalieException($"{quoi} : {typeof(TException).Name} attendue, aucune exception levée");
     }
+
+    // Abonnement/désabonnement client UIA depuis un thread de
+    // fond, thread UI en pompe pendant l'appel (lot 267,
+    // levier quantum UIA-13/14). Mécanisme : le client harnais
+    // et le fournisseur WPF partagent le thread UI ; un
+    // Add/Remove synchrone sur ce thread paie un quantum
+    // quasi exact de ~4 000 ms quand l'avis du HWND naît ou
+    // meurt (journaux locaux 2026-12-13 : UIA-13 add 4 001 +
+    // remove 3 992, UIA-14 add Num 3 986 + remove Tags 3 994,
+    // témoin natif add 3 997 ; les appels à avis déjà vivant
+    // sont à 0 : remove Num, add Tags), comme si le cœur
+    // attendait l'acquittement du fournisseur, bloqué par
+    // l'appel client sur le même thread, jusqu'à expiration.
+    // Un client réel (lecteur d'écran) s'abonne depuis un
+    // autre thread/processus pendant que le thread UI pompe :
+    // le bras fond du discriminant lot 266 (add 78 + remove
+    // 31, événement reçu) va dans ce sens, mais son témoin
+    // sync ensuite (0/0) ne prouvait rien : après le remove
+    // fond, l'avis peut rester chaud (remove Num 0 puis add
+    // Tags 0 aux phases jugées), le témoin mesurait un avis
+    // déjà payé, pas une naissance sync. Le levier est donc
+    // appliqué aux phases jugées comme l'expérience décisive,
+    // sans exclusion : l'attente réelle de l'appel fond est
+    // awaitée avant la mutation et comptée dans la durée
+    // jugée, événements et assertions inchangés ; si le
+    // quantum est un délai cœur indépendant du thread,
+    // l'appel fond le paiera pareil et les chronos jugés le
+    // montreront (décision Samuel ensuite). Le discriminant
+    // v2 en fin d'UIA-14 (fenêtres fraîches, sync d'abord)
+    // confirme ou réfute le mécanisme dans le même partiel.
+    // Aucune borne d'abandon : l'appel doit terminer avant la
+    // mutation, une exception du client se propage comme
+    // l'appel synchrone qu'elle remplace.
+    public static async System.Threading.Tasks.Task<long> AppelClientFondAsync(
+        ContexteScenario ctx, Action action)
+    {
+        var chrono = System.Diagnostics.Stopwatch.StartNew();
+        var tache = System.Threading.Tasks.Task.Run(action);
+        while (!tache.IsCompleted)
+        {
+            await ctx.PomperAsync();
+            await System.Threading.Tasks.Task.Delay(25);
+        }
+        await tache;
+        return chrono.ElapsedMilliseconds;
+    }
 }
 
 // =====================================================================
@@ -1197,21 +1243,36 @@ public sealed class UiaContratsValeurRange : ScenarioBase
         MarquerSegment14("poseIdPompeFindFirstNum");
         int evValeur = 0, evNom = 0, evLectureSeule = 0;
         var enrContexteNum = new PiegePortesUia.EnregistreurContexteUia();
+        // Compteurs Interlocked (lot 267) : l'abonnement part
+        // d'un thread de fond, le fil de rappel du cœur n'est
+        // pas garanti être le thread UI ; les lectures jugées
+        // restent après pompes/délais, assertions inchangées.
         AutomationPropertyChangedEventHandler gestionnaire = (s, e) =>
         {
             enrContexteNum.Noter(e);
-            if (e.Property == ValuePattern.ValueProperty) evValeur++;
-            else if (e.Property == AutomationElement.NameProperty) evNom++;
-            else if (e.Property == RangeValuePattern.IsReadOnlyProperty) evLectureSeule++;
+            if (e.Property == ValuePattern.ValueProperty)
+                System.Threading.Interlocked.Increment(ref evValeur);
+            else if (e.Property == AutomationElement.NameProperty)
+                System.Threading.Interlocked.Increment(ref evNom);
+            else if (e.Property == RangeValuePattern.IsReadOnlyProperty)
+                System.Threading.Interlocked.Increment(ref evLectureSeule);
         };
-        Automation.AddAutomationPropertyChangedEventHandler(elementNumerique!, TreeScope.Element,
-            gestionnaire, ValuePattern.ValueProperty, AutomationElement.NameProperty,
-            RangeValuePattern.IsReadOnlyProperty);
+        // Abonnement client depuis un thread de fond, await
+        // avant la mutation, attente comptée dans la jugée
+        // (lot 267, voir UiaAide.AppelClientFondAsync).
+        await UiaAide.AppelClientFondAsync(ctx, () =>
+            Automation.AddAutomationPropertyChangedEventHandler(elementNumerique!, TreeScope.Element,
+                gestionnaire, ValuePattern.ValueProperty, AutomationElement.NameProperty,
+                RangeValuePattern.IsReadOnlyProperty));
         MarquerSegment14("addHandlerNum");
         // Piège PIEGE-PORTES (journal-seul) : état des portes
         // aux instants abonnement / mutation / après pompes.
         PiegePortesUia.JournaliserSeuils(ctx, "UIA-14");
         var portesAbonnementNum = PiegePortesUia.Lire(ctx, "UIA14-NUM", "abonnement", numerique, elementNumerique);
+        // Retrait fond awaité après la phase (lot 267) : pas
+        // d'await en finally, l'exception de phase est relancée
+        // après le retrait, comme le finally d'origine.
+        System.Exception? erreurPhaseNum14 = null;
         try
         {
             long mutationTickNum = Environment.TickCount64;
@@ -1305,11 +1366,12 @@ public sealed class UiaContratsValeurRange : ScenarioBase
             numerique.IsEnabled = true;
             MarquerSegment14("numPortesExcluLectureSeule");
         }
-        finally
-        {
-            Automation.RemoveAutomationPropertyChangedEventHandler(elementNumerique!, gestionnaire);
-            MarquerSegment14("removeHandlerNum");
-        }
+        catch (System.Exception exPhaseNum14) { erreurPhaseNum14 = exPhaseNum14; }
+        await UiaAide.AppelClientFondAsync(ctx, () =>
+            Automation.RemoveAutomationPropertyChangedEventHandler(elementNumerique!, gestionnaire));
+        MarquerSegment14("removeHandlerNum");
+        if (erreurPhaseNum14 != null)
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(erreurPhaseNum14).Throw();
 
         // --- TagBox : un remplacement UIA = un seul événement Value.
         var tags = new TagBoxCustom();
@@ -1329,12 +1391,16 @@ public sealed class UiaContratsValeurRange : ScenarioBase
         AutomationPropertyChangedEventHandler gestionnaireTags = (s, e) =>
         {
             enrContexteTags14.Noter(e);
-            if (e.Property == ValuePattern.ValueProperty) evTags++;
+            if (e.Property == ValuePattern.ValueProperty)
+                System.Threading.Interlocked.Increment(ref evTags);
         };
-        Automation.AddAutomationPropertyChangedEventHandler(elementTags!, TreeScope.Element,
-            gestionnaireTags, ValuePattern.ValueProperty);
+        // Abonnement fond awaité avant mutation (lot 267).
+        await UiaAide.AppelClientFondAsync(ctx, () =>
+            Automation.AddAutomationPropertyChangedEventHandler(elementTags!, TreeScope.Element,
+                gestionnaireTags, ValuePattern.ValueProperty));
         MarquerSegment14("addHandlerTags");
         var portesAbonnementTags14 = PiegePortesUia.Lire(ctx, "UIA14-TAGS", "abonnement", tags, elementTags);
+        System.Exception? erreurPhaseTags14 = null;
         try
         {
             long mutationTickTags14 = Environment.TickCount64;
@@ -1405,11 +1471,12 @@ public sealed class UiaContratsValeurRange : ScenarioBase
                 + portesPompesTags14.DureeMs + portesLevee2Tags14.DureeMs, "piège PIEGE-PORTES UIA14-TAGS");
             MarquerSegment14("tagsPortesExclu");
         }
-        finally
-        {
-            Automation.RemoveAutomationPropertyChangedEventHandler(elementTags!, gestionnaireTags);
-            MarquerSegment14("removeHandlerTags");
-        }
+        catch (System.Exception exPhaseTags14) { erreurPhaseTags14 = exPhaseTags14; }
+        await UiaAide.AppelClientFondAsync(ctx, () =>
+            Automation.RemoveAutomationPropertyChangedEventHandler(elementTags!, gestionnaireTags));
+        MarquerSegment14("removeHandlerTags");
+        if (erreurPhaseTags14 != null)
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(erreurPhaseTags14).Throw();
 
         // Chronos de segment journal-seul (lot 263) :
         // le Lent local du 2026-12-13 (jugée 5 367/4 000)
@@ -1508,138 +1575,218 @@ public sealed class UiaContratsValeurRange : ScenarioBase
         ctx.Journal($"PIEGE-UIA14-SEGMENTS password={chronoSegment14.ElapsedMilliseconds} ms");
         MarquerSegment14("comboDatePassword");
 
-        // Discriminant PIEGE-QUANTUM-UIA (lot 266,
+        // Discriminant PIEGE-QUANTUM-UIA v2 (lot 267,
         // journal-seul, après toutes les phases jugées,
-        // temps exclu, aucune assertion) : les quanta
-        // Add/Remove client ~4 000 ms (UIA-13 add 4 002
-        // + remove 3 995, jugée 11 146/3 700 ; UIA-14
-        // add Num 4 001 + remove Tags 3 994, jugée
-        // 9 236/4 000 ; parité native handler 3 985)
-        // sont payés par le client harnais sur le thread
-        // UI, qui est aussi le thread fournisseur dans
-        // ce processus. Hypothèse à discriminer : le
-        // cœur attend la réponse du fournisseur, bloqué
-        // par l'appel synchrone du client sur le même
-        // thread, jusqu'à un quantum ~4 s ; un client
-        // réel (lecteur d'écran) s'abonne depuis un
-        // autre thread/processus pendant que le thread
-        // UI pompe. Bras FOND : Add/Remove
-        // PropertyChanged Value sur le même élément
-        // TagBox depuis un thread de fond, thread UI en
-        // pompe pendant l'appel, mutation + fenêtre
-        // jugée entre les deux, événements comptés.
-        // Bras SYNC témoin ensuite, même élément, même
-        // mutation aller-retour, appels sur le thread
-        // UI comme les phases jugées (contrôle d'ordre :
-        // si FOND rapide puis SYNC lent, l'effet n'est
-        // pas un réchauffement d'avis). Lectures
-        // pré-enregistrées : addFond+removeFond
-        // <= 500 ms avec evenementsFond >= 1 et
-        // addSync ou removeSync >= 3 000 ms => blocage
-        // thread UI confirmé, levier sincère candidat
-        // au lot suivant (abonnement client depuis un
-        // thread de fond, await avant la mutation,
-        // temps jugé incluant l'attente réelle, aucune
-        // exclusion, assertions inchangées ; gain
-        // attendu ~7 997 ms UIA-13 -> jugée ~3 149 et
-        // ~7 995 ms UIA-14 -> jugée ~1 241, sous les
-        // plafonds) ; fond et sync tous deux ~4 000 ms
-        // => quantum cœur indépendant du thread, aucun
-        // levier sincère connu (pré-abonnement hors
-        // jugée = exclusion déguisée, non appliqué),
-        // décision Samuel chiffrée ; fond rapide mais
-        // sync rapide aussi => quantum absent ce run
-        // (avis chaud / environnement), indécis,
-        // rejouer ; un seul des deux appels fond rapide
-        // => levier partiel insuffisant seul (UIA-13
-        // jugée ~7 150, UIA-14 ~5 240, toujours Lent).
-        // État TagBox restauré, handlers toujours
-        // retirés, exception = ligne nommée, verdict
-        // inchangé.
+        // temps exclu, aucune assertion) : le discriminant
+        // v1 (lot 266, même élément TagBox de la fenêtre
+        // principale, fond puis sync) a lu addFond=78
+        // removeFond=31 evenementsFond=1 addSync=0
+        // removeSync=0 evenementsSync=1 au partiel du
+        // 2026-12-13 21 h 40, alors que les quanta jugés
+        // du même run venaient de coûter 7 993 ms (UIA-13)
+        // et 7 980 ms (UIA-14) : la lecture pré-enregistrée
+        // « fond et sync rapides => quantum absent » était
+        // fausse en contexte, le témoin sync mesurait un
+        // avis chaud/déjà payé (après le remove fond, et
+        // comme remove Num 0 puis add Tags 0 aux phases
+        // jugées : un Remove ne tue pas forcément l'avis du
+        // HWND). Le bras fond rapide reste suggestif
+        // (naissance fond 78 contre naissances sync jugées
+        // 4 001 / 3 986 et témoin natif 3 997), sans être
+        // une preuve à lui seul : un add sync jugé a aussi
+        // été rapide (add Tags 0, avis déjà vivant).
+        // Le levier fond est appliqué aux phases jugées
+        // UIA-13/14 ce lot (await compté, aucune exclusion,
+        // voir UiaAide.AppelClientFondAsync) ; ce v2 tranche
+        // le mécanisme dans le même partiel, sans l'état de
+        // la fenêtre principale : deux fenêtres fraîches
+        // (HWND neufs, avis à naître), bras SYNC d'abord
+        // (naissance sync, puis re-cycle sync sur le même
+        // élément pour mesurer l'avis chaud après Remove),
+        // bras FOND ensuite sur l'autre HWND (naissance
+        // fond, ordre et réchauffement contrôlés par les
+        // HWND distincts). Chaque bras : Add mesuré,
+        // mutation SetValue, fenêtre pompe + 250 ms +
+        // pompe, sondage événement borné 2 s, Remove
+        // mesuré. Lectures pré-enregistrées : addSync1
+        // >= 3 000 et addFond + removeFond <= 500 avec
+        // evenementsFond >= 1 => blocage thread
+        // UI/fournisseur confirmé, levier fond sincère
+        // prouvé ; addSync1 >= 3 000 et addFond >= 3 000
+        // => quantum cœur indépendant du thread, levier
+        // réfuté, décision Samuel (exclusion des quanta /
+        // plafond / Lent OK, excès borné ~7 980-7 993 ms,
+        // parité native) ; addSync1 et addFond rapides
+        // alors que les phases jugées fond paient encore
+        // un quantum => quantum lié à la fenêtre
+        // principale/auditeurs accumulés, pas à la
+        // naissance d'avis par HWND, levier insuffisant ;
+        // tout rapide et jugées rapides => quantum absent
+        // ce run, indécis mais Lent absent ; addSync2
+        // rapide après removeSync1 => l'avis survit au
+        // Remove (chaud), ce qui explique le témoin v1
+        // invalide, addSync2 >= 3 000 => le Remove tue
+        // l'avis et le témoin v1 rapide tenait à un autre
+        // état. Fenêtres fermées et handlers retirés dans
+        // tous les cas, exception = ligne nommée, verdict
+        // UIA-14 inchangé. Pire cas ~6 quanta + sondages
+        // ~31 s exclus (Timeout UIA-14 = 90 s).
         var chronoQuantum14 = System.Diagnostics.Stopwatch.StartNew();
+        Window? fenetreQuantumSync = null, fenetreQuantumFond = null;
+        AutomationElement? elementQuantumSync = null, elementQuantumFond = null;
+        int evQuantumSync1 = 0, evQuantumSync2 = 0, evQuantumFond = 0;
+        AutomationPropertyChangedEventHandler gestionnaireQuantumSync1 = (_, e) =>
+        {
+            if (e.Property == ValuePattern.ValueProperty)
+                System.Threading.Interlocked.Increment(ref evQuantumSync1);
+        };
+        AutomationPropertyChangedEventHandler gestionnaireQuantumSync2 = (_, e) =>
+        {
+            if (e.Property == ValuePattern.ValueProperty)
+                System.Threading.Interlocked.Increment(ref evQuantumSync2);
+        };
+        AutomationPropertyChangedEventHandler gestionnaireQuantumFond = (_, e) =>
+        {
+            if (e.Property == ValuePattern.ValueProperty)
+                System.Threading.Interlocked.Increment(ref evQuantumFond);
+        };
+        bool abonneQuantumSync1 = false, abonneQuantumSync2 = false, abonneQuantumFond = false;
         try
         {
-            ctx.Journal("PIEGE-QUANTUM-UIA lectures pré-enregistrées (lot 266) : fond (Add/Remove thread de fond, UI en pompe) <= 500 ms au total, événements >= 1, et sync témoin >= 3 000 ms sur au moins un appel => blocage thread UI/fournisseur même processus confirmé, abonnement client thread de fond = levier sincère candidat (await avant mutation, aucune exclusion) ; fond et sync ~4 000 ms => quantum cœur indépendant du thread, aucun levier sincère, décision Samuel ; fond et sync rapides => quantum absent ce run, indécis ; un seul appel fond rapide => levier partiel insuffisant seul ; journal-seul, temps exclu, aucune assertion, verdict UIA-14 inchangé");
-            int evQuantumFond = 0, evQuantumSync = 0;
-            AutomationPropertyChangedEventHandler gestionnaireQuantumFond = (_, e) =>
+            try
             {
-                if (e.Property == ValuePattern.ValueProperty)
-                    System.Threading.Interlocked.Increment(ref evQuantumFond);
-            };
-            AutomationPropertyChangedEventHandler gestionnaireQuantumSync = (_, e) =>
-            {
-                if (e.Property == ValuePattern.ValueProperty)
-                    System.Threading.Interlocked.Increment(ref evQuantumSync);
-            };
-            async System.Threading.Tasks.Task<long> MesurerFondQuantumAsync(System.Action action)
-            {
-                var tache = System.Threading.Tasks.Task.Run(action);
-                long debut = Environment.TickCount64;
-                while (!tache.IsCompleted
-                    && Environment.TickCount64 - debut < 10000
-                    && !ctx.Annulation.IsCancellationRequested)
+                ctx.Journal("PIEGE-QUANTUM-UIA v2 lectures pré-enregistrées (lot 267) : fenêtres fraîches HWND neufs, sync d'abord puis fond ; addSync1 >= 3000 et addFond+removeFond <= 500 avec evenementsFond >= 1 => blocage thread UI/fournisseur confirmé, levier fond prouvé ; addSync1 et addFond >= 3000 => quantum cœur indépendant du thread, levier réfuté, décision Samuel ; bras rapides mais phases jugées fond encore en quantum => quantum lié fenêtre principale/auditeurs, pas naissance par HWND ; tout rapide => quantum absent ce run, indécis ; addSync2 rapide après removeSync1 => avis chaud survit au Remove (témoin v1 invalide expliqué) ; journal-seul, temps exclu, aucune assertion, verdict UIA-14 inchangé");
+                async System.Threading.Tasks.Task<(Window Fenetre, AutomationElement Element, IValueProvider Valeur, long SetupMs)>
+                    CreerFenetreQuantumAsync(string automationId)
+                {
+                    var chronoSetup = System.Diagnostics.Stopwatch.StartNew();
+                    var tagsQuantum = new TagBoxCustom();
+                    AutomationProperties.SetAutomationId(tagsQuantum, automationId);
+                    var fenetreQuantum = new Window
+                    {
+                        Title = "Stress — discriminant quantum UIA-14 v2",
+                        Width = 420,
+                        Height = 240,
+                        Left = 60,
+                        Top = 60,
+                        ShowActivated = false,
+                        Content = tagsQuantum
+                    };
+                    fenetreQuantum.Show();
+                    await ctx.PomperAsync();
+                    var elementQuantum = AutomationElement.RootElement.FindFirst(
+                        TreeScope.Descendants,
+                        new PropertyCondition(AutomationElement.AutomationIdProperty, automationId));
+                    if (elementQuantum == null)
+                        throw new System.InvalidOperationException(
+                            $"élément discriminant {automationId} introuvable par AutomationId");
+                    var valeurQuantum = UiaAide.MotifClient<IValueProvider>(
+                        UiaAide.PeerDe(tagsQuantum), PatternInterface.Value, "discriminant quantum");
+                    return (fenetreQuantum, elementQuantum, valeurQuantum, chronoSetup.ElapsedMilliseconds);
+                }
+                async System.Threading.Tasks.Task FenetreEvenementQuantumAsync(System.Func<int> compte)
                 {
                     await ctx.PomperAsync();
-                    await System.Threading.Tasks.Task.Delay(25);
+                    await System.Threading.Tasks.Task.Delay(250);
+                    await ctx.PomperAsync();
+                    long debutSondage = Environment.TickCount64;
+                    while (compte() < 1
+                        && Environment.TickCount64 - debutSondage < 2000
+                        && !ctx.Annulation.IsCancellationRequested)
+                        await System.Threading.Tasks.Task.Delay(50);
                 }
-                await tache;
-                return Environment.TickCount64 - debut;
+                long MesurerSyncQuantum(System.Action action)
+                {
+                    var chronoSync = System.Diagnostics.Stopwatch.StartNew();
+                    action();
+                    return chronoSync.ElapsedMilliseconds;
+                }
+                // Bras SYNC, fenêtre fraîche : naissance sync
+                // (cycle 1) puis re-cycle sync sur le même
+                // élément (avis chaud après Remove, cycle 2).
+                var brasSync = await CreerFenetreQuantumAsync("UIA14-QUANTUM-SYNC");
+                fenetreQuantumSync = brasSync.Fenetre;
+                elementQuantumSync = brasSync.Element;
+                long addSync1 = MesurerSyncQuantum(() =>
+                {
+                    Automation.AddAutomationPropertyChangedEventHandler(elementQuantumSync!,
+                        TreeScope.Element, gestionnaireQuantumSync1, ValuePattern.ValueProperty);
+                    abonneQuantumSync1 = true;
+                });
+                brasSync.Valeur.SetValue("alpha, beta");
+                await FenetreEvenementQuantumAsync(() => evQuantumSync1);
+                long removeSync1 = MesurerSyncQuantum(() =>
+                {
+                    Automation.RemoveAutomationPropertyChangedEventHandler(elementQuantumSync!,
+                        gestionnaireQuantumSync1);
+                    abonneQuantumSync1 = false;
+                });
+                long addSync2 = MesurerSyncQuantum(() =>
+                {
+                    Automation.AddAutomationPropertyChangedEventHandler(elementQuantumSync!,
+                        TreeScope.Element, gestionnaireQuantumSync2, ValuePattern.ValueProperty);
+                    abonneQuantumSync2 = true;
+                });
+                brasSync.Valeur.SetValue("alpha, beta, gamma");
+                await FenetreEvenementQuantumAsync(() => evQuantumSync2);
+                long removeSync2 = MesurerSyncQuantum(() =>
+                {
+                    Automation.RemoveAutomationPropertyChangedEventHandler(elementQuantumSync!,
+                        gestionnaireQuantumSync2);
+                    abonneQuantumSync2 = false;
+                });
+                // Bras FOND, autre fenêtre fraîche : naissance
+                // fond, UI en pompe pendant les appels.
+                var brasFond = await CreerFenetreQuantumAsync("UIA14-QUANTUM-FOND");
+                fenetreQuantumFond = brasFond.Fenetre;
+                elementQuantumFond = brasFond.Element;
+                long addFond = await UiaAide.AppelClientFondAsync(ctx, () =>
+                {
+                    Automation.AddAutomationPropertyChangedEventHandler(elementQuantumFond!,
+                        TreeScope.Element, gestionnaireQuantumFond, ValuePattern.ValueProperty);
+                    abonneQuantumFond = true;
+                });
+                brasFond.Valeur.SetValue("alpha, beta");
+                await FenetreEvenementQuantumAsync(() => evQuantumFond);
+                long removeFond = await UiaAide.AppelClientFondAsync(ctx, () =>
+                {
+                    Automation.RemoveAutomationPropertyChangedEventHandler(elementQuantumFond!,
+                        gestionnaireQuantumFond);
+                    abonneQuantumFond = false;
+                });
+                ctx.Journal($"PIEGE-QUANTUM-UIA v2 setupSync={brasSync.SetupMs} addSync1={addSync1} removeSync1={removeSync1} evenementsSync1={evQuantumSync1} addSync2={addSync2} removeSync2={removeSync2} evenementsSync2={evQuantumSync2} setupFond={brasFond.SetupMs} addFond={addFond} removeFond={removeFond} evenementsFond={evQuantumFond} (journal-seul, temps exclu)");
             }
-            long addFond = -1, removeFond = -1, addSync = -1, removeSync = -1;
+            catch (System.Exception ex)
+            {
+                ctx.Journal($"PIEGE-QUANTUM-UIA v2 abandonné : {ex.GetType().Name} {ex.Message.Replace("\r", " ").Replace("\n", " ")} (journal-seul, verdict inchangé)");
+            }
             try
             {
-                addFond = await MesurerFondQuantumAsync(() =>
-                    Automation.AddAutomationPropertyChangedEventHandler(elementTags!,
-                        TreeScope.Element, gestionnaireQuantumFond, ValuePattern.ValueProperty));
-                valeurTags.SetValue("alpha, beta");
+                if (abonneQuantumSync1 && elementQuantumSync != null)
+                    await UiaAide.AppelClientFondAsync(ctx, () =>
+                        Automation.RemoveAutomationPropertyChangedEventHandler(elementQuantumSync,
+                            gestionnaireQuantumSync1));
+                if (abonneQuantumSync2 && elementQuantumSync != null)
+                    await UiaAide.AppelClientFondAsync(ctx, () =>
+                        Automation.RemoveAutomationPropertyChangedEventHandler(elementQuantumSync,
+                            gestionnaireQuantumSync2));
+                if (abonneQuantumFond && elementQuantumFond != null)
+                    await UiaAide.AppelClientFondAsync(ctx, () =>
+                        Automation.RemoveAutomationPropertyChangedEventHandler(elementQuantumFond,
+                            gestionnaireQuantumFond));
+                fenetreQuantumSync?.Close();
+                fenetreQuantumFond?.Close();
                 await ctx.PomperAsync();
-                await System.Threading.Tasks.Task.Delay(250);
-                await ctx.PomperAsync();
-                long debutSondageFond = Environment.TickCount64;
-                while (System.Threading.Volatile.Read(ref evQuantumFond) < 1
-                    && Environment.TickCount64 - debutSondageFond < 5000
-                    && !ctx.Annulation.IsCancellationRequested)
-                    await System.Threading.Tasks.Task.Delay(50);
             }
-            finally
+            catch (System.Exception exNettoyage)
             {
-                removeFond = await MesurerFondQuantumAsync(() =>
-                    Automation.RemoveAutomationPropertyChangedEventHandler(elementTags!,
-                        gestionnaireQuantumFond));
+                ctx.Journal($"PIEGE-QUANTUM-UIA v2 nettoyage : {exNettoyage.GetType().Name} {exNettoyage.Message.Replace("\r", " ").Replace("\n", " ")} (journal-seul, verdict inchangé)");
             }
-            try
-            {
-                var chronoSyncQuantum = System.Diagnostics.Stopwatch.StartNew();
-                Automation.AddAutomationPropertyChangedEventHandler(elementTags!,
-                    TreeScope.Element, gestionnaireQuantumSync, ValuePattern.ValueProperty);
-                addSync = chronoSyncQuantum.ElapsedMilliseconds;
-                valeurTags.SetValue("alpha, beta, gamma");
-                await ctx.PomperAsync();
-                await System.Threading.Tasks.Task.Delay(250);
-                await ctx.PomperAsync();
-                long debutSondageSync = Environment.TickCount64;
-                while (System.Threading.Volatile.Read(ref evQuantumSync) < 1
-                    && Environment.TickCount64 - debutSondageSync < 5000
-                    && !ctx.Annulation.IsCancellationRequested)
-                    await System.Threading.Tasks.Task.Delay(50);
-            }
-            finally
-            {
-                var chronoSyncQuantum = System.Diagnostics.Stopwatch.StartNew();
-                Automation.RemoveAutomationPropertyChangedEventHandler(elementTags!,
-                    gestionnaireQuantumSync);
-                removeSync = chronoSyncQuantum.ElapsedMilliseconds;
-            }
-            ctx.Journal($"PIEGE-QUANTUM-UIA UIA14-TAGS addFond={addFond} removeFond={removeFond} evenementsFond={evQuantumFond} addSync={addSync} removeSync={removeSync} evenementsSync={evQuantumSync} (journal-seul, temps exclu)");
-        }
-        catch (Exception ex)
-        {
-            ctx.Journal($"PIEGE-QUANTUM-UIA UIA14-TAGS abandonné : {ex.GetType().Name} {ex.Message.Replace("\r", " ").Replace("\n", " ")} (journal-seul, verdict inchangé)");
         }
         finally
         {
             ctx.ExclureTempsJournalSeul(chronoQuantum14.ElapsedMilliseconds,
-                "discriminant PIEGE-QUANTUM-UIA UIA14-TAGS (lot 266)");
+                "discriminant PIEGE-QUANTUM-UIA v2 fenêtres fraîches (lot 267)");
         }
     }
 }
@@ -4872,7 +5019,8 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         AutomationPropertyChangedEventHandler gestionnaireValeur = (s, e) =>
         {
             enrContexte13.Noter(e);
-            if (e.Property.Id == ValuePattern.ValueProperty.Id) evenementsValeur++;
+            if (e.Property.Id == ValuePattern.ValueProperty.Id)
+                System.Threading.Interlocked.Increment(ref evenementsValeur);
         };
         // Piège PIEGE-UIA13-INVOKE (Lent 146, journal-seul) :
         // invokeDelay décomposé (handler client / Invoke
@@ -4890,10 +5038,13 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         // témoin natif paie handler=3 984 pour son Add pur.
         // Aucune exclusion ni assertion touchée : mesure seule,
         // décision d'exclusion/plafond réservée à Samuel.
-        var chronoAddHandler13 = System.Diagnostics.Stopwatch.StartNew();
-        Automation.AddAutomationPropertyChangedEventHandler(
-            elementTags!, TreeScope.Element, gestionnaireValeur, ValuePattern.ValueProperty);
-        long msAddHandler13 = chronoAddHandler13.ElapsedMilliseconds;
+        // Abonnement client depuis un thread de fond, await
+        // avant l'Invoke, attente comptée dans la jugée
+        // (lot 267, voir UiaAide.AppelClientFondAsync) ; le
+        // chrono addHandler mesure l'attente réelle fond.
+        long msAddHandler13 = await UiaAide.AppelClientFondAsync(ctx, () =>
+            Automation.AddAutomationPropertyChangedEventHandler(
+                elementTags!, TreeScope.Element, gestionnaireValeur, ValuePattern.ValueProperty));
         long msRemoveHandler13 = -1;
         // Piège PIEGE-PORTES (journal-seul) : la levée Value
         // part au tick L1 de la pompe 1 — lectures avant
@@ -4904,6 +5055,7 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         long msHandlerInvoke = chronoInvoke.ElapsedMilliseconds;
         chronoInvoke.Restart();
         long msInvokeSync = -1, msPompe1Invoke = -1, msDelayInvoke = -1, msPompe2Invoke = -1, msVerifsInvoke = -1;
+        System.Exception? erreurPhase13 = null;
         try
         {
             var invocationAlpha = UiaAide.MotifClient<IInvokeProvider>(
@@ -5017,12 +5169,13 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
                 + portesAbonnement13.DureeMs + portesAvantTick13.DureeMs
                 + portesLevee13.DureeMs + portesPompes13.DureeMs, "piège PIEGE-PORTES UIA13-TAGS");
         }
-        finally
-        {
-            var chronoRemoveHandler13 = System.Diagnostics.Stopwatch.StartNew();
-            Automation.RemoveAutomationPropertyChangedEventHandler(elementTags!, gestionnaireValeur);
-            msRemoveHandler13 = chronoRemoveHandler13.ElapsedMilliseconds;
-        }
+        catch (System.Exception exPhase13) { erreurPhase13 = exPhase13; }
+        // Retrait fond awaité, attente comptée dans la jugée
+        // (lot 267) ; exception de phase relancée après.
+        msRemoveHandler13 = await UiaAide.AppelClientFondAsync(ctx, () =>
+            Automation.RemoveAutomationPropertyChangedEventHandler(elementTags!, gestionnaireValeur));
+        if (erreurPhase13 != null)
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(erreurPhase13).Throw();
         ctx.Journal($"PIEGE-UIA13-INVOKE handler={msHandlerInvoke} addHandler={msAddHandler13} removeHandler={msRemoveHandler13} invoke={msInvokeSync} pompe1={msPompe1Invoke} delay={msDelayInvoke} pompe2={msPompe2Invoke} verifs={msVerifsInvoke} evenements={evenementsValeur}");
         MarquerPiege("invokeDelay");
 
@@ -5072,245 +5225,23 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
 
         MarquerPiege("barres");
 
-        // Témoin natif A2 (PIEGE-UIA13-NATIF, 2026-12-09 ;
-        // dossier plafond UIA-13, option A approuvée par
-        // Samuel : A1 témoin prouvé au journal 124, A2
-        // plafond 3 700 appliqué — voir SeuilLentMs) :
-        // mêmes opérations UIA que
-        // les phases librairie ci-dessus, sur ComboBox WPF
-        // natif fermé (5 000 items item-0…item-4999, même
-        // collection observable) dans sa propre fenêtre —
-        // énumération/peers, retrait/ré-ajout, SetFocus,
-        // FindFirst froid puis chaud (RootElement,
-        // AutomationId), marche peers directe, Invoke +
-        // Delay(250) avec événement client. Placé après
-        // « barres » pour ne pas chauffer les fournisseurs
-        // ni déplacer les phases librairie (comparables
-        // aux journaux 116-123). Aucune assertion du
-        // scénario n'est touchée ; le temps du témoin
-        // (fenêtre + phases + nettoyage) est mesuré et
-        // exclu de la durée jugée (ExclureTempsJournalSeul,
-        // journalisé) : le plafond A2 de 3 700 ms compare
-        // le coût librairie comparable. Si le témoin
-        // lève, la ligne EXCEPTION le nomme et le verdict
-        // ne change pas.
-        var chronoTemoinTotal = System.Diagnostics.Stopwatch.StartNew();
-        var chronoNatif = System.Diagnostics.Stopwatch.StartNew();
-        var phasesNatif = new List<string>();
-        var valeursNatif = new Dictionary<string, long>();
-        void MarquerNatif(string nom)
-        {
-            valeursNatif[nom] = chronoNatif.ElapsedMilliseconds;
-            phasesNatif.Add($"{nom}={chronoNatif.ElapsedMilliseconds}");
-            chronoNatif.Restart();
-        }
-        Window? fenetreNatif = null;
-        AutomationElement? elementNatif = null;
-        AutomationEventHandler? gestionnaireInvokeNatif = null;
-        try
-        {
-            ctx.Journal("PIEGE-UIA13-NATIF debut (témoin ComboBox natif 5000, journal-seul)");
-            var itemsNatif = new System.Collections.ObjectModel.ObservableCollection<string>();
-            for (int i = 0; i < 5000; i++) itemsNatif.Add($"item-{i}");
-            var comboNatif = new ComboBox { ItemsSource = itemsNatif };
-            AutomationProperties.SetAutomationId(comboNatif, "UIA13-NATIF-COMBO");
-            var boutonNatif = new Button { Content = "Témoin" };
-            boutonNatif.Click += (_, _) => comboNatif.SelectedIndex = 1;
-            AutomationProperties.SetAutomationId(boutonNatif, "UIA13-NATIF");
-            AutomationProperties.SetName(boutonNatif, "Étiquettes du document");
-            var panneauNatif = new StackPanel();
-            panneauNatif.Children.Add(comboNatif);
-            panneauNatif.Children.Add(boutonNatif);
-            fenetreNatif = new Window
-            {
-                Title = "Stress — témoin natif UIA-13 A1",
-                Width = 420,
-                Height = 240,
-                Left = 60,
-                Top = 60,
-                ShowActivated = false,
-                Content = panneauNatif
-            };
-            fenetreNatif.Show();
-            await ctx.PomperAsync();
-            comboNatif.SelectedIndex = 0;
-            await ctx.PomperAsync();
-            AutomationPeer peerNatif = UiaAide.PeerDe(comboNatif);
-            // Correction A2 (journal 124 : « EXCEPTION
-            // ArgumentNullException : Value cannot be null.
-            // (Parameter 'source') » juste après classePeer) :
-            // le peer du ComboBox WPF natif fermé rend
-            // GetChildren() = null (aucun enfant exposé
-            // liste fermée — le natif n'a pas de peers
-            // d'items virtuels), et Enumerable.Where(null)
-            // lève ArgumentNullException('source'). Le piège
-            // A1 supposait une liste non null, comme le peer
-            // librairie. EnfantsNatif() normalise null en
-            // liste vide : le témoin journalise alors
-            // peersItems=absents et poursuit ses phases
-            // (retrait/ré-ajout/FindFirst/Invoke) au lieu
-            // d'être interrompu à la première énumération.
-            List<AutomationPeer> EnfantsNatif() => peerNatif.GetChildren() ?? new List<AutomationPeer>();
-            ctx.Journal($"PIEGE-UIA13-NATIF classePeer={peerNatif.GetClassName()} controle={comboNatif.GetType().FullName}");
-            MarquerNatif("setupNatif");
-            // Énumération équivalente (miroir du bloc
-            // ChronometrerAsync comboGros, lectures
-            // journalisées au lieu d'assertions : le natif
-            // fermé peut n'exposer aucun peer d'item).
-            var enfantsNatif = EnfantsNatif()
-                .Where(e => e.GetPattern(PatternInterface.SelectionItem) != null).ToList();
-            ctx.Journal($"PIEGE-UIA13-NATIF enumerationNatifN={enfantsNatif.Count}"
-                + (enfantsNatif.Count > 0
-                    ? $" posPremier={enfantsNatif[0].GetPositionInSet()} posDernier={enfantsNatif[enfantsNatif.Count - 1].GetPositionInSet()} tailleEnsemble={enfantsNatif[enfantsNatif.Count - 1].GetSizeOfSet()} nomDernier={enfantsNatif[enfantsNatif.Count - 1].GetName()}"
-                    : " peersItems=absents"));
-            await ctx.PomperAsync();
-            MarquerNatif("enumerationNatif");
-            // Retrait puis ré-ajout (miroir retrait/reajout).
-            itemsNatif.RemoveAt(0);
-            await ctx.PomperAsync();
-            var enfantsNatifRetrait = EnfantsNatif()
-                .Where(e => e.GetPattern(PatternInterface.SelectionItem) != null).ToList();
-            ctx.Journal($"PIEGE-UIA13-NATIF retraitNatifN={enfantsNatifRetrait.Count}"
-                + (enfantsNatifRetrait.Count > 0
-                    ? $" nomPremier={enfantsNatifRetrait[0].GetName()} posPremier={enfantsNatifRetrait[0].GetPositionInSet()}"
-                    : " peersItems=absents"));
-            MarquerNatif("retraitNatif");
-            itemsNatif.Add("item-5000");
-            await ctx.PomperAsync();
-            var enfantsNatifAjout = EnfantsNatif()
-                .Where(e => e.GetPattern(PatternInterface.SelectionItem) != null).ToList();
-            ctx.Journal($"PIEGE-UIA13-NATIF reajoutNatifN={enfantsNatifAjout.Count}"
-                + (enfantsNatifAjout.Count > 0
-                    ? $" nomDernier={enfantsNatifAjout[enfantsNatifAjout.Count - 1].GetName()} posDernier={enfantsNatifAjout[enfantsNatifAjout.Count - 1].GetPositionInSet()}"
-                    : " peersItems=absents"));
-            MarquerNatif("reajoutNatif");
-            // SetFocus avant FindFirst (miroir TagBox).
-            peerNatif.SetFocus();
-            await ctx.PomperAsync();
-            ctx.Journal($"PIEGE-UIA13-NATIF setFocusNatifFocus={(peerNatif.HasKeyboardFocus() ? 1 : 0)}");
-            MarquerNatif("setFocusNatif");
-            // FindFirst froid puis chaud : même appel client
-            // que findFirst/findFirstChaud, cible bouton
-            // témoin après le ComboBox natif dans l'arbre.
-            elementNatif = AutomationElement.RootElement.FindFirst(
-                TreeScope.Descendants,
-                new PropertyCondition(AutomationElement.AutomationIdProperty, "UIA13-NATIF"));
-            MarquerNatif("findFirstNatif");
-            var elementNatif2 = AutomationElement.RootElement.FindFirst(
-                TreeScope.Descendants,
-                new PropertyCondition(AutomationElement.AutomationIdProperty, "UIA13-NATIF"));
-            MarquerNatif("findFirstChaudNatif");
-            int enfantsMarcheNatif = EnfantsNatif().Count;
-            MarquerNatif("marchePeersNatif");
-            ctx.Journal($"PIEGE-UIA13-NATIF findFirstNatifTrouve={(elementNatif != null ? 1 : 0)} findFirstChaudNatifTrouve={(elementNatif2 != null ? 1 : 0)} marchePeersNatifN={enfantsMarcheNatif}");
-            // Invoke + Delay(250) équivalents (miroir
-            // invokeDelay : abonnement événement client,
-            // Invoke par le peer, pompe, Delay fixe,
-            // pompe, désabonnement).
-            if (elementNatif != null)
-            {
-                int evenementsInvokeNatif = 0;
-                gestionnaireInvokeNatif = (s, e) => evenementsInvokeNatif++;
-                var chronoInvokeNatif = System.Diagnostics.Stopwatch.StartNew();
-                Automation.AddAutomationEventHandler(
-                    InvokePattern.InvokedEvent, elementNatif, TreeScope.Element, gestionnaireInvokeNatif);
-                long msHandlerNatif = chronoInvokeNatif.ElapsedMilliseconds;
-                chronoInvokeNatif.Restart();
-                try
-                {
-                    var invocationNatif = UiaAide.MotifClient<IInvokeProvider>(
-                        UiaAide.PeerDe(boutonNatif), PatternInterface.Invoke, "Témoin natif bouton");
-                    invocationNatif.Invoke();
-                    long msInvokeNatifSync = chronoInvokeNatif.ElapsedMilliseconds;
-                    chronoInvokeNatif.Restart();
-                    await ctx.PomperAsync();
-                    long msPompe1Natif = chronoInvokeNatif.ElapsedMilliseconds;
-                    chronoInvokeNatif.Restart();
-                    await System.Threading.Tasks.Task.Delay(250);
-                    long msDelayNatif = chronoInvokeNatif.ElapsedMilliseconds;
-                    chronoInvokeNatif.Restart();
-                    await ctx.PomperAsync();
-                    ctx.Journal($"PIEGE-UIA13-NATIF-INVOKE handler={msHandlerNatif} invoke={msInvokeNatifSync} pompe1={msPompe1Natif} delay={msDelayNatif} pompe2={chronoInvokeNatif.ElapsedMilliseconds}");
-                }
-                finally
-                {
-                    Automation.RemoveAutomationEventHandler(
-                        InvokePattern.InvokedEvent, elementNatif!, gestionnaireInvokeNatif);
-                    gestionnaireInvokeNatif = null;
-                }
-                MarquerNatif("invokeDelayNatif");
-                ctx.Journal($"PIEGE-UIA13-NATIF evenementsInvokeNatif={evenementsInvokeNatif} selectedIndexNatif={comboNatif.SelectedIndex}");
-            }
-            else
-            {
-                ctx.Journal("PIEGE-UIA13-NATIF invokeDelayNatif=saute (élément témoin introuvable par AutomationId)");
-            }
-        }
-        catch (Exception ex)
-        {
-            // Témoin interrompu : nommé, jamais masqué ;
-            // aucune assertion librairie n'est touchée et
-            // le verdict UIA-13 ne change pas.
-            ctx.Journal($"PIEGE-UIA13-NATIF EXCEPTION {ex.GetType().Name} : {ex.Message.Replace("\r", " ").Replace("\n", " ")} (témoin interrompu, verdict UIA-13 inchangé)");
-        }
-        // Nettoyage fenêtre témoin (toujours, même après
-        // exception du témoin ; gardé pour ne jamais
-        // changer le verdict).
-        try
-        {
-            if (gestionnaireInvokeNatif != null && elementNatif != null)
-            {
-                Automation.RemoveAutomationEventHandler(
-                    InvokePattern.InvokedEvent, elementNatif, gestionnaireInvokeNatif);
-                gestionnaireInvokeNatif = null;
-            }
-            if (fenetreNatif != null)
-            {
-                fenetreNatif.Close();
-                fenetreNatif = null;
-                await ctx.PomperAsync();
-            }
-        }
-        catch (Exception ex)
-        {
-            ctx.Journal($"PIEGE-UIA13-NATIF EXCEPTION nettoyage {ex.GetType().Name} : {ex.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
-        }
-        foreach (string phaseNatif in phasesNatif) ctx.Journal($"PIEGE-UIA13-NATIF {phaseNatif}");
-        // Sommes pour A2 (journal-seul, aucun seuil
-        // appliqué) : trio = FindFirst froid + chaud +
-        // Invoke/Delay des deux côtés ; resteLibrairie =
-        // total librairie hors trio ; candidats A2
-        // journalisés pour le verdict, pas appliqués.
-        try
-        {
-            long totalLibrairie = 0;
-            foreach (long v in valeursPiege.Values) totalLibrairie += v;
-            long trioLibrairie = valeursPiege["findFirst"] + valeursPiege["findFirstChaud"] + valeursPiege["invokeDelay"];
-            long resteLibrairie = totalLibrairie - trioLibrairie;
-            long totalNatif = 0;
-            foreach (long v in valeursNatif.Values) totalNatif += v;
-            if (valeursNatif.TryGetValue("enumerationNatif", out long enumN)
-                && valeursNatif.TryGetValue("marchePeersNatif", out long marcheN))
-            {
-                ctx.Journal($"PIEGE-UIA13-NATIF enumerationLibrairie={dureeEnumeration} enumerationNatif={enumN} ecartEnumeration={dureeEnumeration - enumN} marchePeersLibrairie={valeursPiege["marchePeers"]} marchePeersNatif={marcheN}");
-            }
-            if (valeursNatif.TryGetValue("findFirstNatif", out long ffN)
-                && valeursNatif.TryGetValue("findFirstChaudNatif", out long ffcN)
-                && valeursNatif.TryGetValue("invokeDelayNatif", out long invN))
-            {
-                long trioNatif = ffN + ffcN + invN;
-                ctx.Journal($"PIEGE-UIA13-NATIF trioNatif={trioNatif} trioLibrairie={trioLibrairie} ecartTrio={trioLibrairie - trioNatif} ecartFindFirst={valeursPiege["findFirst"] - ffN} ecartFindFirstChaud={valeursPiege["findFirstChaud"] - ffcN} ecartInvokeDelay={valeursPiege["invokeDelay"] - invN}");
-                ctx.Journal($"PIEGE-UIA13-NATIF totalLibrairie={totalLibrairie} resteLibrairie={resteLibrairie} totalNatif={totalNatif} plafondA2Parite={trioNatif + resteLibrairie} plafondA2Applique=3700 (SeuilLentMs, calcul au commentaire du plafond)");
-            }
-            else
-            {
-                ctx.Journal($"PIEGE-UIA13-NATIF trioNatif=incomplet totalLibrairie={totalLibrairie} resteLibrairie={resteLibrairie} totalNatif={totalNatif} (phases témoin manquantes : voir EXCEPTION ci-dessus)");
-            }
-        }
-        catch (Exception ex)
-        {
-            ctx.Journal($"PIEGE-UIA13-NATIF EXCEPTION sommes {ex.GetType().Name} : {ex.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
-        }
+        // Nettoyage lot 267 (§3.2 rapport volet B) : témoin
+        // natif A2 PIEGE-UIA13-NATIF et piège
+        // PIEGE-UIA13-POMPE1 retirés (journal-seul, temps
+        // déjà exclu, aucune assertion/plafond touché ;
+        // plafond A2 3 700 ms inchangé). Preuves fermées :
+        // parité quanta native répétée (invokeDelayNatif
+        // 4 282 ms au partiel 2026-12-13 21 h 40, quanta
+        // librairie 4 001 + 3 992) et pompe1 jugée 60 ms
+        // au régime actuel (discriminant conçu pour
+        // pompe1 > 600 ms, lectures a/b indécises). Gain
+        // mural ~29,8 s, jugée UIA-13 inchangée.
+        // Réouverture : pompe1 jugée > 600 ms à un journal
+        // suivant -> ré-ajouter le piège (historique git).
+        // PIEGE-UIA13-ISENABLED + LireCompteursUia13
+        // conservés ci-dessous, avec leur propre chrono
+        // d'exclusion (avant : exclus avec le témoin).
+        var chronoIsEnabledTotal = System.Diagnostics.Stopwatch.StartNew();
         // Compteurs librairie UIA-13 (push 194, journal-seul) :
         // lecture par réflexion des compteurs statiques
         // ComboBoxCustom (appels EstSelectionnableUIA,
@@ -5331,7 +5262,7 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
             catch { return (-1, -1, -1, -1, -1); }
         }
         // Piège PIEGE-UIA13-ISENABLED (Lent 146, journal-seul,
-        // temps exclu avec le témoin) : lectures IsEnabled en
+        // temps exclu, chrono propre lot 267) : lectures IsEnabled en
         // masse sur les 5 000 peers de comboGros, deux passes,
         // + compte de verdicts de conteneur par réflexion.
         // Mécanisme visé (sources ComboBoxCustom) :
@@ -5377,423 +5308,8 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         {
             ctx.Journal($"PIEGE-UIA13-ISENABLED EXCEPTION {exIsEnabled.GetType().Name} : {exIsEnabled.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
         }
-        // Piège PIEGE-UIA13-POMPE1 (push 193, journal-seul,
-        // temps exclu avec le témoin : posé avant
-        // chronoTemoinTotal.Stop, donc soustrait par le
-        // même ExclureTempsJournalSeul que PIEGE-UIA13-NATIF ;
-        // aucune assertion, aucun plafond, aucun seuil du
-        // scénario jugé touché — lectures Journal seulement,
-        // verdict UIA-13 inchangé même si un sous-test lève).
-        // Branche pré-enregistrée (LENTS-JUSTIFIES journal
-        // 191) : le journal 192 a flippé G1 de nouveau
-        // (jugée 4 022 > 3 700, normalisée 4 485 > 4 300,
-        // pompe1 1 119 contre 63 natif) ; plus de relance
-        // règle A, ce piège discrimine pompe1 au niveau bloc
-        // avant toute décision de seuil (rapport UIA-13
-        // 2026-12-10 §4 option 1). Trois contre-épreuves sur
-        // TagBox frais {alpha, beta}, chacune = 1 retrait +
-        // 1 PomperAsync chronométrée (même définition que
-        // pompe1 jugée : le travail différé payé pendant la
-        // pompe Background), bornées, sans boucle :
-        // (a) retrait par code (Tags.Remove) sans Invoke UIA,
-        //     handler Value abonné comme au segment jugé,
-        //     dans la fenêtre du scénario (gros ComboBox
-        //     5 000 présent) ;
-        // (b) même Invoke du × alpha, handler abonné, dans
-        //     une fenêtre SANS le gros ComboBox 5 000 ;
-        // (c) même Invoke du × alpha dans la fenêtre du
-        //     scénario, SANS handler client abonné.
-        // Seuils pré-enregistrés (journalisés ci-dessous
-        // avant les mesures) : (a) pompe1a à ±20 % de
-        // pompe1 jugée = l'Invoke n'ajoute rien, coût =
-        // layout + événement ; écart Invoke-spécifique
-        // (pompe1 jugée − pompe1a) > 300 ms = seul cas où
-        // un correctif librairie devient discutable ;
-        // (b) pompe1b < 150 ms pendant que pompe1 jugée
-        // > 600 ms = coût = marche d'arbre déclenchée par
-        // l'événement (client/core), pas le calcul
-        // librairie ; pompe1b ≥ 600 ms = coût présent sans
-        // les 5 000, marche 5 000 réfutée ; (c) chute
-        // (pompe1 jugée − pompe1c) > 50 % de pompe1 jugée
-        // = la livraison au handler client domine. Tout
-        // autre cas = indécis, aucune décision de seuil ni
-        // de correctif ne s'appuie dessus.
-        ctx.Journal($"PIEGE-UIA13-POMPE1 seuils pre-enregistres : pompe1Jugee={msPompe1Invoke} ; (a) |pompe1Jugee-pompe1a| <= 20% pompe1Jugee = Invoke sans surcout (layout+evenement), ecart > 300 = Invoke-specifique discutable ; (b) pompe1b < 150 et pompe1Jugee > 600 = marche arbre evenement (client/core), pompe1b >= 600 = marche 5000 refutee ; (c) chute > 50% pompe1Jugee = livraison handler client dominante ; sinon indecis");
-        long pompe1a = -1, pompe1b = -1, pompe1c = -1;
-        AutomationPeer? BoutonRetirerAlphaPompe1(AutomationPeer peerTagsX)
-        {
-            foreach (AutomationPeer enfantX in peerTagsX.GetChildren())
-                if (enfantX.GetAutomationControlType() == AutomationControlType.Button
-                    && enfantX.GetName().Contains("alpha")) return enfantX;
-            return null;
-        }
-        // (a) Retrait par code, handler abonné, fenêtre du
-        // scénario (5 000 présents).
-        TagBoxCustom? tagsPompe1a = null;
-        AutomationElement? elementPompe1a = null;
-        AutomationPropertyChangedEventHandler? gestionnairePompe1a = null;
-        try
-        {
-            tagsPompe1a = new TagBoxCustom();
-            tagsPompe1a.Tags = new System.Collections.ObjectModel.ObservableCollection<string> { "alpha", "beta" };
-            AutomationProperties.SetAutomationId(tagsPompe1a, "UIA13-POMPE1-A");
-            ctx.Zone.Children.Add(tagsPompe1a);
-            await ctx.PomperAsync();
-            elementPompe1a = AutomationElement.RootElement.FindFirst(
-                TreeScope.Descendants,
-                new PropertyCondition(AutomationElement.AutomationIdProperty, "UIA13-POMPE1-A"));
-            int evenementsPompe1a = 0;
-            gestionnairePompe1a = (s, e) =>
-            {
-                if (e.Property.Id == ValuePattern.ValueProperty.Id) evenementsPompe1a++;
-            };
-            if (elementPompe1a != null)
-                Automation.AddAutomationPropertyChangedEventHandler(
-                    elementPompe1a, TreeScope.Element, gestionnairePompe1a, ValuePattern.ValueProperty);
-            var chronoPompe1a = System.Diagnostics.Stopwatch.StartNew();
-            bool retraitPompe1a = tagsPompe1a.Tags != null && tagsPompe1a.Tags.Remove("alpha");
-            long msRemoveSyncPompe1a = chronoPompe1a.ElapsedMilliseconds;
-            chronoPompe1a.Restart();
-            await ctx.PomperAsync();
-            pompe1a = chronoPompe1a.ElapsedMilliseconds;
-            ctx.Journal($"PIEGE-UIA13-POMPE1 a retraitCode removeSync={msRemoveSyncPompe1a} pompe1a={pompe1a} retraitOk={(retraitPompe1a ? 1 : 0)} evenements={evenementsPompe1a} elementTrouve={(elementPompe1a != null ? 1 : 0)}");
-        }
-        catch (Exception exPompe1a)
-        {
-            ctx.Journal($"PIEGE-UIA13-POMPE1 a EXCEPTION {exPompe1a.GetType().Name} : {exPompe1a.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
-        }
-        try
-        {
-            if (gestionnairePompe1a != null && elementPompe1a != null)
-                Automation.RemoveAutomationPropertyChangedEventHandler(elementPompe1a, gestionnairePompe1a);
-            if (tagsPompe1a != null) ctx.Zone.Children.Remove(tagsPompe1a);
-            await ctx.PomperAsync();
-        }
-        catch (Exception exPompe1aNettoyage)
-        {
-            ctx.Journal($"PIEGE-UIA13-POMPE1 a EXCEPTION nettoyage {exPompe1aNettoyage.GetType().Name} : {exPompe1aNettoyage.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
-        }
-        // (b) Invoke du × alpha, handler abonné, fenêtre
-        // sans le gros ComboBox 5 000.
-        Window? fenetrePompe1b = null;
-        AutomationElement? elementPompe1b = null;
-        AutomationPropertyChangedEventHandler? gestionnairePompe1b = null;
-        try
-        {
-            var tagsPompe1b = new TagBoxCustom();
-            tagsPompe1b.Tags = new System.Collections.ObjectModel.ObservableCollection<string> { "alpha", "beta" };
-            AutomationProperties.SetAutomationId(tagsPompe1b, "UIA13-POMPE1-B");
-            fenetrePompe1b = new Window
-            {
-                Title = "Stress — piège UIA-13 pompe1 sans 5000",
-                Width = 420,
-                Height = 240,
-                Left = 80,
-                Top = 80,
-                ShowActivated = false,
-                Content = tagsPompe1b
-            };
-            fenetrePompe1b.Show();
-            await ctx.PomperAsync();
-            AutomationPeer? boutonPompe1b = BoutonRetirerAlphaPompe1(UiaAide.PeerDe(tagsPompe1b));
-            elementPompe1b = AutomationElement.RootElement.FindFirst(
-                TreeScope.Descendants,
-                new PropertyCondition(AutomationElement.AutomationIdProperty, "UIA13-POMPE1-B"));
-            int evenementsPompe1b = 0;
-            gestionnairePompe1b = (s, e) =>
-            {
-                if (e.Property.Id == ValuePattern.ValueProperty.Id) evenementsPompe1b++;
-            };
-            if (elementPompe1b != null)
-                Automation.AddAutomationPropertyChangedEventHandler(
-                    elementPompe1b, TreeScope.Element, gestionnairePompe1b, ValuePattern.ValueProperty);
-            if (boutonPompe1b != null)
-            {
-                var chronoPompe1b = System.Diagnostics.Stopwatch.StartNew();
-                var invocationPompe1b = UiaAide.MotifClient<IInvokeProvider>(
-                    boutonPompe1b, PatternInterface.Invoke, "Piège pompe1 (b) bouton × alpha sans 5000");
-                invocationPompe1b.Invoke();
-                long msInvokeSyncPompe1b = chronoPompe1b.ElapsedMilliseconds;
-                chronoPompe1b.Restart();
-                await ctx.PomperAsync();
-                pompe1b = chronoPompe1b.ElapsedMilliseconds;
-                bool retraitPompe1b = tagsPompe1b.Tags != null && !tagsPompe1b.Tags.Contains("alpha") && tagsPompe1b.Tags.Contains("beta");
-                ctx.Journal($"PIEGE-UIA13-POMPE1 b invokeSans5000 invoke={msInvokeSyncPompe1b} pompe1b={pompe1b} retraitOk={(retraitPompe1b ? 1 : 0)} evenements={evenementsPompe1b} elementTrouve={(elementPompe1b != null ? 1 : 0)}");
-            }
-            else
-            {
-                ctx.Journal("PIEGE-UIA13-POMPE1 b invokeSans5000=saute (bouton × alpha introuvable sans 5000)");
-            }
-        }
-        catch (Exception exPompe1b)
-        {
-            ctx.Journal($"PIEGE-UIA13-POMPE1 b EXCEPTION {exPompe1b.GetType().Name} : {exPompe1b.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
-        }
-        try
-        {
-            if (gestionnairePompe1b != null && elementPompe1b != null)
-                Automation.RemoveAutomationPropertyChangedEventHandler(elementPompe1b, gestionnairePompe1b);
-            if (fenetrePompe1b != null) fenetrePompe1b.Close();
-            await ctx.PomperAsync();
-        }
-        catch (Exception exPompe1bNettoyage)
-        {
-            ctx.Journal($"PIEGE-UIA13-POMPE1 b EXCEPTION nettoyage {exPompe1bNettoyage.GetType().Name} : {exPompe1bNettoyage.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
-        }
-        // (c) Invoke du × alpha, aucun handler client
-        // abonné, fenêtre du scénario (5 000 présents).
-        TagBoxCustom? tagsPompe1c = null;
-        try
-        {
-            tagsPompe1c = new TagBoxCustom();
-            tagsPompe1c.Tags = new System.Collections.ObjectModel.ObservableCollection<string> { "alpha", "beta" };
-            AutomationProperties.SetAutomationId(tagsPompe1c, "UIA13-POMPE1-C");
-            ctx.Zone.Children.Add(tagsPompe1c);
-            await ctx.PomperAsync();
-            AutomationPeer? boutonPompe1c = BoutonRetirerAlphaPompe1(UiaAide.PeerDe(tagsPompe1c));
-            if (boutonPompe1c != null)
-            {
-                var chronoPompe1c = System.Diagnostics.Stopwatch.StartNew();
-                var invocationPompe1c = UiaAide.MotifClient<IInvokeProvider>(
-                    boutonPompe1c, PatternInterface.Invoke, "Piège pompe1 (c) bouton × alpha sans handler");
-                invocationPompe1c.Invoke();
-                long msInvokeSyncPompe1c = chronoPompe1c.ElapsedMilliseconds;
-                chronoPompe1c.Restart();
-                await ctx.PomperAsync();
-                pompe1c = chronoPompe1c.ElapsedMilliseconds;
-                bool retraitPompe1c = tagsPompe1c.Tags != null && !tagsPompe1c.Tags.Contains("alpha") && tagsPompe1c.Tags.Contains("beta");
-                ctx.Journal($"PIEGE-UIA13-POMPE1 c invokeSansHandler invoke={msInvokeSyncPompe1c} pompe1c={pompe1c} retraitOk={(retraitPompe1c ? 1 : 0)}");
-            }
-            else
-            {
-                ctx.Journal("PIEGE-UIA13-POMPE1 c invokeSansHandler=saute (bouton × alpha introuvable)");
-            }
-        }
-        catch (Exception exPompe1c)
-        {
-            ctx.Journal($"PIEGE-UIA13-POMPE1 c EXCEPTION {exPompe1c.GetType().Name} : {exPompe1c.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
-        }
-        try
-        {
-            if (tagsPompe1c != null) ctx.Zone.Children.Remove(tagsPompe1c);
-            await ctx.PomperAsync();
-        }
-        catch (Exception exPompe1cNettoyage)
-        {
-            ctx.Journal($"PIEGE-UIA13-POMPE1 c EXCEPTION nettoyage {exPompe1cNettoyage.GetType().Name} : {exPompe1cNettoyage.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
-        }
-        // Compteurs d'événements client par type (push 194,
-        // journal-seul) : Invoked, StructureChanged (total,
-        // ChildRemoved, ChildrenInvalidated), FocusChanged,
-        // PropertyChanged Value et IsEnabled — branchés sur
-        // les chemins (d) et (e) pour attribuer les 659 ms
-        // Invoke-spécifiques du journal 193.
-        int evInvoked194 = 0, evStruct194 = 0, evStructRetrait194 = 0, evStructInvalide194 = 0, evFocus194 = 0, evValeur194 = 0, evIsEnabled194 = 0;
-        AutomationEventHandler? hInvoked194 = null;
-        StructureChangedEventHandler? hStruct194 = null;
-        AutomationFocusChangedEventHandler? hFocus194 = null;
-        AutomationPropertyChangedEventHandler? hProp194 = null;
-        AutomationElement? elementCompteurs194 = null;
-        void BrancherCompteurs194(AutomationElement element194)
-        {
-            evInvoked194 = 0; evStruct194 = 0; evStructRetrait194 = 0; evStructInvalide194 = 0; evFocus194 = 0; evValeur194 = 0; evIsEnabled194 = 0;
-            elementCompteurs194 = element194;
-            hInvoked194 = (s, e) => { if (e.EventId.Id == InvokePattern.InvokedEvent.Id) evInvoked194++; };
-            Automation.AddAutomationEventHandler(InvokePattern.InvokedEvent, element194, TreeScope.Subtree, hInvoked194);
-            hStruct194 = (s, e) =>
-            {
-                evStruct194++;
-                if (e.StructureChangeType == StructureChangeType.ChildRemoved) evStructRetrait194++;
-                if (e.StructureChangeType == StructureChangeType.ChildrenInvalidated) evStructInvalide194++;
-            };
-            Automation.AddStructureChangedEventHandler(element194, TreeScope.Subtree, hStruct194);
-            hFocus194 = (s, e) => { evFocus194++; };
-            Automation.AddAutomationFocusChangedEventHandler(hFocus194);
-            hProp194 = (s, e) =>
-            {
-                if (e.Property.Id == ValuePattern.ValueProperty.Id) evValeur194++;
-                if (e.Property.Id == AutomationElement.IsEnabledProperty.Id) evIsEnabled194++;
-            };
-            Automation.AddAutomationPropertyChangedEventHandler(element194, TreeScope.Subtree, hProp194,
-                ValuePattern.ValueProperty, AutomationElement.IsEnabledProperty);
-        }
-        void DebrancherCompteurs194()
-        {
-            try { if (hInvoked194 != null && elementCompteurs194 != null) Automation.RemoveAutomationEventHandler(InvokePattern.InvokedEvent, elementCompteurs194, hInvoked194); } catch { }
-            try { if (hStruct194 != null && elementCompteurs194 != null) Automation.RemoveStructureChangedEventHandler(elementCompteurs194, hStruct194); } catch { }
-            try { if (hFocus194 != null) Automation.RemoveAutomationFocusChangedEventHandler(hFocus194); } catch { }
-            try { if (hProp194 != null && elementCompteurs194 != null) Automation.RemoveAutomationPropertyChangedEventHandler(elementCompteurs194, hProp194); } catch { }
-            hInvoked194 = null; hStruct194 = null; hFocus194 = null; hProp194 = null; elementCompteurs194 = null;
-        }
-        string Compteurs194() => $"invoked={evInvoked194} struct={evStruct194} structRetrait={evStructRetrait194} structInvalide={evStructInvalide194} focus={evFocus194} valeur={evValeur194} isEnabled={evIsEnabled194}";
-        // (d) Invoke du × alpha, handler abonné, TagBox
-        // frais NON focalisé (push 194) : discrimine les
-        // 659 ms Invoke-spécifiques (pompe1 jugée 1 077 −
-        // pompe1a 418 au journal 193). Hypothèse principale
-        // (investigation sources 2026-12-10) : l'événement
-        // Invoked du peer Button natif, levé après la
-        // disparition du bouton, force le core UIA à
-        // re-marcher l'arbre des providers pour situer un
-        // provider déconnecté. Alternative : StructureChanged
-        // dans le sous-arbre contenant l'élément focalisé
-        // (le chemin jugé est focalisé — SetFocus du champ
-        // avant l'Invoke —, (d) ne l'est pas ; (a) retrait
-        // code non focalisé = 418). L2 (push 194) abaisse
-        // pompe1 jugée et pompe1a du même ~150 ms : les
-        // seuils relatifs restent discriminants.
-        // Seuils pré-enregistrés (journalisés ci-dessous
-        // avant les mesures) : (d) pompe1d à moins de
-        // 300 ms sous pompe1 jugée = Invoke-spécifique ;
-        // pompe1d à moins de 150 ms au-dessus de pompe1a =
-        // sous-arbre focalisé. (e) retrait code sur le
-        // TagBox jugé focalisé : pompe1e à moins de 300 ms
-        // sous pompe1 jugée = sous-arbre focalisé confirmé ;
-        // pompe1e à moins de 150 ms au-dessus de pompe1a =
-        // Invoke-spécifique confirmé. Sinon indécis.
-        ctx.Journal($"PIEGE-UIA13-POMPE1 seuils d/e pre-enregistres : (d) pompe1d >= pompe1Jugee-300 = invoke-specifique (Invoked provider deconnecte) ; pompe1d <= pompe1a+150 = sous-arbre focalise ; (e) pompe1e >= pompe1Jugee-300 = sous-arbre focalise confirme ; pompe1e <= pompe1a+150 = invoke-specifique confirme ; sinon indecis (pompe1Jugee={msPompe1Invoke} pompe1a={pompe1a})");
-        long pompe1d = -1, pompe1e = -1;
-        var compteursAvantD194 = LireCompteursUia13();
-        TagBoxCustom? tagsPompe1d = null;
-        try
-        {
-            tagsPompe1d = new TagBoxCustom();
-            tagsPompe1d.Tags = new System.Collections.ObjectModel.ObservableCollection<string> { "alpha", "beta" };
-            AutomationProperties.SetAutomationId(tagsPompe1d, "UIA13-POMPE1-D");
-            ctx.Zone.Children.Add(tagsPompe1d);
-            await ctx.PomperAsync();
-            AutomationPeer? boutonPompe1d = BoutonRetirerAlphaPompe1(UiaAide.PeerDe(tagsPompe1d));
-            AutomationElement? elementPompe1d = AutomationElement.RootElement.FindFirst(
-                TreeScope.Descendants,
-                new PropertyCondition(AutomationElement.AutomationIdProperty, "UIA13-POMPE1-D"));
-            if (boutonPompe1d != null && elementPompe1d != null)
-            {
-                BrancherCompteurs194(elementPompe1d);
-                var chronoPompe1d = System.Diagnostics.Stopwatch.StartNew();
-                var invocationPompe1d = UiaAide.MotifClient<IInvokeProvider>(
-                    boutonPompe1d, PatternInterface.Invoke, "Piège pompe1 (d) bouton × alpha non focalisé");
-                invocationPompe1d.Invoke();
-                long msInvokeSyncPompe1d = chronoPompe1d.ElapsedMilliseconds;
-                chronoPompe1d.Restart();
-                await ctx.PomperAsync();
-                pompe1d = chronoPompe1d.ElapsedMilliseconds;
-                DebrancherCompteurs194();
-                bool retraitPompe1d = tagsPompe1d.Tags != null && !tagsPompe1d.Tags.Contains("alpha") && tagsPompe1d.Tags.Contains("beta");
-                ctx.Journal($"PIEGE-UIA13-POMPE1 d invokeNonFocalise invoke={msInvokeSyncPompe1d} pompe1d={pompe1d} retraitOk={(retraitPompe1d ? 1 : 0)} {Compteurs194()}");
-            }
-            else
-            {
-                ctx.Journal("PIEGE-UIA13-POMPE1 d invokeNonFocalise=saute (bouton × alpha ou élément introuvable)");
-            }
-        }
-        catch (Exception exPompe1d)
-        {
-            DebrancherCompteurs194();
-            ctx.Journal($"PIEGE-UIA13-POMPE1 d EXCEPTION {exPompe1d.GetType().Name} : {exPompe1d.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
-        }
-        try
-        {
-            if (tagsPompe1d != null) ctx.Zone.Children.Remove(tagsPompe1d);
-            await ctx.PomperAsync();
-        }
-        catch (Exception exPompe1dNettoyage)
-        {
-            ctx.Journal($"PIEGE-UIA13-POMPE1 d EXCEPTION nettoyage {exPompe1dNettoyage.GetType().Name} : {exPompe1dNettoyage.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
-        }
-        var compteursApresD194 = LireCompteursUia13();
-        ctx.Journal($"PIEGE-UIA13-COMPTEURS d appels={compteursApresD194.appels - compteursAvantD194.appels} tentatives={compteursApresD194.tentatives - compteursAvantD194.tentatives} nouvelles={compteursApresD194.nouvelles - compteursAvantD194.nouvelles} sondes={compteursApresD194.sondes - compteursAvantD194.sondes} fastpath={compteursApresD194.fastpath - compteursAvantD194.fastpath}");
-        // (e) Retrait par code sur le TagBox JUGÉ focalisé
-        // (push 194) : même état de focus que le chemin
-        // jugé (champ focalisé), aucun Invoke. gamma est
-        // ajouté puis retiré : l'état jugé {beta} est
-        // restauré, aucune assertion du segment jugé n'est
-        // rejouée ni touchée.
-        var compteursAvantE194 = LireCompteursUia13();
-        try
-        {
-            tags.Tags?.Add("gamma");
-            await ctx.PomperAsync();
-            peerTags.SetFocus();
-            await ctx.PomperAsync();
-            if (elementTags != null)
-            {
-                BrancherCompteurs194(elementTags);
-                var chronoPompe1e = System.Diagnostics.Stopwatch.StartNew();
-                bool retraitPompe1e = tags.Tags != null && tags.Tags.Remove("gamma");
-                long msRemoveSyncPompe1e = chronoPompe1e.ElapsedMilliseconds;
-                chronoPompe1e.Restart();
-                await ctx.PomperAsync();
-                pompe1e = chronoPompe1e.ElapsedMilliseconds;
-                DebrancherCompteurs194();
-                ctx.Journal($"PIEGE-UIA13-POMPE1 e retraitCodeFocalise removeSync={msRemoveSyncPompe1e} pompe1e={pompe1e} retraitOk={(retraitPompe1e ? 1 : 0)} {Compteurs194()}");
-            }
-            else
-            {
-                ctx.Journal("PIEGE-UIA13-POMPE1 e retraitCodeFocalise=saute (élément jugé introuvable)");
-            }
-        }
-        catch (Exception exPompe1e)
-        {
-            DebrancherCompteurs194();
-            ctx.Journal($"PIEGE-UIA13-POMPE1 e EXCEPTION {exPompe1e.GetType().Name} : {exPompe1e.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
-        }
-        var compteursApresE194 = LireCompteursUia13();
-        ctx.Journal($"PIEGE-UIA13-COMPTEURS e appels={compteursApresE194.appels - compteursAvantE194.appels} tentatives={compteursApresE194.tentatives - compteursAvantE194.tentatives} nouvelles={compteursApresE194.nouvelles - compteursAvantE194.nouvelles} sondes={compteursApresE194.sondes - compteursAvantE194.sondes} fastpath={compteursApresE194.fastpath - compteursAvantE194.fastpath}");
-        // Réplica traversée client (push 194) : borne les
-        // appels EstSelectionnableUIA pendant une traversée
-        // FindFirst client complète (part runtimeClient de
-        // L2 : si le core lit IsEnabled par nœud pendant
-        // ses traversées, le delta appels le montre).
-        try
-        {
-            var compteursAvantClient194 = LireCompteursUia13();
-            var chronoClient194 = System.Diagnostics.Stopwatch.StartNew();
-            int[]? ridClient194 = RuntimeClientIdentite("identite-2");
-            long msClient194 = chronoClient194.ElapsedMilliseconds;
-            var compteursApresClient194 = LireCompteursUia13();
-            ctx.Journal($"PIEGE-UIA13-COMPTEURS client ms={msClient194} trouve={(ridClient194 != null ? 1 : 0)} appels={compteursApresClient194.appels - compteursAvantClient194.appels} tentatives={compteursApresClient194.tentatives - compteursAvantClient194.tentatives} nouvelles={compteursApresClient194.nouvelles - compteursAvantClient194.nouvelles} sondes={compteursApresClient194.sondes - compteursAvantClient194.sondes} fastpath={compteursApresClient194.fastpath - compteursAvantClient194.fastpath}");
-        }
-        catch (Exception exClient194)
-        {
-            ctx.Journal($"PIEGE-UIA13-COMPTEURS client EXCEPTION {exClient194.GetType().Name} : {exClient194.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
-        }
-        // Lecture discriminante calculée (seuils ci-dessus,
-        // aucun seuil appliqué au verdict).
-        string lecturePompe1a = "indecis";
-        string lecturePompe1b = "indecis";
-        string lecturePompe1c = "indecis";
-        long ecartPompe1a = pompe1a >= 0 ? msPompe1Invoke - pompe1a : -1;
-        long chutePompe1c = pompe1c >= 0 ? msPompe1Invoke - pompe1c : -1;
-        if (pompe1a >= 0 && msPompe1Invoke > 0)
-        {
-            if (ecartPompe1a > 300) lecturePompe1a = "invoke-specifique";
-            else if (System.Math.Abs(ecartPompe1a) * 5 <= msPompe1Invoke) lecturePompe1a = "layout-evenement";
-        }
-        if (pompe1b >= 0)
-        {
-            if (pompe1b < 150 && msPompe1Invoke > 600) lecturePompe1b = "marche-arbre-evenement";
-            else if (pompe1b >= 600) lecturePompe1b = "marche-5000-refutee";
-        }
-        if (pompe1c >= 0 && msPompe1Invoke > 0 && chutePompe1c * 2 > msPompe1Invoke)
-            lecturePompe1c = "livraison-handler-dominante";
-        else if (pompe1c >= 0)
-            lecturePompe1c = "handler-non-dominant";
-        ctx.Journal($"PIEGE-UIA13-POMPE1 lecture pompe1Jugee={msPompe1Invoke} pompe1a={pompe1a} ecartA={ecartPompe1a} lectureA={lecturePompe1a} pompe1b={pompe1b} lectureB={lecturePompe1b} pompe1c={pompe1c} chuteC={chutePompe1c} lectureC={lecturePompe1c}");
-        string lecturePompe1d = "indecis";
-        string lecturePompe1e = "indecis";
-        if (pompe1d >= 0 && msPompe1Invoke > 0)
-        {
-            if (pompe1d >= msPompe1Invoke - 300) lecturePompe1d = "invoke-specifique";
-            else if (pompe1a >= 0 && pompe1d <= pompe1a + 150) lecturePompe1d = "sous-arbre-focalise";
-        }
-        if (pompe1e >= 0 && msPompe1Invoke > 0)
-        {
-            if (pompe1e >= msPompe1Invoke - 300) lecturePompe1e = "sous-arbre-focalise";
-            else if (pompe1a >= 0 && pompe1e <= pompe1a + 150) lecturePompe1e = "invoke-specifique";
-        }
-        ctx.Journal($"PIEGE-UIA13-POMPE1 lectureDE pompe1d={pompe1d} lectureD={lecturePompe1d} pompe1e={pompe1e} lectureE={lecturePompe1e}");
-        chronoTemoinTotal.Stop();
-        ctx.ExclureTempsJournalSeul(chronoTemoinTotal.ElapsedMilliseconds, "témoin natif UIA-13 A2");
-        ctx.Journal($"PIEGE-UIA13-NATIF fin (fenêtre témoin fermée ; temps témoin {chronoTemoinTotal.ElapsedMilliseconds} ms exclu de la durée jugée ; plafond A2 3700 ms sur la durée jugée)");
+        chronoIsEnabledTotal.Stop();
+        ctx.ExclureTempsJournalSeul(chronoIsEnabledTotal.ElapsedMilliseconds, "piège PIEGE-UIA13-ISENABLED");
         foreach (string phasePiege in phasesPiege) ctx.Journal($"PIEGE-UIA13 {phasePiege}");
         // Synthèse comptable UIA-13 (lot 265, journal-seul,
         // aucun verdict touché) : journal local Samuel
@@ -5814,7 +5330,7 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         long sommePhases13 = 0;
         foreach (long valeurPhase13 in valeursPiege.Values) sommePhases13 += valeurPhase13;
         long invokeDelay13 = valeursPiege.TryGetValue("invokeDelay", out long vInvokeDelay13) ? vInvokeDelay13 : -1;
-        ctx.Journal($"PIEGE-UIA13-COMPTABILITE sommePhases={sommePhases13} invokeDelay={invokeDelay13} addHandler={msAddHandler13} removeHandler={msRemoveHandler13} quantaAddRemove={msAddHandler13 + Math.Max(msRemoveHandler13, 0)} invokeDelayHorsQuanta={(invokeDelay13 >= 0 ? invokeDelay13 - msAddHandler13 - Math.Max(msRemoveHandler13, 0) : -1)} (phases murales incluant exclus internes invokeDelay, témoin natif exclu des phases ; jugée runner = murale totale - exclu total ; quanta déjà dans invokeDelay, ne pas ré-additionner ; aucune exclusion Add/Remove appliquée)");
+        ctx.Journal($"PIEGE-UIA13-COMPTABILITE sommePhases={sommePhases13} invokeDelay={invokeDelay13} addHandler={msAddHandler13} removeHandler={msRemoveHandler13} quantaAddRemove={msAddHandler13 + Math.Max(msRemoveHandler13, 0)} invokeDelayHorsQuanta={(invokeDelay13 >= 0 ? invokeDelay13 - msAddHandler13 - Math.Max(msRemoveHandler13, 0) : -1)} (phases murales incluant exclus internes invokeDelay, pièges NATIF/POMPE1 retirés lot 267, hors phases ; jugée runner = murale totale - exclu total ; quanta déjà dans invokeDelay, ne pas ré-additionner ; aucune exclusion Add/Remove appliquée)");
         ctx.Journal("Transverses équipe D : LabeledBy, SetFocus façades, Selection ComboBox, enfants composites OK");
     }
 }

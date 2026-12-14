@@ -20,35 +20,35 @@ namespace StressTest.Services;
 internal static class ZonesTouchees
 {
     /// <summary>
-    /// Push visé par la déclaration ci-dessous : lot 266
-    /// (v0.1.68), VALSTATE-03 attente bornée HelpText +
-    /// discriminant PIEGE-QUANTUM-UIA UIA-14 + nettoyage
-    /// pièges journal-seul prouvés, partiel local Samuel
-    /// 2026-12-13 20 h 27.
+    /// Push visé par la déclaration ci-dessous : lot 267
+    /// (v0.1.69), UIA-13/14 abonnements jugés en thread de
+    /// fond awaité + discriminant quantum v2 + nettoyage
+    /// pièges journal-seul MAX-04/UIA-13, partiel local
+    /// Samuel 2026-12-13 21 h 40.
     /// </summary>
-    internal const int PushVise = 266;
+    internal const int PushVise = 267;
 
     /// <summary>
-    /// Zones du lot 266 : familles UIA et VALSTATE touchées
-    /// (attente VALSTATE-03, discriminant UIA-14, lectures
-    /// PIEGE-POSITION), plus les 8 IDs pas-OK restants du
-    /// partiel local 2026-12-13 20 h 27 (Lent 5 : UIA-13,
-    /// UIA-14, SEC-39, VAL-57, STY-15 ; Anomalie 3 :
-    /// VALSTATE-03, MAX-04, VAL-08 ; PERF-09 repassé OK,
-    /// retiré). Les IDs SEC-39/MAX-04/VAL-08/VAL-57/STY-15
-    /// couvrent le nettoyage des pièges journal-seul sans
-    /// ré-élargir aux familles entières.
+    /// Zones du lot 267 : famille UIA touchée (levier fond
+    /// UIA-13/14, discriminant v2, nettoyage NATIF/POMPE1),
+    /// plus les 6 IDs pas-OK restants du partiel local
+    /// 2026-12-13 21 h 40 (Lent 5 : UIA-13, UIA-14, SEC-39,
+    /// VAL-57, STY-15 ; Anomalie 1 : MAX-04). VALSTATE-03
+    /// et VAL-08, rentrés OK au partiel 21 h 40, sont
+    /// retirés (fermeture VALSTATE-03 = run complet à sa
+    /// position réelle, pas le partiel) ; famille VALSTATE
+    /// non touchée ce lot, non ré-élargie. Les IDs
+    /// SEC-39/MAX-04/VAL-57/STY-15 couvrent les planchers
+    /// documentés et le nettoyage MAX-04 sans ré-élargir
+    /// aux familles entières.
     /// </summary>
     internal static readonly IReadOnlyList<string> Declarations = new[]
     {
         "famille:UIA",
-        "famille:VALSTATE",
-        "id:VALSTATE-03",
         "id:UIA-13",
         "id:UIA-14",
         "id:SEC-39",
         "id:MAX-04",
-        "id:VAL-08",
         "id:VAL-57",
         "id:STY-15",
     };
