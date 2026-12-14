@@ -6502,12 +6502,21 @@ public sealed class ValToastSurimpression : ScenarioBase
         var centreDessus = new Point(coinDessus.X + dessus.ActualWidth / 2, coinDessus.Y + dessus.ActualHeight / 2);
         IInputElement? toucheDessus = racine.InputHitTest(centreDessus);
         Exiger(toucheDessus is DependencyObject, "Toast sur toast : hit-test sans cible");
-        if (toucheDessus is UIElement cible)
-            cible.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
-            {
-                RoutedEvent = UIElement.MouseLeftButtonDownEvent,
-                Source = cible
-            });
+        ctx.Journal($"Hit-test toast sur toast : {toucheDessus?.GetType().Name ?? "null"}");
+        // Le clic réel tombe sur un enfant du template (grille
+        // racine, texte) et bulle jusqu'au handler du toast.
+        // RaiseEvent sur le contrôle lui-même bulle vers le
+        // haut, jamais vers son template (CI 353 : 0 clic) :
+        // on lève donc sur la grille racine du toast du dessus,
+        // la cible que le hit-test vient de désigner comme
+        // appartenant au dessus.
+        Grid? grilleDessus = ValAide.Trouver<Grid>(dessus);
+        Exiger(grilleDessus != null, "Toast sur toast : grille racine du dessus introuvable");
+        grilleDessus?.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+        {
+            RoutedEvent = UIElement.MouseLeftButtonDownEvent,
+            Source = grilleDessus
+        });
         await ctx.PomperAsync();
         ctx.Journal($"Clics : dessus {clicsDessus}, dessous {clicsDessous} ; ouvert dessus {dessus.IsOpen}, dessous {dessous.IsOpen}");
         Exiger(clicsDessus == 1 && clicsDessous == 0,
