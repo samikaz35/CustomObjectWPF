@@ -622,11 +622,22 @@ public sealed class ScenarioRunner
     private void JournaliserEtapes(ContexteScenario ctx)
     {
         if (ctx.Etapes.Count == 0) return;
-        _journal.Journaliser("    Étapes (décroissant) :");
-        foreach (var (nom, _, duree) in ctx.Etapes.OrderByDescending(e => e.DureeMs))
-            _journal.Journaliser($"      {duree} ms — {nom}");
-        var dominante = ctx.Etapes.MaxBy(e => e.DureeMs);
-        _journal.Journaliser($"    Coût dominant : « {dominante.Nom} » ({dominante.DureeMs} ms).");
+        // Lot 272 (journal-seul) : attribution sur la
+        // durée jugée de chaque étape (brute moins
+        // l'exclu journal-seul accumulé pendant
+        // l'étape) — le « coût dominant » SEC-39
+        // incluait les 35318 ms du discriminant exclu.
+        // Les gardes de segment restent sur la brute
+        // (verdict inchangé), seule l'étiquette change.
+        static long Jugee((string Nom, long DebutMs, long DureeMs, long ExcluMs) e)
+            => System.Math.Max(0, e.DureeMs - e.ExcluMs);
+        _journal.Journaliser("    Étapes (décroissant, durées jugées hors journal-seul exclu) :");
+        foreach (var etape in ctx.Etapes.OrderByDescending(Jugee))
+            _journal.Journaliser(etape.ExcluMs > 0
+                ? $"      {Jugee(etape)} ms — {etape.Nom} (brute {etape.DureeMs} ms, hors {etape.ExcluMs} ms journal-seul exclu)"
+                : $"      {Jugee(etape)} ms — {etape.Nom}");
+        var dominante = ctx.Etapes.MaxBy(Jugee);
+        _journal.Journaliser($"    Coût dominant : « {dominante.Nom} » ({Jugee(dominante)} ms jugées).");
     }
 
     private readonly List<Task> _tachesAbandonnees = new();

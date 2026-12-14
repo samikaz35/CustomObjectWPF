@@ -565,3 +565,80 @@ morceaux), plafond cellules 20000 -> ~3300 pour rentrer sous
 6000 ms, exposition opt-in SEC-39 (57987 -> ~509 ms), plafond de
 matérialisation 100000 -> 10000 (~6,0 s). Zones lot 269 : familles
 UIA/MAX/SEC/STY + UIA-20/MAX-04/SEC-39/STY-15/VAL-57.
+
+## Lot 272 — partiel « À regarder » 2026-12-14 11 h 22 (98 scénarios, 94 OK, Lent 3, Anomalie 1), nettoyage journal-seul
+
+Journal `journal-20261214-112213-145.txt`, push 271 `2da7178`,
+v0.1.73, facteur 0,88, durée murale ~14 min 46. Pas-OK : MAX-04
+Anomalie (bascule 2 répétée 22534/15000, bascule 1 froide jugée
+segmentée 22266 pompe Background 99,9 %), SEC-39 Lent jugée 50697
+(segments 115,7-134,1 µs/item, sous le seuil ~135), STY-15 Lent
+jugée 149029 (géant 148548), VAL-57 Lent (segment TagBox 3933/2500).
+UIA-20 rentré OK (jugée 1238/1800). Lot 272 journal-seul
+uniquement, aucun fichier librairie hors Version.cs, aucun
+verdict/plafond/assertion touché, décisions de contrat en attente
+NON appliquées (pas de découpage tableaux, pas de plafond
+cellules/matérialisation, pas d'exposition opt-in, pas de connus
+non bloquants, pas d'exclusion quanta).
+
+Nettoyage des pièges ayant livré leur preuve (chaque retrait a sa
+ligne journal « nettoyage lot 272 : … ; réouverture si … ») :
+MAX-04 témoin natif + segmentée contrôle (~76,0 s exclues ; ratio
+natif 1,44, 5e confirmation ; segmentation bascule 1 jugée gardée
+coût nul, bascule 2 après échec gardée) ; STY-15 v3 discriminant
+complet (~49,4 s ; EGAL 108 % LIBDIRECT structure égale, CHUNKS
+pompe 1002/9383 = 10 % levier découpage prouvé, STYLE 96 % locaux
+conservés) ; SEC-39 discriminant PASSES 5 bras (~35,3 s ; bras
+1-SANS 109,9 µs/item, jugés sous le seuil ; ligne réouverture
+segments >135 µs/item gardée au point de retrait) ; UIA-19
+LIVRAISON 4 bras (~17,3 s ; A 2/3 ms, B 2/3 ms, C 1/0 ms, D
+1/356 ms) et LATENCE réduite aux bras 1-calme + 2-burst (bras
+3/4 retirés, latences 2/10 ms contre calme 5 ms ; ÉCART À LA
+RÈGLE écrit au helper : sentinelle calme/burst gardée malgré la
+preuve du jour, latence du cœur variable, burst seul écart
+185 ms, coût gardé ~8 s exclues) ; QUANTUM v2 UIA-14 (~13,9 s ;
+addSync 0/3991/4001 contre fond 28/59, levier fond prouvé) ;
+STY-11 géant/budget (~8,1 s ; repose budget 228 ms < 1500) ;
+UIA-12 témoin chaud PIEGE179 (~4,4 s ; jugée 781 OK, témoin
+441 ms) ; appels PORTES UIA-12/13/14/19 (~5,3 s ; 8 lectures
+porte=ouvertes, helper PiegePortesUia intact, mutations et
+attentes jugées inchangées) ; petits STY-08/STY-10/SEC-23
+(~0,7 s ; correctifs prouvés / jugée non Lent). Gardés : MAX-07
+conditionnel, STY-06, AUDITEURS-UIA, COUT-AUDITEUR/PASSES dans
+les segments jugés, PIEGE-CACHE, contexte UIA, attentes bornées.
+
+UIA-20 : témoin natif actuel non comparable (items bénins natif
+26 ms contre hostiles librairie 993 ms, ratio 0,03 = prix des
+gardes hostiles, coalescence réfutée) — libellé et seuils journal
+corrigés ; témoin librairie BÉNIN ajouté (même churn 10x50
+ItemBeninNatifUia20 dans ListBoxCustom, sous-chronos, seuils
+pré-enregistrés : bénin <= 2x natif bénin => écart = gardes
+hostiles ; bénin >> natif et >= 50 % du filet hostile => levier
+template/peer) ; compteurs d'attribution des sondes par site
+ajoutés journal-seul sans toucher la librairie (premier cadre
+librairie gardé + opération, ligne PIEGE-UIA20 sondesParSite).
+Temps exclu, verdict inchangé.
+
+Étiquettes trompeuses corrigées journal-seul : synthèse SEC-39
+(bras 3-SANS 12 ms sans marche jamais moyenné, référence bras 1
+seul 109,9 µs/item, ratio AVEC/SANS1 = 2,00 et non 3,98) ;
+attributions d'étapes hors temps exclu (▸, Étapes, Coût dominant
+sur durées jugées par étape, brute et exclu nommés ; gardes de
+segment inchangées sur la brute) ; comptes CHUNKS (le code du
+piège ne survit pas : les comptes journalisés 500 cellules ne
+comptaient que la première des 10 tables, pas les 5000 totales,
+la pompe mesurée portait bien les 10 tables). DureeMs des signes
+« À regarder » NON corrigée : sémantique de composition =
+décision Samuel en attente (signes UIA-12/13/14/19 du partiel
+11 h 22 calculés sur durée brute incluant l'exclu).
+
+Zones lot 272 : id: seulement (UIA-12/13/14/19/20, MAX-04,
+SEC-23, SEC-39, STY-08/10/11/15, 12 déclarations, compteur
+console zones 9 -> 12), PushVise=272 ; composition prédite
+~15 scénarios (zones + pas-OK VAL-57 + signes), ~8 min.
+Décisions de contrat toujours en attente, inchangées : découpage
+tableaux STY-15 (137 s -> ~22 s en 10 morceaux, prouvé CHUNKS),
+plafond cellules ~3300, exposition opt-in SEC-39, plafond
+matérialisation 10000, exclusion quanta UIA-13/14 (levier fond
+prouvé, peut être inutile), connus non bloquants / STY-15 hors
+essentiels, DureeMs signes.

@@ -83,13 +83,24 @@ public sealed class ContexteScenario
     private readonly Stopwatch _chrono = Stopwatch.StartNew();
     private long _dernierProgressionMs;
     private long _derniereEtapeMs;
-    private readonly List<(string Nom, long DebutMs, long DureeMs)> _etapes = new();
+    // Lot 272 (journal-seul) : temps journal-seul exclu
+    // cumulé au début de l'étape en cours, pour que
+    // l'attribution par étape (▸, Étapes, Coût
+    // dominant) nomme la durée JUGÉE de l'étape, hors
+    // piège exclu — SEC-39 « coût dominant » incluait
+    // les 35318 ms du discriminant, STY-15 « ▸
+    // dégradation D2 (+49382 ms) » portait le piège v3.
+    // DureeMs brute inchangée (gardes de segment du
+    // runner sur la brute, verdict inchangé) ;
+    // ExcluMs est l'exclu accumulé pendant l'étape.
+    private long _excluDebutEtapeMs;
+    private readonly List<(string Nom, long DebutMs, long DureeMs, long ExcluMs)> _etapes = new();
 
     /// <summary>Nom de la dernière étape atteinte ("" si aucune).</summary>
     public string DerniereEtape { get; private set; } = "";
 
-    /// <summary>Étapes terminées : (nom, début, durée) — la dernière est en cours.</summary>
-    public IReadOnlyList<(string Nom, long DebutMs, long DureeMs)> Etapes => _etapes;
+    /// <summary>Étapes terminées : (nom, début, durée brute, exclu journal-seul pendant l'étape) — la dernière est en cours.</summary>
+    public IReadOnlyList<(string Nom, long DebutMs, long DureeMs, long ExcluMs)> Etapes => _etapes;
 
     /// <summary>Millisecondes depuis la dernière progression (étape, journal ou progression).</summary>
     public long MsDepuisDerniereProgression =>
@@ -122,11 +133,17 @@ public sealed class ContexteScenario
     public void Etape(string nom)
     {
         long maintenant = _chrono.ElapsedMilliseconds;
+        long excluEtape = _tempsExcluMs - _excluDebutEtapeMs;
         if (DerniereEtape.Length > 0)
-            _etapes.Add((DerniereEtape, _derniereEtapeMs, maintenant - _derniereEtapeMs));
-        _journal(Abandonne ? $"🧟 ▸ {nom} (+{maintenant - _derniereEtapeMs} ms)" : $"▸ {nom} (+{maintenant - _derniereEtapeMs} ms)");
+            _etapes.Add((DerniereEtape, _derniereEtapeMs, maintenant - _derniereEtapeMs, excluEtape));
+        long jugeeEtape = System.Math.Max(0, maintenant - _derniereEtapeMs - excluEtape);
+        string mentionExcluEtape = excluEtape > 0 && DerniereEtape.Length > 0
+            ? $" (étape « {DerniereEtape} » jugée, hors {excluEtape} ms journal-seul exclu)"
+            : "";
+        _journal(Abandonne ? $"🧟 ▸ {nom} (+{jugeeEtape} ms{mentionExcluEtape})" : $"▸ {nom} (+{jugeeEtape} ms{mentionExcluEtape})");
         DerniereEtape = nom;
         _derniereEtapeMs = maintenant;
+        _excluDebutEtapeMs = _tempsExcluMs;
         System.Threading.Interlocked.Exchange(
             ref _dernierProgressionMs, maintenant);
     }
@@ -1155,7 +1172,7 @@ public sealed class ContexteScenario
         if (DerniereEtape.Length == 0 || _etapesCloses) return;
         _etapesCloses = true;
         long maintenant = _chrono.ElapsedMilliseconds;
-        _etapes.Add((DerniereEtape, _derniereEtapeMs, maintenant - _derniereEtapeMs));
+        _etapes.Add((DerniereEtape, _derniereEtapeMs, maintenant - _derniereEtapeMs, _tempsExcluMs - _excluDebutEtapeMs));
     }
 
     private bool _etapesCloses;

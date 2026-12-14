@@ -1265,10 +1265,9 @@ public sealed class UiaContratsValeurRange : ScenarioBase
                 gestionnaire, ValuePattern.ValueProperty, AutomationElement.NameProperty,
                 RangeValuePattern.IsReadOnlyProperty));
         MarquerSegment14("addHandlerNum");
-        // Piège PIEGE-PORTES (journal-seul) : état des portes
-        // aux instants abonnement / mutation / après pompes.
-        PiegePortesUia.JournaliserSeuils(ctx, "UIA-14");
-        var portesAbonnementNum = PiegePortesUia.Lire(ctx, "UIA14-NUM", "abonnement", numerique, elementNumerique);
+        // Nettoyage lot 272 : appels PIEGE-PORTES retirés
+        // (helper PiegePortesUia intact, mutations et
+        // attentes jugées inchangées).
         // Retrait fond awaité après la phase (lot 267) : pas
         // d'await en finally, l'exception de phase est relancée
         // après le retrait, comme le finally d'origine.
@@ -1277,7 +1276,6 @@ public sealed class UiaContratsValeurRange : ScenarioBase
         {
             long mutationTickNum = Environment.TickCount64;
             numerique.Value = 33;
-            var portesLeveeNum = PiegePortesUia.Lire(ctx, "UIA14-NUM", "apresMutation", numerique, elementNumerique);
             await ctx.PomperAsync();
             await System.Threading.Tasks.Task.Delay(250);
             await ctx.PomperAsync();
@@ -1321,37 +1319,7 @@ public sealed class UiaContratsValeurRange : ScenarioBase
             ctx.Verifier(evValeurJugeContexteNum >= 1, "NumericUpDown : aucun événement Value UIA après changement en code");
             ctx.Verifier(evNomJugeContexteNum >= 1, "NumericUpDown : aucun événement Name UIA (le nom par défaut porte la valeur)");
             MarquerSegment14("numMutationFenetreAttenteContexte");
-            var portesPompesNum = PiegePortesUia.Lire(ctx, "UIA14-NUM", "apresPompes", numerique, elementNumerique);
-            // Piège PIEGE-PORTES : InvalidatePeer harnais
-            // (sondage Name) puis 2e mutation ; compteurs
-            // jugés restaurés, temps exclu de la jugée.
-            var chronoPortesNum = System.Diagnostics.Stopwatch.StartNew();
-            int evValeurJugeNum = evValeur, evNomJugeNum = evNom;
-            FrameworkElementAutomationPeer.FromElement(numerique)?.InvalidatePeer();
-            await ctx.PomperAsync();
-            await System.Threading.Tasks.Task.Delay(250);
-            await ctx.PomperAsync();
-            int evInvalValeurNum = evValeur - evValeurJugeNum;
-            int evInvalNomNum = evNom - evNomJugeNum;
-            int avant2ValeurNum = evValeur, avant2NomNum = evNom;
-            numerique.Value = 34;
-            var portesLevee2Num = PiegePortesUia.Lire(ctx, "UIA14-NUM", "apresMutation2", numerique, elementNumerique);
-            await ctx.PomperAsync();
-            await System.Threading.Tasks.Task.Delay(250);
-            await ctx.PomperAsync();
-            int ev2ValeurNum = evValeur - avant2ValeurNum;
-            int ev2NomNum = evNom - avant2NomNum;
-            ctx.Journal($"PIEGE-PORTES UIA14-NUM Name : juge={evNomJugeNum} inval={evInvalNomNum} mutation2={ev2NomNum} (sondage couvre Name, pas Value)");
-            PiegePortesUia.JournaliserVerdict(ctx, "UIA14-NUM", portesAbonnementNum.Listener, portesLeveeNum,
-                evValeurJugeNum, evInvalValeurNum, ev2ValeurNum, "Name (Value non sondée)");
-            numerique.Value = 33;
-            await ctx.PomperAsync();
-            evValeur = evValeurJugeNum;
-            evNom = evNomJugeNum;
-            chronoPortesNum.Stop();
-            ctx.ExclureTempsJournalSeul(chronoPortesNum.ElapsedMilliseconds
-                + portesAbonnementNum.DureeMs + portesLeveeNum.DureeMs
-                + portesPompesNum.DureeMs + portesLevee2Num.DureeMs, "piège PIEGE-PORTES UIA14-NUM");
+            ctx.Journal("UIA-14 nettoyage lot 272 : appels PIEGE-PORTES UIA14-NUM retirés (preuve fermée, porte=ouvertes, événements 1/0/1) ; réouverture si un événement Value/Name jugé se perd.");
             long mutationTickLectureSeule = Environment.TickCount64;
             numerique.IsEnabled = false;
             await ctx.PomperAsync();
@@ -1364,7 +1332,7 @@ public sealed class UiaContratsValeurRange : ScenarioBase
                 stabilisationExacte: false);
             ctx.Verifier(evLectureSeule >= 1, "NumericUpDown : aucun événement IsReadOnly UIA après désactivation");
             numerique.IsEnabled = true;
-            MarquerSegment14("numPortesExcluLectureSeule");
+            MarquerSegment14("numLectureSeule");
         }
         catch (System.Exception exPhaseNum14) { erreurPhaseNum14 = exPhaseNum14; }
         await UiaAide.AppelClientFondAsync(ctx, () =>
@@ -1399,13 +1367,11 @@ public sealed class UiaContratsValeurRange : ScenarioBase
             Automation.AddAutomationPropertyChangedEventHandler(elementTags!, TreeScope.Element,
                 gestionnaireTags, ValuePattern.ValueProperty));
         MarquerSegment14("addHandlerTags");
-        var portesAbonnementTags14 = PiegePortesUia.Lire(ctx, "UIA14-TAGS", "abonnement", tags, elementTags);
         System.Exception? erreurPhaseTags14 = null;
         try
         {
             long mutationTickTags14 = Environment.TickCount64;
             valeurTags.SetValue("alpha, beta, gamma");
-            var portesLeveeTags14 = PiegePortesUia.Lire(ctx, "UIA14-TAGS", "apresMutation", tags, elementTags);
             await ctx.PomperAsync();
             await System.Threading.Tasks.Task.Delay(250);
             await ctx.PomperAsync();
@@ -1443,33 +1409,8 @@ public sealed class UiaContratsValeurRange : ScenarioBase
             ctx.VerifierEgal(1, evTagsJugeContexte14, "TagBox : SetValue devrait lever exactement un événement Value");
             ctx.Verifier(valeurTags.Value.Contains("beta"), $"TagBox Value après SetValue : [{valeurTags.Value}]");
             MarquerSegment14("tagsMutationFenetreAttenteContexte");
-            var portesPompesTags14 = PiegePortesUia.Lire(ctx, "UIA14-TAGS", "apresPompes", tags, elementTags);
-            // Piège PIEGE-PORTES : sondage (Value non sondée :
-            // delta attendu 0) puis 2e SetValue.
-            var chronoPortesTags14 = System.Diagnostics.Stopwatch.StartNew();
-            int evTagsJuge14 = evTags;
-            FrameworkElementAutomationPeer.FromElement(tags)?.InvalidatePeer();
-            await ctx.PomperAsync();
-            await System.Threading.Tasks.Task.Delay(250);
-            await ctx.PomperAsync();
-            int evInvalTags14 = evTags - evTagsJuge14;
-            int avant2Tags14 = evTags;
-            valeurTags.SetValue("alpha, beta");
-            var portesLevee2Tags14 = PiegePortesUia.Lire(ctx, "UIA14-TAGS", "apresMutation2", tags, elementTags);
-            await ctx.PomperAsync();
-            await System.Threading.Tasks.Task.Delay(250);
-            await ctx.PomperAsync();
-            int ev2Tags14 = evTags - avant2Tags14;
-            PiegePortesUia.JournaliserVerdict(ctx, "UIA14-TAGS", portesAbonnementTags14.Listener, portesLeveeTags14,
-                evTagsJuge14, evInvalTags14, ev2Tags14, "aucune (Value)");
-            valeurTags.SetValue("alpha, beta, gamma");
-            await ctx.PomperAsync();
-            evTags = evTagsJuge14;
-            chronoPortesTags14.Stop();
-            ctx.ExclureTempsJournalSeul(chronoPortesTags14.ElapsedMilliseconds
-                + portesAbonnementTags14.DureeMs + portesLeveeTags14.DureeMs
-                + portesPompesTags14.DureeMs + portesLevee2Tags14.DureeMs, "piège PIEGE-PORTES UIA14-TAGS");
-            MarquerSegment14("tagsPortesExclu");
+            ctx.Journal("UIA-14 nettoyage lot 272 : appels PIEGE-PORTES UIA14-TAGS retirés (preuve fermée, porte=ouvertes, événements 1/0/1) ; réouverture si un événement Value jugé se perd.");
+            MarquerSegment14("tagsApresContexte");
         }
         catch (System.Exception exPhaseTags14) { erreurPhaseTags14 = exPhaseTags14; }
         await UiaAide.AppelClientFondAsync(ctx, () =>
@@ -1575,219 +1516,21 @@ public sealed class UiaContratsValeurRange : ScenarioBase
         ctx.Journal($"PIEGE-UIA14-SEGMENTS password={chronoSegment14.ElapsedMilliseconds} ms");
         MarquerSegment14("comboDatePassword");
 
-        // Discriminant PIEGE-QUANTUM-UIA v2 (lot 267,
-        // journal-seul, après toutes les phases jugées,
-        // temps exclu, aucune assertion) : le discriminant
-        // v1 (lot 266, même élément TagBox de la fenêtre
-        // principale, fond puis sync) a lu addFond=78
-        // removeFond=31 evenementsFond=1 addSync=0
-        // removeSync=0 evenementsSync=1 au partiel du
-        // 2026-12-13 21 h 40, alors que les quanta jugés
-        // du même run venaient de coûter 7 993 ms (UIA-13)
-        // et 7 980 ms (UIA-14) : la lecture pré-enregistrée
-        // « fond et sync rapides => quantum absent » était
-        // fausse en contexte, le témoin sync mesurait un
-        // avis chaud/déjà payé (après le remove fond, et
-        // comme remove Num 0 puis add Tags 0 aux phases
-        // jugées : un Remove ne tue pas forcément l'avis du
-        // HWND). Le bras fond rapide reste suggestif
-        // (naissance fond 78 contre naissances sync jugées
-        // 4 001 / 3 986 et témoin natif 3 997), sans être
-        // une preuve à lui seul : un add sync jugé a aussi
-        // été rapide (add Tags 0, avis déjà vivant).
-        // Le levier fond est appliqué aux phases jugées
-        // UIA-13/14 ce lot (await compté, aucune exclusion,
-        // voir UiaAide.AppelClientFondAsync) ; ce v2 tranche
-        // le mécanisme dans le même partiel, sans l'état de
-        // la fenêtre principale : deux fenêtres fraîches
-        // (HWND neufs, avis à naître), bras SYNC d'abord
-        // (naissance sync, puis re-cycle sync sur le même
-        // élément pour mesurer l'avis chaud après Remove),
-        // bras FOND ensuite sur l'autre HWND (naissance
-        // fond, ordre et réchauffement contrôlés par les
-        // HWND distincts). Chaque bras : Add mesuré,
-        // mutation SetValue, fenêtre pompe + 250 ms +
-        // pompe, sondage événement borné 2 s, Remove
-        // mesuré. Lectures pré-enregistrées : addSync1
-        // >= 3 000 et addFond + removeFond <= 500 avec
-        // evenementsFond >= 1 => blocage thread
-        // UI/fournisseur confirmé, levier fond sincère
-        // prouvé ; addSync1 >= 3 000 et addFond >= 3 000
-        // => quantum cœur indépendant du thread, levier
-        // réfuté, décision Samuel (exclusion des quanta /
-        // plafond / Lent OK, excès borné ~7 980-7 993 ms,
-        // parité native) ; addSync1 et addFond rapides
-        // alors que les phases jugées fond paient encore
-        // un quantum => quantum lié à la fenêtre
-        // principale/auditeurs accumulés, pas à la
-        // naissance d'avis par HWND, levier insuffisant ;
-        // tout rapide et jugées rapides => quantum absent
-        // ce run, indécis mais Lent absent ; addSync2
-        // rapide après removeSync1 => l'avis survit au
-        // Remove (chaud), ce qui explique le témoin v1
-        // invalide, addSync2 >= 3 000 => le Remove tue
-        // l'avis et le témoin v1 rapide tenait à un autre
-        // état. Fenêtres fermées et handlers retirés dans
-        // tous les cas, exception = ligne nommée, verdict
-        // UIA-14 inchangé. Pire cas ~6 quanta + sondages
-        // ~31 s exclus (Timeout UIA-14 = 90 s).
-        var chronoQuantum14 = System.Diagnostics.Stopwatch.StartNew();
-        Window? fenetreQuantumSync = null, fenetreQuantumFond = null;
-        AutomationElement? elementQuantumSync = null, elementQuantumFond = null;
-        int evQuantumSync1 = 0, evQuantumSync2 = 0, evQuantumFond = 0;
-        AutomationPropertyChangedEventHandler gestionnaireQuantumSync1 = (_, e) =>
-        {
-            if (e.Property == ValuePattern.ValueProperty)
-                System.Threading.Interlocked.Increment(ref evQuantumSync1);
-        };
-        AutomationPropertyChangedEventHandler gestionnaireQuantumSync2 = (_, e) =>
-        {
-            if (e.Property == ValuePattern.ValueProperty)
-                System.Threading.Interlocked.Increment(ref evQuantumSync2);
-        };
-        AutomationPropertyChangedEventHandler gestionnaireQuantumFond = (_, e) =>
-        {
-            if (e.Property == ValuePattern.ValueProperty)
-                System.Threading.Interlocked.Increment(ref evQuantumFond);
-        };
-        bool abonneQuantumSync1 = false, abonneQuantumSync2 = false, abonneQuantumFond = false;
-        try
-        {
-            try
-            {
-                ctx.Journal("PIEGE-QUANTUM-UIA v2 lectures pré-enregistrées (lot 267) : fenêtres fraîches HWND neufs, sync d'abord puis fond ; addSync1 >= 3000 et addFond+removeFond <= 500 avec evenementsFond >= 1 => blocage thread UI/fournisseur confirmé, levier fond prouvé ; addSync1 et addFond >= 3000 => quantum cœur indépendant du thread, levier réfuté, décision Samuel ; bras rapides mais phases jugées fond encore en quantum => quantum lié fenêtre principale/auditeurs, pas naissance par HWND ; tout rapide => quantum absent ce run, indécis ; addSync2 rapide après removeSync1 => avis chaud survit au Remove (témoin v1 invalide expliqué) ; journal-seul, temps exclu, aucune assertion, verdict UIA-14 inchangé");
-                async System.Threading.Tasks.Task<(Window Fenetre, AutomationElement Element, IValueProvider Valeur, long SetupMs)>
-                    CreerFenetreQuantumAsync(string automationId)
-                {
-                    var chronoSetup = System.Diagnostics.Stopwatch.StartNew();
-                    var tagsQuantum = new TagBoxCustom();
-                    AutomationProperties.SetAutomationId(tagsQuantum, automationId);
-                    var fenetreQuantum = new Window
-                    {
-                        Title = "Stress — discriminant quantum UIA-14 v2",
-                        Width = 420,
-                        Height = 240,
-                        Left = 60,
-                        Top = 60,
-                        ShowActivated = false,
-                        Content = tagsQuantum
-                    };
-                    fenetreQuantum.Show();
-                    await ctx.PomperAsync();
-                    var elementQuantum = AutomationElement.RootElement.FindFirst(
-                        TreeScope.Descendants,
-                        new PropertyCondition(AutomationElement.AutomationIdProperty, automationId));
-                    if (elementQuantum == null)
-                        throw new System.InvalidOperationException(
-                            $"élément discriminant {automationId} introuvable par AutomationId");
-                    var valeurQuantum = UiaAide.MotifClient<IValueProvider>(
-                        UiaAide.PeerDe(tagsQuantum), PatternInterface.Value, "discriminant quantum");
-                    return (fenetreQuantum, elementQuantum, valeurQuantum, chronoSetup.ElapsedMilliseconds);
-                }
-                async System.Threading.Tasks.Task FenetreEvenementQuantumAsync(System.Func<int> compte)
-                {
-                    await ctx.PomperAsync();
-                    await System.Threading.Tasks.Task.Delay(250);
-                    await ctx.PomperAsync();
-                    long debutSondage = Environment.TickCount64;
-                    while (compte() < 1
-                        && Environment.TickCount64 - debutSondage < 2000
-                        && !ctx.Annulation.IsCancellationRequested)
-                        await System.Threading.Tasks.Task.Delay(50);
-                }
-                long MesurerSyncQuantum(System.Action action)
-                {
-                    var chronoSync = System.Diagnostics.Stopwatch.StartNew();
-                    action();
-                    return chronoSync.ElapsedMilliseconds;
-                }
-                // Bras SYNC, fenêtre fraîche : naissance sync
-                // (cycle 1) puis re-cycle sync sur le même
-                // élément (avis chaud après Remove, cycle 2).
-                var brasSync = await CreerFenetreQuantumAsync("UIA14-QUANTUM-SYNC");
-                fenetreQuantumSync = brasSync.Fenetre;
-                elementQuantumSync = brasSync.Element;
-                long addSync1 = MesurerSyncQuantum(() =>
-                {
-                    Automation.AddAutomationPropertyChangedEventHandler(elementQuantumSync!,
-                        TreeScope.Element, gestionnaireQuantumSync1, ValuePattern.ValueProperty);
-                    abonneQuantumSync1 = true;
-                });
-                brasSync.Valeur.SetValue("alpha, beta");
-                await FenetreEvenementQuantumAsync(() => evQuantumSync1);
-                long removeSync1 = MesurerSyncQuantum(() =>
-                {
-                    Automation.RemoveAutomationPropertyChangedEventHandler(elementQuantumSync!,
-                        gestionnaireQuantumSync1);
-                    abonneQuantumSync1 = false;
-                });
-                long addSync2 = MesurerSyncQuantum(() =>
-                {
-                    Automation.AddAutomationPropertyChangedEventHandler(elementQuantumSync!,
-                        TreeScope.Element, gestionnaireQuantumSync2, ValuePattern.ValueProperty);
-                    abonneQuantumSync2 = true;
-                });
-                brasSync.Valeur.SetValue("alpha, beta, gamma");
-                await FenetreEvenementQuantumAsync(() => evQuantumSync2);
-                long removeSync2 = MesurerSyncQuantum(() =>
-                {
-                    Automation.RemoveAutomationPropertyChangedEventHandler(elementQuantumSync!,
-                        gestionnaireQuantumSync2);
-                    abonneQuantumSync2 = false;
-                });
-                // Bras FOND, autre fenêtre fraîche : naissance
-                // fond, UI en pompe pendant les appels.
-                var brasFond = await CreerFenetreQuantumAsync("UIA14-QUANTUM-FOND");
-                fenetreQuantumFond = brasFond.Fenetre;
-                elementQuantumFond = brasFond.Element;
-                long addFond = await UiaAide.AppelClientFondAsync(ctx, () =>
-                {
-                    Automation.AddAutomationPropertyChangedEventHandler(elementQuantumFond!,
-                        TreeScope.Element, gestionnaireQuantumFond, ValuePattern.ValueProperty);
-                    abonneQuantumFond = true;
-                });
-                brasFond.Valeur.SetValue("alpha, beta");
-                await FenetreEvenementQuantumAsync(() => evQuantumFond);
-                long removeFond = await UiaAide.AppelClientFondAsync(ctx, () =>
-                {
-                    Automation.RemoveAutomationPropertyChangedEventHandler(elementQuantumFond!,
-                        gestionnaireQuantumFond);
-                    abonneQuantumFond = false;
-                });
-                ctx.Journal($"PIEGE-QUANTUM-UIA v2 setupSync={brasSync.SetupMs} addSync1={addSync1} removeSync1={removeSync1} evenementsSync1={evQuantumSync1} addSync2={addSync2} removeSync2={removeSync2} evenementsSync2={evQuantumSync2} setupFond={brasFond.SetupMs} addFond={addFond} removeFond={removeFond} evenementsFond={evQuantumFond} (journal-seul, temps exclu)");
-            }
-            catch (System.Exception ex)
-            {
-                ctx.Journal($"PIEGE-QUANTUM-UIA v2 abandonné : {ex.GetType().Name} {ex.Message.Replace("\r", " ").Replace("\n", " ")} (journal-seul, verdict inchangé)");
-            }
-            try
-            {
-                if (abonneQuantumSync1 && elementQuantumSync != null)
-                    await UiaAide.AppelClientFondAsync(ctx, () =>
-                        Automation.RemoveAutomationPropertyChangedEventHandler(elementQuantumSync,
-                            gestionnaireQuantumSync1));
-                if (abonneQuantumSync2 && elementQuantumSync != null)
-                    await UiaAide.AppelClientFondAsync(ctx, () =>
-                        Automation.RemoveAutomationPropertyChangedEventHandler(elementQuantumSync,
-                            gestionnaireQuantumSync2));
-                if (abonneQuantumFond && elementQuantumFond != null)
-                    await UiaAide.AppelClientFondAsync(ctx, () =>
-                        Automation.RemoveAutomationPropertyChangedEventHandler(elementQuantumFond,
-                            gestionnaireQuantumFond));
-                fenetreQuantumSync?.Close();
-                fenetreQuantumFond?.Close();
-                await ctx.PomperAsync();
-            }
-            catch (System.Exception exNettoyage)
-            {
-                ctx.Journal($"PIEGE-QUANTUM-UIA v2 nettoyage : {exNettoyage.GetType().Name} {exNettoyage.Message.Replace("\r", " ").Replace("\n", " ")} (journal-seul, verdict inchangé)");
-            }
-        }
-        finally
-        {
-            ctx.ExclureTempsJournalSeul(chronoQuantum14.ElapsedMilliseconds,
-                "discriminant PIEGE-QUANTUM-UIA v2 fenêtres fraîches (lot 267)");
-        }
+        // Nettoyage lot 272 (journal-seul, verdict
+        // inchangé) : discriminant PIEGE-QUANTUM-UIA v2
+        // retiré, preuve fermée au partiel 2026-12-14
+        // 11 h 22 (fenêtres fraîches : addSync1=0,
+        // removeSync1=3991, addSync2=4001, removeSync2=0,
+        // addFond=28, removeFond=59, événements 1/1/1 ;
+        // levier fond prouvé : naissance/retrait fond
+        // rapides pendant que le sync paie le quantum
+        // ~4 s, phases jugées UIA-13/14 OK avec
+        // abonnements fond awaités comptés dans la
+        // jugée, aucune exclusion ; exclu 13927 ms).
+        // Réouverture : quantum réapparu dans une phase
+        // jugée fond (add/remove jugé >= 3000 ms) ->
+        // ré-ajouter le discriminant (historique git).
+        ctx.Journal("UIA-14 nettoyage lot 272 : discriminant PIEGE-QUANTUM-UIA v2 retiré (preuve fermée, addSync 0/3991/4001 contre fond 28/59, levier fond prouvé) ; réouverture si quantum >= 3000 ms dans une phase jugée fond.");
     }
 }
 
@@ -3261,49 +3004,39 @@ public sealed class UiaCacheChurnFilet : ScenarioBase
         {
             var chronoSynth153 = System.Diagnostics.Stopwatch.StartNew();
             ctx.Journal($"PIEGE-UIA20 synthese filetLots={totalLots152} filetFinditem={totalFindItem152} filetAjouts={totalAjouts152} filetRetraits={totalRetraits152} filetPompes={totalPompes152} finditemAppelsEgalSur={totalFindItemAppels152} finditemLeves={totalFindItemLeves152} finditemSondes={totalFindItemSondes152} finditemPeersCrees={totalFindItemPeers152} auditeurStructure={auditeurStructureUia20} auditeurSelection={auditeurSelectionUia20} cpuProcLotsMs={(long)System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds - cpuProc0LotsUia20} (plafond 1 800, cout sain normalise ~1 052 au journal 152 ; cpuProc << filetLots = attente client auditeur)");
+            string sondesParSiteUia20 = string.Join(", ", ObjetHashHostileCompteur.SondesParSite
+                .OrderByDescending(paire => paire.Value)
+                .Select(paire => paire.Key + "=" + paire.Value));
+            ctx.Journal($"PIEGE-UIA20 sondesParSite=[{sondesParSiteUia20}] (attribution journal-seul lot 272 : premier cadre librairie gardé par opération, compteurs jugés inchangés)");
             chronoSynth153.Stop();
             ctx.ExclureTempsJournalSeul(chronoSynth153.ElapsedMilliseconds, "synthese filet UIA-20 push 153");
         }
-        // Témoin natif UIA-20 (lot 268, corrigé lot 270,
-        // journal-seul) : même churn 10 lots x 50 sur
-        // ListBox natif WPF (aucun code librairie),
-        // mêmes sous-chronos que
-        // le filet jugé (finditem/ajouts/retraits/pompes,
-        // filetLots), pour nommer le Lent local du
-        // partiel 2026-12-14 06 h 18 (jugée 2020/1800,
-        // régime lent récurrent, même travail compteurs
-        // identiques, CPU processus = travail réel).
-        // Lectures pré-enregistrées : natif filetLots
-        // ~1700 (à +-25 % du filetLots librairie de la
-        // synthèse ci-dessus) => parité native sous
-        // auditeur, dossier décision Samuel (plafond
-        // sans auditeur documenté ou connu), aucun
-        // levier librairie à exposition égale ; natif
-        // ~1000 et librairie ~1700 => maillon librairie
-        // nommé, coalescence StructureChanged du cache
-        // de peers à travailler d'abord ; natif entre
-        // les deux => partagé, journal suivant.
+        // Témoin natif UIA-20 (lot 268, corrigé lots
+        // 270-272, journal-seul) : même churn 10 lots x 50
+        // sur ListBox natif WPF (aucun code librairie),
+        // mêmes sous-chronos que le filet jugé
+        // (finditem/ajouts/retraits/pompes, filetLots).
+        // CORRECTION lot 272 : ce témoin n'est PAS
+        // comparable au filet jugé — items bénins côté
+        // natif (le natif non gardé lève sur le code
+        // hostile, CI 338/340) contre items hostiles
+        // côté librairie. Au partiel 2026-12-14 11 h 22 :
+        // filetLots librairie hostile 993, natif bénin
+        // 26, ratio 0,03 = prix des gardes hostiles
+        // (sondes/égalité gardée/résolution de nom), pas
+        // une coalescence StructureChanged : l'ancienne
+        // lecture « maillon librairie coalescence » est
+        // réfutée par la non-comparabilité. Le témoin
+        // discriminant est le témoin librairie BÉNIN
+        // ci-dessous (mêmes items bénins, ListBoxCustom).
         // Temps exclu, verdict/plafond/assertions
         // inchangés ; compteurs hostiles snapshotés.
-        // Corrections lots 270-271 : au CI 338 puis 340
-        // le témoin était illisible
-        // (InvalidOperationException en ~11-24 ms) — le
-        // natif non gardé lève sur le code consommateur
-        // hostile (ToString d'abord, puis
-        // GetHashCode/Equals à la sélection/recherche).
-        // Les items du témoin natif sont donc bénins
-        // comptés (ItemBeninNatifUia20, même forme de
-        // churn 10x50, mêmes sous-chronos) : écart nommé
-        // dans les lectures — natif bénin ~1700 malgré
-        // les sondes de garde en plus côté librairie =
-        // parité forte ; natif ~1000 = écart à séparer
-        // entre sondes de garde et coalescence
-        // StructureChanged avant tout classement.
+        long totalLotsNatifUia20 = -1;
         {
             var chronoTemoinNatifUia20 = System.Diagnostics.Stopwatch.StartNew();
             try
             {
-                ctx.Journal($"PIEGE-UIA20-NATIF seuils pré-enregistrés (lot 268) : même churn 10 lots x 50 hostiles sur ListBox natif, filetLots librairie={totalLots152} (finditem={totalFindItem152} ajouts={totalAjouts152} retraits={totalRetraits152} pompes={totalPompes152}) ; natif ~1700 ou à +-25 % de la librairie => parité native sous auditeur, dossier décision ; natif ~1000 et librairie ~1700 => maillon librairie coalescence StructureChanged ; entre => partagé. Temps exclu, verdict inchangé.");
+                ctx.Journal($"PIEGE-UIA20-NATIF seuils pré-enregistrés (lot 272, corrigés) : churn 10 lots x 50 items BÉNINS sur ListBox natif, NON comparable au filet librairie hostile (filetLots={totalLots152} finditem={totalFindItem152} ajouts={totalAjouts152} retraits={totalRetraits152} pompes={totalPompes152}) ; ratio natif/hostile bas = prix des gardes hostiles, coalescence réfutée ; la comparaison valide est natif bénin contre librairie bénin (témoin suivant). Temps exclu, verdict inchangé.");
                 int hashNonGardeAvantNatif = ObjetHashHostileCompteur.HashNonGarde;
                 int equalsNonGardeAvantNatif = ObjetHashHostileCompteur.EqualsNonGarde;
                 int toStringNonGardeAvantNatif = ObjetHashHostileCompteur.ToStringNonGarde;
@@ -3353,17 +3086,101 @@ public sealed class UiaCacheChurnFilet : ScenarioBase
                 ctx.Zone.Children.Remove(listeNativeUia20);
                 await ctx.PomperAsync();
                 double ratioNatifUia20 = totalLots152 > 0 ? (double)totalLotsNatif / totalLots152 : 0;
-                string lectureNatifUia20 = ratioNatifUia20 >= 0.75
-                    ? "parité native sous auditeur (dossier décision Samuel, aucun levier librairie nommé)"
-                    : ratioNatifUia20 <= 0.65
-                        ? "maillon librairie nommé (coalescence StructureChanged du cache de peers à travailler d'abord)"
-                        : "partagé entre natif et librairie, non tranché, journal suivant";
+                totalLotsNatifUia20 = totalLotsNatif;
+                string lectureNatifUia20 = "non comparable au filet hostile (items bénins contre hostiles) : ratio = prix des gardes hostiles, coalescence réfutée ; voir témoin librairie bénin";
                 ctx.Journal($"PIEGE-UIA20-NATIF synthese filetLotsNatif={totalLotsNatif} filetFinditemNatif={totalFindItemNatif} filetAjoutsNatif={totalAjoutsNatif} filetRetraitsNatif={totalRetraitsNatif} filetPompesNatif={totalPompesNatif} filetLotsLibrairie={totalLots152} ratioNatifLibrairie={ratioNatifUia20:0.00} auditeurStructure={AutomationPeer.ListenerExists(AutomationEvents.StructureChanged)} auditeurSelection={AutomationPeer.ListenerExists(AutomationEvents.SelectionItemPatternOnElementSelected)} cpuProcLotsNatifMs={(long)System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds - cpuProc0NatifUia20} dHashNonGarde={ObjetHashHostileCompteur.HashNonGarde - hashNonGardeAvantNatif} dEqualsNonGarde={ObjetHashHostileCompteur.EqualsNonGarde - equalsNonGardeAvantNatif} dToStringNonGarde={ObjetHashHostileCompteur.ToStringNonGarde - toStringNonGardeAvantNatif} ; lecture pré-enregistrée : {lectureNatifUia20}");
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception exNatifUia20) { ctx.Journal($"PIEGE-UIA20-NATIF témoin illisible : {exNatifUia20.GetType().Name} — sans effet sur le verdict"); }
             chronoTemoinNatifUia20.Stop();
             ctx.ExclureTempsJournalSeul(chronoTemoinNatifUia20.ElapsedMilliseconds, "PIEGE-UIA20 témoin natif churn");
+        }
+
+        // Témoin librairie BÉNIN UIA-20 (lot 272,
+        // journal-seul) : même churn 10 lots x 50 items
+        // bénins comptés (ItemBeninNatifUia20, les mêmes
+        // que le témoin natif) dans ListBoxCustom, mêmes
+        // sous-chronos (finditem/ajouts/retraits/pompes,
+        // filetLots), sélection index 9 comme le filet.
+        // C'est la comparaison valide du témoin natif
+        // bénin : à items égaux, l'écart nomme le coût
+        // template/peer librairie hors gardes hostiles.
+        // Seuils pré-enregistrés : bénin librairie
+        // <= 2x natif bénin => l'écart du filet hostile
+        // (993 au partiel 11 h 22) est le prix des gardes
+        // hostiles, aucun levier template/peer ; bénin
+        // librairie >> natif bénin (> 2x) et proche du
+        // filet hostile (>= 50 % de filetLots) => levier
+        // template/peer à travailler d'abord ; entre les
+        // deux => partagé gardes/template, journal
+        // suivant. Compteurs : AppelsToString bénin et
+        // deltas diag sondes (attendus ~0 sur bénin).
+        // Temps exclu, verdict inchangé, aucune assertion.
+        {
+            var chronoTemoinBeninUia20 = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                ctx.Journal($"PIEGE-UIA20-BENIN seuils pré-enregistrés (lot 272) : churn 10 lots x 50 items bénins dans ListBoxCustom, filetLots hostile librairie={totalLots152}, filetLots natif bénin={totalLotsNatifUia20} ; bénin librairie <= 2x natif bénin => écart hostile = gardes hostiles ; bénin librairie > 2x natif et >= 50 % du filet hostile => levier template/peer ; entre => partagé. Temps exclu, verdict inchangé.");
+                int toStringBeninAvant = ItemBeninNatifUia20.AppelsToString;
+                long sondesAvantBenin = LireDiagCache("DiagSondesEqualsHostile");
+                var sourceBeninUia20 = new System.Collections.ObjectModel.ObservableCollection<object>();
+                for (int pBenin = 0; pBenin < 9; pBenin++) sourceBeninUia20.Add("Perma" + pBenin);
+                sourceBeninUia20.Add(new ItemBeninNatifUia20());
+                var listeBeninUia20 = new ListBoxCustom { Width = 260, Height = 160, ItemsSource = sourceBeninUia20 };
+                ctx.Zone.Children.Add(listeBeninUia20);
+                await ctx.PomperAsync();
+                var conteneurBeninUia20 = UiaAide.MotifClient<IItemContainerProvider>(UiaAide.PeerDe(listeBeninUia20), PatternInterface.ItemContainer, "témoin librairie bénin UIA-20");
+                try { listeBeninUia20.SelectedIndex = 9; }
+                catch (Exception exSelBenin) { ctx.Journal($"PIEGE-UIA20-BENIN sélection en échec ({exSelBenin.GetType().Name}) — témoin poursuivi sans sélection"); }
+                await ctx.PomperAsync();
+                long cpuProc0BeninUia20 = (long)System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
+                long totalLotsBenin = 0, totalFindItemBenin = 0, totalAjoutsBenin = 0, totalRetraitsBenin = 0, totalPompesBenin = 0;
+                for (int lotBenin = 0; lotBenin < 10; lotBenin++)
+                {
+                    ctx.Annulation.ThrowIfCancellationRequested();
+                    var chronoLotBenin = System.Diagnostics.Stopwatch.StartNew();
+                    for (int iLotBenin = 0; iLotBenin < 50; iLotBenin++)
+                        sourceBeninUia20.Add(new ItemBeninNatifUia20());
+                    long msAjoutsBenin = chronoLotBenin.ElapsedMilliseconds;
+                    chronoLotBenin.Restart();
+                    await ctx.PomperAsync();
+                    long msPompeAjoutsBenin = chronoLotBenin.ElapsedMilliseconds;
+                    chronoLotBenin.Restart();
+                    try
+                    {
+                        conteneurBeninUia20.FindItemByProperty(
+                            null, AutomationElementIdentifiers.NameProperty.Id, "introuvable-cache-churn");
+                    }
+                    catch (Exception exFindBenin) { ctx.Journal($"PIEGE-UIA20-BENIN finditem lot {lotBenin} en échec ({exFindBenin.GetType().Name}) — sous-chrono conservé, témoin poursuivi"); }
+                    long msFindItemBenin = chronoLotBenin.ElapsedMilliseconds;
+                    chronoLotBenin.Restart();
+                    for (int iRetraitBenin = 0; iRetraitBenin < 50; iRetraitBenin++) sourceBeninUia20.RemoveAt(10);
+                    long msRetraitsBenin = chronoLotBenin.ElapsedMilliseconds;
+                    chronoLotBenin.Restart();
+                    await ctx.PomperAsync();
+                    long msPompeRetraitsBenin = chronoLotBenin.ElapsedMilliseconds;
+                    ctx.Journal($"PIEGE-UIA20-BENIN lot {lotBenin} ajouts={msAjoutsBenin} pompeAjouts={msPompeAjoutsBenin} finditem={msFindItemBenin} retraits={msRetraitsBenin} pompeRetraits={msPompeRetraitsBenin}");
+                    totalAjoutsBenin += msAjoutsBenin;
+                    totalRetraitsBenin += msRetraitsBenin;
+                    totalFindItemBenin += msFindItemBenin;
+                    totalPompesBenin += msPompeAjoutsBenin + msPompeRetraitsBenin;
+                    totalLotsBenin += msAjoutsBenin + msPompeAjoutsBenin + msFindItemBenin + msRetraitsBenin + msPompeRetraitsBenin;
+                }
+                ctx.Zone.Children.Remove(listeBeninUia20);
+                await ctx.PomperAsync();
+                double ratioBeninNatif = totalLotsNatifUia20 > 0 ? (double)totalLotsBenin / totalLotsNatifUia20 : -1;
+                double ratioBeninHostile = totalLots152 > 0 ? (double)totalLotsBenin / totalLots152 : -1;
+                string lectureBenin = ratioBeninNatif >= 0 && ratioBeninNatif <= 2.0
+                    ? "bénin librairie <= 2x natif bénin : écart du filet hostile = prix des gardes hostiles, aucun levier template/peer"
+                    : ratioBeninNatif > 2.0 && ratioBeninHostile >= 0.5
+                        ? "bénin librairie >> natif bénin et proche du filet hostile : levier template/peer à travailler d'abord"
+                        : "partagé gardes/template ou natif illisible, non tranché, journal suivant";
+                ctx.Journal($"PIEGE-UIA20-BENIN synthese filetLotsBeninLibrairie={totalLotsBenin} filetFinditemBenin={totalFindItemBenin} filetAjoutsBenin={totalAjoutsBenin} filetRetraitsBenin={totalRetraitsBenin} filetPompesBenin={totalPompesBenin} filetLotsNatifBenin={totalLotsNatifUia20} filetLotsHostileLibrairie={totalLots152} ratioBeninLibrairieNatif={ratioBeninNatif:0.00} ratioBeninHostile={ratioBeninHostile:0.00} auditeurStructure={AutomationPeer.ListenerExists(AutomationEvents.StructureChanged)} auditeurSelection={AutomationPeer.ListenerExists(AutomationEvents.SelectionItemPatternOnElementSelected)} cpuProcLotsBeninMs={(long)System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds - cpuProc0BeninUia20} dToStringBenin={ItemBeninNatifUia20.AppelsToString - toStringBeninAvant} dSondesDiag={LireDiagCache("DiagSondesEqualsHostile") - sondesAvantBenin} ; lecture pré-enregistrée : {lectureBenin}");
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception exBeninUia20) { ctx.Journal($"PIEGE-UIA20-BENIN témoin illisible : {exBeninUia20.GetType().Name} — sans effet sur le verdict"); }
+            chronoTemoinBeninUia20.Stop();
+            ctx.ExclureTempsJournalSeul(chronoTemoinBeninUia20.ElapsedMilliseconds, "PIEGE-UIA20 témoin librairie bénin churn");
         }
         // Témoins journal-seuls 152 : même recherche
         // introuvable sur 60 chaînes (aucun hostile),
@@ -3457,8 +3274,19 @@ public sealed class UiaCacheChurnFilet : ScenarioBase
         public static int EqualsGarde;
         public static int ToStringGarde;
 
+        // Attribution des sondes par site (lot 272,
+        // journal-seul, aucun fichier librairie touché) :
+        // premier cadre librairie gardé + opération,
+        // compté dans les mêmes appels que les compteurs
+        // gardés jugés (la pile était déjà capturée par
+        // DepuisHelperGarde, coût ajouté = 1 incrément
+        // dictionnaire par sonde). Aucune assertion ne
+        // lit ce dictionnaire.
+        public static readonly System.Collections.Generic.Dictionary<string, int> SondesParSite = new();
+
         public static void ReinitialiserCompteurs()
         {
+            SondesParSite.Clear();
             HashNonGarde = 0;
             EqualsNonGarde = 0;
             ToStringNonGarde = 0;
@@ -3499,10 +3327,10 @@ public sealed class UiaCacheChurnFilet : ScenarioBase
             PilesEqualsNonGarde.Add(string.Join(" <- ", morceaux));
         }
 
-        private static bool DepuisHelperGarde()
+        private static string? SiteHelperGarde()
         {
             System.Diagnostics.StackFrame[]? cadres = new System.Diagnostics.StackTrace().GetFrames();
-            if (cadres == null) return false;
+            if (cadres == null) return null;
             foreach (System.Diagnostics.StackFrame cadre in cadres)
             {
                 System.Reflection.MethodBase? methode = cadre.GetMethod();
@@ -3510,27 +3338,38 @@ public sealed class UiaCacheChurnFilet : ScenarioBase
                 if (type?.Namespace != "CustomObjectWPF.Model") continue;
                 return type.Name == "UiaHelper"
                     || type.Name == "BornesSecurite"
-                    || type.Name == "TexteAfficheGarde";
+                    || type.Name == "TexteAfficheGarde"
+                    ? type.Name + "." + methode!.Name
+                    : null;
             }
-            return false;
+            return null;
+        }
+
+        private static bool NoterSonde(string operation)
+        {
+            string? site = SiteHelperGarde();
+            if (site == null) return false;
+            string cle = site + ":" + operation;
+            SondesParSite[cle] = SondesParSite.TryGetValue(cle, out int n) ? n + 1 : 1;
+            return true;
         }
 
         public override int GetHashCode()
         {
-            if (DepuisHelperGarde()) HashGarde++; else HashNonGarde++;
+            if (NoterSonde("GetHashCode")) HashGarde++; else HashNonGarde++;
             throw new InvalidOperationException("GetHashCode hostile compteur");
         }
 
         public override bool Equals(object? obj)
         {
-            if (DepuisHelperGarde()) EqualsGarde++;
+            if (NoterSonde("Equals")) EqualsGarde++;
             else { EqualsNonGarde++; CapturerPileEqualsNonGarde(); }
             throw new InvalidOperationException("Equals hostile compteur");
         }
 
         public override string ToString()
         {
-            if (DepuisHelperGarde()) ToStringGarde++; else ToStringNonGarde++;
+            if (NoterSonde("ToString")) ToStringGarde++; else ToStringNonGarde++;
             throw new InvalidOperationException("ToString hostile compteur");
         }
     }
@@ -3925,16 +3764,12 @@ public sealed class UiaStructurels : ScenarioBase
         };
         Automation.AddAutomationPropertyChangedEventHandler(elementBoutonBadge, TreeScope.Element,
             gestionnaireStatut, AutomationElement.ItemStatusProperty);
-        // Piège PIEGE-PORTES : témoin positif (le chemin
-        // Badge livre localement) — mêmes lectures que les
-        // phases fautives.
-        PiegePortesUia.JournaliserSeuils(ctx, "UIA-12");
-        var portesAbonnementBadge = PiegePortesUia.Lire(ctx, "UIA12-BADGE", "abonnement", boutonBadge, elementBoutonBadge);
+        // Nettoyage lot 272 : appels PIEGE-PORTES retirés
+        // (helper intact, mutation/attente jugées inchangées).
         try
         {
             chronoEvenement179.Restart();
             boutonBadge.BadgeText = "7";
-            var portesLeveeBadge = PiegePortesUia.Lire(ctx, "UIA12-BADGE", "apresMutation", boutonBadge, elementBoutonBadge);
             await PomperPiege179Async();
             msPosePompe1_179 = chronoEvenement179.ElapsedMilliseconds;
             await System.Threading.Tasks.Task.Delay(250);
@@ -3947,35 +3782,7 @@ public sealed class UiaStructurels : ScenarioBase
                 "Badge ItemStatus : NewValue de l'événement != nouveau badge");
             ctx.VerifierEgal("7", StatutClient(elementBoutonBadge),
                 "Badge ItemStatus : ItemStatus ne suit pas BadgeText=7");
-            var portesPompesBadge = PiegePortesUia.Lire(ctx, "UIA12-BADGE", "apresPompes", boutonBadge, elementBoutonBadge);
-            // Piège PIEGE-PORTES : sondage puis 2e mutation ;
-            // compteurs jugés restaurés (la ligne PIEGE179
-            // ci-dessous garde ses valeurs jugées).
-            var chronoPortesBadge = System.Diagnostics.Stopwatch.StartNew();
-            int evBadgeJuge = evStatutBadge;
-            string? dernierBadgeJuge = dernierStatutBadge;
-            FrameworkElementAutomationPeer.FromElement(boutonBadge)?.InvalidatePeer();
-            await PomperPiege179Async();
-            await System.Threading.Tasks.Task.Delay(250);
-            await PomperPiege179Async();
-            int evInvalBadge = evStatutBadge - evBadgeJuge;
-            int avant2Badge = evStatutBadge;
-            boutonBadge.BadgeText = "8";
-            var portesLevee2Badge = PiegePortesUia.Lire(ctx, "UIA12-BADGE", "apresMutation2", boutonBadge, elementBoutonBadge);
-            await PomperPiege179Async();
-            await System.Threading.Tasks.Task.Delay(250);
-            await PomperPiege179Async();
-            int ev2Badge = evStatutBadge - avant2Badge;
-            PiegePortesUia.JournaliserVerdict(ctx, "UIA12-BADGE", portesAbonnementBadge.Listener, portesLeveeBadge,
-                evBadgeJuge, evInvalBadge, ev2Badge, "ItemStatus");
-            boutonBadge.BadgeText = "7";
-            await PomperPiege179Async();
-            evStatutBadge = evBadgeJuge;
-            dernierStatutBadge = dernierBadgeJuge;
-            chronoPortesBadge.Stop();
-            ctx.ExclureTempsJournalSeul(chronoPortesBadge.ElapsedMilliseconds
-                + portesAbonnementBadge.DureeMs + portesLeveeBadge.DureeMs
-                + portesPompesBadge.DureeMs + portesLevee2Badge.DureeMs, "piège PIEGE-PORTES UIA12-BADGE");
+            ctx.Journal("UIA-12 nettoyage lot 272 : appels PIEGE-PORTES UIA12-BADGE retirés (preuve fermée, porte=ouvertes, listener/fournisseur/parent/hwnd vrais, événements 1/0/1) ; réouverture si un événement Badge jugé se perd.");
         }
         finally
         {
@@ -4099,220 +3906,17 @@ public sealed class UiaStructurels : ScenarioBase
         foreach (var phaseResume179 in phases179) resumePhases179 += (resumePhases179.Length > 0 ? "," : "") + $"{phaseResume179.Key}={phaseResume179.Value}";
         ctx.Journal($"PIEGE179-UIA12 juge : total={chronoTotal179.ElapsedMilliseconds} exces={chronoTotal179.ElapsedMilliseconds - 950} phases=[{resumePhases179}]");
         ctx.Journal("Expander/Card/Divider/ScrollViewer/Toast/Segmented/Badge : structure UIA OK");
-        // Témoin chaud PIEGE179-UIA12 (journal-seul, temps
-        // exclu) : répétition de la séquence Badge/ItemStatus
-        // jugée sur instances jetables (Button : pose
-        // BadgeText=7 -> attente événement -> lectures
-        // client ; Card et ListBox : pose -> lectures),
-        // chronométrée par sous-phase, mêmes bornes
-        // d'attente que le chemin jugé (pompe + Delay 250,
-        // aucune attente non bornée nouvelle), budget
-        // piège < 15 s. Aucune assertion : journal
-        // seulement ; toute exception est journalisée sans
-        // faire échouer le scénario ; les instances sont
-        // retirées de la zone dans tous les cas.
-        long juge179 = chronoTotal179.ElapsedMilliseconds;
-        long repetitionEvenement179 = -1, repetitionBadge179 = -1, msLecturesTemoin179 = -1, msPoseTemoin179 = -1;
-        var chronoTemoin179 = System.Diagnostics.Stopwatch.StartNew();
-        ButtonCustom? boutonTemoin179 = null;
-        CardCustom? carteTemoin179 = null;
-        ListBoxCustom? listeTemoin179 = null;
-        AutomationElement? elementTemoin179 = null;
-        AutomationPropertyChangedEventHandler? gestionnaireTemoin179 = null;
-        int pompesTemoin179 = 0;
-        long msPompesTemoin179 = 0;
-        async Task PomperTemoin179Async()
-        {
-            var chronoPompeTemoin179 = System.Diagnostics.Stopwatch.StartNew();
-            await ctx.PomperAsync();
-            chronoPompeTemoin179.Stop();
-            pompesTemoin179++;
-            msPompesTemoin179 += chronoPompeTemoin179.ElapsedMilliseconds;
-        }
-        AutomationElement? ElementTemoin179(string automationId179)
-        {
-            try
-            {
-                return AutomationElement.RootElement.FindFirst(TreeScope.Descendants,
-                    new PropertyCondition(AutomationElement.AutomationIdProperty, automationId179));
-            }
-            catch (Exception ex179)
-            {
-                ctx.Journal($"PIEGE179-UIA12 temoin recherche {automationId179} illisible : {ex179.GetType().Name}");
-                return null;
-            }
-        }
-        string StatutTemoin179(AutomationElement? element179)
-        {
-            try { return element179?.GetCurrentPropertyValue(AutomationElement.ItemStatusProperty) as string ?? string.Empty; }
-            catch (Exception ex179) { return $"<illisible:{ex179.GetType().Name}>"; }
-        }
-        try
-        {
-            // Sous-phase pose : Button BadgeText=3, ajout,
-            // pompe, recherche client, lecture ItemStatus.
-            var chronoSous179 = System.Diagnostics.Stopwatch.StartNew();
-            boutonTemoin179 = new ButtonCustom { Content = "Valider", BadgeText = "3", Width = 200 };
-            AutomationProperties.SetAutomationId(boutonTemoin179, "UIA12-BADGE-TEMOIN179");
-            ctx.Zone.Children.Add(boutonTemoin179);
-            await PomperTemoin179Async();
-            elementTemoin179 = ElementTemoin179("UIA12-BADGE-TEMOIN179");
-            string statutPose179 = StatutTemoin179(elementTemoin179);
-            msPoseTemoin179 = chronoSous179.ElapsedMilliseconds;
-            ctx.Journal($"PIEGE179-UIA12 temoin pose : ms={msPoseTemoin179} element={(elementTemoin179 != null ? 1 : 0)} statut=[{statutPose179}]");
-            // Sous-phase événement : même séquence que le
-            // chemin jugé (handler, pose 7, pompe, Delay
-            // 250, pompe, lectures), premier événement
-            // horodaté depuis la pose.
-            int evTemoin179 = 0;
-            string? dernierTemoin179 = null;
-            long msPremierTemoin179 = -1;
-            var chronoEvTemoin179 = new System.Diagnostics.Stopwatch();
-            gestionnaireTemoin179 = (s, e) =>
-            {
-                if (e.Property == AutomationElement.ItemStatusProperty)
-                {
-                    evTemoin179++;
-                    dernierTemoin179 = e.NewValue as string;
-                    if (msPremierTemoin179 < 0) msPremierTemoin179 = chronoEvTemoin179.ElapsedMilliseconds;
-                }
-            };
-            if (elementTemoin179 != null)
-                Automation.AddAutomationPropertyChangedEventHandler(elementTemoin179, TreeScope.Element, gestionnaireTemoin179, AutomationElement.ItemStatusProperty);
-            chronoEvTemoin179.Restart();
-            boutonTemoin179.BadgeText = "7";
-            await PomperTemoin179Async();
-            long msPosePompe1Temoin179 = chronoEvTemoin179.ElapsedMilliseconds;
-            await System.Threading.Tasks.Task.Delay(250);
-            long msDelayTemoin179 = chronoEvTemoin179.ElapsedMilliseconds - msPosePompe1Temoin179;
-            await PomperTemoin179Async();
-            long msPompe2Temoin179 = chronoEvTemoin179.ElapsedMilliseconds - msPosePompe1Temoin179 - msDelayTemoin179;
-            string statut7Temoin179 = StatutTemoin179(elementTemoin179);
-            repetitionEvenement179 = msPosePompe1Temoin179 + msPompe2Temoin179;
-            ctx.Journal($"PIEGE179-UIA12 temoin evenement : posePompe1={msPosePompe1Temoin179} delay={msDelayTemoin179} pompe2={msPompe2Temoin179} attenteVariable={repetitionEvenement179} premierEvenement={msPremierTemoin179} evenements={evTemoin179} dernier=[{dernierTemoin179}] statut=[{statut7Temoin179}]");
-            if (chronoTemoin179.ElapsedMilliseconds > 14000)
-            {
-                ctx.Journal("PIEGE179-UIA12 temoin : budget 14 s atteint, lectures sautees");
-            }
-            else
-            {
-                // Sous-phase lectures : point, null, plafond
-                // 256, ItemStatus prioritaire puis repris,
-                // Card et ListBox jetables (pose -> lectures
-                // client), comme les familles jugées.
-                chronoSous179.Restart();
-                boutonTemoin179.BadgeText = "";
-                await PomperTemoin179Async();
-                string statutPoint179 = StatutTemoin179(elementTemoin179);
-                boutonTemoin179.BadgeText = null;
-                await PomperTemoin179Async();
-                string statutNull179 = StatutTemoin179(elementTemoin179);
-                boutonTemoin179.BadgeText = new string('x', 300);
-                await PomperTemoin179Async();
-                int longueurPlafond179 = StatutTemoin179(elementTemoin179).Length;
-                boutonTemoin179.BadgeText = "3";
-                AutomationProperties.SetItemStatus(boutonTemoin179, "3 non lus");
-                await PomperTemoin179Async();
-                string statutPrioritaire179 = StatutTemoin179(elementTemoin179);
-                AutomationProperties.SetItemStatus(boutonTemoin179, string.Empty);
-                await PomperTemoin179Async();
-                string statutRepris179 = StatutTemoin179(elementTemoin179);
-                carteTemoin179 = new CardCustom { Title = "Alertes", Content = "Contenu", BadgeText = "Nouveau", Width = 240 };
-                AutomationProperties.SetAutomationId(carteTemoin179, "UIA12-BADGE-TEMOIN179-CARD");
-                ctx.Zone.Children.Add(carteTemoin179);
-                listeTemoin179 = new ListBoxCustom { Width = 260, Height = 140, BadgeText = "2", DisplayMemberPath = "Nom", ItemBadgeTextPath = "Badge" };
-                AutomationProperties.SetAutomationId(listeTemoin179, "UIA12-BADGE-TEMOIN179-LIST");
-                listeTemoin179.ItemsSource = new List<ConversationBadge> { new("Alice", "3"), new("Bob", null), new("Chloé", "0") };
-                ctx.Zone.Children.Add(listeTemoin179);
-                await PomperTemoin179Async();
-                string statutCarte179 = StatutTemoin179(ElementTemoin179("UIA12-BADGE-TEMOIN179-CARD"));
-                AutomationElement? elementListeTemoin179 = ElementTemoin179("UIA12-BADGE-TEMOIN179-LIST");
-                string statutListe179 = StatutTemoin179(elementListeTemoin179);
-                string statutAlice179 = "<sans liste>";
-                if (elementListeTemoin179 != null)
-                {
-                    AutomationElement? elementAlice179 = null;
-                    try
-                    {
-                        elementAlice179 = elementListeTemoin179.FindFirst(TreeScope.Descendants,
-                            new AndCondition(
-                                new PropertyCondition(AutomationElement.NameProperty, "Alice"),
-                                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem)));
-                    }
-                    catch (Exception ex179) { ctx.Journal($"PIEGE179-UIA12 temoin item Alice illisible : {ex179.GetType().Name}"); }
-                    statutAlice179 = StatutTemoin179(elementAlice179);
-                }
-                msLecturesTemoin179 = chronoSous179.ElapsedMilliseconds;
-                ctx.Journal($"PIEGE179-UIA12 temoin lectures : ms={msLecturesTemoin179} point=[{statutPoint179}] null=[{statutNull179}] plafond={longueurPlafond179} prioritaire=[{statutPrioritaire179}] repris=[{statutRepris179}] carte=[{statutCarte179}] liste=[{statutListe179}] alice=[{statutAlice179}]");
-            }
-            repetitionBadge179 = (msPoseTemoin179 >= 0 ? msPoseTemoin179 : 0) + (repetitionEvenement179 >= 0 ? repetitionEvenement179 : 0) + (msLecturesTemoin179 >= 0 ? msLecturesTemoin179 : 0);
-            ctx.Journal($"PIEGE179-UIA12 temoin total : ms={chronoTemoin179.ElapsedMilliseconds} pompes={pompesTemoin179} msPompes={msPompesTemoin179} repetitionEvenement={repetitionEvenement179} repetitionBadge(hors delay)={repetitionBadge179}");
-        }
-        catch (Exception ex179)
-        {
-            ctx.Journal($"PIEGE179-UIA12 temoin EXCEPTION {ex179.GetType().Name} : {ex179.Message.Replace("\r", " ").Replace("\n", " ")} (témoin interrompu, verdict UIA-12 inchangé)");
-        }
-        finally
-        {
-            try
-            {
-                if (elementTemoin179 != null && gestionnaireTemoin179 != null)
-                    Automation.RemoveAutomationPropertyChangedEventHandler(elementTemoin179, gestionnaireTemoin179);
-            }
-            catch (Exception ex179) { ctx.Journal($"PIEGE179-UIA12 temoin retrait handler illisible : {ex179.GetType().Name}"); }
-            try
-            {
-                if (boutonTemoin179 != null) ctx.Zone.Children.Remove(boutonTemoin179);
-                if (carteTemoin179 != null) ctx.Zone.Children.Remove(carteTemoin179);
-                if (listeTemoin179 != null) ctx.Zone.Children.Remove(listeTemoin179);
-            }
-            catch (Exception ex179) { ctx.Journal($"PIEGE179-UIA12 temoin nettoyage illisible : {ex179.GetType().Name}"); }
-        }
-        // Lecture PIEGE179-UIA12 : application des seuils
-        // pré-enregistrés aux mesures (journal-seul).
-        long exces179 = juge179 - 950;
-        string dominante179 = "aucune";
-        long valeurDominante179 = -1;
-        foreach (var phase179 in phases179)
-        {
-            long valeur179 = phase179.Key == "Badge-evenement" ? attenteEvenementVariable179 : phase179.Value;
-            if (valeur179 > valeurDominante179) { valeurDominante179 = valeur179; dominante179 = phase179.Key; }
-        }
-        long partDominante179 = exces179 > 0 && valeurDominante179 >= 0 ? valeurDominante179 * 100 / exces179 : 0;
-        string verdict179;
-        if (juge179 <= 2000)
-        {
-            verdict179 = "informatif (juge non-Lent) ; base par phase posee pour le 180";
-        }
-        else if (attenteEvenementVariable179 >= 0 && exces179 > 0 && attenteEvenementVariable179 * 2 >= exces179 && repetitionEvenement179 >= 0 && repetitionEvenement179 <= 200)
-        {
-            verdict179 = "stall pompe/evenement UIA-client isole (episode, tranche au 180)";
-        }
-        else if (exces179 > 0 && valeurDominante179 * 2 >= exces179)
-        {
-            long repetitionDominante179 = dominante179 == "Badge-evenement" ? repetitionEvenement179
-                : dominante179 == "Badge-lectures" ? msLecturesTemoin179
-                : dominante179 == "Badge-preparation" ? msPoseTemoin179 : -1;
-            long phaseJugeDominante179 = dominante179 == "Badge-evenement" ? attenteEvenementVariable179
-                : phases179.TryGetValue(dominante179, out long msDom179) ? msDom179 : -1;
-            if (repetitionDominante179 >= 0 && phaseJugeDominante179 > 0 && repetitionDominante179 * 2 >= phaseJugeDominante179)
-                verdict179 = $"maillon librairie nomme : {dominante179} (repetition chaude {repetitionDominante179} >= 50% de la phase jugee {phaseJugeDominante179})";
-            else if (repetitionDominante179 >= 0)
-                verdict179 = $"phase dominante {dominante179} non repetee chaude (repetition {repetitionDominante179} < 50% de {phaseJugeDominante179}) : episode localise, tranche au 180";
-            else
-                verdict179 = $"maillon candidat nomme : {dominante179} (repetition chaude hors temoin Badge, a trancher au 180 avec la base par phase)";
-        }
-        else if (juge179 >= 1710)
-        {
-            verdict179 = "cout machine probable (exces diffuse, juge>=1.8x base) ; aucun seuil touche sans Samuel";
-        }
-        else
-        {
-            verdict179 = "indetermine (exces sans phase dominante ni signature machine) ; base par phase posee pour le 180";
-        }
-        ctx.Journal($"PIEGE179-UIA12 lecture : juge={juge179} exces={exces179} dominante={dominante179} valeur={valeurDominante179} partExces={partDominante179}% attenteEvenementVariable={attenteEvenementVariable179} premierEvenement={msPremierEvenement179} repetitionEvenement={repetitionEvenement179} repetitionBadge={repetitionBadge179} verdict={verdict179}");
-        chronoTemoin179.Stop();
-        ctx.ExclureTempsJournalSeul(chronoTemoin179.ElapsedMilliseconds, "témoin chaud PIEGE179-UIA12");
+        // Nettoyage lot 272 : témoin chaud PIEGE179-UIA12
+        // retiré, preuve fermée au partiel 2026-12-14
+        // 11 h 22 (jugée 781 ms OK, phases jugées
+        // total 1287, témoin chaud total 441 ms,
+        // répétition événement 35 ms, répétition Badge
+        // hors delay 188 ms ; exclu 4432 ms). Les
+        // sous-chronos de phases jugées PIEGE179 restent.
+        // Réouverture : UIA-12 Lent ou phase Badge
+        // dominante >= 50 % de l'excès -> ré-ajouter le
+        // témoin chaud (historique git).
+        ctx.Journal("UIA-12 nettoyage lot 272 : témoin chaud PIEGE179 retiré (preuve fermée, jugée 781 ms OK, témoin 441 ms, répétition événement 35 ms) ; réouverture si UIA-12 Lent ou phase Badge dominante.");
     }
 
     // Item de la ListBox du bloc Badge ItemStatus : Badge
@@ -5163,12 +4767,8 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
             Automation.AddAutomationPropertyChangedEventHandler(
                 elementTags!, TreeScope.Element, gestionnaireValeur, ValuePattern.ValueProperty));
         long msRemoveHandler13 = -1;
-        // Piège PIEGE-PORTES (journal-seul) : la levée Value
-        // part au tick L1 de la pompe 1 — lectures avant
-        // Invoke, après Invoke (avant le tick), après
-        // pompe 1 (après la levée), après pompes.
-        PiegePortesUia.JournaliserSeuils(ctx, "UIA-13");
-        var portesAbonnement13 = PiegePortesUia.Lire(ctx, "UIA13-TAGS", "abonnement", tags, elementTags);
+        // Nettoyage lot 272 : appels PIEGE-PORTES retirés
+        // (helper intact, Invoke/attentes jugés inchangés).
         long msHandlerInvoke = chronoInvoke.ElapsedMilliseconds;
         chronoInvoke.Restart();
         long msInvokeSync = -1, msPompe1Invoke = -1, msDelayInvoke = -1, msPompe2Invoke = -1, msVerifsInvoke = -1;
@@ -5180,11 +4780,9 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
             long mutationTick13 = Environment.TickCount64;
             invocationAlpha.Invoke();
             msInvokeSync = chronoInvoke.ElapsedMilliseconds;
-            var portesAvantTick13 = PiegePortesUia.Lire(ctx, "UIA13-TAGS", "apresInvokeAvantTick", tags, elementTags);
             chronoInvoke.Restart();
             await ctx.PomperAsync();
             msPompe1Invoke = chronoInvoke.ElapsedMilliseconds;
-            var portesLevee13 = PiegePortesUia.Lire(ctx, "UIA13-TAGS", "apresPompe1", tags, elementTags);
             chronoInvoke.Restart();
             await System.Threading.Tasks.Task.Delay(250);
             msDelayInvoke = chronoInvoke.ElapsedMilliseconds;
@@ -5242,49 +4840,7 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
             ctx.VerifierEgal(1, evJugeContexte13,
                 "TagBox : événement Value UIA en double ou absent après retrait d'un tag");
             msVerifsInvoke += chronoInvoke.ElapsedMilliseconds;
-            var portesPompes13 = PiegePortesUia.Lire(ctx, "UIA13-TAGS", "apresPompes", tags, elementTags);
-            // Piège PIEGE-PORTES : sondage (Value non sondée)
-            // puis retrait du 2e tag (beta) par Invoke ;
-            // compteur jugé restauré (ligne PIEGE-UIA13-
-            // INVOKE inchangée), état restauré (beta rajouté).
-            var chronoPortes13 = System.Diagnostics.Stopwatch.StartNew();
-            int evJuge13 = evenementsValeur;
-            FrameworkElementAutomationPeer.FromElement(tags)?.InvalidatePeer();
-            await ctx.PomperAsync();
-            await System.Threading.Tasks.Task.Delay(250);
-            await ctx.PomperAsync();
-            int evInval13 = evenementsValeur - evJuge13;
-            int avant2_13 = evenementsValeur;
-            AutomationPeer? boutonBeta13 = null;
-            foreach (AutomationPeer enfant13 in peerTags.GetChildren())
-            {
-                if (enfant13.GetAutomationControlType() == AutomationControlType.Button
-                    && enfant13.GetName().Contains("beta")) boutonBeta13 = enfant13;
-            }
-            int ev2_13 = -1;
-            if (boutonBeta13 != null)
-            {
-                UiaAide.MotifClient<IInvokeProvider>(boutonBeta13, PatternInterface.Invoke, "TagBox bouton × beta (piège)").Invoke();
-                var portesLevee2_13 = PiegePortesUia.Lire(ctx, "UIA13-TAGS", "apresInvoke2AvantTick", tags, elementTags);
-                await ctx.PomperAsync();
-                await System.Threading.Tasks.Task.Delay(250);
-                await ctx.PomperAsync();
-                ev2_13 = evenementsValeur - avant2_13;
-                ctx.Journal($"PIEGE-PORTES UIA13-TAGS mutation2 listenerAvantTick={portesLevee2_13.Listener} fournisseurApresInvoke={portesLevee2_13.FournisseurPresent}");
-            }
-            else
-            {
-                ctx.Journal("PIEGE-PORTES UIA13-TAGS mutation2 : bouton beta introuvable (2e mutation sautée, verdict sur 1re + sondage)");
-            }
-            PiegePortesUia.JournaliserVerdict(ctx, "UIA13-TAGS", portesAvantTick13.Listener, portesLevee13,
-                evJuge13, evInval13, Math.Max(ev2_13, 0), "aucune (Value)");
-            if (tags.Tags != null && !tags.Tags.Contains("beta")) tags.Tags.Add("beta");
-            await ctx.PomperAsync();
-            evenementsValeur = evJuge13;
-            chronoPortes13.Stop();
-            ctx.ExclureTempsJournalSeul(chronoPortes13.ElapsedMilliseconds
-                + portesAbonnement13.DureeMs + portesAvantTick13.DureeMs
-                + portesLevee13.DureeMs + portesPompes13.DureeMs, "piège PIEGE-PORTES UIA13-TAGS");
+            ctx.Journal("UIA-13 nettoyage lot 272 : appels PIEGE-PORTES UIA13-TAGS retirés (preuve fermée, porte=ouvertes, événements 1/0/1) ; réouverture si un événement Value jugé se perd.");
         }
         catch (System.Exception exPhase13) { erreurPhase13 = exPhase13; }
         // Retrait fond awaité, attente comptée dans la jugée
@@ -6224,14 +5780,12 @@ public sealed class UiaBadgeLangue : ScenarioBase
         };
         Automation.AddAutomationPropertyChangedEventHandler(elementRtb!, TreeScope.Element,
             gestionnaireRtb, AutomationElement.ItemStatusProperty);
-        // Piège PIEGE-PORTES (journal-seul) par contrôle.
-        PiegePortesUia.JournaliserSeuils(ctx, "UIA-19");
-        var portesAbonnementRtb = PiegePortesUia.Lire(ctx, "UIA19-RTB", "abonnement", rtb, elementRtb);
+        // Nettoyage lot 272 : appels PIEGE-PORTES retirés
+        // (helper intact, mutations/attentes jugées inchangées).
         try
         {
             long mutationTickRtb = Environment.TickCount64;
             rtb.UiLanguage = "de";
-            var portesLeveeRtb = PiegePortesUia.Lire(ctx, "UIA19-RTB", "apresMutation", rtb, elementRtb);
             await ctx.PomperAsync();
             await System.Threading.Tasks.Task.Delay(250);
             await ctx.PomperAsync();
@@ -6272,35 +5826,7 @@ public sealed class UiaBadgeLangue : ScenarioBase
                 retraitDefinitifSiDeficient: false);
             Exiger(StatutActuel(elementRtb!) == "Benachrichtigung",
                 $"RichTextBox de : ItemStatus « {StatutActuel(elementRtb!)} », attendu « Benachrichtigung »");
-            var portesPompesRtb = PiegePortesUia.Lire(ctx, "UIA19-RTB", "apresPompes", rtb, elementRtb);
-            var chronoPortesRtb = System.Diagnostics.Stopwatch.StartNew();
-            int evRtbJuge = evRtb;
-            FrameworkElementAutomationPeer.FromElement(rtb)?.InvalidatePeer();
-            await ctx.PomperAsync();
-            await System.Threading.Tasks.Task.Delay(250);
-            await ctx.PomperAsync();
-            int evInvalRtb = evRtb - evRtbJuge;
-            int avant2Rtb = evRtb;
-            rtb.UiLanguage = "fr";
-            var portesLevee2Rtb = PiegePortesUia.Lire(ctx, "UIA19-RTB", "apresMutation2", rtb, elementRtb);
-            await ctx.PomperAsync();
-            await System.Threading.Tasks.Task.Delay(250);
-            await ctx.PomperAsync();
-            int ev2Rtb = evRtb - avant2Rtb;
-            int avant3Rtb = evRtb;
-            rtb.UiLanguage = "de";
-            await ctx.PomperAsync();
-            await System.Threading.Tasks.Task.Delay(250);
-            await ctx.PomperAsync();
-            int ev3Rtb = evRtb - avant3Rtb;
-            ctx.Journal($"PIEGE-PORTES UIA19-RTB mutation2 de->fr={ev2Rtb} mutation3 fr->de={ev3Rtb}");
-            PiegePortesUia.JournaliserVerdict(ctx, "UIA19-RTB", portesAbonnementRtb.Listener, portesLeveeRtb,
-                evRtbJuge, evInvalRtb, ev2Rtb + ev3Rtb, "ItemStatus");
-            evRtb = evRtbJuge;
-            chronoPortesRtb.Stop();
-            ctx.ExclureTempsJournalSeul(chronoPortesRtb.ElapsedMilliseconds
-                + portesAbonnementRtb.DureeMs + portesLeveeRtb.DureeMs
-                + portesPompesRtb.DureeMs + portesLevee2Rtb.DureeMs, "piège PIEGE-PORTES UIA19-RTB");
+            ctx.Journal("UIA-19 nettoyage lot 272 : appels PIEGE-PORTES UIA19-RTB retirés (preuve fermée, porte=ouvertes, événements 1/0/3) ; réouverture si un événement ItemStatus jugé se perd.");
 
             // Badge texte : la langue ne change pas le mot annoncé.
             rtb.BadgeText = "3";
@@ -6323,10 +5849,8 @@ public sealed class UiaBadgeLangue : ScenarioBase
             await System.Threading.Tasks.Task.Delay(250);
             await ctx.PomperAsync();
             int avantLangue = evRtb;
-            var portesAbonnementLangue = PiegePortesUia.Lire(ctx, "UIA19-RTB-LANGUE", "abonnement", rtb, elementRtb);
             long mutationTickLangue = Environment.TickCount64;
             rtb.Language = System.Windows.Markup.XmlLanguage.GetLanguage("es");
-            var portesLeveeLangue = PiegePortesUia.Lire(ctx, "UIA19-RTB-LANGUE", "apresMutation", rtb, elementRtb);
             await ctx.PomperAsync();
             await System.Threading.Tasks.Task.Delay(250);
             await ctx.PomperAsync();
@@ -6339,36 +5863,7 @@ public sealed class UiaBadgeLangue : ScenarioBase
                 $"RichTextBox Language fr->es : {evRtb - avantLangue} événement(s) ItemStatus, attendu >= 1");
             Exiger(StatutActuel(elementRtb!) == "notificación",
                 $"RichTextBox es : ItemStatus « {StatutActuel(elementRtb!)} », attendu « notificación »");
-            var portesPompesLangue = PiegePortesUia.Lire(ctx, "UIA19-RTB-LANGUE", "apresPompes", rtb, elementRtb);
-            var chronoPortesLangue = System.Diagnostics.Stopwatch.StartNew();
-            int evLangueJuge = evRtb - avantLangue;
-            int evRtbAvantPiegeLangue = evRtb;
-            FrameworkElementAutomationPeer.FromElement(rtb)?.InvalidatePeer();
-            await ctx.PomperAsync();
-            await System.Threading.Tasks.Task.Delay(250);
-            await ctx.PomperAsync();
-            int evInvalLangue = evRtb - evRtbAvantPiegeLangue;
-            int avant2Langue = evRtb;
-            rtb.Language = System.Windows.Markup.XmlLanguage.GetLanguage("fr");
-            var portesLevee2Langue = PiegePortesUia.Lire(ctx, "UIA19-RTB-LANGUE", "apresMutation2", rtb, elementRtb);
-            await ctx.PomperAsync();
-            await System.Threading.Tasks.Task.Delay(250);
-            await ctx.PomperAsync();
-            int ev2Langue = evRtb - avant2Langue;
-            int avant3Langue = evRtb;
-            rtb.Language = System.Windows.Markup.XmlLanguage.GetLanguage("es");
-            await ctx.PomperAsync();
-            await System.Threading.Tasks.Task.Delay(250);
-            await ctx.PomperAsync();
-            int ev3Langue = evRtb - avant3Langue;
-            ctx.Journal($"PIEGE-PORTES UIA19-RTB-LANGUE mutation2 es->fr={ev2Langue} mutation3 fr->es={ev3Langue}");
-            PiegePortesUia.JournaliserVerdict(ctx, "UIA19-RTB-LANGUE", portesAbonnementLangue.Listener, portesLeveeLangue,
-                evLangueJuge, evInvalLangue, ev2Langue + ev3Langue, "ItemStatus");
-            evRtb = evRtbAvantPiegeLangue;
-            chronoPortesLangue.Stop();
-            ctx.ExclureTempsJournalSeul(chronoPortesLangue.ElapsedMilliseconds
-                + portesAbonnementLangue.DureeMs + portesLeveeLangue.DureeMs
-                + portesPompesLangue.DureeMs + portesLevee2Langue.DureeMs, "piège PIEGE-PORTES UIA19-RTB-LANGUE");
+            ctx.Journal("UIA-19 nettoyage lot 272 : appels PIEGE-PORTES UIA19-RTB-LANGUE retirés (preuve fermée, porte=ouvertes, événements 1/0/3) ; réouverture si un événement ItemStatus jugé se perd.");
         }
         finally
         {
@@ -6376,11 +5871,20 @@ public sealed class UiaBadgeLangue : ScenarioBase
         }
         ctx.Zone.Children.Remove(rtb);
         ChronoAudit("RichTextBox langue badge");
-        // Piège PIEGE-LIVRAISON-UIA (push 259, journal-seul,
-        // temps exclu) : 4 bras de livraison ItemStatus sur
-        // un contrôle dédié, après les mutations jugées de
-        // la phase RTB — aucun compteur jugé touché.
-        await PiegePortesUia.PiegeLivraisonUiaAsync(ctx);
+        // Nettoyage lot 272 : PIEGE-LIVRAISON-UIA 4 bras
+        // retiré, preuve fermée au partiel 2026-12-14
+        // 11 h 22 (A-librairie-ui compteur 2 premier
+        // 3 ms, B-abonnement-mta 2/3 ms,
+        // C-directe-synchrone 1/0 ms,
+        // D-directe-differee300 1/356 ms : livraison
+        // saine sur tous les bras, exclu 17331 ms).
+        // PIEGE-LATENCE-UIA réduit aux bras 1-calme +
+        // 2-burst (voir helper, écart écrit là-bas).
+        // Réouverture : événement jugé perdu ou latence
+        // calme/burst >= 2000 ms -> ré-ajouter les bras
+        // livraison (historique git).
+        ctx.Journal("UIA-19 nettoyage lot 272 : PIEGE-LIVRAISON-UIA 4 bras retiré (preuve fermée, A 2/3 ms, B 2/3 ms, C 1/0 ms, D 1/356 ms, livraison saine) ; réouverture si événement jugé perdu ou latence calme/burst >= 2000 ms.");
+        await PiegePortesUia.PiegeLatenceUiaAsync(ctx);
 
         // --- ColorPicker : UiLanguage fr -> de, badge point.
         var couleur = new ColorPickerCustom { UiLanguage = "fr", BadgeText = "" };
@@ -6395,12 +5899,10 @@ public sealed class UiaBadgeLangue : ScenarioBase
         };
         Automation.AddAutomationPropertyChangedEventHandler(elementCouleur!, TreeScope.Element,
             gestionnaireCouleur, AutomationElement.ItemStatusProperty);
-        var portesAbonnementCouleur = PiegePortesUia.Lire(ctx, "UIA19-COULEUR", "abonnement", couleur, elementCouleur);
         try
         {
             long mutationTickCouleur = Environment.TickCount64;
             couleur.UiLanguage = "de";
-            var portesLeveeCouleur = PiegePortesUia.Lire(ctx, "UIA19-COULEUR", "apresMutation", couleur, elementCouleur);
             await ctx.PomperAsync();
             await System.Threading.Tasks.Task.Delay(250);
             await ctx.PomperAsync();
@@ -6413,35 +5915,7 @@ public sealed class UiaBadgeLangue : ScenarioBase
                 $"ColorPicker fr->de : {evCouleur} événement(s) ItemStatus, attendu >= 1");
             Exiger(StatutActuel(elementCouleur!) == "Benachrichtigung",
                 $"ColorPicker de : ItemStatus « {StatutActuel(elementCouleur!)} », attendu « Benachrichtigung »");
-            var portesPompesCouleur = PiegePortesUia.Lire(ctx, "UIA19-COULEUR", "apresPompes", couleur, elementCouleur);
-            var chronoPortesCouleur = System.Diagnostics.Stopwatch.StartNew();
-            int evCouleurJuge = evCouleur;
-            FrameworkElementAutomationPeer.FromElement(couleur)?.InvalidatePeer();
-            await ctx.PomperAsync();
-            await System.Threading.Tasks.Task.Delay(250);
-            await ctx.PomperAsync();
-            int evInvalCouleur = evCouleur - evCouleurJuge;
-            int avant2Couleur = evCouleur;
-            couleur.UiLanguage = "fr";
-            var portesLevee2Couleur = PiegePortesUia.Lire(ctx, "UIA19-COULEUR", "apresMutation2", couleur, elementCouleur);
-            await ctx.PomperAsync();
-            await System.Threading.Tasks.Task.Delay(250);
-            await ctx.PomperAsync();
-            int ev2Couleur = evCouleur - avant2Couleur;
-            int avant3Couleur = evCouleur;
-            couleur.UiLanguage = "de";
-            await ctx.PomperAsync();
-            await System.Threading.Tasks.Task.Delay(250);
-            await ctx.PomperAsync();
-            int ev3Couleur = evCouleur - avant3Couleur;
-            ctx.Journal($"PIEGE-PORTES UIA19-COULEUR mutation2 de->fr={ev2Couleur} mutation3 fr->de={ev3Couleur}");
-            PiegePortesUia.JournaliserVerdict(ctx, "UIA19-COULEUR", portesAbonnementCouleur.Listener, portesLeveeCouleur,
-                evCouleurJuge, evInvalCouleur, ev2Couleur + ev3Couleur, "ItemStatus");
-            evCouleur = evCouleurJuge;
-            chronoPortesCouleur.Stop();
-            ctx.ExclureTempsJournalSeul(chronoPortesCouleur.ElapsedMilliseconds
-                + portesAbonnementCouleur.DureeMs + portesLeveeCouleur.DureeMs
-                + portesPompesCouleur.DureeMs + portesLevee2Couleur.DureeMs, "piège PIEGE-PORTES UIA19-COULEUR");
+            ctx.Journal("UIA-19 nettoyage lot 272 : appels PIEGE-PORTES UIA19-COULEUR retirés (preuve fermée, porte=ouvertes, événements 1/0/2) ; réouverture si un événement ItemStatus jugé se perd.");
         }
         finally
         {
@@ -6463,12 +5937,10 @@ public sealed class UiaBadgeLangue : ScenarioBase
         };
         Automation.AddAutomationPropertyChangedEventHandler(elementFichier!, TreeScope.Element,
             gestionnaireFichier, AutomationElement.ItemStatusProperty);
-        var portesAbonnementFichier = PiegePortesUia.Lire(ctx, "UIA19-FICHIER", "abonnement", fichier, elementFichier);
         try
         {
             long mutationTickFichier = Environment.TickCount64;
             fichier.UiLanguage = "de";
-            var portesLeveeFichier = PiegePortesUia.Lire(ctx, "UIA19-FICHIER", "apresMutation", fichier, elementFichier);
             await ctx.PomperAsync();
             await System.Threading.Tasks.Task.Delay(250);
             await ctx.PomperAsync();
@@ -6481,35 +5953,7 @@ public sealed class UiaBadgeLangue : ScenarioBase
                 $"FilePicker fr->de : {evFichier} événement(s) ItemStatus, attendu >= 1");
             Exiger(StatutActuel(elementFichier!) == "Benachrichtigung",
                 $"FilePicker de : ItemStatus « {StatutActuel(elementFichier!)} », attendu « Benachrichtigung »");
-            var portesPompesFichier = PiegePortesUia.Lire(ctx, "UIA19-FICHIER", "apresPompes", fichier, elementFichier);
-            var chronoPortesFichier = System.Diagnostics.Stopwatch.StartNew();
-            int evFichierJuge = evFichier;
-            FrameworkElementAutomationPeer.FromElement(fichier)?.InvalidatePeer();
-            await ctx.PomperAsync();
-            await System.Threading.Tasks.Task.Delay(250);
-            await ctx.PomperAsync();
-            int evInvalFichier = evFichier - evFichierJuge;
-            int avant2Fichier = evFichier;
-            fichier.UiLanguage = "fr";
-            var portesLevee2Fichier = PiegePortesUia.Lire(ctx, "UIA19-FICHIER", "apresMutation2", fichier, elementFichier);
-            await ctx.PomperAsync();
-            await System.Threading.Tasks.Task.Delay(250);
-            await ctx.PomperAsync();
-            int ev2Fichier = evFichier - avant2Fichier;
-            int avant3Fichier = evFichier;
-            fichier.UiLanguage = "de";
-            await ctx.PomperAsync();
-            await System.Threading.Tasks.Task.Delay(250);
-            await ctx.PomperAsync();
-            int ev3Fichier = evFichier - avant3Fichier;
-            ctx.Journal($"PIEGE-PORTES UIA19-FICHIER mutation2 de->fr={ev2Fichier} mutation3 fr->de={ev3Fichier}");
-            PiegePortesUia.JournaliserVerdict(ctx, "UIA19-FICHIER", portesAbonnementFichier.Listener, portesLeveeFichier,
-                evFichierJuge, evInvalFichier, ev2Fichier + ev3Fichier, "ItemStatus");
-            evFichier = evFichierJuge;
-            chronoPortesFichier.Stop();
-            ctx.ExclureTempsJournalSeul(chronoPortesFichier.ElapsedMilliseconds
-                + portesAbonnementFichier.DureeMs + portesLeveeFichier.DureeMs
-                + portesPompesFichier.DureeMs + portesLevee2Fichier.DureeMs, "piège PIEGE-PORTES UIA19-FICHIER");
+            ctx.Journal("UIA-19 nettoyage lot 272 : appels PIEGE-PORTES UIA19-FICHIER retirés (preuve fermée, porte=ouvertes, événements 1/0/3) ; réouverture si un événement ItemStatus jugé se perd.");
         }
         finally
         {

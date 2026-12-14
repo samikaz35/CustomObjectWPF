@@ -1119,265 +1119,42 @@ internal static class PiegePortesUia
         }
     }
 
-    // ===== Piège PIEGE-LIVRAISON-UIA (push 259, journal-seul) =====
-    // Journal local Samuel 2026-12-12 : levée synchrone en
-    // cascade perdue dans le cœur natif avec auditeurs
-    // réels (UIA-13/14/19, VALSTATE-03), témoins différés
-    // livrent. Quatre bras sur un RichTextBoxCustom dédié
-    // (badge point, ItemStatus), aucun compteur jugé
-    // touché, temps exclu :
-    //  A chemin librairie UI thread (mutation UiLanguage,
-    //    levée différée Background coalescée) ;
-    //  B abonnement depuis un thread MTA dédié, mutation
-    //    UI thread (le client réel est hors thread UI) ;
-    //  C levée directe synchrone peer.RaisePropertyChangedEvent ;
-    //  D levée directe différée 300 ms (DispatcherTimer).
-    // Lectures pré-enregistrées : A>=1 et C=0 -> la cascade
-    // synchrone est le mécanisme, le différé librairie
-    // suffit ; A>=1 et B=0 -> l'abonnement MTA est le
-    // discriminant, pas la levée ; C>=1 et D>=1 et A=0 ->
-    // le routage librairie perd, pas le cœur natif ;
-    // tous >=1 -> livraison saine sur ce contrôle, la
-    // perte locale tient au contexte (burst/stalls) ;
-    // tous 0 -> appariement cœur natif, aucun bras
-    // fournisseur ne livre. Compteurs, horodatages,
-    // thread handler, RuntimeId client/peer et durée
-    // Remove journalisés par bras. Aucune assertion.
-    private sealed class BrasLivraison
-    {
-        internal int Compteur;
-        internal long PremierMs = -1;
-        internal int ThreadHandler = -1;
-    }
+    // Nettoyage lot 272 : PIEGE-LIVRAISON-UIA 4 bras
+    // retiré (preuve fermée, voir ligne journal au
+    // point d'appel UIA-19) ; PIEGE-ENV palier 0
+    // ci-dessus conservé, désormais appelé en tête de
+    // PIEGE-LATENCE-UIA (temps exclu, une fois par run).
+    // Les fonctions PIEGE-PORTES de ce helper
+    // (Lire/JournaliserSeuils/JournaliserVerdict) sont
+    // intactes : seuls leurs appels ont été retirés.
 
-    internal static async System.Threading.Tasks.Task PiegeLivraisonUiaAsync(
-        ContexteScenario ctx)
-    {
-        // Lot 261 : PIEGE-LATENCE-UIA enchaîné après
-        // PIEGE-LIVRAISON-UIA (donc après UIA-19, point
-        // d'appel existant) — finally pour partir même si
-        // la livraison abandonne tôt ; le piège latence ne
-        // lève jamais (catch interne, journal-seul).
-        try { await PiegeLivraisonInterneUiaAsync(ctx); }
-        finally { await PiegeLatenceUiaAsync(ctx); }
-    }
-
-    private static async System.Threading.Tasks.Task PiegeLivraisonInterneUiaAsync(
-        ContexteScenario ctx)
-    {
-        var chrono = Stopwatch.StartNew();
-        RichTextBoxCustom? rtb = null;
-        try
-        {
-            JournaliserEnvPalier0(ctx);
-            ctx.Journal("PIEGE-LIVRAISON-UIA lectures pré-enregistrées : A>=1+C=0 -> cascade synchrone perdue, différé librairie suffit ; A>=1+B=0 -> abonnement MTA discriminant ; C>=1+D>=1+A=0 -> routage librairie perd ; tous>=1 -> livraison saine ici, perte locale = contexte burst/stalls ; tous=0 -> appariement cœur natif ; journal-seul, temps exclu, aucune assertion");
-            rtb = new RichTextBoxCustom { Width = 420, Height = 140, UiLanguage = "fr", BadgeText = "" };
-            AutomationProperties.SetAutomationId(rtb, "PIEGE-LIVRAISON-RTB");
-            ctx.Zone.Children.Add(rtb);
-            await ctx.PomperAsync();
-            AutomationElement? element = AutomationElement.RootElement.FindFirst(
-                TreeScope.Descendants,
-                new PropertyCondition(AutomationElement.AutomationIdProperty,
-                    "PIEGE-LIVRAISON-RTB"));
-            if (element == null)
-            {
-                ctx.Journal("PIEGE-LIVRAISON-UIA element client introuvable — piège abandonné (journal-seul)");
-                return;
-            }
-            AutomationPeer? peer = FrameworkElementAutomationPeer.FromElement(rtb);
-            string runtimeClient = "n/d";
-            try { runtimeClient = string.Join(".", element.GetRuntimeId()); }
-            catch { /* lecture au mieux */ }
-            string runtimePeer = "n/d";
-            try
-            {
-                if (typeof(AutomationPeer).GetMethod("GetRuntimeId",
-                        BindingFlags.NonPublic | BindingFlags.Instance)
-                    ?.Invoke(peer, null) is int[] ids)
-                    runtimePeer = string.Join(".", ids);
-            }
-            catch { /* lecture au mieux */ }
-            ctx.Journal($"PIEGE-LIVRAISON-UIA runtimeIdClient=[{runtimeClient}] runtimeIdPeer=[{runtimePeer}] peerPresent={peer != null} threadUi={System.Threading.Thread.CurrentThread.ManagedThreadId}");
-
-            AutomationPropertyChangedEventHandler Handler(BrasLivraison bras) =>
-                (s, e) =>
-                {
-                    if (e.Property != AutomationElement.ItemStatusProperty) return;
-                    if (System.Threading.Interlocked.Increment(ref bras.Compteur) == 1)
-                    {
-                        bras.PremierMs = chrono.ElapsedMilliseconds;
-                        bras.ThreadHandler =
-                            System.Threading.Thread.CurrentThread.ManagedThreadId;
-                    }
-                };
-
-            async System.Threading.Tasks.Task AttendreLivraisonAsync()
-            {
-                await ctx.PomperAsync();
-                await System.Threading.Tasks.Task.Delay(400);
-                await ctx.PomperAsync();
-            }
-
-            void JournaliserBras(string nom, BrasLivraison bras, long debutMs,
-                long dureeRemoveMs, string note = "")
-            {
-                ctx.Journal($"PIEGE-LIVRAISON-UIA bras {nom} : compteur={bras.Compteur} premierApresMs={(bras.PremierMs < 0 ? -1 : bras.PremierMs - debutMs)} threadHandler={bras.ThreadHandler} dureeRemoveMs={dureeRemoveMs}{note}");
-            }
-
-            // Bras A : chemin librairie, abonnement UI thread.
-            {
-                var bras = new BrasLivraison();
-                AutomationPropertyChangedEventHandler handler = Handler(bras);
-                Automation.AddAutomationPropertyChangedEventHandler(element,
-                    TreeScope.Element, handler, AutomationElement.ItemStatusProperty);
-                long debut = chrono.ElapsedMilliseconds;
-                rtb.UiLanguage = "de";
-                await AttendreLivraisonAsync();
-                var chronoRemove = Stopwatch.StartNew();
-                Automation.RemoveAutomationPropertyChangedEventHandler(element, handler);
-                chronoRemove.Stop();
-                JournaliserBras("A-librairie-ui", bras, debut, chronoRemove.ElapsedMilliseconds);
-            }
-
-            // Bras B : abonnement + retrait depuis un thread
-            // MTA dédié, mutation sur le thread UI.
-            {
-                var bras = new BrasLivraison();
-                AutomationPropertyChangedEventHandler handler = Handler(bras);
-                string erreurB = "";
-                long dureeRemoveB = -1;
-                using var abonne = new System.Threading.ManualResetEventSlim(false);
-                using var retirer = new System.Threading.ManualResetEventSlim(false);
-                var threadMta = new System.Threading.Thread(() =>
-                {
-                    try
-                    {
-                        Automation.AddAutomationPropertyChangedEventHandler(element,
-                            TreeScope.Element, handler,
-                            AutomationElement.ItemStatusProperty);
-                    }
-                    catch (Exception ex) { erreurB = $"abonnement {ex.GetType().Name} {ex.Message}"; }
-                    abonne.Set();
-                    retirer.Wait(15000);
-                    try
-                    {
-                        var chronoRemove = Stopwatch.StartNew();
-                        Automation.RemoveAutomationPropertyChangedEventHandler(element, handler);
-                        chronoRemove.Stop();
-                        dureeRemoveB = chronoRemove.ElapsedMilliseconds;
-                    }
-                    catch (Exception ex) { erreurB += $" retrait {ex.GetType().Name} {ex.Message}"; }
-                });
-                threadMta.SetApartmentState(System.Threading.ApartmentState.MTA);
-                threadMta.IsBackground = true;
-                threadMta.Start();
-                abonne.Wait(15000);
-                long debut = chrono.ElapsedMilliseconds;
-                rtb.UiLanguage = "fr";
-                await AttendreLivraisonAsync();
-                retirer.Set();
-                threadMta.Join(15000);
-                JournaliserBras("B-abonnement-mta", bras, debut, dureeRemoveB,
-                    erreurB.Length == 0 ? "" : $" erreur=[{erreurB}]");
-            }
-
-            // Bras C : levée directe synchrone sur le peer.
-            {
-                var bras = new BrasLivraison();
-                AutomationPropertyChangedEventHandler handler = Handler(bras);
-                Automation.AddAutomationPropertyChangedEventHandler(element,
-                    TreeScope.Element, handler, AutomationElement.ItemStatusProperty);
-                long debut = chrono.ElapsedMilliseconds;
-                peer?.RaisePropertyChangedEvent(
-                    AutomationElementIdentifiers.ItemStatusProperty,
-                    "notification", "Benachrichtigung");
-                await AttendreLivraisonAsync();
-                var chronoRemove = Stopwatch.StartNew();
-                Automation.RemoveAutomationPropertyChangedEventHandler(element, handler);
-                chronoRemove.Stop();
-                JournaliserBras("C-directe-synchrone", bras, debut,
-                    chronoRemove.ElapsedMilliseconds);
-            }
-
-            // Bras D : levée directe différée 300 ms.
-            {
-                var bras = new BrasLivraison();
-                AutomationPropertyChangedEventHandler handler = Handler(bras);
-                Automation.AddAutomationPropertyChangedEventHandler(element,
-                    TreeScope.Element, handler, AutomationElement.ItemStatusProperty);
-                long debut = chrono.ElapsedMilliseconds;
-                var minuteur = new System.Windows.Threading.DispatcherTimer(
-                    System.Windows.Threading.DispatcherPriority.Background,
-                    ctx.Zone.Dispatcher)
-                {
-                    Interval = TimeSpan.FromMilliseconds(300),
-                };
-                minuteur.Tick += (s, e) =>
-                {
-                    minuteur.Stop();
-                    try
-                    {
-                        peer?.RaisePropertyChangedEvent(
-                            AutomationElementIdentifiers.ItemStatusProperty,
-                            "notification", "Benachrichtigung");
-                    }
-                    catch { /* journal-seul */ }
-                };
-                minuteur.Start();
-                await ctx.PomperAsync();
-                await System.Threading.Tasks.Task.Delay(900);
-                await ctx.PomperAsync();
-                minuteur.Stop();
-                var chronoRemove = Stopwatch.StartNew();
-                Automation.RemoveAutomationPropertyChangedEventHandler(element, handler);
-                chronoRemove.Stop();
-                JournaliserBras("D-directe-differee300", bras, debut,
-                    chronoRemove.ElapsedMilliseconds);
-            }
-        }
-        catch (Exception ex)
-        {
-            ctx.Journal($"PIEGE-LIVRAISON-UIA échec du piège (journal-seul, verdict inchangé) : {ex.GetType().Name} {ex.Message}");
-        }
-        finally
-        {
-            if (rtb != null) ctx.Zone.Children.Remove(rtb);
-            chrono.Stop();
-            ctx.ExclureTempsJournalSeul(chrono.ElapsedMilliseconds,
-                "piège PIEGE-LIVRAISON-UIA 4 bras (UIA-19)");
-        }
-    }
-    // ===== Piège PIEGE-LATENCE-UIA (lot 261, journal-seul) =====
-    // Rapport UIA lot 261 : levée librairie prouvée au tick,
-    // arrivée au handler retardée de 4-8 s en local (12
-    // clients externes, burst de 12 à la vidange), < 300 ms
-    // au CI (auditeur unique). Quatre bras sur contrôles
-    // dédiés (RichTextBox badge point ItemStatus + TagBox
-    // Value, mutés ensemble à chaque bras), handler qui
-    // enregistre chaque arrivée horodatée avec anciennes/
-    // nouvelles valeurs (journalisées par le fil UI : le
-    // handler peut tourner hors fil UI, ctx.Journal n'est
-    // pas prouvé thread-safe) :
-    //  1-calme : 1 mutation, attente 20 s max sondage 50 ms ;
-    //  2-burst : ajout/retrait de 200 enfants (churn peers),
-    //    mutation témoin immédiate après retrait ;
-    //  3-client-lent : abonné supplémentaire même élément
-    //    dont le handler bloque 2 s (Thread.Sleep), abonné
-    //    avant le témoin ; si le callback tombe sur le fil
-    //    UI, le sleep est sauté (jamais bloquer le fil UI)
-    //    et le bras est journalisé non discriminant ;
-    //  4-abonnes-12 : 12 abonnés Descendants sur la racine
-    //    fenêtre, large liste de propriétés, avant le témoin.
+    // ===== Piège PIEGE-LATENCE-UIA (lot 261, réduit lot 272) =====
+    // Réduction lot 272 aux bras 1-calme + 2-burst.
+    // ÉCART À LA RÈGLE ÉCRIT : la règle de nettoyage
+    // retire un piège entier quand sa preuve est
+    // fermée ; ici les bras 3-client-lent (latence
+    // 2 ms) et 4-abonnes-12 (10 ms) sont retirés
+    // preuve fermée au partiel 2026-12-14 11 h 22
+    // (synthèse 1-calme=5, 2-burst=190, 3=2, 4=10 ms),
+    // mais 1-calme + 2-burst sont GARDÉS en sentinelle
+    // malgré la preuve du jour, parce que la latence
+    // du cœur natif est variable d'un run à l'autre
+    // (4-8 s en local au lot 261) et que le burst est
+    // le seul bras ayant montré un écart (185 ms).
+    // Coût gardé ~8 s exclues, assumé et écrit ici,
+    // au registre et dans la ligne journal. Deux bras
+    // sur contrôles dédiés (RichTextBox badge point
+    // ItemStatus + TagBox Value, mutés ensemble),
+    // handler enregistrant chaque arrivée horodatée :
+    //  1-calme : 1 mutation, attente 20 s max ;
+    //  2-burst : ajout/retrait de 200 enfants, mutation
+    //    témoin immédiate après retrait.
     // Auditeurs EventMap avant/après chaque bras, durée
-    // Remove, arrivées fantômes relues >= 5 s après chaque
-    // Remove (une seule attente finale bornée : le dernier
-    // Remove + 5 s, les précédents ont donc >= 5 s).
-    // Aucune assertion, aucun plafond touché, temps exclu.
-    // Bornes partout : attente mutation->arrivée 20 s/bras,
-    // pompe bornée 5 s, abonnements 12 bornés 15 s, Remove
-    // du client lent sur thread dédié Join 5 s, abandon
-    // propre journalisé par bras (un bras qui jette ne tue
-    // pas les suivants ni le scénario).
+    // Remove, arrivées fantômes relues >= 5 s après
+    // chaque Remove. Aucune assertion, temps exclu.
+    // Réouverture bras 3/4 : latence calme ou burst
+    // >= 2000 ms -> ré-ajouter client-lent/abonnes-12
+    // (historique git).
     private sealed class ArriveeLatence
     {
         internal long Ms;
@@ -1394,14 +1171,6 @@ internal static class PiegePortesUia
         internal bool Retire;
         internal long RetireMs = -1;
         internal int Fantomes;
-    }
-
-    private sealed class EtatClientLentLatence
-    {
-        internal int Invocations;
-        internal volatile int Thread = -1;
-        internal volatile bool SurFilUi;
-        internal volatile bool ADormi;
     }
 
     private static async System.Threading.Tasks.Task<bool> PomperBorneeLatenceAsync(
@@ -1421,27 +1190,6 @@ internal static class PiegePortesUia
         catch { return false; }
     }
 
-    private static AutomationElement RacineFenetreLatence(AutomationElement element)
-    {
-        try
-        {
-            AutomationElement courant = element;
-            for (int i = 0; i < 12; i++)
-            {
-                AutomationElement? parent = TreeWalker.RawViewWalker.GetParent(courant);
-                if (parent == null) break;
-                string classeParent = "";
-                try { classeParent = parent.Current.ClassName ?? ""; }
-                catch { /* lecture au mieux */ }
-                // #32769 = bureau : courant est la fenêtre racine.
-                if (classeParent == "#32769") break;
-                courant = parent;
-            }
-            return courant;
-        }
-        catch { return element; }
-    }
-
     internal static async System.Threading.Tasks.Task PiegeLatenceUiaAsync(
         ContexteScenario ctx)
     {
@@ -1454,7 +1202,9 @@ internal static class PiegePortesUia
         var latences = new List<(string Bras, long LatenceMs)>();
         try
         {
-            ctx.Journal("PIEGE-LATENCE-UIA lectures pré-enregistrées : bras2-burst latence >= bras1-calme + 2000 ms -> backlog du cœur natif sous burst structurel ; latences égales et < 500 ms -> épisode non reproduit, conserver le piège ; bras3-client-lent témoin retardé ~2000 ms -> blocage en tête de file par un client lent (transposable aux clients externes), témoin rapide -> file par client, retard local ailleurs (charge machine/échantillonnage), lentSurFilUi=true -> bras non discriminant (sleep sauté, jamais bloquer le fil UI) ; bras4-abonnes-12 latence >> bras1 -> coût de distribution, sinon nombre d'abonnés seul innocent ; fantomes > 0 après Remove -> retard confirmé, 0 arrivée en 20 s et fantomes=0 -> perte/appariement ; journal-seul, temps exclu, aucune assertion, aucun plafond touché");
+            JournaliserEnvPalier0(ctx);
+            ctx.Journal("UIA-19 nettoyage lot 272 : PIEGE-LATENCE-UIA bras 3-client-lent + 4-abonnes-12 retirés (preuve fermée, latences 2/10 ms contre calme 5 ms), bras 1-calme + 2-burst gardés en sentinelle (écart à la règle écrit au helper et au registre) ; réouverture si latence calme/burst >= 2000 ms.");
+            ctx.Journal("PIEGE-LATENCE-UIA lectures pré-enregistrées (lot 272, 2 bras) : bras2-burst latence >= bras1-calme + 2000 ms -> backlog du cœur natif sous burst structurel ; latences égales et < 2000 ms -> livraison saine, sentinelle seulement ; aucune arrivée en 20000 ms -> perte/retard > borne, ré-ajouter livraison + bras 3/4 (historique git) ; aucune assertion, temps exclu");
             rtb = new RichTextBoxCustom { Width = 420, Height = 140, UiLanguage = "fr", BadgeText = "" };
             AutomationProperties.SetAutomationId(rtb, "PIEGE-LATENCE-RTB");
             tags = new TagBoxCustom { Width = 420 };
@@ -1704,131 +1454,6 @@ internal static class PiegePortesUia
                 },
                 true);
 
-            // Bras 3 : client lent bloquant 2 s, abonné avant
-            // le témoin. Sleep seulement hors fil UI.
-            var etatLent = new EtatClientLentLatence();
-            AutomationPropertyChangedEventHandler handlerLent = (s, e) =>
-            {
-                try
-                {
-                    if (e.Property != AutomationElement.ItemStatusProperty) return;
-                    if (System.Threading.Interlocked.Increment(ref etatLent.Invocations) != 1)
-                        return;
-                    etatLent.Thread = System.Threading.Thread.CurrentThread.ManagedThreadId;
-                    if (etatLent.Thread == threadUi)
-                    {
-                        etatLent.SurFilUi = true;
-                        return;
-                    }
-                    etatLent.ADormi = true;
-                    System.Threading.Thread.Sleep(2000);
-                }
-                catch { /* journal-seul */ }
-            };
-            await MesurerBrasLatenceAsync("3-client-lent",
-                () =>
-                {
-                    Automation.AddAutomationPropertyChangedEventHandler(elementRtbTemoin,
-                        TreeScope.Element, handlerLent,
-                        AutomationElement.ItemStatusProperty);
-                    ctx.Journal("PIEGE-LATENCE-UIA bras 3-client-lent abonné lent posé avant le témoin (sleep 2000 ms hors fil UI seulement)");
-                    return System.Threading.Tasks.Task.CompletedTask;
-                },
-                () =>
-                {
-                    // Remove sur thread dédié borné : il peut
-                    // attendre la fin du sleep, jamais le fil UI.
-                    var chronoRemoveLent = Stopwatch.StartNew();
-                    string erreurRemoveLent = "";
-                    var threadRetrait = new System.Threading.Thread(() =>
-                    {
-                        try
-                        {
-                            Automation.RemoveAutomationPropertyChangedEventHandler(
-                                elementRtbTemoin, handlerLent);
-                        }
-                        catch (Exception ex) { erreurRemoveLent = ex.GetType().Name; }
-                    });
-                    threadRetrait.SetApartmentState(System.Threading.ApartmentState.MTA);
-                    threadRetrait.IsBackground = true;
-                    threadRetrait.Start();
-                    bool retireOk = threadRetrait.Join(5000);
-                    chronoRemoveLent.Stop();
-                    ctx.Journal($"PIEGE-LATENCE-UIA bras 3-client-lent lent : invocations={etatLent.Invocations} thread={etatLent.Thread} surFilUi={etatLent.SurFilUi} aDormi2s={etatLent.ADormi} dureeRemoveLentMs={chronoRemoveLent.ElapsedMilliseconds} retireOk={retireOk} erreur=[{erreurRemoveLent}]");
-                },
-                false);
-
-            // Bras 4 : 12 abonnés Descendants racine fenêtre.
-            var compteurs12 = new int[12];
-            var handlers12 = new List<AutomationPropertyChangedEventHandler>();
-            AutomationElement? racine12 = null;
-            await MesurerBrasLatenceAsync("4-abonnes-12",
-                () =>
-                {
-                    var chronoAbo12 = Stopwatch.StartNew();
-                    racine12 = RacineFenetreLatence(elementRtbTemoin);
-                    string classeRacine = "n/d";
-                    try { classeRacine = racine12.Current.ClassName ?? "n/d"; }
-                    catch { /* lecture au mieux */ }
-                    var proprietes12 = new AutomationProperty[]
-                    {
-                        AutomationElement.NameProperty,
-                        AutomationElement.ItemStatusProperty,
-                        AutomationElement.HelpTextProperty,
-                        AutomationElement.AutomationIdProperty,
-                        AutomationElement.ClassNameProperty,
-                        AutomationElement.ControlTypeProperty,
-                        AutomationElement.LocalizedControlTypeProperty,
-                        AutomationElement.IsEnabledProperty,
-                        AutomationElement.IsOffscreenProperty,
-                        AutomationElement.HasKeyboardFocusProperty,
-                        AutomationElement.IsKeyboardFocusableProperty,
-                        AutomationElement.IsRequiredForFormProperty,
-                        AutomationElement.BoundingRectangleProperty,
-                        AutomationElement.FrameworkIdProperty,
-                        AutomationElement.ItemTypeProperty,
-                        ValuePattern.ValueProperty,
-                    };
-                    for (int i = 0; i < 12; i++)
-                    {
-                        if (chronoAbo12.ElapsedMilliseconds > 15000)
-                        {
-                            ctx.Journal($"PIEGE-LATENCE-UIA bras 4-abonnes-12 abonnements abandonnés à {i}/12 : borne 15000 ms dépassée (journal-seul)");
-                            break;
-                        }
-                        int index = i;
-                        AutomationPropertyChangedEventHandler h12 = (s, e) =>
-                            System.Threading.Interlocked.Increment(ref compteurs12[index]);
-                        Automation.AddAutomationPropertyChangedEventHandler(racine12,
-                            TreeScope.Descendants, h12, proprietes12);
-                        handlers12.Add(h12);
-                    }
-                    chronoAbo12.Stop();
-                    ctx.Journal($"PIEGE-LATENCE-UIA bras 4-abonnes-12 abonnés posés : nombre={handlers12.Count} racineClasse=[{classeRacine}] proprietes={proprietes12.Length} dureeAbonnementsMs={chronoAbo12.ElapsedMilliseconds}");
-                    return System.Threading.Tasks.Task.CompletedTask;
-                },
-                () =>
-                {
-                    var chronoRemove12 = Stopwatch.StartNew();
-                    if (racine12 != null)
-                    {
-                        foreach (AutomationPropertyChangedEventHandler h12 in handlers12)
-                        {
-                            try
-                            {
-                                Automation.RemoveAutomationPropertyChangedEventHandler(
-                                    racine12, h12);
-                            }
-                            catch { /* retrait au mieux */ }
-                        }
-                    }
-                    chronoRemove12.Stop();
-                    int total12 = 0;
-                    foreach (int c in compteurs12) total12 += c;
-                    ctx.Journal($"PIEGE-LATENCE-UIA bras 4-abonnes-12 retraits : nombre={handlers12.Count} dureeRemove12Ms={chronoRemove12.ElapsedMilliseconds} evenementsRecusTotal={total12} parAbonne=[{string.Join(",", compteurs12)}]");
-                },
-                false);
-
             // Arrivées fantômes : relues >= 5 s après chaque
             // Remove (attente finale bornée sur le dernier).
             if (enregistreurs.Count > 0 && !ctx.Annulation.IsCancellationRequested)
@@ -1872,7 +1497,7 @@ internal static class PiegePortesUia
                 morceauxSynthese.Add($"{b}={l}ms");
             long calme = LatenceDe("1-calme");
             string ecarts = calme < 0 ? "écarts n/d (bras1 sans arrivée)"
-                : $"écart burst-calme={(LatenceDe("2-burst") < 0 ? -1 : LatenceDe("2-burst") - calme)}ms écart lent-calme={(LatenceDe("3-client-lent") < 0 ? -1 : LatenceDe("3-client-lent") - calme)}ms écart abonnes12-calme={(LatenceDe("4-abonnes-12") < 0 ? -1 : LatenceDe("4-abonnes-12") - calme)}ms";
+                : $"écart burst-calme={(LatenceDe("2-burst") < 0 ? -1 : LatenceDe("2-burst") - calme)}ms";
             ctx.Journal($"PIEGE-LATENCE-UIA synthèse latences ItemStatus : [{string.Join(" ", morceauxSynthese)}] {ecarts} (lectures pré-enregistrées en tête du piège, aucune assertion)");
         }
         catch (Exception ex)
@@ -1886,7 +1511,7 @@ internal static class PiegePortesUia
             if (tags != null) ctx.Zone.Children.Remove(tags);
             chrono.Stop();
             ctx.ExclureTempsJournalSeul(chrono.ElapsedMilliseconds,
-                "piège PIEGE-LATENCE-UIA 4 bras (après UIA-19)");
+                "piège PIEGE-LATENCE-UIA 2 bras (après UIA-19)");
         }
     }
 }
