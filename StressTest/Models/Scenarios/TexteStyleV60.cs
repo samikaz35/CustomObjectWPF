@@ -3142,13 +3142,15 @@ public sealed class StyTableaux : ScenarioBase
 {
     public override string Id => "STY-15";
     public override string Groupe => "Texte stylé v60";
-    public override string Titre => "Tableaux GFM : vrai Table, alignements, mal formés, géant borné, dégradation D2";
+    public override string Titre => "Tableaux GFM : vrai Table, alignements, mal formés, géant borné découpé, dégradation D2";
     public override string Controle => "RichTextBoxCustom";
     public override string Description =>
         "Tableau GFM 3 colonnes (alignements gauche/centre/droite, cellules gras/" +
         "lien/code, \\| littéral) rendu en vrai Table WPF dans l'aperçu ; mal " +
         "formés (séparation absente, rangées incohérentes, >64 colonnes) = texte " +
-        "littéral ; géant borné à 20 000 cellules sans exception ; lecture " +
+        "littéral ; géant borné à 20 000 cellules sans exception, découpé en " +
+        "Table de 2 000 cellules au plus (lot 274, contenu intact, en-tête " +
+        "non répété, aller-retour MarkdownText en un seul tableau) ; lecture " +
         "StyledText d'un document avec tableau = texte seul documenté (D2) ; " +
         "aller-retour MarkdownText du tableau (GFM canonique, alignements, " +
         "\\| restitué) ; compteurs sur Text inchangés. " +
@@ -3298,8 +3300,102 @@ public sealed class StyTableaux : ScenarioBase
         if (tableGeante != null)
             Exiger(StyAide.NombreCellules(tableGeante) <= 20_000,
                 $"géant : {StyAide.NombreCellules(tableGeante)} cellules, borne 20000 dépassée");
+        // Découpage (lot 274) : le géant de 20 000 cellules
+        // rendues est en morceaux de 2 000 cellules au plus,
+        // contenu total intact (20 000), en-tête non répété
+        // (le 2e morceau commence par une rangée de corps).
+        List<Table> morceauxGeant = TxtAide.BoiteApercu(rtb)?.Document.Blocks
+            .OfType<Table>().ToList() ?? new List<Table>();
+        int cellulesGeant = morceauxGeant.Sum(StyAide.NombreCellules);
+        ctx.Journal($"géant découpé : {morceauxGeant.Count} morceaux, " +
+            $"{cellulesGeant} cellules au total, max par morceau " +
+            $"{(morceauxGeant.Count == 0 ? -1 : morceauxGeant.Max(StyAide.NombreCellules))}");
+        Exiger(morceauxGeant.Count == 10,
+            $"géant découpé : {morceauxGeant.Count} morceaux, attendu 10 (20000 / 2000)");
+        Exiger(cellulesGeant == 20_000,
+            $"géant découpé : {cellulesGeant} cellules au total, attendu 20000 (contenu intact)");
+        Exiger(morceauxGeant.All(m => StyAide.NombreCellules(m) <= 2_000),
+            "géant découpé : un morceau dépasse 2000 cellules");
+        if (morceauxGeant.Count > 1)
+        {
+            Paragraph? premiereSuite = morceauxGeant[1].RowGroups[0].Rows[0]
+                .Cells[0].Blocks.OfType<Paragraph>().FirstOrDefault();
+            string texteSuite = premiereSuite == null ? ""
+                : string.Concat(premiereSuite.Inlines.OfType<Run>().Select(r => r.Text));
+            Exiger(texteSuite == "v199",
+                $"géant découpé : 2e morceau commence par <{texteSuite}>, attendu <v199> (en-tête non répété, rangées dans l'ordre)");
+        }
         rtb.MarkdownPreview = false;
         await ctx.PomperAsync();
+
+        // Découpage : frontière du seuil, alignements et
+        // aller-retour d'un grand tableau (lot 274). 3
+        // colonnes : 666 rangées = 1 998 cellules (un seul
+        // Table, inchangé), 667 rangées = 2 001 cellules
+        // (découpé). Puis 1 001 rangées alignées centre/droite
+        // posées en MarkdownText : morceaux, alignements du
+        // 2e morceau, contenu complet, relecture en UN seul
+        // tableau GFM (refusion des morceaux marqués).
+        ctx.Etape("découpage grands tableaux");
+        string SourceTableau(int rangeesCorps, string separation)
+        {
+            var sb = new StringBuilder("| a | b | c |\n|");
+            sb.Append(separation).Append('|');
+            for (int r = 0; r < rangeesCorps; r++)
+                sb.Append("\n| v").Append(r).Append(" | x").Append(r)
+                  .Append(" | y").Append(r).Append(" |");
+            return sb.ToString();
+        }
+        rtb.MarkdownText = SourceTableau(665, "---|---|---");
+        await ctx.PomperAsync();
+        List<Table> sousSeuil = rtb.Document.Blocks.OfType<Table>().ToList();
+        Exiger(sousSeuil.Count == 1 && StyAide.NombreCellules(sousSeuil[0]) == 1998,
+            $"sous le seuil : {sousSeuil.Count} Table / " +
+            $"{(sousSeuil.Count == 0 ? -1 : StyAide.NombreCellules(sousSeuil[0]))} cellules, attendu 1 / 1998 (inchangé)");
+        rtb.MarkdownText = SourceTableau(666, "---|---|---");
+        await ctx.PomperAsync();
+        List<Table> surSeuil = rtb.Document.Blocks.OfType<Table>().ToList();
+        Exiger(surSeuil.Count == 2
+               && surSeuil.Sum(StyAide.NombreCellules) == 2001
+               && surSeuil.All(m => StyAide.NombreCellules(m) <= 2_000),
+            $"sur le seuil : {surSeuil.Count} Table / {surSeuil.Sum(StyAide.NombreCellules)} cellules, attendu 2 / 2001, morceaux <= 2000");
+        string canoniqueGrand = await StyAide.AllerRetourMarkdownAsync(ctx, rtb,
+            SourceTableau(1000, "---|:---:|---:"), fautes, "grand tableau découpé");
+        List<Table> morceauxGrand = rtb.Document.Blocks.OfType<Table>().ToList();
+        Exiger(morceauxGrand.Count == 2
+               && morceauxGrand.Sum(StyAide.NombreCellules) == 3003,
+            $"grand tableau : {morceauxGrand.Count} morceaux / {morceauxGrand.Sum(StyAide.NombreCellules)} cellules, attendu 2 / 3003");
+        if (morceauxGrand.Count == 2)
+        {
+            TableRow premiereRangeeSuite = morceauxGrand[1].RowGroups[0].Rows[0];
+            Paragraph? centreSuite = premiereRangeeSuite.Cells[1]
+                .Blocks.OfType<Paragraph>().FirstOrDefault();
+            Paragraph? droiteSuite = premiereRangeeSuite.Cells[2]
+                .Blocks.OfType<Paragraph>().FirstOrDefault();
+            Exiger(centreSuite?.TextAlignment == TextAlignment.Center
+                   && droiteSuite?.TextAlignment == TextAlignment.Right,
+                "grand tableau : alignements perdus dans le 2e morceau");
+            Paragraph? debutSuite = premiereRangeeSuite.Cells[0]
+                .Blocks.OfType<Paragraph>().FirstOrDefault();
+            string texteDebutSuite = debutSuite == null ? ""
+                : string.Concat(debutSuite.Inlines.OfType<Run>().Select(r => r.Text));
+            Exiger(texteDebutSuite == "v500",
+                $"grand tableau : 2e morceau commence par <{texteDebutSuite}>, attendu <v500> (en-tête non répété)");
+            TableRow derniereRangee = morceauxGrand[1].RowGroups[0].Rows[
+                morceauxGrand[1].RowGroups[0].Rows.Count - 1];
+            Paragraph? derniereCellule = derniereRangee.Cells[2]
+                .Blocks.OfType<Paragraph>().FirstOrDefault();
+            string texteDerniere = derniereCellule == null ? ""
+                : string.Concat(derniereCellule.Inlines.OfType<Run>().Select(r => r.Text));
+            Exiger(texteDerniere == "y999",
+                $"grand tableau : dernière cellule <{texteDerniere}>, attendu <y999> (contenu complet)");
+        }
+        int separations = canoniqueGrand.Split('\n')
+            .Count(ligne => ligne.Contains("---"));
+        Exiger(separations == 1 && canoniqueGrand.Contains("| v999 | x999 | y999 |"),
+            $"grand tableau : canonique avec {separations} ligne(s) de séparation, attendu 1 (refusion) et dernière rangée présente");
+        Exiger(rtb.StyledText.Split('\n').Length == 1001,
+            $"grand tableau : StyledText {rtb.StyledText.Split('\n').Length} lignes, attendu 1001 (dégradation D2 complète)");
 
         // Nettoyage lot 272 (journal-seul, verdict
         // inchangé) : discriminant STY-15 v3 complet
@@ -3322,7 +3418,7 @@ public sealed class StyTableaux : ScenarioBase
         // chemin retenu), ou géant jugé hors signature
         // (pompe non dominante / parse dominant) ->
         // ré-ajouter le discriminant (historique git).
-        ctx.Journal("STY-15 nettoyage lot 272 : discriminant v3 complet retiré (preuve fermée, EGAL 108 % LIBDIRECT structure égale, CHUNKS pompe 10 % EGAL = levier découpage prouvé décision contrat en attente, STYLE 96 % locaux conservés) ; réouverture si décision découpage/plafond cellules ou géant jugé hors signature.");
+        ctx.Journal("STY-15 nettoyage lot 272 : discriminant v3 complet retiré (preuve fermée, EGAL 108 % LIBDIRECT structure égale, CHUNKS pompe 10 % EGAL = levier découpage prouvé, STYLE 96 % locaux conservés) ; découpage appliqué au lot 274 (décision Samuel 2026-12-14, seuil 2000 cellules par morceau) : géant attendu ~17-24 s jugée en local contre ~120-156 s en table unique, plafond 6000 inchangé, Lent documenté tant que la pompe des morceaux domine.");
 
         // Dégradation StyledText (D2) : cellules par espaces, rangées par \n.
         ctx.Etape("dégradation D2");

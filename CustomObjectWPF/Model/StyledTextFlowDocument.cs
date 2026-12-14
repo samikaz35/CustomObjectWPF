@@ -87,19 +87,23 @@ internal static class StyledTextFlowDocument
         var blocs = new List<Block>();
         if (modele == null) return blocs;
         foreach (StyledBlock bloc in modele.Blocs)
-        {
-            Block? construit = ConstruireBloc(bloc, 0);
-            if (construit != null) blocs.Add(construit);
-        }
+            AjouterBlocConstruit(bloc, 0, blocs);
         return blocs;
     }
 
-    private static Block? ConstruireBloc(StyledBlock bloc, int profondeur)
+    // Ajoute le(s) bloc(s) WPF d'un bloc du modèle : un seul,
+    // sauf grand tableau découpé en morceaux consécutifs
+    // (lot 274, même plan que MarkdownRenderer — sans quoi la
+    // normalisation et les reposes reconstruiraient la table
+    // géante unique que le découpage vient d'éviter).
+    private static void AjouterBlocConstruit(StyledBlock bloc, int profondeur,
+        List<Block> sortie)
     {
         switch (bloc)
         {
             case StyledParagraphe p:
-                return ConstruireParagraphe(p);
+                sortie.Add(ConstruireParagraphe(p));
+                break;
             case StyledCitation citation:
             {
                 var section = new Section
@@ -112,18 +116,20 @@ internal static class StyledTextFlowDocument
                 };
                 if (profondeur < ProfondeurMax)
                 {
+                    var internes = new List<Block>();
                     foreach (StyledBlock interne in citation.Blocs)
-                    {
-                        Block? construit = ConstruireBloc(interne, profondeur + 1);
-                        if (construit != null) section.Blocks.Add(construit);
-                    }
+                        AjouterBlocConstruit(interne, profondeur + 1, internes);
+                    foreach (Block interne in internes)
+                        section.Blocks.Add(interne);
                 }
                 if (section.Blocks.Count == 0)
                     section.Blocks.Add(new Paragraph());
-                return section;
+                sortie.Add(section);
+                break;
             }
             case StyledListe liste:
-                return ConstruireListe(liste, profondeur);
+                sortie.Add(ConstruireListe(liste, profondeur));
+                break;
             case StyledCodeBlock code:
             {
                 var para = new Paragraph
@@ -134,19 +140,23 @@ internal static class StyledTextFlowDocument
                     Padding = new Thickness(8)
                 };
                 para.Inlines.Add(new Run(code.Texte ?? string.Empty));
-                return para;
+                sortie.Add(para);
+                break;
             }
             case StyledRegle:
-                return new BlockUIContainer(new Border
+                sortie.Add(new BlockUIContainer(new Border
                 {
                     Height = 1,
                     Background = FondRegle,
                     Margin = new Thickness(0, 8, 0, 8)
-                });
+                }));
+                break;
             case StyledTableau tableau:
-                return ConstruireTableau(tableau);
+                foreach (Table morceau in ConstruireTableaux(tableau))
+                    sortie.Add(morceau);
+                break;
             default:
-                return null;
+                break;
         }
     }
 
@@ -155,36 +165,59 @@ internal static class StyledTextFlowDocument
     // gras sur fond de code, alignement par colonne). Le
     // parseur StyledText ne produit jamais de tableau (D2) :
     // ce chemin sert les modèles lus depuis un document.
-    private static Table ConstruireTableau(StyledTableau tableau)
+    // Grand tableau : découpé en morceaux d'au plus 2 000
+    // cellules, même plan et même marque de suite que
+    // MarkdownRenderer (lot 274) — la relecture refusionne,
+    // le modèle relu est identique au modèle construit.
+    private static List<Table> ConstruireTableaux(StyledTableau tableau)
     {
-        var wpf = new Table
-        {
-            CellSpacing = 0,
-            BorderThickness = new Thickness(1, 1, 0, 0),
-            BorderBrush = BordureCitation,
-            Margin = new Thickness(0, 0, 0, 8),
-            // Épinglage d'héritage (push 236, levier build
-            // STY-15) : même convention que
-            // MarkdownRenderer — Left posé une fois sur le
-            // Table, les paragraphes de cellule Gauche ne
-            // portent plus de local ; la lecture lit la
-            // valeur effective.
-            TextAlignment = TextAlignment.Left
-        };
         int colonnes = tableau.Entete.Count;
-        for (int c = 0; c < colonnes; c++)
-            wpf.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
-        // Groupe construit détaché, ajouté en dernier
-        // (push 237, même levier build STY-15 que
-        // MarkdownRenderer) : structure identique, une
-        // seule notification Table au lieu d'une par
-        // rangée.
-        var groupe = new TableRowGroup();
-        groupe.Rows.Add(ConstruireRangee(tableau.Entete, tableau, entete: true));
-        foreach (List<List<StyledInline>> rangee in tableau.Rangees)
-            groupe.Rows.Add(ConstruireRangee(rangee, tableau, entete: false));
-        wpf.RowGroups.Add(groupe);
-        return wpf;
+        int rangees = 1 + tableau.Rangees.Count;
+        List<int> plan = PlanDecoupageTableau.RangeesParMorceau(colonnes, rangees);
+        var morceaux = new List<Table>(plan.Count);
+        int indexRangee = 0;
+        for (int m = 0; m < plan.Count; m++)
+        {
+            bool premier = m == 0;
+            bool dernier = m == plan.Count - 1;
+            var wpf = new Table
+            {
+                CellSpacing = 0,
+                // Grille continue entre morceaux, comme
+                // MarkdownRenderer : bordure haute seulement
+                // sur le premier, marge basse seulement sur
+                // le dernier ; morceau unique = valeurs
+                // d'origine exactes.
+                BorderThickness = new Thickness(1, premier ? 1 : 0, 0, 0),
+                BorderBrush = BordureCitation,
+                Margin = new Thickness(0, 0, 0, dernier ? 8 : 0),
+                // Épinglage d'héritage (push 236, levier build
+                // STY-15) : même convention que
+                // MarkdownRenderer — Left posé une fois sur le
+                // Table, les paragraphes de cellule Gauche ne
+                // portent plus de local ; la lecture lit la
+                // valeur effective.
+                TextAlignment = TextAlignment.Left
+            };
+            for (int c = 0; c < colonnes; c++)
+                wpf.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
+            // Groupe construit détaché, ajouté en dernier
+            // (push 237, même levier build STY-15 que
+            // MarkdownRenderer) : structure identique, une
+            // seule notification Table au lieu d'une par
+            // rangée.
+            var groupe = new TableRowGroup();
+            for (int r = 0; r < plan[m]; r++, indexRangee++)
+            {
+                groupe.Rows.Add(indexRangee == 0
+                    ? ConstruireRangee(tableau.Entete, tableau, entete: true)
+                    : ConstruireRangee(tableau.Rangees[indexRangee - 1], tableau, entete: false));
+            }
+            wpf.RowGroups.Add(groupe);
+            if (!premier) MarkdownRenderer.MarquerSuiteTableau(wpf);
+            morceaux.Add(wpf);
+        }
+        return morceaux;
     }
 
     private static TableRow ConstruireRangee(
@@ -806,8 +839,27 @@ internal static class StyledTextFlowDocument
                     }
                     case Table table:
                     {
-                        StyledTableau? lu = LireTableau(table, etat);
-                        if (lu != null) sortie.Add(lu);
+                        // Morceau de suite d'un grand tableau
+                        // découpé (lot 274) : ses rangées
+                        // rejoignent le tableau qui le précède
+                        // immédiatement, sans en-tête propre —
+                        // le modèle relu est le tableau entier,
+                        // l'aller-retour MarkdownText réémet un
+                        // seul tableau GFM. Sans tableau
+                        // précédent (morceau déplacé par une
+                        // édition), lecture ordinaire : contenu
+                        // intact, première rangée en en-tête.
+                        if (MarkdownRenderer.EstSuiteTableau(table)
+                            && sortie.Count > 0
+                            && sortie[sortie.Count - 1] is StyledTableau precedent)
+                        {
+                            LireTableau(table, etat, precedent);
+                        }
+                        else
+                        {
+                            StyledTableau? lu = LireTableau(table, etat);
+                            if (lu != null) sortie.Add(lu);
+                        }
                         citationSignature = null;
                         break;
                     }
@@ -1043,11 +1095,18 @@ internal static class StyledTextFlowDocument
     // comme le rendu. Un tableau sans rangée ne produit rien.
     private const int CellulesMaxLecture = 20_000;
 
-    private static StyledTableau? LireTableau(Table table, EtatLecture etat)
+    // suiteDe non nul : lecture d'un morceau de suite
+    // (lot 274) — toutes les rangées sont des rangées de
+    // corps du tableau précédent, le plafond de cellules
+    // compte le tableau entier déjà lu, aucun en-tête relu.
+    private static StyledTableau? LireTableau(Table table, EtatLecture etat,
+        StyledTableau? suiteDe = null)
     {
-        var modele = new StyledTableau();
-        int cellulesLues = 0;
-        bool premiere = true;
+        var modele = suiteDe ?? new StyledTableau();
+        int cellulesLues = suiteDe == null
+            ? 0
+            : modele.Entete.Count * (1 + modele.Rangees.Count);
+        bool premiere = suiteDe == null;
         foreach (TableRowGroup groupe in table.RowGroups)
         {
             foreach (TableRow rangee in groupe.Rows)

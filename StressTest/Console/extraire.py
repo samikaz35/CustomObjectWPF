@@ -2688,6 +2688,11 @@ travail("MoletteBadge.g.cs", ["System"], [
      [("internal static int IndexCibleMoletteSelectable", "public static int IndexCibleMoletteSelectable")],
      None, "verbatim sauf visibilité (saut des non-sélectionnables, parité SelectItemHelper : "
      "marche bornée jusqu'au premier sélectionnable, re-vérification adverse 2026-12-06).", 4),
+    ("methode", "ComboBoxCustom.cs",
+     "internal static bool ItemsExposesUIA(bool exposeWhenClosed, bool isDropDownOpen)",
+     [("internal static bool ItemsExposesUIA", "public static bool ItemsExposesUIA")],
+     None, "verbatim sauf visibilité (exposition UIA des items, lot 274 : ouverte = toujours, "
+     "fermée = selon ExposeItemsToAutomationWhenClosed, défaut vrai).", 4),
     ("texte", "}\n"),
 ])
 
@@ -3121,6 +3126,29 @@ travail("Validation.g.cs", ["System"], [
      [("internal static double HauteurReservePure", "public static double HauteurReservePure")],
      None, "verbatim sauf visibilité (ligne × lignes, plafond entier, repli 16 px/ligne).", 4),
     ("texte", "}\n"),
+])
+
+
+# ==================================================================
+# Découpage des grands tableaux Markdown (lot 274) — le
+# planificateur pur de MarkdownRenderer.cs (aucun type WPF) :
+# seuil 2 000 cellules par morceau, rangées réparties
+# également. Extraction seule de ce fichier : les autres
+# extractions ne sont pas régénérées par ce lot.
+# ==================================================================
+travail("DecoupageTableau.g.cs", ["System", "System.Collections.Generic"], [
+    ("texte", "namespace StressConsole.Extractions;\n\n"),
+    ("extrait_equilibre", "MarkdownRenderer.cs",
+     "internal static class PlanDecoupageTableau",
+     [("internal static class PlanDecoupageTableau",
+       "public static class PlanDecoupageTableau"),
+      ("internal const int CellulesMaxParMorceau",
+       "public const int CellulesMaxParMorceau"),
+      ("internal static List<int> RangeesParMorceau",
+       "public static List<int> RangeesParMorceau")],
+     None,
+     "verbatim sauf visibilité (découpage grands tableaux lot 274, "
+     "seuil 2000 cellules, preuve CHUNKS lot 272).", 0),
 ])
 
 

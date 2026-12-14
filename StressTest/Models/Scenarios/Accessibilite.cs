@@ -6130,3 +6130,252 @@ public sealed class UiaBadgeLangue : ScenarioBase
         ctx.Verifier(fautes.Count == 0, string.Join(" ; ", fautes));
     }
 }
+
+// ---------------------------------------------------------------------
+// UIA-21 — ExposeItemsToAutomationWhenClosed (lot 274, décision
+// Samuel 2026-12-14 : exposition liste fermée en opt-in, défaut =
+// exposition complète actuelle VAL-65 B, SEC-39 jugé sur le défaut
+// inchangé). Preuve : bascules à chaud sur petit combo (défaut fermé
+// exposé, opt-in fermé aucun item, ouverture expose, fermeture
+// retire, retour au défaut ré-expose, éditable = champ seul),
+// sélection/clavier/Value/GetSelection/FindItemByProperty/peer
+// détenu fonctionnels opt-in fermé, puis pose de 100 000 items
+// opt-in (posé AVANT la source) + sélections + remplacement de
+// source rapides sous auditeur éventuel — le segment qui coûtait
+// ~11 s par mutation sous client UIA réel (SEC-39, journal local
+// 2026-12-14 13 h 07 : 44 050 ms jugées, ~106-113 µs/item) doit
+// tomber au niveau sans auditeur. Le retour au défaut avec
+// 100 000 items fermés n'est PAS exercé ici : il ré-expose tout et
+// la relecture client se paie une fois (documenté sur la
+// propriété) ; la ré-exposition est prouvée sur le petit combo.
+// ---------------------------------------------------------------------
+public sealed class UiaExpositionOptInComboBox : ScenarioBase
+{
+    public override string Id => "UIA-21";
+    public override string Groupe => "Accessibilité";
+    public override string Titre => "ComboBox ExposeItemsToAutomationWhenClosed : opt-in fermé sans items, 100 000 items rapides";
+    public override string Controle => "ComboBoxCustom";
+    public override string Description =>
+        "ExposeItemsToAutomationWhenClosed (défaut vrai = exposition actuelle, items exposés liste fermée " +
+        "comme ouverte, SEC-39 inchangé). Faux (opt-in grosses listes) : liste fermée, aucun peer d'item " +
+        "exposé (champ d'édition seul en éditable), ouverture = exposition complète, fermeture = retrait, " +
+        "bascule à chaud notifiée aux clients UIA. Sélection, clavier fermé, Value, GetSelection, " +
+        "FindItemByProperty et peer d'item déjà détenu restent fonctionnels. Pose de 100 000 items, " +
+        "sélections extrêmes et remplacement de source opt-in : segments gardés à 2 000 ms (la marche " +
+        "client SEC-39 coûtait ~11 s par mutation sous auditeur réel).";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+
+    // Plafond absolu documenté : coût dominant mesuré attendu =
+    // matérialisation de 2 sources de 100 000 items + poses de
+    // sélection extrêmes (sync ~105 ms/segment au journal SEC-39
+    // 2026-12-14) + pompes, soit ~0,5 à 1,5 s au total ; plafond
+    // 6 000 = filet anti-épisode machine, la régression visée
+    // (marche client ~11 s/mutation si l'opt-in casse) est attrapée
+    // par les gardes de segment ci-dessous et par les comptes
+    // d'enfants (Anomalie même sans auditeur, donc aussi au CI).
+    public override long SeuilLentMs => 6000;
+
+    // Gardes de segment : chaque mutation 100 000 opt-in + pompe
+    // doit rester très loin du quantum de marche SEC-39 (~11 s) ;
+    // 2 000 ms = ~4x le coût librairie attendu le plus lourd
+    // (remplacement de source), épisodes machine inclus.
+    public override IReadOnlyList<(string Etape, long PlafondMs)> GardesSegments =>
+        new (string, long)[]
+        {
+            ("UIA-21 pose source 100000 opt-in", 2000),
+            ("UIA-21 sélection 99999 opt-in", 2000),
+            ("UIA-21 sélection 0 opt-in", 2000),
+            ("UIA-21 remplacement source 100000 opt-in", 2000),
+        };
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        static int EnfantsItems(AutomationPeer peer)
+        {
+            int compte = 0;
+            foreach (AutomationPeer enfant in peer.GetChildren())
+                if (enfant.GetAutomationControlType() == AutomationControlType.ListItem)
+                    compte++;
+            return compte;
+        }
+
+        ctx.Journal("UIA-21 : auditeur StructureChanged="
+            + AutomationPeer.ListenerExists(AutomationEvents.StructureChanged)
+            + " (la preuve de vitesse vaut sous auditeur ; sans auditeur, les comptes d'enfants jugent).");
+
+        // --- Petit combo : défaut, bascules à chaud, ouverture.
+        var petit = new ComboBoxCustom { Width = 320, Height = 42 };
+        petit.ItemsSource = new[] { "item-0", "item-1", "item-2", "item-3", "item-4" };
+        petit.SelectedIndex = 2;
+        ctx.Zone.Children.Add(petit);
+        await ctx.PomperAsync();
+        AutomationPeer peerPetit = UiaAide.PeerDe(petit);
+
+        ctx.Etape("défaut fermé exposé");
+        ctx.Verifier(petit.ExposeItemsToAutomationWhenClosed,
+            "UIA-21 : défaut ExposeItemsToAutomationWhenClosed attendu vrai");
+        ctx.VerifierEgal(5, EnfantsItems(peerPetit),
+            "UIA-21 défaut liste fermée : items exposés");
+        AutomationPeer peerDetenu = peerPetit.GetChildren()[1];
+
+        ctx.Etape("opt-in fermé sans items");
+        petit.ExposeItemsToAutomationWhenClosed = false;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(0, EnfantsItems(peerPetit),
+            "UIA-21 opt-in liste fermée : aucun item exposé après bascule à chaud");
+        ctx.VerifierEgal(0, peerPetit.GetChildren().Count,
+            "UIA-21 opt-in fermé non éditable : aucun enfant");
+        ctx.VerifierEgal(2, petit.SelectedIndex,
+            "UIA-21 opt-in : sélection inchangée par la bascule");
+        var valeur = UiaAide.MotifClient<IValueProvider>(
+            peerPetit, PatternInterface.Value, "UIA-21 Value opt-in fermé");
+        ctx.VerifierEgal("item-2", valeur.Value,
+            "UIA-21 opt-in fermé : Value annonce toujours le choix");
+        var selection = UiaAide.MotifClient<ISelectionProvider>(
+            peerPetit, PatternInterface.Selection, "UIA-21 Selection opt-in fermé");
+        IRawElementProviderSimple[] choisis = selection.GetSelection();
+        ctx.Verifier(choisis.Length == 1 && choisis[0] != null,
+            $"UIA-21 opt-in fermé : GetSelection rend {choisis.Length} fournisseur(s), attendu 1 non nul");
+        var conteneur = UiaAide.MotifClient<IItemContainerProvider>(
+            peerPetit, PatternInterface.ItemContainer, "UIA-21 ItemContainer opt-in fermé");
+        ctx.Verifier(conteneur.FindItemByProperty(null,
+                AutomationElementIdentifiers.NameProperty.Id, "item-3") != null,
+            "UIA-21 opt-in fermé : FindItemByProperty (recherche explicite) ne trouve plus item-3");
+        var expansion = UiaAide.MotifClient<IExpandCollapseProvider>(
+            peerPetit, PatternInterface.ExpandCollapse, "UIA-21 ExpandCollapse opt-in fermé");
+        ctx.VerifierEgal(ExpandCollapseState.Collapsed, expansion.ExpandCollapseState,
+            "UIA-21 opt-in fermé : ExpandCollapseState");
+
+        ctx.Etape("sélection opt-in fermé (peer détenu, clavier, Value)");
+        // Peer d'item détenu depuis avant la bascule : Select doit
+        // encore fonctionner, sans crash, liste toujours fermée.
+        var itemDetenu = UiaAide.Motif<ISelectionItemProvider>(
+            peerDetenu, "UIA-21 peer d'item détenu");
+        itemDetenu.Select();
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(1, petit.SelectedIndex,
+            "UIA-21 opt-in fermé : Select du peer détenu");
+        ctx.Verifier(!petit.IsDropDownOpen,
+            "UIA-21 opt-in fermé : Select a ouvert la liste");
+        petit.Focus();
+        await ctx.PomperAsync();
+        Equipe3Aides.EnvoyerTouche(petit, Key.Down);
+        await ctx.PomperAsync();
+        ctx.Verifier(petit.SelectedIndex == 2 && !petit.IsDropDownOpen,
+            $"UIA-21 opt-in fermé : Bas clavier -> index {petit.SelectedIndex}, ouvert={petit.IsDropDownOpen} (attendu 2, fermé)");
+        valeur.SetValue("item-4");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(4, petit.SelectedIndex,
+            "UIA-21 opt-in fermé : Value.SetValue choisit item-4");
+        ctx.VerifierEgal(0, EnfantsItems(peerPetit),
+            "UIA-21 opt-in fermé : toujours aucun item après sélections");
+
+        ctx.Etape("ouverture opt-in expose, fermeture retire");
+        petit.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(5, EnfantsItems(peerPetit),
+            "UIA-21 opt-in liste ouverte : exposition complète");
+        petit.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(0, EnfantsItems(peerPetit),
+            "UIA-21 opt-in après fermeture : items retirés");
+
+        ctx.Etape("retour au défaut ré-expose");
+        petit.ExposeItemsToAutomationWhenClosed = true;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(5, EnfantsItems(peerPetit),
+            "UIA-21 retour au défaut liste fermée : items ré-exposés");
+
+        ctx.Etape("éditable opt-in : champ seul");
+        petit.ExposeItemsToAutomationWhenClosed = false;
+        petit.IsEditable = true;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(0, EnfantsItems(peerPetit),
+            "UIA-21 éditable opt-in fermé : aucun item");
+        ctx.VerifierEgal(1, peerPetit.GetChildren().Count,
+            "UIA-21 éditable opt-in fermé : seul le champ d'édition est exposé");
+        petit.IsEditable = false;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(0, peerPetit.GetChildren().Count,
+            "UIA-21 opt-in fermé après sortie du mode éditable : aucun enfant");
+        ctx.Zone.Children.Remove(petit);
+        await ctx.PomperAsync();
+
+        // --- Gros combo : opt-in posé AVANT la source de 100 000.
+        var source = new List<string>(100000);
+        for (int i = 0; i < 100000; i++) source.Add("item-" + i);
+        var sourceRemplacee = new List<string>(100000);
+        for (int i = 0; i < 100000; i++) sourceRemplacee.Add("remplace-" + i);
+
+        var gros = new ComboBoxCustom { Width = 320, Height = 42 };
+        gros.ExposeItemsToAutomationWhenClosed = false;
+        ctx.Zone.Children.Add(gros);
+        await ctx.PomperAsync();
+        AutomationPeer peerGros = UiaAide.PeerDe(gros);
+        ctx.VerifierEgal(0, peerGros.GetChildren().Count,
+            "UIA-21 gros combo opt-in sans source : aucun enfant");
+
+        ctx.Etape("pose source 100000 opt-in");
+        long msPose = await ctx.ChronometrerAsync("UIA-21 pose source 100000 opt-in", async () =>
+        {
+            gros.ItemsSource = source;
+            await ctx.PomperAsync();
+        });
+        ctx.Journal($"UIA-21 pose source 100000 opt-in : {msPose} ms (marche SEC-39 défaut ~11 s sous auditeur).");
+        ctx.VerifierEgal(0, EnfantsItems(peerGros),
+            "UIA-21 source 100000 opt-in fermé : aucun item exposé");
+
+        ctx.Etape("sélection 99999 opt-in");
+        long msSelFin = await ctx.ChronometrerAsync("UIA-21 sélection 99999 opt-in", async () =>
+        {
+            gros.SelectedIndex = 99999;
+            await ctx.PomperAsync();
+        });
+        ctx.Journal($"UIA-21 sélection 99999 opt-in : {msSelFin} ms.");
+        ctx.VerifierEgal("item-99999", gros.SelectedItem as string,
+            "UIA-21 opt-in : SelectedItem à 99999");
+        ctx.VerifierEgal(0, EnfantsItems(peerGros),
+            "UIA-21 opt-in après sélection 99999 : aucun item exposé");
+        var valeurGros = UiaAide.MotifClient<IValueProvider>(
+            peerGros, PatternInterface.Value, "UIA-21 Value gros opt-in");
+        ctx.VerifierEgal("item-99999", valeurGros.Value,
+            "UIA-21 opt-in : Value à 99999");
+
+        ctx.Etape("sélection 0 opt-in");
+        long msSelDebut = await ctx.ChronometrerAsync("UIA-21 sélection 0 opt-in", async () =>
+        {
+            gros.SelectedIndex = 0;
+            await ctx.PomperAsync();
+        });
+        ctx.Journal($"UIA-21 sélection 0 opt-in : {msSelDebut} ms.");
+        ctx.VerifierEgal("item-0", gros.SelectedItem as string,
+            "UIA-21 opt-in : SelectedItem à 0");
+
+        ctx.Etape("remplacement source 100000 opt-in");
+        long msRemplace = await ctx.ChronometrerAsync("UIA-21 remplacement source 100000 opt-in", async () =>
+        {
+            gros.ItemsSource = sourceRemplacee;
+            await ctx.PomperAsync();
+        });
+        ctx.Journal($"UIA-21 remplacement source 100000 opt-in : {msRemplace} ms.");
+        ctx.VerifierEgal(0, EnfantsItems(peerGros),
+            "UIA-21 source remplacée opt-in fermé : aucun item exposé");
+        gros.SelectedIndex = 99999;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal("remplace-99999", gros.SelectedItem as string,
+            "UIA-21 opt-in : sélection fonctionnelle sur la source remplacée");
+        ctx.Verifier(!gros.IsDropDownOpen,
+            "UIA-21 : la liste du gros combo s'est ouverte pendant les segments opt-in");
+
+        // Nettoyage sans rebascule au défaut à 100 000 fermés
+        // (ré-exposition = relecture client unique, documentée).
+        gros.ItemsSource = null!;
+        await ctx.PomperAsync();
+        ctx.Zone.Children.Remove(gros);
+        await ctx.PomperAsync();
+        ctx.Journal("UIA-21 terminé : défaut fermé exposé, opt-in fermé sans items, "
+            + "ouverture exposée, retour défaut ré-expose (petit combo), "
+            + "100 000 items opt-in rapides.");
+    }
+}

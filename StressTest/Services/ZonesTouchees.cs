@@ -20,12 +20,12 @@ namespace StressTest.Services;
 internal static class ZonesTouchees
 {
     /// <summary>
-    /// Push visé par la déclaration ci-dessous : lot 273
-    /// (v0.1.75), discriminant journal-seul du témoin
-    /// bénin UIA-20 (compteurs diag par phase, aucun
-    /// levier librairie).
+    /// Push visé par la déclaration ci-dessous : lot 274
+    /// (v0.1.76), découpage grands tableaux +
+    /// exposition ComboBox opt-in (décision Samuel
+    /// 2026-12-14 13:14).
     /// </summary>
-    internal const int PushVise = 273;
+    internal const int PushVise = 274;
 
     /// <summary>
     /// Zones du lot 273 : id: seulement, resserrées aux
@@ -36,6 +36,12 @@ internal static class ZonesTouchees
     /// existants : composition prédite ~7 scénarios
     /// (5 zones + signes MAX-09/STY-06 au partiel
     /// 12 h 06), durée dominée par MAX-04/STY-15/SEC-39.
+    /// Lot 274 pièce B (exposition ComboBox opt-in,
+    /// décision Samuel 2026-12-14) : + id:UIA-21 (nouveau
+    /// scénario de preuve, dénominateur 440 -> 441) ;
+    /// id:SEC-39 gardé (jugé sur le défaut inchangé).
+    /// PushVise à poser au push du lot 274 par le
+    /// coordinateur (version/push hors pièce B).
     /// </summary>
     internal static readonly IReadOnlyList<string> Declarations = new[]
     {
@@ -44,6 +50,7 @@ internal static class ZonesTouchees
         "id:SEC-39",
         "id:STY-15",
         "id:VAL-57",
+        "id:UIA-21",
     };
 
     /// <summary>

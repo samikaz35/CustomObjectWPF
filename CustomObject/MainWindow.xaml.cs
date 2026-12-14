@@ -155,7 +155,7 @@ namespace Vitrine
             Ajouter("PasswordRevealCustom", "IsPasswordRevealed", "RevealOnHover", "Watermark", "WatermarkColor", "PasswordChar", "EyeColor", "EyeHoverColor", "EyeWidth", "RevealImage", "HideImage", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "MaxLength", "ShowPasswordStrength", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "MinimumStrength", "IsStrongEnough", "CustomRegex", "IsValid", "IsRegexValid", "RegexError", "Strength", "BadgeBorderBrush", "BadgeBorderThickness");
             Ajouter("SearchBoxCustom", "Watermark", "WatermarkColor", "IconColor", "ClearIconColor", "IconHoverColor", "ClearIconHoverColor", "SearchIconHoverBackground", "ClearIconHoverBackground", "SearchIcon", "ClearIcon", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SearchIconClicked", "ItemsSource", "DisplayMemberPath", "FilterMode", "MaxSuggestions", "IsDropDownOpen", "MaxDropDownHeight", "SuggestionBackground", "SuggestionForeground", "SelectedSuggestionBackground", "SelectedSuggestionForeground", "DropDownOpened", "DropDownClosed", "SuggestionChosen", "PasteRefused", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "DropdownBackground", "DropdownBorderBrush", "DropdownBorderThickness", "DropdownCornerRadius", "SuggestionHoverBackground", "SuggestionHoverForeground", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground", "WheelScrollEnabled", "BadgeBorderBrush", "BadgeBorderThickness");
             Ajouter("NumericUpDownCustom", "Value", "Minimum", "Maximum", "Increment", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "Format", "Symbols", "ShowUpDownButtons", "IsMouseWheelEnabled", "ShowButtonsOnHover", "Prefix", "Suffix", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "BadgeBorderBrush", "BadgeBorderThickness");
-            Ajouter("ComboBoxCustom", "PasteRefused", "Text", "SelectedIndex", "SelectedValue", "SelectedValuePath", "ItemsSource", "IsDropDownOpen", "IsEditable", "Placeholder", "PlaceholderColor", "DisplayMemberPath", "MaxDropDownHeight", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SelectedItem", "SelectedItemBackground", "SelectedItemForeground", "SelectedItemBorderBrush", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground", "WheelScrollEnabled", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "BadgeBorderBrush", "BadgeBorderThickness");
+            Ajouter("ComboBoxCustom", "PasteRefused", "Text", "SelectedIndex", "SelectedValue", "SelectedValuePath", "ItemsSource", "IsDropDownOpen", "IsEditable", "Placeholder", "PlaceholderColor", "DisplayMemberPath", "MaxDropDownHeight", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SelectedItem", "SelectedItemBackground", "SelectedItemForeground", "SelectedItemBorderBrush", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground", "WheelScrollEnabled", "ExposeItemsToAutomationWhenClosed", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "BadgeBorderBrush", "BadgeBorderThickness");
             Ajouter("RadioButtonCustom", "GroupName", "CheckColor", "BoxSize", "BoxSpacing", "Neon", "BorderHover", "HoverBackground", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "BadgeBorderBrush", "BadgeBorderThickness");
             Ajouter("ProgressBarCustom", "IsIndeterminate", "ShowPercentage", "Maximum", "FillBrush", "TrackBrush", "BarHeight", "CornerRadius", "Neon", "Minimum", "PercentageForeground", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "Value", "BadgeBorderBrush", "BadgeBorderThickness");
             Ajouter("CircularProgressBarCustom", "ShowPercentage", "PercentageForeground", "Minimum", "Maximum", "FillBrush", "TrackBrush", "RingThickness", "StartAngle", "Neon", "NeonColor", "NeonRadius", "IsIndeterminate", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "Value", "BadgeBorderBrush", "BadgeBorderThickness");
@@ -481,14 +481,15 @@ champ.PasteRefused += (s, e) => AvertirCollageRefuse(e); // collage refusé en e
                     codeCS_NumericUpDownCustom.Text = "var nombre = new NumericUpDownCustom();\nnombre.Minimum = 0;\nnombre.Maximum = 100;\nnombre.Value = 5;\nnombre.Increment = 1;\nnombre.Format = \"C2\"; // prix : 5,00 $\nnombre.ValueChanged += (s, e) => AfficherValeur(e.NewValue);\ndouble valeur = nombre.Value; // à lire quand on valide // Value est TwoWay par défaut : Value=\"{Binding Quantite}\" suffit, sans Mode=TwoWay";
                     break;
                 case "ComboBoxCustom":
-                    code_ComboBoxCustom.Text = "<ComboBoxCustom ItemsSource=\"{Binding Categories}\" SelectedItem=\"{Binding CategorieChoisie}\" SelectedIndex=\"{Binding GenreIndex}\"\n                       SelectedValue=\"{Binding GenreId}\" SelectedValuePath=\"Id\" Text=\"{Binding TexteCombo}\"\n                       DisplayMemberPath=\"Nom\" Placeholder=\"Choisir...\" PlaceholderColor=\"#FF808080\"\n                       MaxDropDownHeight=\"200\" IsDropDownOpen=\"False\" IsEditable=\"True\"\n                       SelectedItemBackground=\"#FF00D1FF\" SelectionChanged=\"MonChoix_SelectionChanged\" SelectedItemForeground=\"Black\"\n                       SelectedItemBorderBrush=\"#FF00D1FF\" CornerRadius=\"10\"\n                       FocusedBorderBrush=\"DarkBlue\" Neon=\"True\" NeonColor=\"Cyan\" NeonRadius=\"20\"\n                       ScrollBarThumbBrush=\"#FFC8C8C8\" ScrollBarTrackBrush=\"#FFF0F0F0\"\n                       ScrollBarHoverBrush=\"#FFA8A8A8\" ScrollBarPressedBrush=\"#FF808080\"\n                       ScrollBarWidth=\"12\" ScrollBarCornerRadius=\"6\"\n                       ScrollBarOpacity=\"1\" ShowArrowButtons=\"False\"\n                       ScrollBarTrackCornerRadius=\"6\" ScrollBarArrowBackground=\"Transparent\" ScrollBarArrowHoverBackground=\"#FFA8A8A8\" ScrollBarArrowForeground=\"#FFC8C8C8\" WheelScrollEnabled=\"True\"\n                       BadgeText=\"3\" BadgePosition=\"TopRight\" BadgeBackground=\"#FFE53935\" BadgeForeground=\"White\" PasteRefused=\"MonChoix_PasteRefused\" />";
+                    code_ComboBoxCustom.Text = "<ComboBoxCustom ItemsSource=\"{Binding Categories}\" SelectedItem=\"{Binding CategorieChoisie}\" SelectedIndex=\"{Binding GenreIndex}\"\n                       SelectedValue=\"{Binding GenreId}\" SelectedValuePath=\"Id\" Text=\"{Binding TexteCombo}\"\n                       DisplayMemberPath=\"Nom\" Placeholder=\"Choisir...\" PlaceholderColor=\"#FF808080\"\n                       MaxDropDownHeight=\"200\" IsDropDownOpen=\"False\" IsEditable=\"True\"\n                       SelectedItemBackground=\"#FF00D1FF\" SelectionChanged=\"MonChoix_SelectionChanged\" SelectedItemForeground=\"Black\"\n                       SelectedItemBorderBrush=\"#FF00D1FF\" CornerRadius=\"10\"\n                       FocusedBorderBrush=\"DarkBlue\" Neon=\"True\" NeonColor=\"Cyan\" NeonRadius=\"20\"\n                       ScrollBarThumbBrush=\"#FFC8C8C8\" ScrollBarTrackBrush=\"#FFF0F0F0\"\n                       ScrollBarHoverBrush=\"#FFA8A8A8\" ScrollBarPressedBrush=\"#FF808080\"\n                       ScrollBarWidth=\"12\" ScrollBarCornerRadius=\"6\"\n                       ScrollBarOpacity=\"1\" ShowArrowButtons=\"False\"\n                       ScrollBarTrackCornerRadius=\"6\" ScrollBarArrowBackground=\"Transparent\" ScrollBarArrowHoverBackground=\"#FFA8A8A8\" ScrollBarArrowForeground=\"#FFC8C8C8\" WheelScrollEnabled=\"True\" ExposeItemsToAutomationWhenClosed=\"True\"\n                       BadgeText=\"3\" BadgePosition=\"TopRight\" BadgeBackground=\"#FFE53935\" BadgeForeground=\"White\" PasteRefused=\"MonChoix_PasteRefused\" />";
                     codeCS_ComboBoxCustom.Text = @"var combo = new ComboBoxCustom();
 combo.ItemsSource = new[] { ""Documents"", ""Images"", ""Code"" };
 combo.SelectedItem = ""Code"";
 combo.SelectedIndex = 0; // ou combo.SelectedValue = 20 avec SelectedValuePath = ""Id"" (v56)
 combo.Text = ""Images""; // texte bindable (v58) : éditable = frappe, sinon choix par texte
 combo.SelectionChanged += (s, e) => AfficherChoix(combo.SelectedItem);
-combo.PasteRefused += (s, e) => AvertirCollageRefuse(e); // collage refusé en entier par un plafond";
+combo.PasteRefused += (s, e) => AvertirCollageRefuse(e); // collage refusé en entier par un plafond
+combo.ExposeItemsToAutomationWhenClosed = false; // grosse liste : aucun item exposé UIA liste fermée (défaut vrai)";
                     break;
                 case "RadioButtonCustom":
                     code_RadioButtonCustom.Text = @"<RadioButtonCustom Content=""Petit"" GroupName=""Taille"" IsChecked=""True""
@@ -1014,6 +1015,13 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             comboTextDemo.ItemsSource = categories;
             comboDoublonsDemo.ItemsSource = new[] { "Documents", "Notes", "Images", "Notes" };
             comboDoublonsDemo.SelectedIndex = 3;
+            // ExposeItemsToAutomationWhenClosed : 2 000 documents,
+            // opt-in faux posé en XAML ; le bouton bascule à chaud
+            // et le texte montre le compte d'enfants UIA fermé.
+            var documents2000 = new List<string>(2000);
+            for (int i = 1; i <= 2000; i++) documents2000.Add("Document " + i);
+            comboExpositionDemo.ItemsSource = documents2000;
+            ActualiserExpositionDemo();
         }
 
         private void InitialiserPageListBox()
@@ -3669,6 +3677,27 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
         {
             if (comboValueDemo == null || sender is not Button bouton) return;
             comboValueDemo.SelectedValue = bouton.Tag as string == "20" ? 20 : 999;
+        }
+
+        private void ComboExpositionDemo_Click(object sender, RoutedEventArgs e)
+        {
+            if (comboExpositionDemo == null) return;
+            comboExpositionDemo.ExposeItemsToAutomationWhenClosed =
+                !comboExpositionDemo.ExposeItemsToAutomationWhenClosed;
+            ActualiserExpositionDemo();
+        }
+
+        // Compte d'enfants UIA liste fermée : 0 item quand
+        // l'opt-in est actif (faux), 2 000 au défaut (vrai).
+        private void ActualiserExpositionDemo()
+        {
+            if (comboExpositionDemo == null || txtExpositionDemo == null) return;
+            var peer = System.Windows.Automation.Peers.UIElementAutomationPeer
+                .CreatePeerForElement(comboExpositionDemo);
+            int enfants = peer?.GetChildren()?.Count ?? -1;
+            txtExpositionDemo.Text = string.Format(
+                "ExposeItemsToAutomationWhenClosed = {0} · enfants UIA liste fermée : {1}",
+                comboExpositionDemo.ExposeItemsToAutomationWhenClosed, enfants);
         }
 
         private void RichSilencieux_TextChanged(object? sender, EventArgs e)

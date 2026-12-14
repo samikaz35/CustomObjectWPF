@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.1.75
+// VERSION : 0.1.76
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -962,6 +962,19 @@
 //        documentation seulement, aucun fichier librairie
 //        hors Version.cs, aucune assertion/plafond/API
 //        touché, exposition inchangée.
+//   v0.1.76 — Lot 274 (push 274) : décision Samuel
+//        2026-12-14 13:14, corriger anomalie et
+//        Lent anormaux. Découpage des grands
+//        tableaux Markdown > 2 000 cellules en
+//        morceaux (contenu intact, en-tête non
+//        répété, refusion aller-retour, STY-15
+//        attendu ~17-24 s) + ComboBoxCustom.
+//        ExposeItemsToAutomationWhenClosed
+//        (défaut vrai = exposition actuelle,
+//        opt-in grosses listes, UIA-21 nouveau,
+//        dénominateur 441). MAX-04/VAL-57 :
+//        aucun levier contrat inchangé prouvé,
+//        plafonds inchangés.
 //   v0.1.75 — Lot 273 (push 273) : discriminant
 //        journal-seul du témoin bénin UIA-20
 //        (partiel 2026-12-14 12 h 06 : bénin
@@ -1125,6 +1138,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.1.75";
+    public const string Version = "0.1.76";
 }
 

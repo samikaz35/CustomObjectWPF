@@ -7372,8 +7372,11 @@ public class RichTextBoxCustom : Control
         // (Lien_RequestNavigate) possède le clic et lève
         // LinkClicked avant toute ouverture. La
         // correspondance bloc rendu ↔ source se reconstruit en
-        // zippant les blocs du modèle et ceux du document rendu (un
-        // Block WPF par bloc du modèle, dans l'ordre).
+        // zippant les blocs du modèle et ceux du document rendu
+        // (un Block WPF par bloc du modèle, dans l'ordre — sauf
+        // grand tableau découpé en morceaux, lot 274 : chaque
+        // morceau se relie à la source entière du tableau, les
+        // comptes par bloc du modèle donnent le zip exact).
         string source = Text ?? string.Empty;
         MarkdownDocument modele = MarkdownParser.Parse(source);
         // Troncature signalée : au-delà des plafonds
@@ -7386,17 +7389,23 @@ public class RichTextBoxCustom : Control
             _apercuTronque = modele.Truncated;
             RefreshStatusBar();
         }
-        FlowDocument rendu = MarkdownRenderer.RenderInterne(modele);
-        _blocsApercu = new List<BlocSource>(modele.Blocks.Count);
-        int indexBloc = 0;
-        foreach (Block blocRendu in rendu.Blocks)
+        FlowDocument rendu = MarkdownRenderer.RenderInterneAvecCorrespondance(
+            modele, out int[] blocsParBlocModele);
+        _blocsApercu = new List<BlocSource>(rendu.Blocks.Count);
+        using IEnumerator<Block> enumRendu = rendu.Blocks.GetEnumerator();
+        for (int i = 0; i < modele.Blocks.Count && i < blocsParBlocModele.Length; i++)
         {
-            MarkdownBlock blocModele = modele.Blocks[indexBloc++];
-            _blocsApercu.Add(new BlocSource(
-                blocRendu,
-                blocModele.SourceStart,
-                blocModele.SourceLength,
-                source.Substring(blocModele.SourceStart, blocModele.SourceLength)));
+            MarkdownBlock blocModele = modele.Blocks[i];
+            string sourceBloc = source.Substring(
+                blocModele.SourceStart, blocModele.SourceLength);
+            for (int k = 0; k < blocsParBlocModele[i] && enumRendu.MoveNext(); k++)
+            {
+                _blocsApercu.Add(new BlocSource(
+                    enumRendu.Current,
+                    blocModele.SourceStart,
+                    blocModele.SourceLength,
+                    sourceBloc));
+            }
         }
         // Gros rendu : barre préparée avant la première
         // mesure (voir PreparerBarrePourGrosDocument). Le

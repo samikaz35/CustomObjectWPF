@@ -690,3 +690,24 @@ toujours en attente, inchangées : découpage tableaux STY-15,
 plafond cellules, exposition opt-in SEC-39, plafond
 matérialisation, exclusion quanta UIA-13/14, connus non
 bloquants / STY-15 hors essentiels, DureeMs signes.
+
+Lot 274 pièce B — exposition ComboBox en opt-in (décision Samuel
+2026-12-14 13 h 14, reco présentée 2 fois) :
+ExposeItemsToAutomationWhenClosed (bool, défaut vrai =
+exposition actuelle VAL-65 B, SEC-39 jugé sur le défaut
+INCHANGÉ, aucun plafond/assertion SEC-39 touché). Faux, liste
+fermée : aucun peer d'item exposé (champ d'édition seul en
+éditable), ouverture = exposition complète, fermeture =
+retrait, bascule à chaud notifiée (enfants marqués invalides +
+InvalidatePeer si auditeur de structure). Sélection, clavier
+fermé, Value, GetSelection, FindItemByProperty et peer détenu
+fonctionnels fermé. Nouveau scénario UIA-21 (dénominateur
+440 -> 441) : bascules petit combo + pose/sélections/
+remplacement 100 000 items opt-in, segments gardés 2 000 ms
+(quantum marche SEC-39 ~11 s/mutation sous auditeur, journal
+2026-12-14 13 h 07 : jugée 44 050 ms, ~106-113 µs/item,
+auditeurs=10) ; retour au défaut ré-expose prouvé sur petit
+combo seulement (à 100 000 fermés, la relecture client se
+paie une fois, documenté). Zones : + id:UIA-21 (6
+déclarations, compteur console zones 5 -> 6), id:SEC-39 gardé.
+PushVise/version = coordinateur du lot 274.

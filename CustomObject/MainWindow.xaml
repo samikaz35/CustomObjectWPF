@@ -8,7 +8,7 @@
         xmlns:media="clr-namespace:System.Windows.Media.Imaging;assembly=PresentationCore"
         xmlns:local="clr-namespace:Vitrine"
         mc:Ignorable="d"
-        Title="Vitrine CustomObjectWPF — v0.1.75" Language="fr-FR" Width="1020" Height="860"
+        Title="Vitrine CustomObjectWPF — v0.1.76" Language="fr-FR" Width="1020" Height="860"
         Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}">
     <Window.Resources>
         <!-- ===== Couleurs de la coquille (thème sombre / clair, v37) ===== -->
@@ -2383,6 +2383,15 @@
                             <TextBlock Text="WheelScrollEnabled" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="L'arbitrage molette maison de la liste déroulée : vrai par défaut, la molette défile la liste ouverte en tunnel (lignes par cran, Shift+molette horizontal). Ici, faux : la liste ouverte défile par le natif WPF (bulle seule, molette verticale seulement) et consomme l'événement aux bouts. Le changement de choix à la molette fermé + focusé (carte précédente) reste actif dans les deux cas : c'est le comportement natif, pas notre arbitrage. Essaie : ouvre la liste (12 documents, 100 px de haut) et roule la molette." Style="{StaticResource Description}" />
                             <ComboBoxCustom x:Name="comboDemo18" MaxDropDownHeight="100" WheelScrollEnabled="False" Placeholder="Choisir un document..." Width="320" Height="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ExposeItemsToAutomationWhenClosed" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Pour les très grosses listes : les choix sont-ils exposés aux lecteurs d'écran (accessibilité UIA) quand la liste est fermée ? Vrai par défaut : oui, fermée comme ouverte, on peut naviguer sans ouvrir. Ici, faux, avec 2 000 documents : liste fermée, aucun choix n'est exposé (un lecteur d'écran ne relit pas les 2 000 choix à chaque changement — sur 100 000 choix, c'était ~11 secondes par changement) ; dès que tu ouvres la liste, tous les choix sont exposés comme d'habitude, et la sélection, le clavier et la valeur annoncée ne changent pas. Essaie : le bouton bascule la propriété à chaud et affiche le nombre d'enfants UIA du contrôle, liste fermée (0 item quand c'est faux, 2 000 quand c'est vrai) ; ouvre ensuite la liste dans les deux cas, tout est là." Style="{StaticResource Description}" />
+                            <ComboBoxCustom x:Name="comboExpositionDemo" ExposeItemsToAutomationWhenClosed="False" Placeholder="Choisir un document (2 000)..." Width="320" Height="42" FontSize="16" />
+                            <Button Content="Basculer ExposeItemsToAutomationWhenClosed" Click="ComboExpositionDemo_Click" Width="340" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                            <TextBlock x:Name="txtExpositionDemo" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -5912,7 +5921,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="MarkdownText — tableau GFM (nouveau v60)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Un tableau GitHub (GFM) posé dans MarkdownText est rendu en vrai tableau : en-tête en gras, alignements gauche/centre/droite par colonne, gras, lien et code dans les cellules, et \| pour un pipe littéral dans une cellule (chien | loup). La lecture MarkdownText réémet le tableau canonique avec ses alignements (| --- | :---: | ---: |). La lecture StyledText montre honnêtement la dégradation D2 : StyledText n'a pas de balise tableau, le tableau y devient du texte seul (cellules séparées par des espaces, rangées par des sauts de ligne, styles des cellules perdus) — les compteurs sur Text ne changent pas. Un tableau mal formé (séparation absente, rangées incohérentes) reste du texte littéral, jamais un tableau à moitié construit." Style="{StaticResource Description}" />
+                            <TextBlock Text="Un tableau GitHub (GFM) posé dans MarkdownText est rendu en vrai tableau : en-tête en gras, alignements gauche/centre/droite par colonne, gras, lien et code dans les cellules, et \| pour un pipe littéral dans une cellule (chien | loup). La lecture MarkdownText réémet le tableau canonique avec ses alignements (| --- | :---: | ---: |). La lecture StyledText montre honnêtement la dégradation D2 : StyledText n'a pas de balise tableau, le tableau y devient du texte seul (cellules séparées par des espaces, rangées par des sauts de ligne, styles des cellules perdus) — les compteurs sur Text ne changent pas. Un tableau mal formé (séparation absente, rangées incohérentes) reste du texte littéral, jamais un tableau à moitié construit. Un très grand tableau (plus de 2 000 cellules) est affiché en plusieurs morceaux de tableau collés l'un sous l'autre, grille continue, sans répéter l'en-tête : le contenu est exactement le même, mais l'affichage et le lecteur d'écran restent fluides là où un seul tableau géant les gèlerait ; la lecture MarkdownText réémet un seul tableau." Style="{StaticResource Description}" />
                             <RichTextBoxCustom x:Name="mdTableau" MarkdownText="| nom | prix | note |&#10;|:---|:---:|---:|&#10;| **chat** | 10 | [site](https://exemple.com) |&#10;| chien \| loup | `code` | 9 |" Width="400" Height="160" />
                             <TextBlock Text="MarkdownText récupéré (canonique, alignements inclus)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
                             <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="140" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding MarkdownText, ElementName=mdTableau, Mode=OneWay}" />

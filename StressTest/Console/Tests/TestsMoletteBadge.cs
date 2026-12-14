@@ -486,6 +486,25 @@ public static class TestsMoletteBadge
         }
     }
 
+    // Exposition UIA des items ComboBox (lot 274, décision
+    // Samuel 2026-12-14) : table de vérité complète —
+    // défaut (exposeWhenClosed vrai) = exposés fermé comme
+    // ouvert (contrat actuel VAL-65 B, SEC-39 inchangé) ;
+    // opt-in (faux) = aucun item fermé, exposition complète
+    // dès l'ouverture (navigation lecteur d'écran préservée
+    // là où elle sert).
+    public static void Test_Combo_ItemsExposesUIA()
+    {
+        Cadre.VerifierEgal(true, MoletteBadgeExtrait.ItemsExposesUIA(true, false),
+            "défaut + fermé -> exposés (comportement actuel)");
+        Cadre.VerifierEgal(true, MoletteBadgeExtrait.ItemsExposesUIA(true, true),
+            "défaut + ouvert -> exposés");
+        Cadre.VerifierEgal(false, MoletteBadgeExtrait.ItemsExposesUIA(false, false),
+            "opt-in + fermé -> aucun item exposé");
+        Cadre.VerifierEgal(true, MoletteBadgeExtrait.ItemsExposesUIA(false, true),
+            "opt-in + ouvert -> exposés (navigation à l'ouverture)");
+    }
+
     // Modèle « ancien » décision 17 : avant le correctif, la
     // molette fermé + focusé ne changeait jamais la sélection
     // (aucun handler sur la face) et la page défilait — le modèle

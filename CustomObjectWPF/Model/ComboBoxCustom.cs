@@ -354,7 +354,15 @@ public class ComboBoxCustom : Control
         if (d is ComboBoxCustom combo)
         {
             combo.RefreshEditable();
-            combo.InvaliderPeerUIA();
+            // Opt-in exposition fermée actif liste fermée : le
+            // champ d'édition apparaît/disparaît dans un
+            // ensemble d'enfants sans items ; même invalidation
+            // dédiée que la bascule d'exposition. Sinon chemin
+            // d'origine inchangé.
+            if (!combo.ExposeItemsToAutomationWhenClosed && !combo.IsDropDownOpen)
+                combo.InvaliderEnfantsExpositionUIA();
+            else
+                combo.InvaliderPeerUIA();
         }
     }
 
@@ -658,6 +666,58 @@ public class ComboBoxCustom : Control
             typeof(bool),
             typeof(ComboBoxCustom),
             new PropertyMetadata(true));
+
+    /// <summary>
+    /// Les items sont-ils exposés aux clients d'accessibilité
+    /// (UIA) quand la liste est FERMÉE ? Vrai par défaut
+    /// (comportement actuel) : un peer virtuel par item visible,
+    /// liste fermée comme ouverte, comme le Selector de WPF — un
+    /// lecteur d'écran navigue et choisit sans ouvrir la liste.
+    /// Faux (opt-in, pensé pour les très grosses listes) : liste
+    /// fermée, le peer du ComboBox n'expose aucun item (seul le
+    /// champ d'édition reste, en mode éditable) ; l'ouverture
+    /// expose tous les items comme d'habitude, la fermeture les
+    /// retire. Pourquoi : sous un vrai client d'accessibilité,
+    /// chaque changement de source ou de sélection liste fermée
+    /// fait relire tous les peers d'items par le client
+    /// (~0,11 ms par item mesuré : 100 000 items = ~11 s par
+    /// changement) ; sans exposition fermée, ce coût tombe à
+    /// presque rien et ne se paie qu'à l'ouverture. Rien d'autre
+    /// ne change, dans les deux cas : sélection (clavier,
+    /// molette fermé + focusé, code, Binding), motifs Value
+    /// (texte choisi), Selection (GetSelection rend toujours le
+    /// peer de l'item choisi), ExpandCollapse et ItemContainer
+    /// (FindItemByProperty cherche toujours, à la demande
+    /// explicite du client) restent fonctionnels liste fermée ;
+    /// un peer d'item déjà détenu par un client reste utilisable
+    /// (Select/Invoke). Basculer la propriété liste fermée
+    /// notifie les clients (l'arbre est relu) ; la basculer
+    /// liste ouverte prend effet à la fermeture. Poser faux
+    /// AVANT une grosse ItemsSource évite la première marche ;
+    /// revenir à vrai liste fermée ré-expose tout d'un coup (la
+    /// relecture du client se paie alors une fois).
+    /// </summary>
+    public static readonly DependencyProperty ExposeItemsToAutomationWhenClosedProperty =
+        DependencyProperty.Register(
+            nameof(ExposeItemsToAutomationWhenClosed),
+            typeof(bool),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(true, OnExposeItemsToAutomationWhenClosedChanged));
+
+    private static void OnExposeItemsToAutomationWhenClosedChanged(
+        DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        // Liste ouverte, les enfants UIA ne changent pas (items
+        // exposés dans les deux cas) : aucune invalidation, l'effet
+        // prend à la fermeture (OnIsDropDownOpenChanged invalide).
+        // Liste fermée, l'ensemble d'enfants change sans aucun
+        // changement visuel : invalidation dédiée (enfants marqués
+        // invalides + InvalidatePeer si un client écoute la
+        // structure), sinon le cache d'enfants du peer servirait
+        // l'ancien ensemble.
+        if (d is ComboBoxCustom combo && !combo.IsDropDownOpen)
+            combo.InvaliderEnfantsExpositionUIA();
+    }
 
     // --- Badge : comme le Neon, les 4 propriétés
     // sont déclarées sur chaque contrôle, mais le rendu est
@@ -1319,6 +1379,23 @@ public class ComboBoxCustom : Control
     {
         get => (bool)GetValue(WheelScrollEnabledProperty);
         set => SetValue(WheelScrollEnabledProperty, value);
+    }
+
+    /// <summary>
+    /// Les items sont-ils exposés aux clients d'accessibilité
+    /// (UIA) quand la liste est fermée ? Vrai par défaut
+    /// (navigation lecteur d'écran sans ouvrir). Faux : aucun
+    /// item exposé liste fermée (grosses listes : pas de
+    /// relecture de tous les items par le client à chaque
+    /// changement), exposition complète dès l'ouverture ;
+    /// sélection, clavier et motifs Value/Selection inchangés.
+    /// </summary>
+    [Category("Comportement")]
+    [Description("Les items sont-ils exposés aux clients d'accessibilité (UIA) quand la liste est fermée ? Vrai par défaut. Faux : aucun item exposé liste fermée (grosses listes), exposition complète dès l'ouverture.")]
+    public bool ExposeItemsToAutomationWhenClosed
+    {
+        get => (bool)GetValue(ExposeItemsToAutomationWhenClosedProperty);
+        set => SetValue(ExposeItemsToAutomationWhenClosedProperty, value);
     }
 
     // Badge : rendu factorisé dans BadgeHelper.
@@ -3992,7 +4069,18 @@ public class ComboBoxCustom : Control
                     (bool)e.NewValue ? DropDownOpenedEvent : DropDownClosedEvent, c));
             }
             c.LeverChangementExpansionUIA((bool)e.OldValue, (bool)e.NewValue);
-            c.InvaliderPeerUIA();
+            // Opt-in exposition fermée actif : l'ensemble
+            // d'enfants change à l'ouverture (aucun item ->
+            // tous) comme à la fermeture (tous -> aucun item) ;
+            // invalidation dédiée qui marque les enfants
+            // invalides, le cache ne doit pas servir l'ancien
+            // ensemble. Défaut (exposition fermée) : chemin
+            // d'origine inchangé, les enfants sont les mêmes
+            // dans les deux états.
+            if (!c.ExposeItemsToAutomationWhenClosed)
+                c.InvaliderEnfantsExpositionUIA();
+            else
+                c.InvaliderPeerUIA();
         }
     }
 
@@ -6001,6 +6089,16 @@ public class ComboBoxCustom : Control
     // précédent (sans sélection : rien), borné sans rebouclage.
     // Retourne -1 = aucun changement (borne atteinte, source
     // vide, Delta = 0). Fonction pure, extraite en console.
+    // Les items sont-ils exposés aux clients UIA dans l'état
+    // courant (ExposeItemsToAutomationWhenClosed) ? Liste
+    // ouverte : toujours (navigation lecteur d'écran dans la
+    // liste déroulée, quel que soit le réglage). Liste fermée :
+    // selon la propriété (vrai par défaut = exposition actuelle
+    // VAL-65 B ; faux = opt-in grosses listes, aucun peer
+    // d'item fermé). Fonction pure, extraite en console.
+    internal static bool ItemsExposesUIA(bool exposeWhenClosed, bool isDropDownOpen)
+        => isDropDownOpen || exposeWhenClosed;
+
     internal static int IndexCibleMolette(int indexActuel, int nombre, int delta)
     {
         if (nombre <= 0 || delta == 0) return -1;
@@ -6084,6 +6182,29 @@ public class ComboBoxCustom : Control
                 AutomationPeer.ListenerExists(AutomationEvents.StructureChanged));
         else
             peer.InvalidatePeer();
+    }
+
+    // Exposition des items basculée sans changement visuel
+    // (ExposeItemsToAutomationWhenClosed posé liste fermée,
+    // ouverture/fermeture et IsEditable quand l'opt-in est
+    // actif) : l'ensemble d'enfants du peer change, mais
+    // InvalidatePeer seul ne rafraîchit pas les enfants valides
+    // d'un peer de type ComboBox (UpdateSubtree, sources WPF —
+    // voir ReinitialiserEnfantsSiMaterialises) et aucun
+    // changement visuel ne déclenche l'invalidation d'ancêtres
+    // native. Marquer les enfants invalides d'abord (la
+    // prochaine lecture reconstruit le bon ensemble), puis
+    // InvalidatePeer si un client écoute la structure (la
+    // marche relit alors un ensemble petit quand l'opt-in
+    // vient d'être activé ; le retour au défaut ré-expose et
+    // se paie une fois, comme documenté sur la propriété).
+    // Sans auditeur : marquage paresseux seul, comme
+    // InvaliderPeerUIA (push 259), aucune marche postée.
+    private void InvaliderEnfantsExpositionUIA()
+    {
+        if (FrameworkElementAutomationPeer.FromElement(this) is ComboBoxCustomAutomationPeer peerCombo)
+            peerCombo.InvaliderEnfantsExpositionUIA(
+                AutomationPeer.ListenerExists(AutomationEvents.StructureChanged));
     }
 
     // Enfants UIA périmés (UIA-13, run 97c6278) : tout
@@ -9108,6 +9229,39 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         InvalidatePeer();
     }
 
+    // Bascule d'exposition des items (opt-in
+    // ExposeItemsToAutomationWhenClosed) : marquer les
+    // enfants invalides AVANT InvalidatePeer, sinon la marche
+    // UpdateSubtree sert le cache d'enfants valide (ancien
+    // ensemble) — aucun changement visuel ne l'invalide à
+    // notre place. Sans auditeur de structure : marquage
+    // paresseux seul (push 259), la prochaine lecture
+    // reconstruit. Marquage impossible (propriété illisible) :
+    // ResetChildrenCache, même repli que
+    // ReinitialiserEnfantsSiMaterialises. Contrairement à
+    // celui-ci, aucun raccourci _enfantsMaterialises /
+    // cache déjà invalide : la bascule doit notifier même si
+    // une invalidation paresseuse attendait déjà (un client
+    // qui vient de s'abonner doit relire le nouvel ensemble).
+    internal void InvaliderEnfantsExpositionUIA(bool auditeurStructure)
+    {
+        try
+        {
+            if (!EssayerMarquerEnfantsInvalides())
+            {
+                ResetChildrenCache();
+                return;
+            }
+            if (auditeurStructure)
+                InvalidatePeer();
+        }
+        catch
+        {
+            try { ResetChildrenCache(); }
+            catch { /* Au mieux : la prochaine lecture relit. */ }
+        }
+    }
+
     internal void ReinitialiserEnfantsSiMaterialises()
     {
         if (!_enfantsMaterialises) return;
@@ -9504,6 +9658,32 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         // interne reste hors arbre ; ses conteneurs réalisés
         // délèguent leurs enfants et leurs événements aux peers
         // virtuels (EnfantsConteneurUIA, BrancherWrappersItemsUIA).
+        // Opt-in ExposeItemsToAutomationWhenClosed = faux,
+        // liste fermée : aucun peer d'item exposé (le champ
+        // d'édition reste en mode éditable — c'est l'arrêt de
+        // frappe, pas un item). Sortie avant
+        // IndicesVisiblesUIA : même la carte des indices
+        // visibles (O(n) au changement de version) ne doit pas
+        // se payer à chaque marche client, c'est tout le but
+        // de l'opt-in sur une grosse liste. Les peers d'items
+        // déjà créés (sélection, FindItemByProperty, client qui
+        // en détient un) restent fonctionnels hors arbre :
+        // GetSelection et les événements de sélection rendent
+        // toujours le peer de l'item choisi, connecté par
+        // TrySetParentInfo à sa création. Liste ouverte ou
+        // défaut : chemin complet ci-dessous, inchangé.
+        if (!ComboBoxCustom.ItemsExposesUIA(
+                Controle.ExposeItemsToAutomationWhenClosed,
+                Controle.IsDropDownOpen))
+        {
+            var enfantsFerme = new List<AutomationPeer>(1);
+            if (Controle.IsEditable)
+                UiaHelper.AjouterEnfantGarde(enfantsFerme, Controle.PartieEditionUIA);
+            _enfantsMaterialises = true;
+            BrancherBoutonChampUIA();
+            ComboBoxCustom.DiagEnfantsMaterialisesUIA += enfantsFerme.Count;
+            return enfantsFerme;
+        }
         // Capacité posée d'avance (optimisation SEC-39,
         // 2026-12-14) : le compte visible est connu par
         // le cache d'indices, la liste d'enfants ne
@@ -9530,6 +9710,19 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         // enfants (les items virtuels portent déjà la navigation,
         // précédent ComboBoxAutomationPeer).
         _enfantsMaterialises = true;
+        BrancherBoutonChampUIA();
+        ComboBoxCustom.DiagEnfantsMaterialisesUIA += enfants.Count;
+        return enfants;
+    }
+
+    // Bouton du champ rattaché à ce peer (EventsSource) :
+    // partagé par le chemin complet et le chemin opt-in
+    // liste fermée de GetChildrenCore — en mode non
+    // éditable, c'est l'arrêt Tab et ses événements de focus
+    // doivent porter ce peer (nom + Value + Selection), que
+    // les items soient exposés ou non.
+    private void BrancherBoutonChampUIA()
+    {
         if (Controle.PartieBoutonChampUIA is UIElement boutonChamp)
         {
             try
@@ -9543,8 +9736,6 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
                 // lisible sur le bouton lui-même.
             }
         }
-        ComboBoxCustom.DiagEnfantsMaterialisesUIA += enfants.Count;
-        return enfants;
     }
 
     /// <inheritdoc/>

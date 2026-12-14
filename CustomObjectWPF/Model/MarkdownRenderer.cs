@@ -6,9 +6,16 @@
 // couleurs, mêmes polices et même comportement de liens
 // qu'avant, mais le rendu lit le modèle public
 // (MarkdownDocument) au lieu de parser le texte. Un bloc du
-// modèle donne exactement un Block WPF, dans le même ordre :
-// c'est la correspondance bloc↔source dont le RichTextBox se
-// sert pour révéler la source d'un bloc de l'aperçu. Les
+// modèle donne un Block WPF, dans le même ordre — seule
+// exception (lot 274, décision Samuel 2026-12-14) : un
+// tableau de plus de 2 000 cellules est découpé en plusieurs
+// Table consécutives (voir PlanDecoupageTableau), le coût de
+// layout/UIA d'un Table WPF croissant de façon quadratique
+// avec ses cellules (preuve CHUNKS, lot 272 : pompe 1 002 ms
+// découpé contre 9 383 ms en table unique, 5 000 cellules).
+// La correspondance bloc↔source de l'aperçu passe alors par
+// les comptes de blocs rendus par bloc du modèle
+// (RenderInterneAvecCorrespondance). Les
 // valeurs visuelles passent par MarkdownOptions (défauts =
 // anciens visuels). Aucune interprétation HTML : le modèle
 // ne contient que du texte, affiché tel quel dans des Run.
@@ -32,16 +39,24 @@ namespace CustomObjectWPF.Model;
 /// <remarks>
 /// <para>
 /// Correspondance bloc à bloc : chaque <see cref="MarkdownBlock"/>
-/// du modèle produit exactement un <see cref="Block"/> WPF (un
-/// tableau GFM produit un <see cref="Table"/>), dans
-/// le même ordre, sans ajout ni retrait. Un appelant peut donc
-/// relier le i-ème bloc rendu au i-ème bloc du modèle (et, par
+/// du modèle produit un <see cref="Block"/> WPF, dans le même
+/// ordre, sans ajout ni retrait — à une exception près : un
+/// tableau GFM de plus de 2 000 cellules produit plusieurs
+/// <see cref="Table"/> consécutives d'au plus 2 000 cellules
+/// chacune (contenu, alignements et largeurs de colonne
+/// identiques, en-tête non répété : le coût de layout et
+/// d'accessibilité d'un <see cref="Table"/> WPF croît de façon
+/// quadratique avec son nombre de cellules, le découpage garde
+/// un grand tableau utilisable). Un tableau de 2 000 cellules
+/// ou moins produit exactement un <see cref="Table"/>, comme
+/// avant. Hors ce cas, un appelant peut relier le i-ème bloc
+/// rendu au i-ème bloc du modèle (et, par
 /// <see cref="MarkdownBlock.SourceStart"/> et
-/// <see cref="MarkdownBlock.SourceLength"/>, à sa source) — c'est
-/// ce dont le RichTextBox se sert pour éditer un bloc de l'aperçu
-/// en révélant sa source. Un bloc de type inconnu (ou nul dans la
-/// liste) produit un paragraphe vide pour préserver cette
-/// correspondance au lieu de planter.
+/// <see cref="MarkdownBlock.SourceLength"/>, à sa source) ;
+/// après un grand tableau découpé, les indices suivants sont
+/// décalés du nombre de morceaux supplémentaires. Un bloc de
+/// type inconnu (ou nul dans la liste) produit un paragraphe
+/// vide pour préserver la correspondance au lieu de planter.
 /// </para>
 /// <para>
 /// Avec les options par défaut, le rendu reproduit exactement
@@ -67,9 +82,10 @@ public static class MarkdownRenderer
 {
     /// <summary>
     /// Rend le modèle <paramref name="document"/> en un nouveau
-    /// <see cref="FlowDocument"/> : exactement un
-    /// <see cref="Block"/> WPF par <see cref="MarkdownBlock"/>,
-    /// dans le même ordre.
+    /// <see cref="FlowDocument"/> : un <see cref="Block"/> WPF
+    /// par <see cref="MarkdownBlock"/>, dans le même ordre (un
+    /// tableau de plus de 2 000 cellules en produit plusieurs
+    /// consécutifs, voir les remarques de la classe).
     /// </summary>
     /// <param name="document">Le document à rendre. Ne doit pas
     /// être nul.</param>
@@ -84,7 +100,7 @@ public static class MarkdownRenderer
     /// <paramref name="document"/> est nul (erreur de
     /// programmeur).</exception>
     public static FlowDocument Render(MarkdownDocument document, MarkdownOptions? options = null)
-        => RenderCore(document, options, abonnerOuvertureLien: true);
+        => RenderCore(document, options, abonnerOuvertureLien: true, blocsParBlocModele: null);
 
     // Rendu interne pour la surface de RichTextBoxCustom
     // (aperçu Markdown) : mêmes Hyperlink, mais SANS le handler
@@ -98,10 +114,26 @@ public static class MarkdownRenderer
     // consommateur et posé dans un autre contrôle ouvre ses
     // liens comme avant.
     internal static FlowDocument RenderInterne(MarkdownDocument document, MarkdownOptions? options = null)
-        => RenderCore(document, options, abonnerOuvertureLien: false);
+        => RenderCore(document, options, abonnerOuvertureLien: false, blocsParBlocModele: null);
+
+    // Rendu interne + correspondance : blocsParBlocModele[i] =
+    // nombre de Block WPF produits par le i-ème bloc du modèle
+    // (1 partout, sauf grand tableau découpé : un par morceau).
+    // C'est ce qui permet à l'aperçu de relier chaque morceau
+    // rendu à la source entière du tableau (édition par bloc :
+    // cliquer n'importe quel morceau révèle la même source).
+    internal static FlowDocument RenderInterneAvecCorrespondance(
+        MarkdownDocument document, out int[] blocsParBlocModele)
+    {
+        var comptes = new List<int>();
+        FlowDocument doc = RenderCore(document, null,
+            abonnerOuvertureLien: false, blocsParBlocModele: comptes);
+        blocsParBlocModele = comptes.ToArray();
+        return doc;
+    }
 
     private static FlowDocument RenderCore(MarkdownDocument document, MarkdownOptions? options,
-        bool abonnerOuvertureLien)
+        bool abonnerOuvertureLien, List<int>? blocsParBlocModele)
     {
         ArgumentNullException.ThrowIfNull(document);
 
@@ -124,10 +156,15 @@ public static class MarkdownRenderer
         IReadOnlyList<MarkdownBlock>? blocs = document.Blocks;
         if (blocs is null) return doc;
 
+        var rendus = new List<Block>();
         foreach (MarkdownBlock bloc in blocs)
         {
-            doc.Blocks.Add(CreerBloc(bloc, effectives));
+            int avant = rendus.Count;
+            AjouterBloc(bloc, effectives, rendus);
+            blocsParBlocModele?.Add(rendus.Count - avant);
         }
+        foreach (Block rendu in rendus)
+            doc.Blocks.Add(rendu);
         return doc;
     }
 
@@ -140,29 +177,50 @@ public static class MarkdownRenderer
     /// <param name="options">Réglages du parseur et du rendu.
     /// Nul = valeurs par défaut.</param>
     /// <returns>Un nouveau <see cref="FlowDocument"/> prêt à
-    /// afficher, avec exactement un <see cref="Block"/> WPF par
-    /// bloc du modèle parsé, dans le même ordre.</returns>
+    /// afficher, avec un <see cref="Block"/> WPF par bloc du
+    /// modèle parsé, dans le même ordre (grand tableau découpé
+    /// excepté, voir les remarques de la classe).</returns>
     public static FlowDocument Render(string? markdown, MarkdownOptions? options = null)
     {
         return Render(MarkdownParser.Parse(markdown, options), options);
     }
 
-    private static Block CreerBloc(MarkdownBlock? bloc, OptionsEffectives options)
+    private static void AjouterBloc(MarkdownBlock? bloc, OptionsEffectives options,
+        List<Block> sortie)
     {
-        return bloc switch
+        switch (bloc)
         {
-            ParagraphBlock paragraphe => CreerParagraphe(paragraphe, options),
-            HeadingBlock titre => CreerTitre(titre, options),
-            QuoteBlock citation => CreerCitation(citation, options),
-            RuleBlock => CreerRegle(options),
-            CodeBlock code => CreerBlocCode(code, options),
-            ListBlock liste => CreerListe(liste, options),
-            TableBlock tableau => CreerTableau(tableau, options),
-            // Bloc inconnu ou nul : paragraphe vide plutôt qu'un
-            // plantage, pour garder exactement un Block par bloc
-            // du modèle (correspondance bloc↔source).
-            _ => new Paragraph()
-        };
+            case ParagraphBlock paragraphe:
+                sortie.Add(CreerParagraphe(paragraphe, options));
+                break;
+            case HeadingBlock titre:
+                sortie.Add(CreerTitre(titre, options));
+                break;
+            case QuoteBlock citation:
+                sortie.Add(CreerCitation(citation, options));
+                break;
+            case RuleBlock:
+                sortie.Add(CreerRegle(options));
+                break;
+            case CodeBlock code:
+                sortie.Add(CreerBlocCode(code, options));
+                break;
+            case ListBlock liste:
+                sortie.Add(CreerListe(liste, options));
+                break;
+            case TableBlock tableau:
+                // Un seul Table, sauf grand tableau découpé en
+                // morceaux consécutifs (lot 274).
+                foreach (Table morceau in CreerTableaux(tableau, options))
+                    sortie.Add(morceau);
+                break;
+            default:
+                // Bloc inconnu ou nul : paragraphe vide plutôt
+                // qu'un plantage, pour garder un Block par bloc
+                // du modèle (correspondance bloc↔source).
+                sortie.Add(new Paragraph());
+                break;
+        }
     }
 
     private static Paragraph CreerParagraphe(ParagraphBlock bloc, OptionsEffectives options)
@@ -285,52 +343,48 @@ public static class MarkdownRenderer
     // égale (étoile), en-tête gras sur le fond des blocs de
     // code, alignement par colonne porté par le paragraphe de
     // chaque cellule, grille sobre dans le pinceau des règles.
-    // Un seul Block WPF pour le bloc tableau : la
-    // correspondance bloc↔source de l'aperçu tient, et
-    // l'édition par bloc révèle la source Markdown entière du
-    // tableau (dégradation documentée : on édite la source,
-    // jamais une cellule à la fois, aucune corruption).
     // Épaisseurs de cellule partagées (push 234, levier
     // build STY-15) : mêmes valeurs qu'avant, construites
     // une fois au lieu de 20 000 fois par tableau géant.
     private static readonly Thickness PaddingCellule = new(6, 3, 6, 3);
     private static readonly Thickness BordureCellule = new(0, 0, 1, 1);
 
-    private static Table CreerTableau(TableBlock bloc, OptionsEffectives options)
+    // Découpage des grands tableaux (lot 274, décision Samuel
+    // 2026-12-14) : au-delà de 2 000 cellules, le tableau est
+    // rendu en plusieurs Table consécutives d'au plus 2 000
+    // cellules (PlanDecoupageTableau, rangées réparties
+    // également). Le coût de layout/UIA d'un Table croît de
+    // façon quadratique avec ses cellules (preuve CHUNKS lot
+    // 272 : pompe 1 002 ms en 10 morceaux contre 9 383 ms en
+    // table unique, 5 000 cellules) : le géant de STY-15
+    // (20 000 cellules, jugée ~120-156 s en local) passe en
+    // 10 morceaux, attendu ~17-24 s. Contenu strictement
+    // intact : mêmes rangées, mêmes cellules, mêmes
+    // alignements, mêmes colonnes étoile (largeurs égales
+    // d'un morceau à l'autre, grille continue : bordure haute
+    // seulement sur le premier morceau, marge basse seulement
+    // sur le dernier). En-tête NON répété : le répéter
+    // dupliquerait du contenu (texte lu, recherche,
+    // compteurs, copie) ; le premier morceau porte l'en-tête
+    // gras comme avant. Les morceaux de suite sont marqués
+    // (MarquerSuiteTableau) pour que la relecture
+    // (StyledTextFlowDocument.LireModele) refusionne en un
+    // seul tableau du modèle : l'aller-retour MarkdownText
+    // réémet un seul tableau GFM, jamais un par morceau.
+    // À 2 000 cellules ou moins : exactement un Table,
+    // identique à avant (mêmes locaux, même grille).
+    private static List<Table> CreerTableaux(TableBlock bloc, OptionsEffectives options)
     {
-        var tableau = new Table
-        {
-            CellSpacing = 0,
-            BorderThickness = new Thickness(1, 1, 0, 0),
-            BorderBrush = options.Regle,
-            Margin = new Thickness(0, 0, 0, options.EspacementParagraphe),
-            // Épinglage d'héritage (push 236, levier build
-            // STY-15) : TextAlignment hérite — posé une fois
-            // sur le Table, il donne Left à toutes les
-            // cellules sans local par paragraphe (les
-            // alignements Centre/Droite gardent leur local,
-            // qui gagne sur l'hérité). La lecture
-            // (LireAlignementCellule) lit la valeur
-            // effective : inchangée.
-            TextAlignment = TextAlignment.Left
-        };
         IReadOnlyList<IReadOnlyList<MarkdownInline>>? entete = bloc.Header;
         int colonnes = entete?.Count ?? 0;
-        for (int c = 0; c < colonnes; c++)
-        {
-            tableau.Columns.Add(new TableColumn
-            {
-                Width = new GridLength(1, GridUnitType.Star)
-            });
-        }
         // Alignements résolus une fois par colonne (push
         // 234) : le rendu les re-résolvait par cellule
         // (test de nullité, borne et switch × 20 000) pour
         // un résultat identique par colonne. Push 236
         // (levier build STY-15) : Left n'est plus posé en
         // local par paragraphe — l'épinglage sur le Table
-        // ci-dessus le fournit par héritage, et la lecture
-        // lit la valeur effective.
+        // le fournit par héritage, et la lecture lit la
+        // valeur effective.
         IReadOnlyList<AlignementColonne>? alignements = bloc.Alignments;
         int colonnesRangee = alignements?.Count ?? colonnes;
         var alignementsResolus = new TextAlignment[colonnesRangee];
@@ -345,37 +399,109 @@ public static class MarkdownRenderer
                 _ => TextAlignment.Left
             };
         }
-        // Le groupe est construit détaché et ajouté au
-        // tableau en dernier (push 237, levier build
-        // STY-15) : ajouter chaque rangée à un groupe
-        // déjà parenté au Table paie la notification
-        // Table par rangée (2 000 fois sur un tableau
-        // géant) ; le témoin structure égale du piège
-        // STY-15 v3, qui ajoute le groupe en dernier,
-        // construit la même structure en 767 ms contre
-        // 1 300 ms pour le rendu (journal 271). Structure
-        // produite identique : mêmes locaux, même grille.
-        var groupe = new TableRowGroup();
+        // Rangées à rendre, en-tête d'abord, plafond de
+        // cellules appliqué comme avant (l'en-tête toujours
+        // rendu, les rangées excédentaires omises) : la liste
+        // est bornée par le plafond, le plan de découpage se
+        // calcule dessus avant de construire.
+        var rangees = new List<(IReadOnlyList<IReadOnlyList<MarkdownInline>> Cellules, bool Entete)>();
         int cellulesRendues = 0;
         if (entete != null)
         {
-            groupe.Rows.Add(CreerRangee(entete, alignementsResolus, options, enteteVrai: true));
+            rangees.Add((entete, true));
             cellulesRendues += colonnes;
         }
-        IReadOnlyList<IReadOnlyList<IReadOnlyList<MarkdownInline>>>? rangees = bloc.Rows;
-        if (rangees != null)
+        IReadOnlyList<IReadOnlyList<IReadOnlyList<MarkdownInline>>>? corps = bloc.Rows;
+        if (corps != null)
         {
-            foreach (IReadOnlyList<IReadOnlyList<MarkdownInline>> rangee in rangees)
+            foreach (IReadOnlyList<IReadOnlyList<MarkdownInline>> rangee in corps)
             {
                 if (rangee is null) continue;
                 if (cellulesRendues + colonnes > CellulesMaxRendu) break;
-                groupe.Rows.Add(CreerRangee(rangee, alignementsResolus, options, enteteVrai: false));
+                rangees.Add((rangee, false));
                 cellulesRendues += colonnes;
             }
         }
-        tableau.RowGroups.Add(groupe);
-        return tableau;
+        // Cellules réellement créées par rangée : la largeur
+        // des rangées (alignements), qui vaut le nombre de
+        // colonnes pour tout modèle parsé.
+        List<int> plan = PlanDecoupageTableau.RangeesParMorceau(
+            colonnesRangee, rangees.Count);
+        var morceaux = new List<Table>(plan.Count);
+        int indexRangee = 0;
+        for (int m = 0; m < plan.Count; m++)
+        {
+            bool premier = m == 0;
+            bool dernier = m == plan.Count - 1;
+            var tableau = new Table
+            {
+                CellSpacing = 0,
+                // Grille continue entre morceaux : la bordure
+                // haute n'existe que sur le premier (les
+                // cellules du morceau précédent portent déjà
+                // leur bordure basse), la marge basse que sur
+                // le dernier. Morceau unique : valeurs
+                // d'origine exactes.
+                BorderThickness = new Thickness(1, premier ? 1 : 0, 0, 0),
+                BorderBrush = options.Regle,
+                Margin = new Thickness(0, 0, 0,
+                    dernier ? options.EspacementParagraphe : 0),
+                // Épinglage d'héritage (push 236, levier build
+                // STY-15) : TextAlignment hérite — posé une fois
+                // sur le Table, il donne Left à toutes les
+                // cellules sans local par paragraphe (les
+                // alignements Centre/Droite gardent leur local,
+                // qui gagne sur l'hérité). La lecture
+                // (LireAlignementCellule) lit la valeur
+                // effective : inchangée.
+                TextAlignment = TextAlignment.Left
+            };
+            for (int c = 0; c < colonnes; c++)
+            {
+                tableau.Columns.Add(new TableColumn
+                {
+                    Width = new GridLength(1, GridUnitType.Star)
+                });
+            }
+            // Le groupe est construit détaché et ajouté au
+            // tableau en dernier (push 237, levier build
+            // STY-15) : ajouter chaque rangée à un groupe
+            // déjà parenté au Table paie la notification
+            // Table par rangée ; structure produite
+            // identique : mêmes locaux, même grille.
+            var groupe = new TableRowGroup();
+            for (int r = 0; r < plan[m]; r++)
+            {
+                (IReadOnlyList<IReadOnlyList<MarkdownInline>> cellules, bool estEntete)
+                    = rangees[indexRangee++];
+                groupe.Rows.Add(CreerRangee(cellules, alignementsResolus, options,
+                    enteteVrai: estEntete));
+            }
+            tableau.RowGroups.Add(groupe);
+            if (!premier) MarquerSuiteTableau(tableau);
+            morceaux.Add(tableau);
+        }
+        return morceaux;
     }
+
+    // Marque « suite d'un tableau découpé » : registre faible
+    // (ConditionalWeakTable), aucun état posé sur le document
+    // lui-même — rien à sérialiser en XAML, rien qu'un
+    // consommateur puisse voir ou forger, la marque meurt
+    // avec le Table. Une copie du document (XAML, copier-
+    // coller) perd la marque : les morceaux se relisent alors
+    // comme des tableaux distincts, contenu intact,
+    // dégradation de structure documentée. La relecture
+    // (LireModele) refusionne un morceau marqué dans le
+    // tableau qui le précède immédiatement.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Table, object>
+        SuitesTableau = new();
+
+    internal static void MarquerSuiteTableau(Table tableau)
+        => SuitesTableau.Add(tableau, new object());
+
+    internal static bool EstSuiteTableau(Table tableau)
+        => SuitesTableau.TryGetValue(tableau, out _);
 
     private static TableRow CreerRangee(
         IReadOnlyList<IReadOnlyList<MarkdownInline>> cellules,
@@ -700,5 +826,52 @@ public static class MarkdownRenderer
         // très à l'intérieur des bornes WPF.
         private static double TailleValide(double valeur, double defaut)
             => double.IsFinite(valeur) && valeur > 0 ? Math.Clamp(valeur, 0.1, 100_000) : defaut;
+    }
+}
+
+// Plan de découpage d'un grand tableau en morceaux de
+// rangées (lot 274) : logique pure, sans type WPF, extraite
+// telle quelle vers les tests console (extraire.py,
+// DecoupageTableau.g.cs) où l'équivalence est martelée.
+// Seuil : 2 000 cellules par morceau au plus (décision
+// Samuel 2026-12-14 ; preuve CHUNKS lot 272). Les rangées
+// sont réparties également entre morceaux (le coût
+// quadratique par Table est minimisé à nombre de morceaux
+// égal, et aucun morceau minuscule ne traîne en queue).
+// Une rangée ne se coupe jamais : une rangée plus large que
+// le seuil (modèle construit à la main, le parseur borne à
+// 64 colonnes) forme un morceau à elle seule, au-dessus du
+// seuil faute de mieux. Total de 2 000 cellules ou moins :
+// un seul morceau, rendu inchangé.
+internal static class PlanDecoupageTableau
+{
+    internal const int CellulesMaxParMorceau = 2_000;
+
+    // Nombre de rangées de chaque morceau, dans l'ordre :
+    // la somme vaut rangees, chaque morceau tient dans le
+    // seuil (sauf rangée unique plus large que le seuil),
+    // les morceaux diffèrent d'au plus une rangée.
+    internal static List<int> RangeesParMorceau(int cellulesParRangee, int rangees)
+    {
+        var morceaux = new List<int>();
+        if (rangees <= 0)
+        {
+            morceaux.Add(0);
+            return morceaux;
+        }
+        if (cellulesParRangee <= 0)
+        {
+            morceaux.Add(rangees);
+            return morceaux;
+        }
+        int rangeesMaxParMorceau = Math.Max(1,
+            CellulesMaxParMorceau / cellulesParRangee);
+        int nbMorceaux = (rangees + rangeesMaxParMorceau - 1)
+            / rangeesMaxParMorceau;
+        int baseMorceau = rangees / nbMorceaux;
+        int reste = rangees % nbMorceaux;
+        for (int m = 0; m < nbMorceaux; m++)
+            morceaux.Add(baseMorceau + (m < reste ? 1 : 0));
+        return morceaux;
     }
 }

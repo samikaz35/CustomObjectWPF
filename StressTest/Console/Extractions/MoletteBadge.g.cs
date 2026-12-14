@@ -154,4 +154,6 @@ public static class MoletteBadgeExtrait
             if (selectable(i)) return i;
         return -1;
     }
+    public static bool ItemsExposesUIA(bool exposeWhenClosed, bool isDropDownOpen)
+        => isDropDownOpen || exposeWhenClosed;
 }
