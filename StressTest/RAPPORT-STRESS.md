@@ -1,3 +1,20 @@
+# RAPPORT DE STRESS — CustomObjectWPF
+
+## État v0.1.81 (2026-12-14)
+
+Dénominateur **441 scénarios**, CI 349 : 440/441 (Lent 1 PERF-09 hors
+zones, épisode machine). Section « À regarder » en place (pas-OK du
+dernier run + zones touchées, essentiels d'abord, run complet ensuite).
+Découpage des grands tableaux Markdown > 2 000 cellules et exposition
+ComboBox opt-in `ExposeItemsToAutomationWhenClosed` (défaut inchangé,
+UIA-21) livrés v0.1.76–0.1.77 ; gains locaux à prouver au prochain
+« À regarder » de Samuel. MAX-04 et VAL-57 : aucun levier à contrat
+inchangé prouvé, plafonds inchangés, décision connus locaux en attente
+du mot de Samuel. Registre des Lents : `LENTS-JUSTIFIES.md`.
+Nettoyage 2026-12-14 : journaux CI temporaires `StressTest/journaux/`
+retirés du repo (258 fichiers, ~165 Mo) ; les verdicts vivent dans le
+registre et l'historique des lots.
+
 # RAPPORT DE STRESS — CustomObjectWPF v56
 
 ## État v57 (2026-12-01)

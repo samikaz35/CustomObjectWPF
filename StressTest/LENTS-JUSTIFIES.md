@@ -711,3 +711,11 @@ combo seulement (à 100 000 fermés, la relecture client se
 paie une fois, documenté). Zones : + id:UIA-21 (6
 déclarations, compteur console zones 5 -> 6), id:SEC-39 gardé.
 PushVise/version = coordinateur du lot 274.
+
+## Lots 274–279 + nettoyage (2026-12-14)
+
+Découpage tableaux > 2 000 cellules (STY-15 local attendu ~17–24 s
+contre 119 828 ms) et `ExposeItemsToAutomationWhenClosed` défaut vrai
+(SEC-39 ~44 s → ~0,5 s à faux, UIA-21) ; CI 345 441/441, CI 349
+440/441 (PERF-09). MAX-04/VAL-57 inchangés, décision en attente.
+Journaux CI temporaires retirés du repo au nettoyage du 2026-12-14.

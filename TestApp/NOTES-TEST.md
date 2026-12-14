@@ -1,3 +1,14 @@
+## État v0.1.81 (2026-12-14)
+
+MesFilms reste sur le **package v58** jusqu'à la séquence de sortie :
+validation visuelle vitrine → animations 0.2.0 → stabilisation →
+pré-NuGet → MesFilms branché via package et mis à jour avec toutes les
+nouveautés (StyledText, ValidationState, MessageBoxCustom, LinkClicked,
+Apply/Toggle, drag-drop FilePicker, SearchDelay, pas TimePicker,
+EmptyContent, ThemeChanging, découpage tableaux, exposition opt-in) →
+1.0.0. Aucune nouvelle API câblée avant le package final (décision
+Samuel). À brancher alors : MaxPasteTextChars sur la critique.
+
 # NOTES-TEST — MesFilms, zone de test CustomObjectWPF
 
 Application de test demandée par Samuel (2026-12-01) : une bibliothèque de
