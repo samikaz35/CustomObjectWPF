@@ -878,6 +878,10 @@ public class SegmentedControlCustom : Control
         // compromis que RadioButtonCustom.
         SetValue(BackgroundProperty, Media.Brushes.White);
         SetValue(ForegroundProperty, Media.Brushes.Black);
+        // Lot 278 : couleurs reliées au thème par défaut, retombées
+        // historiques sans thème ; valeur utilisateur toujours gagnante.
+        _ = new ThemeBrushFallback(this, SelectedBackgroundProperty, ThemeManager.AccentKey, PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FF00D1FF")));
+        _ = new ThemeBrushFallback(this, SelectedForegroundProperty, ThemeManager.AccentForegroundKey, Media.Brushes.Black);
         // Bordure grise par défaut + épaisseur 1 (RA5.7) : sans ça, le
         // groupe serait invisible (BorderBrush = null et
         // BorderThickness = 0 par défaut sur Control). Posés avec

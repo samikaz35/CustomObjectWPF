@@ -26,7 +26,7 @@ internal static class ZonesTouchees
     /// resserrées aux preuves des nouveautés montrées
     /// (STY-15 grand tableau, UIA-21 exposition).
     /// </summary>
-    internal const int PushVise = 277;
+    internal const int PushVise = 278;
 
     /// <summary>
     /// Zones du lot 273 : id: seulement, resserrées aux
@@ -47,7 +47,14 @@ internal static class ZonesTouchees
     internal static readonly IReadOnlyList<string> Declarations = new[]
     {
         "controle:ComboBoxCustom",
+        "controle:ListBoxCustom",
+        "controle:AutoCompleteBoxCustom",
         "controle:SearchBoxCustom",
+        "controle:TabControlCustom",
+        "controle:SegmentedControlCustom",
+        "controle:DatePickerCustom",
+        "controle:TimePickerCustom",
+        "controle:ColorPickerCustom",
     };
 
     /// <summary>

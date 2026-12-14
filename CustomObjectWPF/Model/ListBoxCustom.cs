@@ -1076,6 +1076,11 @@ public class ListBoxCustom : Controls.ListBox
         // illisibles sur fond blanc (texte clair sur fond clair).
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
         SetValue(ForegroundProperty, Media.Brushes.Black);
+        // Lot 278 : couleurs reliées au thème par défaut, retombées
+        // historiques sans thème ; valeur utilisateur toujours gagnante.
+        _ = new ThemeBrushFallback(this, SelectedItemBackgroundProperty, ThemeManager.AccentKey, PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FF00D1FF")));
+        _ = new ThemeBrushFallback(this, SelectedItemForegroundProperty, ThemeManager.AccentForegroundKey, Media.Brushes.Black);
+        _ = new ThemeBrushFallback(this, SelectedItemBorderBrushProperty, ThemeManager.AccentKey, PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FF00D1FF")));
         // Bordure par défaut : gris #FFABADB3, épaisseur 1 (RA5.7) —
         // les mêmes valeurs que le thème WPF du ListBox fournissait
         // déjà : aucun changement visuel, mais le défaut est
@@ -2712,17 +2717,12 @@ public class ListBoxCustom : Controls.ListBox
         };
         MultiBinding hoverBinding = new() { Converter = new FirstNonNullBrushConverter() };
         hoverBinding.Bindings.Add(AncestorBinding(nameof(ItemHoverBackground)));
-        hoverBinding.Bindings.Add(new WPF.Data.Binding { Source = ItemHoverFallback });
+        hoverBinding.Bindings.Add(AncestorBinding(nameof(BorderBrush)));
         hoverTrigger.Setters.Add(new Setter
         {
             Property = Controls.Border.BackgroundProperty,
             TargetName = "itemBorder",
             Value = hoverBinding
-        });
-        hoverTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Control.ForegroundProperty,
-            Value = Media.Brushes.Black
         });
         itemTemplate.Triggers.Add(hoverTrigger);
 

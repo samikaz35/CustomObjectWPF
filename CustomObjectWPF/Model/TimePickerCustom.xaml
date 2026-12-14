@@ -219,7 +219,7 @@
                         <Popup x:Name="PART_TimePopup" Placement="Bottom" VerticalOffset="2"
                                StaysOpen="True" AllowsTransparency="True"
                                IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
-                            <Border BorderBrush="#FFABADB3" BorderThickness="1"
+                            <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
                                     CornerRadius="{TemplateBinding CornerRadius}">
                                 <Border.Background>
                                     <MultiBinding Converter="{StaticResource FirstNonNullBrush}">

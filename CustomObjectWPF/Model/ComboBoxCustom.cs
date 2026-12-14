@@ -284,7 +284,7 @@ public class ComboBoxCustom : Control
 
     /// <summary>
     /// Couleur de fond de l'élément choisi dans la liste déroulante.
-    /// Défaut : cyan (comme ListBoxCustom), lisible sur fond blanc.
+    /// Défaut : ThemeAccent du thème actif (cyan #FF00D1FF sans thème, comme ListBoxCustom).
     /// </summary>
     public static readonly DependencyProperty SelectedItemBackgroundProperty =
         DependencyProperty.Register(
@@ -296,7 +296,7 @@ public class ComboBoxCustom : Control
 
     /// <summary>
     /// Couleur du texte de l'élément choisi dans la liste déroulante.
-    /// Défaut : noir (lisible sur le fond cyan).
+    /// Défaut : ThemeAccentForeground du thème actif (noir sans thème).
     /// </summary>
     public static readonly DependencyProperty SelectedItemForegroundProperty =
         DependencyProperty.Register(
@@ -307,7 +307,7 @@ public class ComboBoxCustom : Control
 
     /// <summary>
     /// Couleur de la bordure de l'élément choisi dans la liste déroulante.
-    /// Défaut : cyan (comme ListBoxCustom).
+    /// Défaut : ThemeAccent du thème actif (cyan sans thème, comme ListBoxCustom).
     /// </summary>
     public static readonly DependencyProperty SelectedItemBorderBrushProperty =
         DependencyProperty.Register(
@@ -1741,6 +1741,14 @@ public class ComboBoxCustom : Control
     // et la fermeture au déchargement — avant, ce mécanisme
     // était recopié dans chaque contrôle à popup.
     private readonly PopupFollowHelper _suiviPopup;
+    // Lot 278 : couleurs de sélection/placeholder reliées au thème
+    // par défaut (ThemeAccent/ThemeAccentForeground/
+    // ThemeForegroundSecondary), retombées historiques sans thème ;
+    // une valeur posée par l'utilisateur gagne toujours.
+    private readonly ThemeBrushFallback _themeSelectedBg;
+    private readonly ThemeBrushFallback _themeSelectedFg;
+    private readonly ThemeBrushFallback _themeSelectedBorder;
+    private readonly ThemeBrushFallback _themePlaceholder;
     private bool _rendreFocusALaFermeture;
     // Suppression de la réouverture par GotFocus pendant une
     // restauration de focus de fermeture : EditBox_GotFocus
@@ -1778,6 +1786,17 @@ public class ComboBoxCustom : Control
 
         // Retrait du parent popup ouvert : on ferme proprement au
         // déchargement (PopupFollowHelper, Common.cs).
+        _themeSelectedBg = new ThemeBrushFallback(this, SelectedItemBackgroundProperty,
+            ThemeManager.AccentKey,
+            PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FF00D1FF")));
+        _themeSelectedFg = new ThemeBrushFallback(this, SelectedItemForegroundProperty,
+            ThemeManager.AccentForegroundKey, Media.Brushes.Black);
+        _themeSelectedBorder = new ThemeBrushFallback(this, SelectedItemBorderBrushProperty,
+            ThemeManager.AccentKey,
+            PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FF00D1FF")));
+        _themePlaceholder = new ThemeBrushFallback(this, PlaceholderColorProperty,
+            ThemeManager.ForegroundSecondaryKey,
+            PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FF808080")));
         _suiviPopup = new PopupFollowHelper(this, () => _popup,
             () => { if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false); });
         _suiviPopup.Attacher();
@@ -7808,17 +7827,16 @@ public class ComboBoxCustom : Control
             Property = UIElement.IsMouseOverProperty,
             Value = true
         };
+        // Lot 278 : survol relié au thème — fond = BorderBrush du
+        // contrôle (ThemeBorder quand l'utilisateur le relie, gris
+        // #FFABADB3 par défaut), texte hérité du champ (lisible sur
+        // ce fond dans les deux cas). Avant : bleu très clair +
+        // texte noir codés en dur, étrangers au thème.
         hoverTrigger.Setters.Add(new Setter
         {
             Property = Controls.Border.BackgroundProperty,
             TargetName = "itemBorder",
-            Value = PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FFE5F1FB"))
-        });
-        hoverTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Control.ForegroundProperty,
-            Value = Media.Brushes.Black
+            Value = new WPF.Data.Binding(nameof(BorderBrush)) { Source = this }
         });
         itemTemplate.Triggers.Add(hoverTrigger);
 

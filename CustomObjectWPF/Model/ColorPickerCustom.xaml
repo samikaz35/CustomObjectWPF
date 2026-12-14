@@ -357,7 +357,7 @@
                                          le texte. -->
                                     <Button x:Name="PART_ClearColorButton" HorizontalAlignment="Left"
                                             Margin="0,0,0,8" Padding="8,4,10,4"
-                                            Background="White" BorderBrush="#FFABADB3"
+                                            Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                                             Visibility="Collapsed"
                                             Foreground="{TemplateBinding Foreground}"
                                             FontSize="{TemplateBinding FontSize}">
@@ -446,7 +446,7 @@
                                                    FontSize="{TemplateBinding FontSize}"/>
                                         <!-- 9 = « #AARRGGBB » au complet. -->
                                         <TextBox x:Name="PART_HexBox" Background="Transparent"
-                                                 BorderBrush="#FFABADB3" BorderThickness="1"
+                                                 BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
                                                  Padding="4,2,4,2" MaxLength="9" FontFamily="Consolas"
                                                  Foreground="{TemplateBinding Foreground}"
                                                  FontSize="{TemplateBinding FontSize}"/>

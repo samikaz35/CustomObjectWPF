@@ -1852,6 +1852,15 @@ public class SearchBoxCustom : Controls.TextBox
         // pour le corriger. Un attribut en XAML reprend le dessus
         // (posé après le constructeur) ; un Setter de Style, non.
         SetValue(ForegroundProperty, Media.Brushes.Black);
+        // Lot 278 : couleurs reliées au thème par défaut, retombées
+        // historiques sans thème ; valeur utilisateur toujours gagnante.
+        _ = new ThemeBrushFallback(this, WatermarkColorProperty, ThemeManager.ForegroundSecondaryKey, PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FF808080")));
+        _ = new ThemeBrushFallback(this, SuggestionBackgroundProperty, ThemeManager.SurfaceKey, Media.Brushes.White);
+        _ = new ThemeBrushFallback(this, SuggestionForegroundProperty, ThemeManager.ForegroundKey, Media.Brushes.Black);
+        _ = new ThemeBrushFallback(this, SelectedSuggestionBackgroundProperty, ThemeManager.AccentKey, PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FF00D1FF")));
+        _ = new ThemeBrushFallback(this, SelectedSuggestionForegroundProperty, ThemeManager.AccentForegroundKey, Media.Brushes.Black);
+        _ = new ThemeBrushFallback(this, SuggestionHoverBackgroundProperty, ThemeManager.BorderKey, PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFE5F1FB")));
+        _ = new ThemeBrushFallback(this, SuggestionHoverForegroundProperty, ThemeManager.ForegroundKey, Media.Brushes.Black);
 
         // Retrait du parent liste ouverte : on ferme proprement au
         // déchargement (PopupFollowHelper, Common.cs).

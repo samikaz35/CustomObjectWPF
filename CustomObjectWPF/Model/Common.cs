@@ -3625,6 +3625,94 @@ internal sealed class ThemeForegroundFallback
     }
 }
 /// <summary>
+/// Pinceau par défaut relié au thème, avec retombée lisible sans
+/// thème (lot 278, sélecteur de thème vitrine : la bulle de
+/// sélection restait cyan codé en dur, pas reliée au thème).
+/// Même patron que ThemeForegroundFallback : clé Theme* présente
+/// = SetResourceReference (suit les changements de thème en
+/// direct) ; clé absente = pinceau de retombée historique posé en
+/// valeur locale. Si l'utilisateur pose sa propre valeur (XAML,
+/// code, Binding), le helper se retire pour de bon : sa valeur
+/// gagne toujours. Un Setter de Style ne peut pas écraser la
+/// référence locale (même compromis que ThemeForegroundFallback).
+/// </summary>
+internal sealed class ThemeBrushFallback
+{
+    private readonly FrameworkElement _element;
+    private readonly DependencyProperty _property;
+    private readonly string _key;
+    private readonly Brush _fallback;
+    private bool _managed = true;
+    private bool _fallbackActive;
+    private bool _subscribed;
+
+    public ThemeBrushFallback(FrameworkElement element, DependencyProperty property, string key, Brush fallback)
+    {
+        _element = element;
+        _property = property;
+        _key = key;
+        _fallback = fallback;
+        _element.SetResourceReference(_property, _key);
+        _element.Loaded += OnLoaded;
+        _element.Unloaded += OnUnloaded;
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (!_subscribed)
+        {
+            ThemeManager.ThemeChanged += OnThemeChanged;
+            _subscribed = true;
+        }
+        Refresh();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (_subscribed)
+        {
+            ThemeManager.ThemeChanged -= OnThemeChanged;
+            _subscribed = false;
+        }
+    }
+
+    private void OnThemeChanged(object? sender, ThemeChangedEventArgs e) => Refresh();
+
+    public void Refresh()
+    {
+        try { RefreshInterne(); }
+        catch (Exception) { /* repli de couleur : jamais planter l'hôte */ }
+    }
+
+    private void RefreshInterne()
+    {
+        if (!_managed) return;
+        ValueSource source = DependencyPropertyHelper.GetValueSource(_element, _property);
+        bool userBinding = BindingOperations.GetBindingExpressionBase(_element, _property) != null;
+        if ((source.BaseValueSource == BaseValueSource.Local && !source.IsExpression && !_fallbackActive) || userBinding)
+        {
+            _managed = false;
+            return;
+        }
+        bool cleThemePresente;
+        try { cleThemePresente = _element.TryFindResource(_key) is Brush; }
+        catch { cleThemePresente = false; }
+        if (cleThemePresente)
+        {
+            if (_fallbackActive)
+            {
+                _element.SetResourceReference(_property, _key);
+                _fallbackActive = false;
+            }
+        }
+        else if (!_fallbackActive)
+        {
+            _element.SetValue(_property, _fallback);
+            _fallbackActive = true;
+        }
+    }
+}
+/// <summary>
 /// Pose silencieuse de valeurs : charge des valeurs
 /// dans des contrôles sans lever les événements CLR que la
 /// librairie lève depuis ses callbacks de DependencyProperty.

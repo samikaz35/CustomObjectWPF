@@ -110,7 +110,7 @@
                             <ControlTemplate.Triggers>
                                 <!-- Survol : léger voile noir (visible sur fond clair : le champ est blanc par défaut). -->
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="PART_FieldButtonBorder" Property="Background" Value="#1F000000"/>
+                                    <Setter TargetName="PART_FieldButtonBorder" Property="Background" Value="#1F808080"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -217,7 +217,7 @@
                                StaysOpen="True" AllowsTransparency="True"
                                Width="{Binding ActualWidth, ElementName=PART_FieldGrid}"
                                IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
-                            <Border Background="White" BorderBrush="#FFABADB3" BorderThickness="1"
+                            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
                                     CornerRadius="{TemplateBinding CornerRadius}">
                                 <!-- ItemsSource, Template et ItemContainerStyle :
                                      posés en code (vue dédiée + sous-templates,

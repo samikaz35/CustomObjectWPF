@@ -1238,6 +1238,13 @@ public class TabControlCustom : Controls.TabControl
         // sombre des onglets non sélectionnés).
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
         SetValue(ForegroundProperty, Media.Brushes.Black);
+        // Lot 278 : couleurs reliées au thème par défaut, retombées
+        // historiques sans thème ; valeur utilisateur toujours gagnante.
+        _ = new ThemeBrushFallback(this, SelectedTabBackgroundProperty, ThemeManager.AccentKey, PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FF00D1FF")));
+        _ = new ThemeBrushFallback(this, SelectedTabForegroundProperty, ThemeManager.AccentForegroundKey, Media.Brushes.Black);
+        _ = new ThemeBrushFallback(this, UnselectedTabBackgroundProperty, ThemeManager.SurfaceKey, PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FF2D2D2D")));
+        _ = new ThemeBrushFallback(this, UnselectedTabForegroundProperty, ThemeManager.ForegroundKey, Media.Brushes.White);
+        _ = new ThemeBrushFallback(this, TabBorderBrushProperty, ThemeManager.BorderKey, PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FF404040")));
         // Bordure de la zone de contenu : le TabControl WPF standard
         // encadre son contenu avec BorderBrush / BorderThickness du
         // contrôle. Posées en SetCurrentValue (RA5.3) : un Style ou
