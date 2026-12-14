@@ -1551,8 +1551,6 @@ public sealed class ContexteScenario
                     champArrangeCache = typeLM.GetField("_arrangeQueue", flagsInit);
                 }
                 object? lm = lmCache;
-                var flags = System.Reflection.BindingFlags.NonPublic
-                    | System.Reflection.BindingFlags.Instance;
                 object? fileMesure = champMesureCache?.GetValue(lm);
                 entreesBrutesMesureMax = Math.Max(entreesBrutesMesureMax, CompterEntreesBrutes(fileMesure));
                 foreach (FrameworkElement fe in ResidentsFile(fileMesure))

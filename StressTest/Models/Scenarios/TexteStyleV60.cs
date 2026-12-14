@@ -3348,20 +3348,20 @@ public sealed class StyTableaux : ScenarioBase
         }
         rtb.MarkdownText = SourceTableau(665, "---|---|---");
         await ctx.PomperAsync();
-        List<Table> sousSeuil = rtb.Document.Blocks.OfType<Table>().ToList();
+        List<Table> sousSeuil = rtb.Document?.Blocks.OfType<Table>().ToList() ?? new List<Table>();
         Exiger(sousSeuil.Count == 1 && StyAide.NombreCellules(sousSeuil[0]) == 1998,
             $"sous le seuil : {sousSeuil.Count} Table / " +
             $"{(sousSeuil.Count == 0 ? -1 : StyAide.NombreCellules(sousSeuil[0]))} cellules, attendu 1 / 1998 (inchangé)");
         rtb.MarkdownText = SourceTableau(666, "---|---|---");
         await ctx.PomperAsync();
-        List<Table> surSeuil = rtb.Document.Blocks.OfType<Table>().ToList();
+        List<Table> surSeuil = rtb.Document?.Blocks.OfType<Table>().ToList() ?? new List<Table>();
         Exiger(surSeuil.Count == 2
                && surSeuil.Sum(StyAide.NombreCellules) == 2001
                && surSeuil.All(m => StyAide.NombreCellules(m) <= 2_000),
             $"sur le seuil : {surSeuil.Count} Table / {surSeuil.Sum(StyAide.NombreCellules)} cellules, attendu 2 / 2001, morceaux <= 2000");
         string canoniqueGrand = await StyAide.AllerRetourMarkdownAsync(ctx, rtb,
             SourceTableau(1000, "---|:---:|---:"), fautes, "grand tableau découpé");
-        List<Table> morceauxGrand = rtb.Document.Blocks.OfType<Table>().ToList();
+        List<Table> morceauxGrand = rtb.Document?.Blocks.OfType<Table>().ToList() ?? new List<Table>();
         Exiger(morceauxGrand.Count == 2
                && morceauxGrand.Sum(StyAide.NombreCellules) == 3003,
             $"grand tableau : {morceauxGrand.Count} morceaux / {morceauxGrand.Sum(StyAide.NombreCellules)} cellules, attendu 2 / 3003");

@@ -8,7 +8,7 @@
         xmlns:media="clr-namespace:System.Windows.Media.Imaging;assembly=PresentationCore"
         xmlns:local="clr-namespace:Vitrine"
         mc:Ignorable="d"
-        Title="Vitrine CustomObjectWPF — v0.1.78" Language="fr-FR" Width="1020" Height="860"
+        Title="Vitrine CustomObjectWPF — v0.1.79" Language="fr-FR" Width="1020" Height="860"
         Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}">
     <Window.Resources>
         <!-- ===== Couleurs de la coquille (thème sombre / clair, v37) ===== -->
@@ -1144,7 +1144,11 @@
                         <StackPanel>
                             <TextBlock Text="EmptyContent" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le contenu affiché au centre quand la liste est vide : ici, un simple texte — même résultat visuel qu'EmptyText. Défaut : null (rien). Quand EmptyContent est posé, il gagne sur EmptyText. Dès qu'un élément arrive, le contenu disparaît (détaché de l'arbre, comme EmptyText)." Style="{StaticResource Description}" />
-                            <ListBoxCustom EmptyContent="Aucun film dans ta collection" Width="320" Height="100" />
+                            <ListBoxCustom Width="320" Height="100">
+                                <ListBoxCustom.EmptyContent>
+                                    <TextBlock Text="Aucun film dans ta collection" />
+                                </ListBoxCustom.EmptyContent>
+                            </ListBoxCustom>
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">

@@ -85,6 +85,18 @@ public class SearchBoxCustom : Controls.TextBox
         // Background/BorderBrush/Foreground/OpacityMask/Effect/
         // RenderTransform/Clip coercés comme les DP librairie.
         FreezableHelper.AppliquerCoercitionHeritees(typeof(SearchBoxCustom));
+        // Lot 277 : fond blanc / bordure grise par défaut en
+        // métadonnées, pas en valeur locale du constructeur :
+        // une valeur locale (SetCurrentValue) battait le
+        // DynamicResource posé en XAML par l'utilisateur
+        // (sélecteur de thème vitrine blanc sur blanc).
+        // En métadonnées, XAML/Style gagnent toujours ;
+        // sans pose, le défaut blanc/noir reste.
+        BackgroundProperty.OverrideMetadata(typeof(SearchBoxCustom),
+            new FrameworkPropertyMetadata(Media.Brushes.White));
+        BorderBrushProperty.OverrideMetadata(typeof(SearchBoxCustom),
+            new FrameworkPropertyMetadata(PinceauHelper.Gele(
+                (Color)ColorConverter.ConvertFromString("#FFABADB3"))));
     }
 
     #region Dependency Properties
@@ -1825,9 +1837,7 @@ public class SearchBoxCustom : Controls.TextBox
         // Background/BorderBrush par défaut quand on remplace son
         // template. Posés avec SetCurrentValue : un Style ou une
         // valeur en XAML reprend le dessus normalement.
-        SetCurrentValue(BackgroundProperty, Media.Brushes.White);
-        SetCurrentValue(BorderBrushProperty, PinceauHelper.Gele(
-            (Color)ColorConverter.ConvertFromString("#FFABADB3")));
+        // Background/BorderBrush : défauts en métadonnées (lot 277), pas en valeur locale.
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         SetCurrentValue(MinWidthProperty, 200.0);
         SetCurrentValue(MinHeightProperty, 32.0);

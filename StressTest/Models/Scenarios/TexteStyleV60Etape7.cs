@@ -1054,7 +1054,7 @@ public sealed class StyMatriceTableaux : ScenarioBase
         chrono.Stop();
         // Lot 274 : 2010 cellules > seuil 2000, le géant est
         // découpé en morceaux ; contenu total inchangé.
-        var morceauxGeant = rtb.Document.Blocks.OfType<Table>().ToList();
+        var morceauxGeant = rtb.Document?.Blocks.OfType<Table>().ToList() ?? new List<Table>();
         int cellulesGeant = morceauxGeant.Sum(StyAide.NombreCellules);
         Exiger(cellulesGeant == 2010 && morceauxGeant.Count == 2
             && morceauxGeant.All(m => StyAide.NombreCellules(m) <= 2000),
