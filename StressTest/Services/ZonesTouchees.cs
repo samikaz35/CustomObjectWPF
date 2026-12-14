@@ -26,7 +26,7 @@ internal static class ZonesTouchees
     /// resserrées aux preuves des nouveautés montrées
     /// (STY-15 grand tableau, UIA-21 exposition).
     /// </summary>
-    internal const int PushVise = 278;
+    internal const int PushVise = 279;
 
     /// <summary>
     /// Zones du lot 273 : id: seulement, resserrées aux
