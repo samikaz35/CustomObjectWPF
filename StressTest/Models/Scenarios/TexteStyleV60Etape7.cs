@@ -1052,9 +1052,13 @@ public sealed class StyMatriceTableaux : ScenarioBase
         var chrono = Stopwatch.StartNew();
         StyEtape7Aide.AllerRetourMarkdown(rtb, geant.ToString(), fautes, "géant 200x10");
         chrono.Stop();
-        Table? tableGeante = StyAide.PremierTableau(rtb.Document);
-        Exiger(tableGeante != null && StyAide.NombreCellules(tableGeante) == 2010,
-            $"géant : {(tableGeante == null ? 0 : StyAide.NombreCellules(tableGeante))} cellules, attendu 2010");
+        // Lot 274 : 2010 cellules > seuil 2000, le géant est
+        // découpé en morceaux ; contenu total inchangé.
+        var morceauxGeant = rtb.Document.Blocks.OfType<Table>().ToList();
+        int cellulesGeant = morceauxGeant.Sum(StyAide.NombreCellules);
+        Exiger(cellulesGeant == 2010 && morceauxGeant.Count == 2
+            && morceauxGeant.All(m => StyAide.NombreCellules(m) <= 2000),
+            $"géant : {cellulesGeant} cellules en {morceauxGeant.Count} morceau(x), attendu 2010 en 2");
         ctx.Journal($"STY-23 géant 200x10 : {chrono.ElapsedMilliseconds} ms");
         Exiger(chrono.ElapsedMilliseconds <= 5000,
             $"géant : {chrono.ElapsedMilliseconds} ms > 5000");

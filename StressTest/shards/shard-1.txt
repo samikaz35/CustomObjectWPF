@@ -1,10 +1,11 @@
-# Shard 1/4 — 110 scénarios (dénominateur 440, push 257)
+# Shard 1/4 — 111 scénarios (dénominateur 441, push 275)
 # Un ID par ligne ; l'ordre d'exécution suit le registre.
 UIA-02
 UIA-06
 UIA-10
 UIA-13
 UIA-20
+UIA-21
 IMP-01
 CLV-03
 VIE-05

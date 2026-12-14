@@ -25,7 +25,7 @@ internal static class ZonesTouchees
     /// exposition ComboBox opt-in (décision Samuel
     /// 2026-12-14 13:14).
     /// </summary>
-    internal const int PushVise = 274;
+    internal const int PushVise = 275;
 
     /// <summary>
     /// Zones du lot 273 : id: seulement, resserrées aux

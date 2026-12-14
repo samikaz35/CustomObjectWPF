@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.1.76
+// VERSION : 0.1.77
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -962,6 +962,10 @@
 //        documentation seulement, aucun fichier librairie
 //        hors Version.cs, aucune assertion/plafond/API
 //        touché, exposition inchangée.
+//   v0.1.77 — Lot 275 (push 275) : STY-23 aligné
+//        découpage (2010 cellules en 2 morceaux,
+//        total inchangé, CI 344) + UIA-21 inscrit
+//        aux shards (dénominateur 441).
 //   v0.1.76 — Lot 274 (push 274) : décision Samuel
 //        2026-12-14 13:14, corriger anomalie et
 //        Lent anormaux. Découpage des grands
@@ -1138,6 +1142,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.1.76";
+    public const string Version = "0.1.77";
 }
 
