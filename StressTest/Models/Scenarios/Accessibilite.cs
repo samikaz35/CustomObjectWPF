@@ -1507,6 +1507,140 @@ public sealed class UiaContratsValeurRange : ScenarioBase
         ctx.Verifier(peerMdp.IsKeyboardFocusable(), "PasswordBox : IsKeyboardFocusable faux (composite)");
         ctx.Journal($"PIEGE-UIA14-SEGMENTS password={chronoSegment14.ElapsedMilliseconds} ms");
         MarquerSegment14("comboDatePassword");
+
+        // Discriminant PIEGE-QUANTUM-UIA (lot 266,
+        // journal-seul, après toutes les phases jugées,
+        // temps exclu, aucune assertion) : les quanta
+        // Add/Remove client ~4 000 ms (UIA-13 add 4 002
+        // + remove 3 995, jugée 11 146/3 700 ; UIA-14
+        // add Num 4 001 + remove Tags 3 994, jugée
+        // 9 236/4 000 ; parité native handler 3 985)
+        // sont payés par le client harnais sur le thread
+        // UI, qui est aussi le thread fournisseur dans
+        // ce processus. Hypothèse à discriminer : le
+        // cœur attend la réponse du fournisseur, bloqué
+        // par l'appel synchrone du client sur le même
+        // thread, jusqu'à un quantum ~4 s ; un client
+        // réel (lecteur d'écran) s'abonne depuis un
+        // autre thread/processus pendant que le thread
+        // UI pompe. Bras FOND : Add/Remove
+        // PropertyChanged Value sur le même élément
+        // TagBox depuis un thread de fond, thread UI en
+        // pompe pendant l'appel, mutation + fenêtre
+        // jugée entre les deux, événements comptés.
+        // Bras SYNC témoin ensuite, même élément, même
+        // mutation aller-retour, appels sur le thread
+        // UI comme les phases jugées (contrôle d'ordre :
+        // si FOND rapide puis SYNC lent, l'effet n'est
+        // pas un réchauffement d'avis). Lectures
+        // pré-enregistrées : addFond+removeFond
+        // <= 500 ms avec evenementsFond >= 1 et
+        // addSync ou removeSync >= 3 000 ms => blocage
+        // thread UI confirmé, levier sincère candidat
+        // au lot suivant (abonnement client depuis un
+        // thread de fond, await avant la mutation,
+        // temps jugé incluant l'attente réelle, aucune
+        // exclusion, assertions inchangées ; gain
+        // attendu ~7 997 ms UIA-13 -> jugée ~3 149 et
+        // ~7 995 ms UIA-14 -> jugée ~1 241, sous les
+        // plafonds) ; fond et sync tous deux ~4 000 ms
+        // => quantum cœur indépendant du thread, aucun
+        // levier sincère connu (pré-abonnement hors
+        // jugée = exclusion déguisée, non appliqué),
+        // décision Samuel chiffrée ; fond rapide mais
+        // sync rapide aussi => quantum absent ce run
+        // (avis chaud / environnement), indécis,
+        // rejouer ; un seul des deux appels fond rapide
+        // => levier partiel insuffisant seul (UIA-13
+        // jugée ~7 150, UIA-14 ~5 240, toujours Lent).
+        // État TagBox restauré, handlers toujours
+        // retirés, exception = ligne nommée, verdict
+        // inchangé.
+        var chronoQuantum14 = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            ctx.Journal("PIEGE-QUANTUM-UIA lectures pré-enregistrées (lot 266) : fond (Add/Remove thread de fond, UI en pompe) <= 500 ms au total, événements >= 1, et sync témoin >= 3 000 ms sur au moins un appel => blocage thread UI/fournisseur même processus confirmé, abonnement client thread de fond = levier sincère candidat (await avant mutation, aucune exclusion) ; fond et sync ~4 000 ms => quantum cœur indépendant du thread, aucun levier sincère, décision Samuel ; fond et sync rapides => quantum absent ce run, indécis ; un seul appel fond rapide => levier partiel insuffisant seul ; journal-seul, temps exclu, aucune assertion, verdict UIA-14 inchangé");
+            int evQuantumFond = 0, evQuantumSync = 0;
+            AutomationPropertyChangedEventHandler gestionnaireQuantumFond = (_, e) =>
+            {
+                if (e.Property == ValuePattern.ValueProperty)
+                    System.Threading.Interlocked.Increment(ref evQuantumFond);
+            };
+            AutomationPropertyChangedEventHandler gestionnaireQuantumSync = (_, e) =>
+            {
+                if (e.Property == ValuePattern.ValueProperty)
+                    System.Threading.Interlocked.Increment(ref evQuantumSync);
+            };
+            async System.Threading.Tasks.Task<long> MesurerFondQuantumAsync(System.Action action)
+            {
+                var tache = System.Threading.Tasks.Task.Run(action);
+                long debut = Environment.TickCount64;
+                while (!tache.IsCompleted
+                    && Environment.TickCount64 - debut < 10000
+                    && !ctx.Annulation.IsCancellationRequested)
+                {
+                    await ctx.PomperAsync();
+                    await System.Threading.Tasks.Task.Delay(25);
+                }
+                await tache;
+                return Environment.TickCount64 - debut;
+            }
+            long addFond = -1, removeFond = -1, addSync = -1, removeSync = -1;
+            try
+            {
+                addFond = await MesurerFondQuantumAsync(() =>
+                    Automation.AddAutomationPropertyChangedEventHandler(elementTags!,
+                        TreeScope.Element, gestionnaireQuantumFond, ValuePattern.ValueProperty));
+                valeurTags.SetValue("alpha, beta");
+                await ctx.PomperAsync();
+                await System.Threading.Tasks.Task.Delay(250);
+                await ctx.PomperAsync();
+                long debutSondageFond = Environment.TickCount64;
+                while (System.Threading.Volatile.Read(ref evQuantumFond) < 1
+                    && Environment.TickCount64 - debutSondageFond < 5000
+                    && !ctx.Annulation.IsCancellationRequested)
+                    await System.Threading.Tasks.Task.Delay(50);
+            }
+            finally
+            {
+                removeFond = await MesurerFondQuantumAsync(() =>
+                    Automation.RemoveAutomationPropertyChangedEventHandler(elementTags!,
+                        gestionnaireQuantumFond));
+            }
+            try
+            {
+                var chronoSyncQuantum = System.Diagnostics.Stopwatch.StartNew();
+                Automation.AddAutomationPropertyChangedEventHandler(elementTags!,
+                    TreeScope.Element, gestionnaireQuantumSync, ValuePattern.ValueProperty);
+                addSync = chronoSyncQuantum.ElapsedMilliseconds;
+                valeurTags.SetValue("alpha, beta, gamma");
+                await ctx.PomperAsync();
+                await System.Threading.Tasks.Task.Delay(250);
+                await ctx.PomperAsync();
+                long debutSondageSync = Environment.TickCount64;
+                while (System.Threading.Volatile.Read(ref evQuantumSync) < 1
+                    && Environment.TickCount64 - debutSondageSync < 5000
+                    && !ctx.Annulation.IsCancellationRequested)
+                    await System.Threading.Tasks.Task.Delay(50);
+            }
+            finally
+            {
+                var chronoSyncQuantum = System.Diagnostics.Stopwatch.StartNew();
+                Automation.RemoveAutomationPropertyChangedEventHandler(elementTags!,
+                    gestionnaireQuantumSync);
+                removeSync = chronoSyncQuantum.ElapsedMilliseconds;
+            }
+            ctx.Journal($"PIEGE-QUANTUM-UIA UIA14-TAGS addFond={addFond} removeFond={removeFond} evenementsFond={evQuantumFond} addSync={addSync} removeSync={removeSync} evenementsSync={evQuantumSync} (journal-seul, temps exclu)");
+        }
+        catch (Exception ex)
+        {
+            ctx.Journal($"PIEGE-QUANTUM-UIA UIA14-TAGS abandonné : {ex.GetType().Name} {ex.Message.Replace("\r", " ").Replace("\n", " ")} (journal-seul, verdict inchangé)");
+        }
+        finally
+        {
+            ctx.ExclureTempsJournalSeul(chronoQuantum14.ElapsedMilliseconds,
+                "discriminant PIEGE-QUANTUM-UIA UIA14-TAGS (lot 266)");
+        }
     }
 }
 

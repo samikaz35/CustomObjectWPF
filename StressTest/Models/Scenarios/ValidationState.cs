@@ -271,12 +271,33 @@ public sealed class ValStateMessageHostile : ScenarioBase
 // la même phase HelpText ci-dessous est rejouée tôt,
 // avant tout scénario, par PiegePortesUia
 // .PhaseHelpTextTotAsync (PIEGE-POSITION-UIA, non
-// jugée, lectures pré-enregistrées là-bas). Aucune
-// attente bornée HelpText ici : au journal local
-// 2026-12-13 16 h 21, le retard n'est pas prouvé
-// (bras directe/natif/âgé et fantômes tous à rien
-// tard), attendre ne ferait que différer l'anomalie.
-// Assertion, fenêtre et dénominateur inchangés.
+// jugée, lectures pré-enregistrées là-bas).
+// Attente bornée HelpText ajoutée au lot 266 : le
+// retard tard est maintenant prouvé au journal local
+// 2026-12-13 20 h 27 (partiel À regarder) — tôt reçu
+// à 0 ms (10 auditeurs), jugé perdu dans la fenêtre
+// fixe à 281 auditeurs, puis bras D du piège contexte
+// delta=2 : l'événement jugé et la levée directe
+// arrivent ensemble à 3 922 ms après la levée D
+// (~4,2 s après la mutation jugée, fenêtre jugée
+// ~281 ms), témoin natif reçu à 515 ms, abonnement
+// âgé reçu en fenêtre (0/297 ms). L'événement n'est
+// pas perdu, il est livré en retard par la file du
+// cœur : même patron que UIA-13/14/19 (lot 263),
+// fenêtre fixe inchangée, puis attente du compteur
+// bornée 15 000 ms depuis la mutation, budget
+// d'extension partagé par le scénario, latence
+// journalisée (ATTENTE-UIA), temps d'extension exclu
+// de la jugée, stabilisation exacte 250 ms (compte
+// == 1, doublon toujours attrapé), assertions et
+// valeurs attendues inchangées : expiration = même
+// anomalie qu'avant, seulement plus tardive. Le
+// piège contexte ne tourne ses bras que si le compte
+// reste déficient après l'attente (discriminant
+// conservé). Aucun discriminant supplémentaire
+// requis avant ce patch : la condition posée au
+// lot 264 (« retard tard non prouvé ») est levée par
+// le delta=2 du bras D.
 public sealed class ValStateBoucleEtats : ScenarioBase
 {
     public override string Id => "VALSTATE-03";
@@ -291,8 +312,25 @@ public sealed class ValStateBoucleEtats : ScenarioBase
     // coût dominant = machinerie DP + layout par bascule.
     public override long SeuilLentMs => 10000;
 
+    // Timeout : pire cas mural = abonnement client
+    // (~4 s de quantum cœur local mesuré) + fenêtre
+    // jugée + attente bornée 15 s depuis la mutation
+    // + piège contexte si expiration (bras D/N/S
+    // ~13 s bornés) + boucle 1 000 bascules + attente
+    // boucle (budget partagé, déjà consommé si la
+    // première a expiré) + retrait (~4 s) ≈ 40 s : le
+    // Timeout défaut de 30 s transformerait une vraie
+    // perte HelpText en Gel au lieu d'Anomalie (même
+    // raison que UIA-14, lot 263). 60 s = pire cas +
+    // marge nommée ; aucun seuil Lent touché.
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Budget d'attente bornée sur compteur partagé
+        // par les phases événements HelpText (lot 266,
+        // même patron que UIA-13/14/19 lot 263).
+        var budgetAttenteValState03 = new PiegePortesUia.BudgetAttenteUia();
         var champ = new TextBoxCustom { Width = 320, VerticalAlignment = VerticalAlignment.Top, ValidationState = ValidationState.Normal, ValidationMessage = "A" };
         ctx.Zone.Children.Add(champ);
         double hRef = await ValStateAide.HauteurAsync(ctx, champ);
@@ -333,6 +371,21 @@ public sealed class ValStateBoucleEtats : ScenarioBase
         await ctx.PomperAsync();
         long tickPompe2ValState03 = Environment.TickCount64;
         ctx.Journal($"PIEGE-CONTEXTE-UIA VALSTATE03 répartition fenêtre jugée : posesMs={tickPosesValState03 - mutationTickValState03} pompe1Ms={tickPompe1ValState03 - tickPosesValState03} delayEtPompe2Ms={tickPompe2ValState03 - tickPompe1ValState03}");
+        // Attente bornée sur compteur (lot 266), compte
+        // exact : la fenêtre fixe ci-dessus est
+        // inchangée ; si l'événement HelpText unique
+        // n'est pas encore livré par le cœur (retard
+        // prouvé ~4,2 s au journal local 2026-12-13
+        // 20 h 27), attendre le compteur (borne
+        // 15 000 ms depuis la mutation, budget partagé,
+        // latence journalisée, stabilisation 250 ms
+        // pour attraper un doublon). Assertion == 1
+        // inchangée ci-dessous.
+        await PiegePortesUia.AttendreCompteurUiaAsync(ctx, "VALSTATE03-HELPTEXT",
+            mutationTickValState03, budgetAttenteValState03,
+            () => evenementsHelpText >= 1,
+            () => $"HelpText={evenementsHelpText}",
+            stabilisationExacte: true);
         int evJugeContexteValState03 = evenementsHelpText;
         await PiegePortesUia.PiegeContexteUiaAsync(ctx, "VALSTATE03",
             element, champ,
@@ -372,9 +425,20 @@ public sealed class ValStateBoucleEtats : ScenarioBase
                 ValStateAide.ExigerEgalPixel(hRef, h, $"hauteur à la bascule {i + 1}");
             }
         }
+        long mutationTickBoucleValState03 = Environment.TickCount64;
         await ctx.PomperAsync();
         await System.Threading.Tasks.Task.Delay(250);
         await ctx.PomperAsync();
+        // Même attente bornée (lot 266, budget partagé) :
+        // la livraison des événements de la boucle peut
+        // subir le même retard de file ; borne 15 000 ms
+        // depuis la dernière bascule. Assertion
+        // inchangée ci-dessous.
+        await PiegePortesUia.AttendreCompteurUiaAsync(ctx, "VALSTATE03-BOUCLE",
+            mutationTickBoucleValState03, budgetAttenteValState03,
+            () => evenementsHelpText > avant,
+            () => $"HelpText={evenementsHelpText} avant={avant}",
+            stabilisationExacte: false);
         ctx.Verifier(evenementsHelpText > avant, "aucun événement HelpText pendant la boucle de bascules");
         ctx.Journal($"VALSTATE-03 : 1 000 bascules, événements HelpText {evenementsHelpText} (changements réels seulement), hauteur constante");
         }

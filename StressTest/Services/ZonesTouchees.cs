@@ -20,34 +20,36 @@ namespace StressTest.Services;
 internal static class ZonesTouchees
 {
     /// <summary>
-    /// Push visé par la déclaration ci-dessous : lot combiné 265
-    /// (v0.1.67), section « À regarder » + correction SEC-39 +
-    /// synthèse comptable UIA-13, journal local Samuel
-    /// 2026-12-13 18 h 17.
+    /// Push visé par la déclaration ci-dessous : lot 266
+    /// (v0.1.68), VALSTATE-03 attente bornée HelpText +
+    /// discriminant PIEGE-QUANTUM-UIA UIA-14 + nettoyage
+    /// pièges journal-seul prouvés, partiel local Samuel
+    /// 2026-12-13 20 h 27.
     /// </summary>
-    internal const int PushVise = 265;
+    internal const int PushVise = 266;
 
     /// <summary>
-    /// Zones du lot combiné 265 : familles UIA, SEC et VALSTATE
-    /// touchées par le lot, plus les 9 IDs pas-OK du journal local
-    /// 2026-12-13 18 h 17 (Lent 6, Anomalie 3 : VALSTATE-03,
-    /// MAX-04, VAL-08, UIA-13, UIA-14, SEC-39, PERF-09, STY-15,
-    /// VAL-57). Union avec les 9 pas-OK : 81/440 (familles 76 +
-    /// MAX-04, VAL-08, VAL-57, PERF-09, STY-15 hors familles).
+    /// Zones du lot 266 : familles UIA et VALSTATE touchées
+    /// (attente VALSTATE-03, discriminant UIA-14, lectures
+    /// PIEGE-POSITION), plus les 8 IDs pas-OK restants du
+    /// partiel local 2026-12-13 20 h 27 (Lent 5 : UIA-13,
+    /// UIA-14, SEC-39, VAL-57, STY-15 ; Anomalie 3 :
+    /// VALSTATE-03, MAX-04, VAL-08 ; PERF-09 repassé OK,
+    /// retiré). Les IDs SEC-39/MAX-04/VAL-08/VAL-57/STY-15
+    /// couvrent le nettoyage des pièges journal-seul sans
+    /// ré-élargir aux familles entières.
     /// </summary>
     internal static readonly IReadOnlyList<string> Declarations = new[]
     {
         "famille:UIA",
-        "famille:SEC",
         "famille:VALSTATE",
         "id:VALSTATE-03",
-        "id:SEC-39",
         "id:UIA-13",
         "id:UIA-14",
+        "id:SEC-39",
         "id:MAX-04",
         "id:VAL-08",
         "id:VAL-57",
-        "id:PERF-09",
         "id:STY-15",
     };
 

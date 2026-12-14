@@ -431,3 +431,38 @@ Un Lent PERF-09 dont le piège nomme stalls + cpuThread quasi nul + pauses GC r�
 - **Parité native, seuil pré-enregistré atteint** : témoin natif PIEGE-MAX04-NATIF (même document, RichTextBox natif) cycle 2 répété 73 014 ms (pompe Background 36 466 + UpdateLayout 18 325 + pompe 18 216), ratio natif/librairie 2,11 — seuil pré-enregistré « cycle natif répété ≥ 50 % de la bascule librairie ⇒ coût natif/client dominant » atteint à 211 % : la librairie est plus de deux fois plus rapide que le natif comparable dans la même fenêtre avec auditeurs. Témoin frais sans peer matérialisé : 36 308 ms, même répartition (pompe 75,2 %) — la marche client ne vient pas d'une matérialisation librairie.
 - **Borne et escalade** : le coût est la marche UIA du client auditeur sur ~10 000 blocs promus sous le peer + le formatage natif du document de ~1M caractères ; borné par la taille du document (plafond MaxInputLength 1M), pas d'escalade cachée. Sans auditeur (CI), les bascules répétées mesurées 14 002-14 641 ms (round 4) tiennent sous la borne.
 - **Réouverture** : dépassement sans auditeur, UpdateLayout dominant (≥ 50 %) à un journal suivant, témoin natif rapide (ratio ≤ 20 % selon le seuil pré-enregistré du piège), ou assertion fonctionnelle touchée — correctif d'abord.
+
+## Lot 266 — partiel « À regarder » 2026-12-13 20 h 27 (73/81), planchers sous auditeur et nettoyage des pièges prouvés
+
+Journal `journal-20261213-202740-242.txt`, push 265 `90df029`, facteur 0,86,
+durée murale 32 min 25 s. Les 5 items volet B : MAX-04 Anomalie bascule 2
+22518/15000 (segmentée pompe 75,4 %, UpdateLayout 24,5 %, parse 13 ms,
+témoin natif cycle 2 55951, ratio 1,88 segmentée / 2,48 bascule jugée,
+3e confirmation après 2,11 et 2,15) ; VAL-08 Anomalie pose 5871/5000
+(117,4 µs/item, pose sync 18 ms, GetChildren 10 ms, cores ~0) ; SEC-39
+Lent jugée 44731/plafond 2000 sans auditeur (4 segments 10994-11159 ms,
+110-112 µs/item : quantum de référence restauré après retrait du compteur
+PASSES, discriminant reconfirmé AVEC 222,2 / PROPRIETE 229,5 /
+STRUCTURE 148,6 contre SANS 116,4 µs/item) ; VAL-57 Lent jugée 9827,
+segment TagBox 7372/garde 2500 (ratio forme 1,04, 3e confirmation) ;
+STY-15 Lent jugée 151963/plafond 6000 sans auditeur (aperçu sync 1288 ms,
+pompe ~149 s ; EGAL 151382 = 107 % LIBDIRECT, aucun levier).
+Aucun levier librairie prouvé à exposition égale sur les 5 : coût propre
+mesuré 0-3 % (parse/construction/cores/pose sync), le reste est marche
+client UIA + formatage natif, à parité ou mieux que le natif comparable.
+Tenir les bornes sous auditeur exigerait de réduire l'exposition
+(enfants liste fermée, liens promus, pastilles, cellules) = décision
+contrat de Samuel, non appliquée. Plafonds/assertions/verdicts inchangés.
+Nettoyage journal-seul lot 266 (durée murale seulement, jugée inchangée) :
+SEC-39 discriminant+F50000 retirés (~47,8 s), VAL-08 piège ouverture+
+F50000 retirés (~22,1 s), VAL-57 répétition+segmenté+témoins retirés
+(~39,3 s), MAX-04 défilement segmenté/témoin frais retirés, bascules
+après échec limitées à 1, témoin natif 1 cycle (~250,0 s), STY-15
+variantes 5000 cellules et secondaires sautées en régime lent
+(842,5 s -> ~126 s attendues). Gain mural total attendu ~1075 s
+(~17,9 min), partiel ~32,4 -> ~14,5 min à signature égale.
+Réouvertures : segment SEC-39 > ~135 µs/item, ouverture VAL-08 jugée
+> ~1000 ms, pose/layout VAL-57 >= 50 % du segment, MAX-04 UpdateLayout
+dominant ou ratio natif <= 20 %, STY-15 egal < 70 % libDirect ou hôte
+>= 30 % à 5000 cellules -> ré-ajouter le piège retiré (historique git)
+ou re-mesurer à taille pleine avant tout classement.

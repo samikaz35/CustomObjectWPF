@@ -1953,15 +1953,19 @@ public sealed class ValComboItemsSource : ScenarioBase
         combo.IsDropDownOpen = false;
         await ctx.PomperAsync();
 
-        // Piège ouverture segmentée journal-seul (réserve
-        // 2026-12-09, analyse 142637 §1.4 point 4) : rejoue
-        // ouverture + ScrollIntoView 50000 sur un combo
-        // frais, segments pose/Render/rondes Background.
-        // Placé après les phases jugées 50000 (remplacement
-        // ouvert terminé, dropdown fermé) pour ne pas
-        // perturber l'état jugé. Temps exclu, aucune
-        // assertion touchée.
-        await ctx.PiegeVal08OuvertureSegmenteeAsync(gros);
+        // Nettoyage lot 266 (journal-seul, verdict
+        // inchangé) : piège ouverture segmentée retiré,
+        // preuve fermée. Partiel 2026-12-13 20 h 27 :
+        // chargement 50000 Render 5664 + Background
+        // 5765 ms (deux quanta), segments ouverture/
+        // ScrollIntoView/fermeture/réouverture 53-92 ms,
+        // 0 ronde non triviale, S1 non atteint ; jugé
+        // ouverture 134 ms, ScrollIntoView 68 ms. Le
+        // coût est la pose jugée (quantum client), pas
+        // l'ouverture. Helper conservé dans ScenarioBase
+        // pour réouverture si ouverture jugée explose.
+        // Gain mural attendu ~16,0 s.
+        ctx.Journal("VAL-08 nettoyage lot 266 : piège ouverture segmentée retiré (preuve fermée, segments 53-92 ms) ; réouverture si ouverture jugée > ~1000 ms.");
 
         // Énumérateur qui lève : l'état doit rester cohérent.
         combo.ItemsSource = new List<string> { "ancien1", "ancien2", "ancien3" };
@@ -2060,7 +2064,11 @@ public sealed class ValComboItemsSource : ScenarioBase
         Exiger(evenementsApparition >= 1,
             "Apparition : aucun SelectionChanged levé quand l'item gardé apparaît");
 
-        await ctx.CompteursFamille50000Async(gros, "VAL-08");
+        // Nettoyage lot 266 : F50000 retiré (preuve
+        // fermée, cores 0-1 µs/item, GetChildren 46 ms,
+        // descente 9 ms/50000 au partiel 20 h 27 ;
+        // témoin natif 0 enfant). Gain mural ~6,1 s.
+        ctx.Journal("VAL-08 nettoyage lot 266 : F50000 retiré (preuve fermée, cores ~0 µs/item).");
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
 }

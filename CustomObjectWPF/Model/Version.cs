@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.1.67
+// VERSION : 0.1.68
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -962,6 +962,23 @@
 //        documentation seulement, aucun fichier librairie
 //        hors Version.cs, aucune assertion/plafond/API
 //        touché, exposition inchangée.
+//   v0.1.68 — Lot 266 (push 266), partiel local Samuel
+//        2026-12-13 20 h 27 (73/81, Lent 5, Anomalie 3) :
+//        VALSTATE-03 attente bornée HelpText (preuve
+//        delta=2, retard livraison ~4,2 s, borne 15 s,
+//        Timeout 60 s, assertions/plafond inchangés) +
+//        discriminant journal-seul PIEGE-QUANTUM-UIA en
+//        fin UIA-14 (abonnement thread de fond vs sync,
+//        phases jugées UIA-13/14 inchangées, restent Lent
+//        ce lot) ; nettoyage pièges journal-seul prouvés
+//        MAX-04/VAL-08/SEC-39/VAL-57/STY-15 (gain mural
+//        partiel ~17,9 min, jugées/verdicts/plafonds
+//        inchangés, planchers sous auditeur démontrés,
+//        aucun levier librairie à exposition égale).
+//        Aucun fichier librairie hors Version.cs, aucune
+//        exclusion UIA-13/14, aucun changement de contrat
+//        d'exposition, aucun connu non bloquant appliqué :
+//        décisions Samuel présentées chiffres à l'appui.
 //   v0.1.67 — Lot combiné 265 (push 265), journal local Samuel
 //        2026-12-13 18 h 17 (431/440, Lent 6, Anomalie 3,
 //        mêmes 9 qu'à 16 h 21 ; CI 334 440/440) : section
@@ -995,6 +1012,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.1.67";
+    public const string Version = "0.1.68";
 }
 

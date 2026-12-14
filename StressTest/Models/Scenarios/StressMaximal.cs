@@ -704,49 +704,16 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         ctx.Verifier(defilement != null && defilement.VerticalOffset > 0,
             "Le défilement n'a pas bougé sur le document géant");
 
-        // Piège MAX-04 (réserve 2026-12-09, journal seul) :
-        // défilement segmenté par tranche de 1 000 blocs
-        // (10 tranches sur 10 000 blocs), temps +
-        // LayoutUpdated par tranche. Attendu : formatage
-        // progressif + marches client ; une tranche
-        // disproportionnée nommerait un coût super-linéaire.
-        // État restauré en fin de piège (ScrollToEnd) pour
-        // que les bascules jugées partent du même état.
-        try
-        {
-            if (defilement != null)
-            {
-                var chronoDefil = Stopwatch.StartNew();
-                int layoutsDefil = 0;
-                EventHandler compteurDefil = (_, _) => layoutsDefil++;
-                apercu.LayoutUpdated += compteurDefil;
-                defilement.ScrollToTop();
-                await ctx.PomperAsync();
-                apercu.UpdateLayout();
-                double hauteurTotale = defilement.ScrollableHeight;
-                ctx.Journal($"PIEGE-MAX04 défilement segmenté : ScrollableHeight = {hauteurTotale:0}, 10 tranches de ~1 000 blocs (journal seul)");
-                for (int tranche = 1; tranche <= 10; tranche++)
-                {
-                    ctx.Progression($"PIEGE-MAX04 défilement tranche {tranche}/10");
-                    int layoutsAvant = layoutsDefil;
-                    var chronoTranche = Stopwatch.StartNew();
-                    defilement.ScrollToVerticalOffset(hauteurTotale * tranche / 10.0);
-                    await ctx.PomperAsync();
-                    apercu.UpdateLayout();
-                    chronoTranche.Stop();
-                    ctx.Journal($"PIEGE-MAX04 défilement tranche {tranche}/10 (blocs ~{(tranche - 1) * 1000}-{(tranche * 1000)}) : {chronoTranche.ElapsedMilliseconds} ms, LayoutUpdated +{layoutsDefil - layoutsAvant}, offset {defilement.VerticalOffset:0}");
-                }
-                defilement.ScrollToEnd();
-                await ctx.PomperAsync();
-                apercu.UpdateLayout();
-                apercu.LayoutUpdated -= compteurDefil;
-                ctx.ExclureTempsJournalSeul(chronoDefil.ElapsedMilliseconds, "PIEGE-MAX04 défilement segmenté");
-            }
-        }
-        catch (Exception ex)
-        {
-            ctx.Journal($"PIEGE-MAX04 défilement segmenté : échec piège ({ex.GetType().Name}) — sans effet sur le verdict");
-        }
+        // Nettoyage lot 266 (journal-seul, verdict
+        // inchangé) : défilement segmenté 10 tranches
+        // retiré, preuve fermée. Partiel 2026-12-13
+        // 20 h 27 : tranches uniformes 7396-7865 ms
+        // (écart 6 %), aucune tranche super-linéaire ;
+        // le défilement jugé (29744 ms) + offset asserté
+        // restent. État inchangé : offset au bout, comme
+        // après la restauration du piège. Gain mural
+        // attendu ~97,1 s.
+        ctx.Journal("MAX-04 nettoyage lot 266 : défilement segmenté retiré (preuve fermée, tranches uniformes 7,4-7,9 s x10).");
 
         // Bascule 1 = froide (2026-12-04, round 3) : elle paie
         // le premier layout complet de l'éditeur (paragraphe
@@ -794,6 +761,7 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         // (UpdateLayout dominant, témoin natif rapide)
         // rouvre l'item.
         string? echecBascule = null;
+        int basculesApresEchec = 0;
         for (int i = 0; i < 5; i++)
         {
             ctx.Annulation.ThrowIfCancellationRequested();
@@ -822,11 +790,15 @@ public sealed class MaxMarkdownGeant : ScenarioBase
             }
             else
             {
-                // Piège MAX-04 (réserve 2026-12-09, journal
-                // seul) : bascules mesurées jusqu'à 5 même
-                // après l'échec d'assertion — le verdict est
-                // déjà figé dans echecBascule, relancé après
-                // les pièges. Temps exclu de la durée jugée.
+                // Nettoyage lot 266 : une seule bascule
+                // mesurée après échec (variance prouvée :
+                // 22216/22109/22075 ms, écart 0,6 %, au
+                // partiel 20 h 27) ; les suivantes ne
+                // nomment rien. Verdict déjà figé dans
+                // echecBascule. Gain mural ~44,2 s quand
+                // l'échec tombe à la bascule 2.
+                if (basculesApresEchec >= 1) break;
+                basculesApresEchec++;
                 var chronoPiege = Stopwatch.StartNew();
                 rtb.MarkdownPreview = false;
                 await ctx.PomperAsync();
@@ -853,39 +825,28 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         {
             ctx.Journal($"PIEGE-MAX04 bascule segmentée [contrôle du scénario] : échec piège ({ex.GetType().Name}) — sans effet sur le verdict");
         }
-        try
-        {
-            var rtbTemoin = new RichTextBoxCustom { Width = 520, Height = 320, ShowToolbar = true };
-            ctx.Zone.Children.Add(rtbTemoin);
-            await ctx.PomperAsync();
-            Controls.RichTextBox? apercuTemoin = TxtAide.BoiteApercu(rtbTemoin);
-            if (apercuTemoin != null)
-            {
-                var chronoTemoin = Stopwatch.StartNew();
-                rtbTemoin.Text = document;
-                rtbTemoin.MarkdownPreview = true;
-                await ctx.PomperAsync();
-                rtbTemoin.UpdateLayout();
-                ctx.ExclureTempsJournalSeul(chronoTemoin.ElapsedMilliseconds, "PIEGE-MAX04 témoin frais (pose)");
-                await PiegeBasculeSegmenteeAsync(ctx, rtbTemoin, apercuTemoin, document, "témoin frais sans peer matérialisé");
-            }
-            else
-            {
-                ctx.Journal("PIEGE-MAX04 témoin frais : aperçu introuvable, témoin non mesuré");
-            }
-            ctx.Zone.Children.Remove(rtbTemoin);
-        }
-        catch (Exception ex)
-        {
-            ctx.Journal($"PIEGE-MAX04 témoin frais : échec piège ({ex.GetType().Name}) — sans effet sur le verdict");
-        }
+        // Nettoyage lot 266 (journal-seul) : témoin
+        // frais sans peer matérialisé retiré, preuve
+        // fermée. Pompe 75,4 % (contrôle) contre
+        // 75,6 % (frais) au partiel 20 h 27, même
+        // répartition aux journaux précédents : la
+        // marche ne vient pas d'une matérialisation
+        // librairie. La bascule segmentée contrôle
+        // (attribution principale) reste. Gain mural
+        // attendu ~52,8 s.
+        ctx.Journal("MAX-04 nettoyage lot 266 : témoin frais retiré (preuve fermée, pompe 75,4 % contre 75,6 %).");
         // Piège MAX-04 témoin natif bascule (lot 261,
         // journal seul, rapport famille50k §(a)1) : le
         // témoin qui manquait — un RichTextBox WPF plain
         // (aucun code librairie), même document rendu
         // (~1M, ~10 000 blocs), même géométrie 520×320,
         // IsReadOnly/IsDocumentEnabled/barres alignés sur
-        // PART_PreviewBox, 2 cycles Visibility
+        // PART_PreviewBox, 1 cycle Visibility (lot 266 :
+        // cycle 2 retiré, ratio natif/librairie 2,11 /
+        // 2,15 / 1,88 segmentée et 2,48 contre bascule
+        // jugée, seuil 50 % ; cycle 1 seul = 64401 ms,
+        // ratio 2,17 au partiel 20 h 27. Gain mural
+        // attendu ~55,9 s.)
         // Collapsed/Visible segmentés comme la bascule
         // librairie (pose, pompe, UpdateLayout, pompe,
         // ΔGC, LayoutUpdated, ListenerExists). Il chiffre
@@ -902,7 +863,7 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         // fabriqué par le témoin.
         try
         {
-            ctx.Journal("PIEGE-MAX04-NATIF seuils pré-enregistrés : cycle natif répété (cycle 2, sinon cycle 1) >= 50 % de la bascule librairie segmentée [contrôle du scénario] => coût natif/client dominant, dossier plafond local pour Samuel ; <= 20 % => la promotion/invalidation librairie est le maillon, correctif librairie d'abord ; entre les deux => non tranché, journal suivant. Budget témoin 150 s entre segments, abandon journalisé au-delà.");
+            ctx.Journal("PIEGE-MAX04-NATIF seuils pré-enregistrés (lot 266 : 1 cycle, ratio répété 1,88-2,48, marge x4 sur le seuil) : cycle natif >= 50 % de la bascule librairie segmentée [contrôle du scénario] => coût natif/client dominant, dossier plafond local pour Samuel ; <= 20 % => la promotion/invalidation librairie est le maillon, correctif librairie d'abord ; entre les deux => non tranché, journal suivant. Budget témoin 150 s entre segments, abandon journalisé au-delà.");
             var chronoTemoinNatif = Stopwatch.StartNew();
             const long budgetTemoinNatifMs = 150_000;
             bool BudgetTemoinNatifDepasse(string segment)
@@ -961,7 +922,7 @@ public sealed class MaxMarkdownGeant : ScenarioBase
                 ctx.Journal($"PIEGE-MAX04-NATIF pose : parse seul {msParseNatif} ms ; construction FlowDocument {msConstructionNatif} ms ({blocsNatif} blocs) ; pose (Document + ajout zone) {msPoseNatif} ms ; pompe Background 1 {msPompePoseNatif} ms ; UpdateLayout {msLayoutPoseNatif} ms ; pompe Background 2 {msPompe2PoseNatif} ms ; LayoutUpdated +{layoutsNatif} ; auditeurStructure={System.Windows.Automation.Peers.AutomationPeer.ListenerExists(System.Windows.Automation.Peers.AutomationEvents.StructureChanged)} auditeurPropriete={System.Windows.Automation.Peers.AutomationPeer.ListenerExists(System.Windows.Automation.Peers.AutomationEvents.PropertyChanged)} ; ΔGC gen0 +{GC.CollectionCount(0) - gc0Natif}, gen1 +{GC.CollectionCount(1) - gc1Natif}, gen2 +{GC.CollectionCount(2) - gc2Natif}");
 
                 long[] cyclesNatif = { -1, -1 };
-                for (int cycle = 1; cycle <= 2; cycle++)
+                for (int cycle = 1; cycle <= 1; cycle++)
                 {
                     if (BudgetTemoinNatifDepasse($"cycle {cycle}")) break;
                     long layoutsAvantCycle = layoutsNatif;

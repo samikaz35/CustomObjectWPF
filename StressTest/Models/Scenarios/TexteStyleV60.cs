@@ -3544,6 +3544,26 @@ public sealed class StyTableaux : ScenarioBase
         // drapeaux sont journalisés séparément.
         // =====================================================================
 
+        // Nettoyage lot 266 (journal-seul, verdict
+        // inchangé) : variantes réduites à 500 rangées
+        // (5000 cellules, quart du géant jugé 20000,
+        // inchangé) et variantes secondaires
+        // (SANSETOILE/SANSBORDURES/V2) sautées dès le
+        // régime lent, sans attendre 600 s de piège.
+        // Preuve 20000 fermée : partiel 2026-12-13
+        // 20 h 27, EGAL 151382 = 107 % de LIBDIRECT
+        // 141205, LIBCUSTOM 153509 (hôte +8,7 %),
+        // SANSETOILE 146565, SANSBORDURES 147567,
+        // aucun levier, lentOkProposable vrai ;
+        // piège exclu 842532 ms. À 5000 cellules la
+        // pompe domine encore (~37 s attendues contre
+        // construction ~0,3 s) : ratios 70 %/1,3x
+        // gardent leur marge, heartbeat 10 s inchangé,
+        // discriminant relayout conservé sans
+        // SANSETOILE (formule ci-dessous). Gain mural
+        // attendu ~716 s (842 -> ~126 s). Réouverture :
+        // egal < 70 % libDirect ou hôte >= 30 % à
+        // 5000 -> re-mesurer à 20000 avant classement.
         ctx.Etape("piège STY-15 v3 discriminant");
         var chronoPiegeSty15V3 = System.Diagnostics.Stopwatch.StartNew();
         var controlesV3 = new List<FrameworkElement>();
@@ -3563,11 +3583,12 @@ public sealed class StyTableaux : ScenarioBase
         try
         {
             long DeltaCpuV3(long avant, long apres) => avant < 0 || apres < 0 ? -1 : apres - avant;
-            ctx.Journal("PIEGE-STY15-V3 seuils pré-enregistrés : structureEgale(±5%) et totalEgal>=70%totalLibDirect et excèsHôte<10% -> Lent OK proposé ; pompeEgal>=1.5xPompeSansEtoile ou relayoutEgal>=30%pompeEgal -> levier étoile/barre ; totalLibCustom>=1.3xtotalLibDirect -> levier hôte ; pompeEgal>=1.3xPompeSansBordures -> arbitrage bordures ; parse>=25%buildLibDirect ou rendu>=1.5xConstructionEgal -> levier build ; sinon piège conservé ; journal-seul, temps exclu");
+            ctx.Journal("PIEGE-STY15-V3 seuils pré-enregistrés (lot 266 : variantes 5000 cellules, preuve 20000 fermée, secondaires sautées en régime lent) : structureEgale(±5%) et totalEgal>=70%totalLibDirect et excèsHôte<10% -> Lent OK proposé ; pompeEgal>=1.5xPompeSansEtoile ou relayoutEgal>=30%pompeEgal -> levier étoile/barre ; totalLibCustom>=1.3xtotalLibDirect -> levier hôte ; pompeEgal>=1.3xPompeSansBordures -> arbitrage bordures ; parse>=25%buildLibDirect ou rendu>=1.5xConstructionEgal -> levier build ; sinon piège conservé ; journal-seul, temps exclu");
 
-            // Texte géant anti-cache : même forme que le segment
-            // jugé (10 colonnes x 3 000 rangées, borné 20 000
-            // cellules), cellules « w »+r.
+            // Texte anti-cache lot 266 : même forme que le
+            // segment jugé, quart de taille (10 colonnes x
+            // 500 rangées avec en-tête = 5000 cellules),
+            // cellules « w »+r.
             string SourceGeanteV3()
             {
                 var sb = new StringBuilder();
@@ -3575,7 +3596,7 @@ public sealed class StyTableaux : ScenarioBase
                 for (int c = 0; c < 10; c++) sb.Append(" c").Append(c).Append(" |");
                 sb.Append("\n|");
                 for (int c = 0; c < 10; c++) sb.Append("---|");
-                for (int r = 0; r < 3000; r++)
+                for (int r = 0; r < 499; r++)
                 {
                     sb.Append("\n|");
                     for (int c = 0; c < 10; c++) sb.Append(" w").Append(r).Append(" |");
@@ -3663,7 +3684,7 @@ public sealed class StyTableaux : ScenarioBase
                             table.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
                 }
                 var groupe = new TableRowGroup();
-                int rangeesData = bare ? 2000 : 1999;
+                int rangeesData = bare ? 500 : 499;
                 if (!bare)
                 {
                     var entete = new TableRow();
@@ -3897,13 +3918,12 @@ public sealed class StyTableaux : ScenarioBase
             // runner 1 200 s). Drapeaux nonMesure explicites,
             // jamais déduits d'une valeur -1 ; lecture
             // partielle journalisée, seuils inchangés.
-            bool regimeLentV3 = egalV3.Total > 30000;
-            bool sauterVariantesV3 = regimeLentV3
-                && chronoPiegeSty15V3.ElapsedMilliseconds > 600000;
+            bool regimeLentV3 = egalV3.Total > 7500;
+            bool sauterVariantesV3 = regimeLentV3;
             bool sansEtoileNonMesure = sauterVariantesV3;
             bool sansBorduresNonMesure = sauterVariantesV3;
             bool v2NonMesure = regimeLentV3;
-            ctx.Journal($"PIEGE-STY15-V3 budget variantes : regimeLent={regimeLentV3} (egalTotal={egalV3.Total} ms, seuil 30000) piegeMs={chronoPiegeSty15V3.ElapsedMilliseconds} sauterVariantes={sauterVariantesV3} v2Sautee={v2NonMesure}");
+            ctx.Journal($"PIEGE-STY15-V3 budget variantes : regimeLent={regimeLentV3} (egalTotal={egalV3.Total} ms, seuil 7500, lot 266) piegeMs={chronoPiegeSty15V3.ElapsedMilliseconds} sauterVariantes={sauterVariantesV3} v2Sautee={v2NonMesure}");
             var sansEtoileV3 = sansEtoileNonMesure
                 ? (Construction: -1L, Pompe: -1L, Relayout: -1L, Total: -1L, Cellules: 0, Paragraphes: 0, Runs: 0)
                 : await MesurerNatifV3("SANSETOILE", egal: true, etoile: false, bordures: true, bare: false);
@@ -3931,9 +3951,9 @@ public sealed class StyTableaux : ScenarioBase
             // mesurée = aucun levier déduit ; dénominateur
             // non trivial exigé (pompe >= 500 ms) pour les
             // ratios, sinon comparaison des totaux seulement.
-            bool levierEtoile = !sansEtoileNonMesure
-                && ((sansEtoileV3.Pompe >= 500 && egalV3.Pompe * 2 >= sansEtoileV3.Pompe * 3)
-                    || (egalV3.Pompe >= 500 && egalV3.Relayout * 100 >= egalV3.Pompe * 30));
+            bool levierEtoile = (!sansEtoileNonMesure
+                    && sansEtoileV3.Pompe >= 500 && egalV3.Pompe * 2 >= sansEtoileV3.Pompe * 3)
+                || (egalV3.Pompe >= 500 && egalV3.Relayout * 100 >= egalV3.Pompe * 30);
             bool levierHote = totalLibDirect > 0 && totalLibCustom * 10 >= totalLibDirect * 13;
             bool levierBordures = !sansBorduresNonMesure
                 && sansBorduresV3.Pompe >= 500 && egalV3.Pompe * 10 >= sansBorduresV3.Pompe * 13;
