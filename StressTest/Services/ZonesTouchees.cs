@@ -20,15 +20,15 @@ namespace StressTest.Services;
 internal static class ZonesTouchees
 {
     /// <summary>
-    /// Push visé par la déclaration ci-dessous : lot 270
-    /// (v0.1.72), optimisation STY-15/SEC-39 (directive
+    /// Push visé par la déclaration ci-dessous : lot 271
+    /// (v0.1.73), optimisation STY-15/SEC-39 (directive
     /// Samuel 2026-12-14 06 h 39) + pièges CHUNKS/STYLE,
     /// sur le lot 268 journal-seul déjà poussé.
     /// </summary>
-    internal const int PushVise = 270;
+    internal const int PushVise = 271;
 
     /// <summary>
-    /// Zones du lot 270 : familles UIA/MAX/SEC/STY
+    /// Zones du lot 271 : familles UIA/MAX/SEC/STY
     /// touchées (témoins/discriminants journal-seul
     /// UIA-20, MAX-04, SEC-39, STY-15 CHUNKS/STYLE,
     /// optimisation librairie tableaux/ComboBox), plus

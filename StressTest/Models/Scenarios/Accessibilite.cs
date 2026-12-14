@@ -3285,17 +3285,20 @@ public sealed class UiaCacheChurnFilet : ScenarioBase
         // les deux => partagé, journal suivant.
         // Temps exclu, verdict/plafond/assertions
         // inchangés ; compteurs hostiles snapshotés.
-        // Correction lot 270 : au CI 338 le témoin
-        // était illisible (InvalidOperationException en
-        // 24 ms) — le natif non gardé appelle le
-        // ToString hostile à la réalisation/sélection
-        // et lève. Les items du témoin natif gardent
-        // GetHashCode/Equals hostiles mais un ToString
-        // bénin compté (ObjetHostileNatifUia20) : écart
-        // nommé dans les lectures — natif ~1700 malgré
-        // ToString bénin = parité forte ; natif ~1000 =
-        // maillon librairie (coalescence et/ou sondes
-        // de garde ToString) à séparer ensuite.
+        // Corrections lots 270-271 : au CI 338 puis 340
+        // le témoin était illisible
+        // (InvalidOperationException en ~11-24 ms) — le
+        // natif non gardé lève sur le code consommateur
+        // hostile (ToString d'abord, puis
+        // GetHashCode/Equals à la sélection/recherche).
+        // Les items du témoin natif sont donc bénins
+        // comptés (ItemBeninNatifUia20, même forme de
+        // churn 10x50, mêmes sous-chronos) : écart nommé
+        // dans les lectures — natif bénin ~1700 malgré
+        // les sondes de garde en plus côté librairie =
+        // parité forte ; natif ~1000 = écart à séparer
+        // entre sondes de garde et coalescence
+        // StructureChanged avant tout classement.
         {
             var chronoTemoinNatifUia20 = System.Diagnostics.Stopwatch.StartNew();
             try
@@ -3306,12 +3309,13 @@ public sealed class UiaCacheChurnFilet : ScenarioBase
                 int toStringNonGardeAvantNatif = ObjetHashHostileCompteur.ToStringNonGarde;
                 var sourceNativeUia20 = new System.Collections.ObjectModel.ObservableCollection<object>();
                 for (int pNatif = 0; pNatif < 9; pNatif++) sourceNativeUia20.Add("Perma" + pNatif);
-                sourceNativeUia20.Add(new ObjetHostileNatifUia20());
+                sourceNativeUia20.Add(new ItemBeninNatifUia20());
                 var listeNativeUia20 = new System.Windows.Controls.ListBox { Width = 260, Height = 160, ItemsSource = sourceNativeUia20 };
                 ctx.Zone.Children.Add(listeNativeUia20);
                 await ctx.PomperAsync();
                 var conteneurNatifUia20 = UiaAide.MotifClient<IItemContainerProvider>(UiaAide.PeerDe(listeNativeUia20), PatternInterface.ItemContainer, "témoin natif UIA-20");
-                listeNativeUia20.SelectedIndex = 9;
+                try { listeNativeUia20.SelectedIndex = 9; }
+                catch (Exception exSelNatif) { ctx.Journal($"PIEGE-UIA20-NATIF sélection phase en échec ({exSelNatif.GetType().Name}) — témoin poursuivi sans sélection"); }
                 await ctx.PomperAsync();
                 long cpuProc0NatifUia20 = (long)System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
                 long totalLotsNatif = 0, totalFindItemNatif = 0, totalAjoutsNatif = 0, totalRetraitsNatif = 0, totalPompesNatif = 0;
@@ -3320,14 +3324,18 @@ public sealed class UiaCacheChurnFilet : ScenarioBase
                     ctx.Annulation.ThrowIfCancellationRequested();
                     var chronoLotNatif = System.Diagnostics.Stopwatch.StartNew();
                     for (int iLotNatif = 0; iLotNatif < 50; iLotNatif++)
-                        sourceNativeUia20.Add(new ObjetHostileNatifUia20());
+                        sourceNativeUia20.Add(new ItemBeninNatifUia20());
                     long msAjoutsNatif = chronoLotNatif.ElapsedMilliseconds;
                     chronoLotNatif.Restart();
                     await ctx.PomperAsync();
                     long msPompeAjoutsNatif = chronoLotNatif.ElapsedMilliseconds;
                     chronoLotNatif.Restart();
-                    conteneurNatifUia20.FindItemByProperty(
-                        null, AutomationElementIdentifiers.NameProperty.Id, "introuvable-cache-churn");
+                    try
+                    {
+                        conteneurNatifUia20.FindItemByProperty(
+                            null, AutomationElementIdentifiers.NameProperty.Id, "introuvable-cache-churn");
+                    }
+                    catch (Exception exFindNatif) { ctx.Journal($"PIEGE-UIA20-NATIF finditem lot {lotNatif} en échec ({exFindNatif.GetType().Name}) — sous-chrono conservé, témoin poursuivi"); }
                     long msFindItemNatif = chronoLotNatif.ElapsedMilliseconds;
                     chronoLotNatif.Restart();
                     for (int iRetraitNatif = 0; iRetraitNatif < 50; iRetraitNatif++) sourceNativeUia20.RemoveAt(10);
@@ -3412,21 +3420,19 @@ public sealed class UiaCacheChurnFilet : ScenarioBase
         ctx.Journal("Cache churn : borne, identité, collectable, compteurs hostiles OK");
     }
 
-    // Item du témoin natif UIA-20 (lot 270) :
-    // GetHashCode/Equals hostiles comme le filet jugé,
-    // ToString bénin compté — le ListBox natif non
-    // gardé lève sur le ToString hostile du filet
-    // (CI 338 : témoin illisible en 24 ms), aucun
-    // churn natif mesurable sans cet écart nommé.
-    private sealed class ObjetHostileNatifUia20
+    // Item du témoin natif UIA-20 (lots 270-271) :
+    // bénin compté — le ListBox natif non gardé lève
+    // sur le code consommateur hostile du filet
+    // (ToString CI 338, GetHashCode/Equals CI 340,
+    // témoin illisible en ~11-24 ms), aucun churn
+    // natif mesurable sans cet écart nommé.
+    private sealed class ItemBeninNatifUia20
     {
         public static int AppelsToString;
-        public override int GetHashCode() => throw new InvalidOperationException("GetHashCode hostile témoin natif UIA-20");
-        public override bool Equals(object? obj) => throw new InvalidOperationException("Equals hostile témoin natif UIA-20");
         public override string ToString()
         {
             AppelsToString++;
-            return "hostile-natif-uia20";
+            return "item-natif-uia20";
         }
     }
 
