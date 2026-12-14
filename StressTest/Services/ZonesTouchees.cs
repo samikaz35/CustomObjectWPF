@@ -20,36 +20,30 @@ namespace StressTest.Services;
 internal static class ZonesTouchees
 {
     /// <summary>
-    /// Push visé par la déclaration ci-dessous : lot 272
-    /// (v0.1.74), nettoyage journal-seul des pièges ayant
-    /// livré leur preuve au partiel 2026-12-14 11 h 22
-    /// + témoin librairie bénin UIA-20.
+    /// Push visé par la déclaration ci-dessous : lot 273
+    /// (v0.1.75), discriminant journal-seul du témoin
+    /// bénin UIA-20 (compteurs diag par phase, aucun
+    /// levier librairie).
     /// </summary>
-    internal const int PushVise = 272;
+    internal const int PushVise = 273;
 
     /// <summary>
-    /// Zones du lot 272 : id: seulement, resserrées aux
-    /// scénarios touchés (nettoyages/étiquettes/témoin
-    /// bénin) — UIA-12/13/14/19/20, MAX-04, SEC-23,
-    /// SEC-39, STY-08/10/11/15 (12 déclarations). Union
-    /// avec les pas-OK de l'historique (MAX-04, SEC-39,
-    /// STY-15, VAL-57 au partiel 11 h 22) et les signes :
-    /// composition prédite ~15 scénarios, ~8 min.
+    /// Zones du lot 273 : id: seulement, resserrées aux
+    /// 4 pas-OK du partiel 2026-12-14 12 h 06 (MAX-04,
+    /// SEC-39, STY-15, VAL-57) + UIA-20 touché
+    /// (5 déclarations). Union avec les pas-OK de
+    /// l'historique (les mêmes 4) et les signes
+    /// existants : composition prédite ~7 scénarios
+    /// (5 zones + signes MAX-09/STY-06 au partiel
+    /// 12 h 06), durée dominée par MAX-04/STY-15/SEC-39.
     /// </summary>
     internal static readonly IReadOnlyList<string> Declarations = new[]
     {
-        "id:UIA-12",
-        "id:UIA-13",
-        "id:UIA-14",
-        "id:UIA-19",
         "id:UIA-20",
         "id:MAX-04",
-        "id:SEC-23",
         "id:SEC-39",
-        "id:STY-08",
-        "id:STY-10",
-        "id:STY-11",
         "id:STY-15",
+        "id:VAL-57",
     };
 
     /// <summary>

@@ -642,3 +642,51 @@ plafond cellules ~3300, exposition opt-in SEC-39, plafond
 matérialisation 10000, exclusion quanta UIA-13/14 (levier fond
 prouvé, peut être inutile), connus non bloquants / STY-15 hors
 essentiels, DureeMs signes.
+
+## Lot 273 — partiel « À regarder » 2026-12-14 12 h 06 (15 scénarios, 11 OK, Lent 3, Anomalie 1), discriminant UIA-20 bénin
+
+Journal `journal-20261214-120653-436.txt`, push 272 `fc6095e`,
+v0.1.74, CI 342 440/440. Pas-OK inchangés : MAX-04 Anomalie,
+SEC-39/STY-15/VAL-57 Lent. UIA-20 OK jugée 1187 ; témoin
+librairie bénin exclu 269 ms contre natif bénin 28 (ratio 9,61),
+hostile 1015 (ratio bénin/hostile 0,27), pompes bénin 240/269,
+dSondesDiag 15399, dToString 510 (1/item, non-levier) : écart
+bénin/natif réel, non attribué, entre les seuils lot 272
+(> 2x natif mais < 50 % du filet hostile).
+
+Lot 273 journal-seul uniquement, aucun fichier librairie hors
+Version.cs, aucun verdict/plafond/assertion touché, aucun levier
+librairie appliqué (attribution non prouvée, gardes
+sélection/hostile sensibles), décisions de contrat en attente
+NON appliquées. Discriminant ajouté au témoin bénin UIA-20 :
+deltas des compteurs diag existants lus par réflexion (même
+patron que LireDiagCache — SelectionSelectorGarde
+EstImplique/coercitions/IndexReference/Vue, UiaHelper
+inerte/retirer/neutralisations/sondes, BornesSecurite EgalSur)
+avant pose, avant lots, après chaque phase de chaque lot
+(ajouts, pompeAjouts, finditem, retraits, pompeRetraits —
+lectures après capture du sous-chrono, avant Restart, aucun
+sous-chrono gonflé), après lots et après retrait de la liste ;
+lignes PIEGE-UIA20-BENIN-DIAG deltasPose/deltasLots/
+deltasRetraitListe, phases agrégées (ms, part du filet,
+compteurs clés) et lecture aux seuils pré-enregistrés
+(1000 mutations, compte moyen ~35) : MUTATIONS appels >= 1000
+et itérations EstImplique >= 17500 concentrées >= 70 %
+ajouts+retraits sync contre < 1000 réfutées ; BALAYAGE entrées
+balayées >= 17500 concentrées >= 70 % pompes contre < 1000
+réfuté ; NEUTRALISATIONS >= 1000 contre <= 20 réfutées pour le
+churn ; SONDES >= 5000 contre < 500 réfutées ; TEMPS part
+pompes >= 70 % contre part sync >= 50 %. Leviers candidats
+seulement après attribution : énumération des conteneurs
+réalisés, génération au lieu d'empreinte, index connu interne,
+FieldInfo statiques.
+
+Zones lot 273 : id: seulement, resserrées aux 4 pas-OK du
+partiel 12 h 06 (MAX-04, SEC-39, STY-15, VAL-57) + UIA-20
+(5 déclarations, compteur console zones 12 -> 5), PushVise=273 ;
+composition prédite ~7 scénarios (zones + signes MAX-09/STY-06),
+durée dominée par MAX-04/STY-15/SEC-39. Décisions de contrat
+toujours en attente, inchangées : découpage tableaux STY-15,
+plafond cellules, exposition opt-in SEC-39, plafond
+matérialisation, exclusion quanta UIA-13/14, connus non
+bloquants / STY-15 hors essentiels, DureeMs signes.

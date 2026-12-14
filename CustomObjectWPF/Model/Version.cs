@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.1.74
+// VERSION : 0.1.75
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -962,6 +962,21 @@
 //        documentation seulement, aucun fichier librairie
 //        hors Version.cs, aucune assertion/plafond/API
 //        touché, exposition inchangée.
+//   v0.1.75 — Lot 273 (push 273) : discriminant
+//        journal-seul du témoin bénin UIA-20
+//        (partiel 2026-12-14 12 h 06 : bénin
+//        librairie 269 ms contre natif bénin 28,
+//        ratio 9,61, pompes 240/269, dSondesDiag
+//        15399) — deltas des compteurs diag
+//        existants par réflexion (pose/lots/
+//        retrait + phases agrégées), seuils
+//        pré-enregistrés mutations contre balayage
+//        contre neutralisations contre sondes.
+//        Aucun fichier librairie hors Version.cs,
+//        aucun levier appliqué (attribution
+//        d'abord), aucun verdict/plafond/assertion
+//        touché, décisions de contrat en attente
+//        non appliquées.
 //   v0.1.74 — Lot 272 (push 272) : nettoyage
 //        journal-seul des pièges ayant livré leur
 //        preuve au partiel 2026-12-14 11 h 22
@@ -1110,6 +1125,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.1.74";
+    public const string Version = "0.1.75";
 }
 

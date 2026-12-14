@@ -3116,13 +3116,109 @@ public sealed class UiaCacheChurnFilet : ScenarioBase
         // suivant. Compteurs : AppelsToString bénin et
         // deltas diag sondes (attendus ~0 sur bénin).
         // Temps exclu, verdict inchangé, aucune assertion.
+        //
+        // Discriminant lot 273 (journal-seul, partiel
+        // 2026-12-14 12 h 06 : bénin librairie 269 ms
+        // contre natif bénin 28, ratio 9,61 ; hostile
+        // 1015, ratio bénin/hostile 0,27 ; pompes
+        // 240/269 ; dSondesDiag 15399, dToString 510
+        // = 1/item, non-levier) : l'écart bénin/natif
+        // est réel mais non attribué. Lectures des
+        // compteurs diag EXISTANTS par réflexion
+        // (même patron que LireDiagCache, aucun fichier
+        // librairie touché) avant pose / avant lots /
+        // après chaque phase de chaque lot / après
+        // lots / après retrait de la liste : deltas
+        // pose, lots, retrait et par phase agrégée
+        // (ajouts, pompeAjouts, finditem, retraits,
+        // pompeRetraits). Les lectures se font après
+        // la capture du sous-chrono de la phase et
+        // avant son Restart : elles ne gonflent aucun
+        // sous-chrono, tout le bloc reste exclu.
+        // Suspects à discriminer (inspection code,
+        // aucun levier appliqué dans ce lot) :
+        // mutations OnItemsChanged 5 passes
+        // SelectionSelectorGarde (EstImplique boucle
+        // ContainerFromIndex O(n), VerifierSelection,
+        // InstallerStockagesSurs réflexion) contre
+        // balayage peer (FindOrCreate/GetName O(n²),
+        // ContientItemEqualsHostile empreinte O(n)
+        // par appel) contre neutralisations
+        // (NeutraliserStockages). Leviers candidats
+        // SEULEMENT après attribution : énumération
+        // des conteneurs réalisés, génération au lieu
+        // d'empreinte, index connu interne, FieldInfo
+        // statiques — gardes sélection/hostile
+        // sensibles, rien sans preuve.
         {
             var chronoTemoinBeninUia20 = System.Diagnostics.Stopwatch.StartNew();
             try
             {
                 ctx.Journal($"PIEGE-UIA20-BENIN seuils pré-enregistrés (lot 272) : churn 10 lots x 50 items bénins dans ListBoxCustom, filetLots hostile librairie={totalLots152}, filetLots natif bénin={totalLotsNatifUia20} ; bénin librairie <= 2x natif bénin => écart hostile = gardes hostiles ; bénin librairie > 2x natif et >= 50 % du filet hostile => levier template/peer ; entre => partagé. Temps exclu, verdict inchangé.");
+                ctx.Journal("PIEGE-UIA20-BENIN-DIAG seuils pré-enregistrés (lot 273, journal-seul, temps exclu, verdict inchangé) : 1000 mutations (500 ajouts + 500 retraits), compte 10->60, compte moyen ~35. MUTATIONS : dEstImpliqueAppels lots >= 1000 (>= 1/mutation) ET dEstImpliqueIterations lots >= 17500 (>= 17,5/mutation) ET >= 70 % des itérations en phases ajouts+retraits => passe mutations SelectionSelectorGarde (EstImplique/VerifierSelection) candidate, levier énumération conteneurs réalisés/index connu à prouver ensuite ; dEstImpliqueIterations lots < 1000 (< 1/mutation) => mutations réfutées comme volume. BALAYAGE : dInerteEntreesBalayees + dRetirerEntreesBalayees lots >= 17500 ET >= 70 % en phases pompes => balayage stockages/peer (FindOrCreate/GetName/empreinte) candidat, levier génération au lieu d'empreinte à prouver ensuite ; entrées lots < 1000 => balayage réfuté comme volume. NEUTRALISATIONS : dNeutralisations lots >= 1000 (>= 1/mutation) => InstallerStockagesSurs/NeutraliserStockages par mutation candidat, levier FieldInfo statiques à prouver ensuite ; <= 20 => neutralisations de pose seulement, réfutées pour le churn. SONDES : dSondesEqualsHostile lots >= 5000 (>= 5/mutation, 15399 au partiel 12 h 06) => sondes d'hostilité sur items bénins = volume majeur, croiser dEgalSurAppels ; < 500 => sondes réfutées. TEMPS : part pompes >= 70 % du filet bénin => coût différé pompe (layout/rendu/peer) dominant ; part ajouts+retraits sync >= 50 % => handlers de mutation synchrones dominants. Volume intermédiaire ou concentration < 70 % = non tranché, aucun levier sans le journal suivant. Aucun levier librairie appliqué dans ce lot.");
                 int toStringBeninAvant = ItemBeninNatifUia20.AppelsToString;
                 long sondesAvantBenin = LireDiagCache("DiagSondesEqualsHostile");
+                // Discriminant lot 273 : compteurs diag
+                // existants lus par réflexion, aucun
+                // fichier librairie touché. -1 = illisible,
+                // delta alors journalisé -1, jamais deviné.
+                long LireDiagBenin(string typeDiagBenin, string champDiagBenin)
+                {
+                    try
+                    {
+                        return typeof(CustomObjectWPF.Model.ListBoxCustom).Assembly
+                            .GetType("CustomObjectWPF.Model." + typeDiagBenin)
+                            ?.GetField(champDiagBenin,
+                                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+                            ?.GetValue(null) is long valeurDiagBenin ? valeurDiagBenin : -1;
+                    }
+                    catch { return -1; }
+                }
+                (string Type, string Champ)[] compteursBenin =
+                {
+                    ("SelectionSelectorGarde", "DiagEstImpliqueAppels"),
+                    ("SelectionSelectorGarde", "DiagEstImpliqueIterations"),
+                    ("SelectionSelectorGarde", "DiagCoercionIndexAppels"),
+                    ("SelectionSelectorGarde", "DiagCoercionItemAppels"),
+                    ("SelectionSelectorGarde", "DiagCoercionValeurAppels"),
+                    ("SelectionSelectorGarde", "DiagIndexReferenceAppels"),
+                    ("SelectionSelectorGarde", "DiagIndexReferenceBalayages"),
+                    ("SelectionSelectorGarde", "DiagVueIndexOfAppels"),
+                    ("SelectionSelectorGarde", "DiagVueIndexOfBalayages"),
+                    ("SelectionSelectorGarde", "DiagVueEnumerations"),
+                    ("SelectionSelectorGarde", "DiagVueGetItemAtAppels"),
+                    ("SelectionSelectorGarde", "DiagVueCountAppels"),
+                    ("UiaHelper", "DiagInerteBalayages"),
+                    ("UiaHelper", "DiagInerteEntreesBalayees"),
+                    ("UiaHelper", "DiagInerteReconstructions"),
+                    ("UiaHelper", "DiagRetirerEntreesBalayees"),
+                    ("UiaHelper", "DiagNeutralisations"),
+                    ("UiaHelper", "DiagSondesEqualsHostile"),
+                    ("BornesSecurite", "DiagEgalSurAppels"),
+                    ("BornesSecurite", "DiagEgalSurLeves"),
+                };
+                long[] InstantaneBenin() =>
+                    compteursBenin.Select(c => LireDiagBenin(c.Type, c.Champ)).ToArray();
+                long DeltaBenin(long[] apresBenin, long[] avantBenin, int iBenin) =>
+                    apresBenin[iBenin] >= 0 && avantBenin[iBenin] >= 0
+                        ? apresBenin[iBenin] - avantBenin[iBenin] : -1;
+                string DeltasBenin(long[] apresBenin, long[] avantBenin) => string.Join(", ",
+                    compteursBenin.Select((c, i) => c.Champ + "=" + DeltaBenin(apresBenin, avantBenin, i)));
+                long[] diagAvantPoseBenin = InstantaneBenin();
+                long[,] diagPhasesBenin = new long[5, compteursBenin.Length];
+                long[] diagPrecedentBenin = diagAvantPoseBenin;
+                void AccumulerPhaseBenin(int phaseBenin)
+                {
+                    long[] actuelBenin = InstantaneBenin();
+                    for (int iBenin = 0; iBenin < compteursBenin.Length; iBenin++)
+                    {
+                        long deltaBenin = DeltaBenin(actuelBenin, diagPrecedentBenin, iBenin);
+                        if (deltaBenin >= 0) diagPhasesBenin[phaseBenin, iBenin] += deltaBenin;
+                    }
+                    diagPrecedentBenin = actuelBenin;
+                }
+                long SommePhasesBenin(int iBenin, params int[] phasesBenin) =>
+                    phasesBenin.Sum(ph => diagPhasesBenin[ph, iBenin]);
                 var sourceBeninUia20 = new System.Collections.ObjectModel.ObservableCollection<object>();
                 for (int pBenin = 0; pBenin < 9; pBenin++) sourceBeninUia20.Add("Perma" + pBenin);
                 sourceBeninUia20.Add(new ItemBeninNatifUia20());
@@ -3134,7 +3230,10 @@ public sealed class UiaCacheChurnFilet : ScenarioBase
                 catch (Exception exSelBenin) { ctx.Journal($"PIEGE-UIA20-BENIN sélection en échec ({exSelBenin.GetType().Name}) — témoin poursuivi sans sélection"); }
                 await ctx.PomperAsync();
                 long cpuProc0BeninUia20 = (long)System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
+                long[] diagAvantLotsBenin = InstantaneBenin();
+                diagPrecedentBenin = diagAvantLotsBenin;
                 long totalLotsBenin = 0, totalFindItemBenin = 0, totalAjoutsBenin = 0, totalRetraitsBenin = 0, totalPompesBenin = 0;
+                long totalPompeAjoutsBenin = 0, totalPompeRetraitsBenin = 0;
                 for (int lotBenin = 0; lotBenin < 10; lotBenin++)
                 {
                     ctx.Annulation.ThrowIfCancellationRequested();
@@ -3142,9 +3241,11 @@ public sealed class UiaCacheChurnFilet : ScenarioBase
                     for (int iLotBenin = 0; iLotBenin < 50; iLotBenin++)
                         sourceBeninUia20.Add(new ItemBeninNatifUia20());
                     long msAjoutsBenin = chronoLotBenin.ElapsedMilliseconds;
+                    AccumulerPhaseBenin(0);
                     chronoLotBenin.Restart();
                     await ctx.PomperAsync();
                     long msPompeAjoutsBenin = chronoLotBenin.ElapsedMilliseconds;
+                    AccumulerPhaseBenin(1);
                     chronoLotBenin.Restart();
                     try
                     {
@@ -3153,21 +3254,28 @@ public sealed class UiaCacheChurnFilet : ScenarioBase
                     }
                     catch (Exception exFindBenin) { ctx.Journal($"PIEGE-UIA20-BENIN finditem lot {lotBenin} en échec ({exFindBenin.GetType().Name}) — sous-chrono conservé, témoin poursuivi"); }
                     long msFindItemBenin = chronoLotBenin.ElapsedMilliseconds;
+                    AccumulerPhaseBenin(2);
                     chronoLotBenin.Restart();
                     for (int iRetraitBenin = 0; iRetraitBenin < 50; iRetraitBenin++) sourceBeninUia20.RemoveAt(10);
                     long msRetraitsBenin = chronoLotBenin.ElapsedMilliseconds;
+                    AccumulerPhaseBenin(3);
                     chronoLotBenin.Restart();
                     await ctx.PomperAsync();
                     long msPompeRetraitsBenin = chronoLotBenin.ElapsedMilliseconds;
+                    AccumulerPhaseBenin(4);
                     ctx.Journal($"PIEGE-UIA20-BENIN lot {lotBenin} ajouts={msAjoutsBenin} pompeAjouts={msPompeAjoutsBenin} finditem={msFindItemBenin} retraits={msRetraitsBenin} pompeRetraits={msPompeRetraitsBenin}");
                     totalAjoutsBenin += msAjoutsBenin;
                     totalRetraitsBenin += msRetraitsBenin;
                     totalFindItemBenin += msFindItemBenin;
                     totalPompesBenin += msPompeAjoutsBenin + msPompeRetraitsBenin;
+                    totalPompeAjoutsBenin += msPompeAjoutsBenin;
+                    totalPompeRetraitsBenin += msPompeRetraitsBenin;
                     totalLotsBenin += msAjoutsBenin + msPompeAjoutsBenin + msFindItemBenin + msRetraitsBenin + msPompeRetraitsBenin;
                 }
+                long[] diagApresLotsBenin = InstantaneBenin();
                 ctx.Zone.Children.Remove(listeBeninUia20);
                 await ctx.PomperAsync();
+                long[] diagApresRetraitBenin = InstantaneBenin();
                 double ratioBeninNatif = totalLotsNatifUia20 > 0 ? (double)totalLotsBenin / totalLotsNatifUia20 : -1;
                 double ratioBeninHostile = totalLots152 > 0 ? (double)totalLotsBenin / totalLots152 : -1;
                 string lectureBenin = ratioBeninNatif >= 0 && ratioBeninNatif <= 2.0
@@ -3176,6 +3284,63 @@ public sealed class UiaCacheChurnFilet : ScenarioBase
                         ? "bénin librairie >> natif bénin et proche du filet hostile : levier template/peer à travailler d'abord"
                         : "partagé gardes/template ou natif illisible, non tranché, journal suivant";
                 ctx.Journal($"PIEGE-UIA20-BENIN synthese filetLotsBeninLibrairie={totalLotsBenin} filetFinditemBenin={totalFindItemBenin} filetAjoutsBenin={totalAjoutsBenin} filetRetraitsBenin={totalRetraitsBenin} filetPompesBenin={totalPompesBenin} filetLotsNatifBenin={totalLotsNatifUia20} filetLotsHostileLibrairie={totalLots152} ratioBeninLibrairieNatif={ratioBeninNatif:0.00} ratioBeninHostile={ratioBeninHostile:0.00} auditeurStructure={AutomationPeer.ListenerExists(AutomationEvents.StructureChanged)} auditeurSelection={AutomationPeer.ListenerExists(AutomationEvents.SelectionItemPatternOnElementSelected)} cpuProcLotsBeninMs={(long)System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds - cpuProc0BeninUia20} dToStringBenin={ItemBeninNatifUia20.AppelsToString - toStringBeninAvant} dSondesDiag={LireDiagCache("DiagSondesEqualsHostile") - sondesAvantBenin} ; lecture pré-enregistrée : {lectureBenin}");
+                // Discriminant lot 273 : deltas pose /
+                // lots / retrait, phases agrégées et
+                // lecture aux seuils pré-enregistrés
+                // ci-dessus. Journal-seul, temps exclu.
+                long dEstAppelsLotsBenin = SommePhasesBenin(0, 0, 1, 2, 3, 4);
+                long dEstIterLotsBenin = SommePhasesBenin(1, 0, 1, 2, 3, 4);
+                long dEstIterSyncBenin = SommePhasesBenin(1, 0, 3);
+                long dEntreesLotsBenin = SommePhasesBenin(13, 0, 1, 2, 3, 4)
+                    + SommePhasesBenin(15, 0, 1, 2, 3, 4);
+                long dEntreesPompesBenin = SommePhasesBenin(13, 1, 4)
+                    + SommePhasesBenin(15, 1, 4);
+                long dNeutrLotsBenin = SommePhasesBenin(16, 0, 1, 2, 3, 4);
+                long dSondesLotsBenin = SommePhasesBenin(17, 0, 1, 2, 3, 4);
+                long dEgalSurLotsBenin = SommePhasesBenin(18, 0, 1, 2, 3, 4);
+                double partPompesBenin = totalLotsBenin > 0
+                    ? (double)totalPompesBenin / totalLotsBenin : -1;
+                double partSyncBenin = totalLotsBenin > 0
+                    ? (double)(totalAjoutsBenin + totalRetraitsBenin) / totalLotsBenin : -1;
+                string lectureMutationsBenin =
+                    dEstAppelsLotsBenin >= 1000 && dEstIterLotsBenin >= 17500
+                        && dEstIterSyncBenin >= 0.7 * dEstIterLotsBenin
+                        ? "MUTATIONS candidate (appels et itérations EstImplique au volume, concentrés ajouts+retraits sync) : levier énumération conteneurs réalisés/index connu à prouver ensuite, rien appliqué"
+                        : dEstIterLotsBenin < 1000
+                            ? "MUTATIONS réfutées comme volume (itérations EstImplique < 1/mutation)"
+                            : "MUTATIONS non tranchées (volume ou concentration sous les seuils)";
+                string lectureBalayageBenin =
+                    dEntreesLotsBenin >= 17500 && dEntreesPompesBenin >= 0.7 * dEntreesLotsBenin
+                        ? "BALAYAGE candidat (entrées balayées au volume, concentrées pompes) : levier génération au lieu d'empreinte à prouver ensuite, rien appliqué"
+                        : dEntreesLotsBenin < 1000
+                            ? "BALAYAGE réfuté comme volume (entrées balayées < 1/mutation)"
+                            : "BALAYAGE non tranché (volume ou concentration sous les seuils)";
+                string lectureNeutrBenin =
+                    dNeutrLotsBenin >= 1000
+                        ? "NEUTRALISATIONS candidates (>= 1/mutation) : levier FieldInfo statiques à prouver ensuite, rien appliqué"
+                        : dNeutrLotsBenin <= 20
+                            ? "NEUTRALISATIONS réfutées pour le churn (<= 20, pose seulement)"
+                            : "NEUTRALISATIONS non tranchées (volume intermédiaire)";
+                string lectureSondesBenin =
+                    dSondesLotsBenin >= 5000
+                        ? "SONDES volume majeur sur items bénins (>= 5/mutation) : croiser dEgalSurAppels lots"
+                        : dSondesLotsBenin < 500
+                            ? "SONDES réfutées comme volume (< 0,5/mutation)"
+                            : "SONDES non tranchées (volume intermédiaire)";
+                string lectureTempsBenin =
+                    partPompesBenin >= 0.7
+                        ? "TEMPS coût différé pompe dominant (part pompes >= 70 %)"
+                        : partSyncBenin >= 0.5
+                            ? "TEMPS handlers de mutation synchrones dominants (part ajouts+retraits >= 50 %)"
+                            : "TEMPS partagé pompes/sync, non tranché";
+                ctx.Journal($"PIEGE-UIA20-BENIN-DIAG deltasPose=[{DeltasBenin(diagAvantLotsBenin, diagAvantPoseBenin)}]");
+                ctx.Journal($"PIEGE-UIA20-BENIN-DIAG deltasLots=[{DeltasBenin(diagApresLotsBenin, diagAvantLotsBenin)}]");
+                ctx.Journal($"PIEGE-UIA20-BENIN-DIAG deltasRetraitListe=[{DeltasBenin(diagApresRetraitBenin, diagApresLotsBenin)}]");
+                string[] nomsPhasesBenin = { "ajouts", "pompeAjouts", "finditem", "retraits", "pompeRetraits" };
+                long[] msPhasesBenin = { totalAjoutsBenin, totalPompeAjoutsBenin, totalFindItemBenin, totalRetraitsBenin, totalPompeRetraitsBenin };
+                for (int phBenin = 0; phBenin < 5; phBenin++)
+                    ctx.Journal($"PIEGE-UIA20-BENIN-DIAG phase {nomsPhasesBenin[phBenin]} ms={msPhasesBenin[phBenin]} partFilet={(totalLotsBenin > 0 ? (double)msPhasesBenin[phBenin] / totalLotsBenin : -1):0.00} dEstImpliqueAppels={diagPhasesBenin[phBenin, 0]} dEstImpliqueIterations={diagPhasesBenin[phBenin, 1]} dCoercions={diagPhasesBenin[phBenin, 2] + diagPhasesBenin[phBenin, 3] + diagPhasesBenin[phBenin, 4]} dIndexReferenceBalayages={diagPhasesBenin[phBenin, 6]} dVueIndexOfBalayages={diagPhasesBenin[phBenin, 8]} dVueEnumerations={diagPhasesBenin[phBenin, 9]} dInerteBalayages={diagPhasesBenin[phBenin, 12]} dEntreesBalayees={diagPhasesBenin[phBenin, 13] + diagPhasesBenin[phBenin, 15]} dNeutralisations={diagPhasesBenin[phBenin, 16]} dSondes={diagPhasesBenin[phBenin, 17]} dEgalSurAppels={diagPhasesBenin[phBenin, 18]}");
+                ctx.Journal($"PIEGE-UIA20-BENIN-DIAG lecture lot 273 : partPompes={partPompesBenin:0.00} partSyncAjoutsRetraits={partSyncBenin:0.00} usParMutation={(double)totalLotsBenin:0} dEstAppelsLots={dEstAppelsLotsBenin} dEstIterLots={dEstIterLotsBenin} dEstIterSync={dEstIterSyncBenin} dEntreesLots={dEntreesLotsBenin} dEntreesPompes={dEntreesPompesBenin} dNeutralisationsLots={dNeutrLotsBenin} dSondesLots={dSondesLotsBenin} dEgalSurLots={dEgalSurLotsBenin} ; {lectureMutationsBenin} ; {lectureBalayageBenin} ; {lectureNeutrBenin} ; {lectureSondesBenin} ; {lectureTempsBenin} ; aucun levier librairie appliqué dans ce lot, attribution seulement");
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception exBeninUia20) { ctx.Journal($"PIEGE-UIA20-BENIN témoin illisible : {exBeninUia20.GetType().Name} — sans effet sur le verdict"); }
