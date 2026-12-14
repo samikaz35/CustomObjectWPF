@@ -6928,7 +6928,7 @@ public class RichTextBoxCustom : Control
             return false;
         }
         double hauteurMin = 0;
-        if (!EstimerHauteurMinBlocs(doc.Blocks, ref hauteurMin, largeurUtile))
+        if (!EstimerHauteurMinBlocs(doc.Blocks, ref hauteurMin, largeurUtile, seuil))
         {
             PiegeMax04RaisonPreuve = "estimation-non-fiable";
             return false;
@@ -6969,7 +6969,18 @@ public class RichTextBoxCustom : Control
     // « tient », facteurs optimistes. Faux = estimation
     // non fiable (bloc imprévisible, marge négative,
     // hauteur non finie) — aucune preuve n'est tirée.
-    private static bool EstimerHauteurMinBlocs(BlockCollection blocs, ref double hauteurMin, double largeur)
+    // seuil (optimisation STY-15, 2026-12-14) : la borne
+    // ne sert qu'à la comparaison « > seuil » de
+    // DebordementProuve — dès qu'elle le dépasse, le
+    // verdict est acquis et le parcours s'arrête (borne
+    // partielle toujours valide : les hauteurs ajoutées
+    // sont positives ou nulles, marges négatives déjà
+    // refusées ci-dessous). Sans lui, un tableau de
+    // 20 000 cellules était traversé en entier à chaque
+    // rendu d'aperçu alors que les premières rangées
+    // prouvent déjà le débordement.
+    private static bool EstimerHauteurMinBlocs(BlockCollection blocs, ref double hauteurMin, double largeur,
+        double seuil = double.PositiveInfinity)
     {
         double margeBasPrecedente = 0;
         bool premier = true;
@@ -6993,19 +7004,21 @@ public class RichTextBoxCustom : Control
                     foreach (ListItem item in liste.ListItems)
                     {
                         hauteurMin += MargeSure(item.Padding.Top) + MargeSure(item.Padding.Bottom);
-                        if (!EstimerHauteurMinBlocs(item.Blocks, ref hauteurMin, largeur)) return false;
+                        if (!EstimerHauteurMinBlocs(item.Blocks, ref hauteurMin, largeur, seuil)) return false;
+                        if (hauteurMin > seuil) return true;
                     }
                     break;
                 case Section section:
-                    if (!EstimerHauteurMinBlocs(section.Blocks, ref hauteurMin, largeur)) return false;
+                    if (!EstimerHauteurMinBlocs(section.Blocks, ref hauteurMin, largeur, seuil)) return false;
                     break;
                 case Table tableau:
-                    if (!EstimerHauteurMinTableau(tableau, ref hauteurMin)) return false;
+                    if (!EstimerHauteurMinTableau(tableau, ref hauteurMin, seuil)) return false;
                     break;
                 default:
                     return false;
             }
             if (!double.IsFinite(hauteurMin)) return false;
+            if (hauteurMin > seuil) return true;
         }
         hauteurMin += margeBasPrecedente;
         return double.IsFinite(hauteurMin);
@@ -7034,7 +7047,8 @@ public class RichTextBoxCustom : Control
     // valide. Une preuve trop optimiste résiduelle est
     // corrigée par l'auto-correction de surLayout, comme
     // pour les paragraphes.
-    private static bool EstimerHauteurMinTableau(Table tableau, ref double hauteurMin)
+    private static bool EstimerHauteurMinTableau(Table tableau, ref double hauteurMin,
+        double seuil = double.PositiveInfinity)
     {
         const int PlafondCellules = 200_000;
         int cellulesVues = 0;
@@ -7056,6 +7070,12 @@ public class RichTextBoxCustom : Control
                 }
                 hauteurMin += borneRangee;
                 if (!double.IsFinite(hauteurMin)) return false;
+                // Sortie dès le seuil (voir
+                // EstimerHauteurMinBlocs) : la borne
+                // partielle dépasse déjà le seuil, les
+                // rangées restantes ne peuvent que
+                // l'augmenter.
+                if (hauteurMin > seuil) return true;
             }
         }
         return double.IsFinite(hauteurMin);

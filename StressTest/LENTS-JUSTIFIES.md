@@ -536,3 +536,32 @@ SANS frais ~142-148 = régime auditeur/client général, SANS ~110-116
 les bras abonnés gonflent leur segment, seul SANS est comparable aux
 jugés). Zones lot 268 : familles UIA/MAX/SEC + UIA-20/MAX-04/SEC-39/
 STY-15/VAL-57, union pas-OK + signes au prochain partiel.
+
+## Lot 269 — optimisation STY-15/SEC-39 (directive Samuel 2026-12-14 06 h 39) + pièges CHUNKS/STYLE
+
+Le lot 268 journal-seul (v0.1.70, push 268 `f17d02a`) était déjà poussé
+à 06 h 37 EST, avant la directive de 06 h 39 ; CI 338 : 440/440 OK
+(Crash/Gel/Lent/Anomalie 0). L'optimisation arrive donc en lot 269
+(v0.1.71). Patch librairie contrat/rendu inchangés (rapport
+optim-sty15-sec39-2026-12-14) : MarkdownParser découpe de rangée par
+tranches sans échappement/code (parse tableau géant -36 % mesuré
+console sur ~13,5 ms, fuzz équivalence 4000 sources identique) ;
+RichTextBoxCustom estimation de hauteur arrêtée dès le seuil prouvé ;
+ComboBoxCustom gardes générateur jamais démarré + fast-path style
+avant résolution + capacités pré-dimensionnées, HelpersInternes nom
+sans marqueur en un balayage (gain SEC-39 estimé 400-1600 ms sur
+57987, à confirmer au prochain partiel, DiagFastPathStyleLibrairie
+~+100000/segment attendu comme preuve du chemin). Pièges STY-15 v3
+journal-seul temps exclu ajoutés à 5000 cellules : CHUNKS (10 tables
+x 500, pompe prédite ~3,1 s si quadratique par-table vs ~9,3-10,3 s
+si global ; seuil <= 50 % pompe EGAL = levier découpage, >= 85 % =
+réfuté) et STYLE (locaux -> style implicite, total build+pompe ;
+seuil total <= 90 % EGAL = patch renderer). Mural ajouté attendu
+sous auditeur ~17-24 s (CHUNKS ~5,5-12,5 s + STYLE ~11,7 s), temps
+exclu. Aucun verdict/plafond/assertion touché. Décisions de contrat
+chiffrées, rien appliqué sans le mot de Samuel : découpage en
+morceaux si CHUNKS prouve (pompe géant 137 s -> ~22 s en 10
+morceaux), plafond cellules 20000 -> ~3300 pour rentrer sous
+6000 ms, exposition opt-in SEC-39 (57987 -> ~509 ms), plafond de
+matérialisation 100000 -> 10000 (~6,0 s). Zones lot 269 : familles
+UIA/MAX/SEC/STY + UIA-20/MAX-04/SEC-39/STY-15/VAL-57.

@@ -3483,6 +3483,12 @@ public class ComboBoxCustom : Control
                 // reste une source échouée (W6 : aucun partiel).
                 int compte = Math.Min(list.Count, MaxItemsMaterialises);
                 if (compte < 0) compte = 0;
+                // Capacité posée d'avance (optimisation
+                // SEC-39, 2026-12-14) : le compte borné est
+                // connu, la liste ne recopiera pas son
+                // tableau à chaque doublement (100 000
+                // items : ~17 recopies évitées).
+                if (compte > 0) items.EnsureCapacity(compte);
                 bool enumerationReussie = false;
                 try
                 {
@@ -5561,6 +5567,34 @@ public class ComboBoxCustom : Control
             if (index < 0 || index >= _itemsCache.Count) return false;
             if (_itemsCache[index] is UIElement element && !element.IsEnabled)
                 return false;
+            // Fast-path style librairie anticipé
+            // (optimisation SEC-39, 2026-12-14) : quand le
+            // générateur n'a jamais démarré, le conteneur
+            // brut ci-dessous est nécessairement null et
+            // le fast-path L2 plus bas rend « vrai » sous
+            // ses conditions (style librairie, aucun
+            // sélecteur, item non nul non-UIElement) —
+            // les mêmes, évaluées avant la résolution
+            // cache -> vue (VueSansForme, indexeur de vue,
+            // ContainerFromIndex) qu'une marche client
+            // paie par item liste fermée. Verdict et
+            // enregistrement identiques au fast-path L2 ;
+            // toute autre configuration retombe sur le
+            // chemin complet inchangé.
+            if (cacheDAbord
+                && _itemsCache[index] != null
+                && _itemsCache[index] is not UIElement
+                && _styleItemLibrairie != null
+                && _listBox != null
+                && _listBox.ItemContainerGenerator.Status
+                    == System.Windows.Controls.Primitives.GeneratorStatus.NotStarted
+                && ReferenceEquals(_listBox.ItemContainerStyle, _styleItemLibrairie)
+                && _listBox.ItemContainerStyleSelector == null)
+            {
+                DiagFastPathStyleLibrairie++;
+                EnregistrerVerdictConteneur(index, true);
+                return true;
+            }
             // Résolution cache -> vue : sans mise en forme, l'index vue
             // est l'index cache (VueSansForme) — le chemin direct
             // d'avant B, qui lisait le conteneur désactivé et sautait.
@@ -6510,6 +6544,17 @@ public class ComboBoxCustom : Control
     internal UIElement? ConteneurItemUIA(int index)
     {
         if (_listBox == null) return null;
+        // Générateur jamais démarré (optimisation SEC-39,
+        // 2026-12-14) : aucun conteneur n'a pu être
+        // réalisé (liste jamais ouverte, panneau absent),
+        // la résolution par cartes + ContainerFromIndex
+        // rendrait null à coup sûr — une marche client
+        // UIA la paie par item (100 000 fois sur la
+        // source énorme). Dès que la génération a
+        // démarré, le chemin complet inchangé décide.
+        if (_listBox.ItemContainerGenerator.Status
+            == System.Windows.Controls.Primitives.GeneratorStatus.NotStarted)
+            return null;
         object? item = ItemUIA(index);
         if (item == null) return null;
         // Résolution O(1) par les cartes par version
@@ -6578,6 +6623,18 @@ public class ComboBoxCustom : Control
     // la lecture d'arbre).
     internal List<AutomationPeer> EnfantsConteneurUIA(int index)
     {
+        // Même garde que ConteneurItemUIA (optimisation
+        // SEC-39, 2026-12-14) : générateur jamais démarré
+        // = aucun conteneur réalisé, donc aucun enfant
+        // délégué ; la marche client descend dans chaque
+        // peer d'item liste fermée, elle ne paie plus la
+        // carte d'index vue ni ContainerFromIndex par
+        // item. Liste ouverte ou déjà ouverte une fois :
+        // chemin complet inchangé.
+        if (_listBox == null
+            || _listBox.ItemContainerGenerator.Status
+                == System.Windows.Controls.Primitives.GeneratorStatus.NotStarted)
+            return new List<AutomationPeer>();
         // Conteneur par index vue O(1) (cartes par version)
         // plutôt que le balayage d'occurrence de
         // ConteneurItemUIA : la marche d'arbre d'un client
@@ -9447,12 +9504,18 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         // interne reste hors arbre ; ses conteneurs réalisés
         // délèguent leurs enfants et leurs événements aux peers
         // virtuels (EnfantsConteneurUIA, BrancherWrappersItemsUIA).
-        var enfants = new List<AutomationPeer>();
+        // Capacité posée d'avance (optimisation SEC-39,
+        // 2026-12-14) : le compte visible est connu par
+        // le cache d'indices, la liste d'enfants ne
+        // recopiera pas son tableau à chaque doublement
+        // pendant la marche client (100 001 enfants).
+        IReadOnlyList<int> indicesVisibles = Controle.IndicesVisiblesUIA();
+        var enfants = new List<AutomationPeer>(indicesVisibles.Count + 1);
         // Créations de peers gardées : GetChildrenCore tourne
         // pendant UpdateSubtree sans filet d'exception.
         if (Controle.IsEditable)
             UiaHelper.AjouterEnfantGarde(enfants, Controle.PartieEditionUIA);
-        foreach (int index in Controle.IndicesVisiblesUIA())
+        foreach (int index in indicesVisibles)
             enfants.Add(PeerItemUIA(index));
         // Branchement des wrappers réalisés sur les peers
         // virtuels (VAL-65, option B) : les événements de

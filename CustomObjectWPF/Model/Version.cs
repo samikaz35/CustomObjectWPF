@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.1.70
+// VERSION : 0.1.71
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -962,6 +962,33 @@
 //        documentation seulement, aucun fichier librairie
 //        hors Version.cs, aucune assertion/plafond/API
 //        touché, exposition inchangée.
+//   v0.1.71 — Lot 269 (push 269), directive Samuel
+//        2026-12-14 06 h 39 (optimiser tableaux STY-15
+//        et SEC-39, trop lent) : optimisations
+//        librairie contrat/rendu inchangés —
+//        MarkdownParser découpe de rangée par tranches
+//        sans échappement/code (parse tableau géant
+//        -36 % mesuré console, fuzz équivalence 4000
+//        sources identique), RichTextBoxCustom
+//        estimation hauteur arrêtée dès le seuil prouvé,
+//        ComboBoxCustom gardes générateur jamais démarré
+//        + fast-path style avant résolution + capacités
+//        pré-dimensionnées, HelpersInternes nom sans
+//        marqueur un balayage (gain SEC-39 estimé
+//        400-1600 ms sur 57987, à confirmer au journal,
+//        DiagFastPathStyleLibrairie ~+100000/segment
+//        attendu) ; pièges STY-15 v3 CHUNKS (10 tables
+//        x 500) + STYLE (locaux -> style implicite)
+//        journal-seul temps exclu, seuils
+//        pré-enregistrés, mural ajouté ~17-24 s sous
+//        auditeur. Aucun verdict/plafond/assertion
+//        touché ; décisions contrat chiffrées non
+//        appliquées (découpage morceaux, plafond
+//        cellules, exposition opt-in, plafond
+//        matérialisation). Le lot 268 journal-seul
+//        (v0.1.70, push 268) était déjà poussé à
+//        06 h 37 EST, avant la directive de 06 h 39 :
+//        l'optimisation arrive donc en lot 269.
 //   v0.1.70 — Lot 268 (push 268), partiel local Samuel
 //        2026-12-14 06 h 18 (24 scénarios, 19 OK,
 //        Lent 4, Anomalie 1 ; UIA-13/14 OK, quanta
@@ -1052,6 +1079,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.1.70";
+    public const string Version = "0.1.71";
 }
 

@@ -1502,6 +1502,19 @@ public static class MarkdownParser
     // n'est pas une rangée).
     private static List<string> DecouperCellules(ReadOnlySpan<char> ligne, out bool aSeparateur)
     {
+        // Chemin rapide (optimisation STY-15, 2026-12-14) :
+        // sans antislash ni accent grave, aucun échappement
+        // ni code inline ne peut changer la découpe — les
+        // cellules sont les tranches entre « | », élaguées
+        // (DecouperCellulesSimples, mêmes règles de pipes
+        // de bord). La boucle caractère par caractère
+        // ci-dessous reste le chemin des lignes avec
+        // échappement ou code, sémantique inchangée. Sur
+        // le tableau géant STY-15 (20 000 cellules), le
+        // chemin rapide évite un StringBuilder et un
+        // Append par caractère et par rangée.
+        if (ligne.IndexOfAny("\\`") < 0)
+            return DecouperCellulesSimples(ligne, out aSeparateur);
         aSeparateur = false;
         var cellules = new List<string>();
         var courant = new StringBuilder();
@@ -1597,6 +1610,48 @@ public static class MarkdownParser
         {
             cellules.Add(courant.ToString().Trim());
         }
+        return cellules;
+    }
+
+    // Découpe d'une ligne sans antislash ni accent grave
+    // (voir DecouperCellules), équivalente segment par
+    // segment à la boucle d'origine : la tranche avant le
+    // premier pipe n'est une cellule que si elle contient
+    // un caractère non blanc (pipe de tête, blancs de
+    // présentation tolérés) ; chaque tranche entre deux
+    // pipes est une cellule, même vide (« || ») ; la
+    // tranche après le dernier pipe est une cellule dès
+    // qu'elle contient un caractère, blanc compris
+    // (l'appelant a déjà élagué la fin de rangée), ou si
+    // aucune cellule n'a encore été produite (ligne
+    // réduite à des pipes/blancs : une cellule vide).
+    // Bornée comme la boucle d'origine : au-delà de
+    // CellulesDecoupeMax, le compte rejette la ligne
+    // partout où il est lu, la découpe s'arrête.
+    private static List<string> DecouperCellulesSimples(
+        ReadOnlySpan<char> ligne, out bool aSeparateur)
+    {
+        aSeparateur = false;
+        var cellules = new List<string>();
+        int debut = 0;
+        bool premierSegment = true;
+        while (true)
+        {
+            int pipe = ligne.Slice(debut).IndexOf('|');
+            if (pipe < 0) break;
+            aSeparateur = true;
+            ReadOnlySpan<char> tranche = ligne.Slice(debut, pipe);
+            if (!premierSegment || !tranche.IsWhiteSpace())
+            {
+                cellules.Add(tranche.Trim().ToString());
+                if (cellules.Count > CellulesDecoupeMax) return cellules;
+            }
+            premierSegment = false;
+            debut += pipe + 1;
+        }
+        ReadOnlySpan<char> derniere = ligne.Slice(debut);
+        if (derniere.Length > 0 || cellules.Count == 0)
+            cellules.Add(derniere.Trim().ToString());
         return cellules;
     }
 

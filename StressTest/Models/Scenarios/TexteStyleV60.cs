@@ -3940,6 +3940,181 @@ public sealed class StyTableaux : ScenarioBase
             if (v2NonMesure)
                 ctx.Journal("PIEGE-STY15-V3 V2 : variante sautée (budget piège, régime lent) — nonMesure, lecture partielle");
 
+            // Variantes CHUNKS + STYLE (lot 269, journal-seul,
+            // rapport optimisation STY-15/SEC-39 du
+            // 2026-12-14, directive Samuel « optimiser les
+            // tableaux ») : 5000 cellules, hôte natif, mêmes
+            // segments que EGAL (construction/assignation/
+            // pompe/layoutForce/relayout, total sans
+            // relayout), temps exclu par le chrono du piège
+            // v3, aucun verdict/plafond/assertion touché.
+            // CHUNKS : même structure égale découpée en
+            // 10 Table de 500 cellules (50 rangées chacun,
+            // colonnes étoile, mêmes locaux, bordure de
+            // table premier 1,1,0,0 suivants 1,0,0,0, marge
+            // basse sur le dernier seulement). Prédictions
+            // pré-enregistrées : quadratique par-table ->
+            // pompe ~3145 ms contre EGAL ~9326 ; global au
+            // client -> pompe ~9300-10300 inchangée. Seuil :
+            // pompe CHUNKS <= 50 % pompe EGAL -> levier
+            // découpage réel, décision de contrat Samuel
+            // (pompe géant 137 s -> ~22 s en 10 morceaux) ;
+            // >= 85 % -> découpage réfuté, seul le plafond
+            // cellules (~3300) ou l'acceptation restent.
+            // STYLE : structure égale, Padding/
+            // BorderThickness/BorderBrush par style
+            // implicite TableCell dans Table.Resources au
+            // lieu de locaux par cellule (comptes locaux
+            // attendus 0). Seuil : total STYLE (build+
+            // pompe, total v3) <= 90 % total EGAL -> patch
+            // renderer ; sinon locaux conservés (le gain
+            // build ne vaut que si le total baisse).
+            // Mural ajouté attendu sous auditeur : CHUNKS
+            // ~5,5 s si par-table, ~12,5 s si global ;
+            // STYLE ~11,7 s (total EGAL + relayout) ;
+            // combiné ~17-24 s, temps exclu.
+            ctx.Journal("PIEGE-STY15-V3-CHUNKS-STYLE seuils pré-enregistrés (lot 269, 5000 cellules) : CHUNKS pompe prédite ~3145 ms si quadratique par-table vs ~9300-10300 si global, pompe EGAL de référence ci-dessus ; pompe CHUNKS <=50% pompe EGAL -> levier découpage réel décision contrat (137s -> ~22s en 10 morceaux à 20000) ; >=85% -> découpage réfuté ; STYLE total <=90% total EGAL -> patch renderer style implicite ; sinon locaux conservés ; journal-seul, temps exclu, verdict inchangé");
+            FlowDocument ConstruireChunksV3()
+            {
+                var pinceauRegle = new SolidColorBrush(Color.FromRgb(0xCC, 0xCC, 0xCC));
+                pinceauRegle.Freeze();
+                var pinceauFond = new SolidColorBrush(Color.FromRgb(0xF5, 0xF5, 0xF5));
+                pinceauFond.Freeze();
+                var doc = new FlowDocument();
+                int rGlobal = 0;
+                for (int morceau = 0; morceau < 10; morceau++)
+                {
+                    var table = new Table { CellSpacing = 0 };
+                    table.BorderThickness = morceau == 0 ? new Thickness(1, 1, 0, 0) : new Thickness(1, 0, 0, 0);
+                    table.BorderBrush = pinceauRegle;
+                    table.Margin = morceau == 9 ? new Thickness(0, 0, 0, 8) : new Thickness(0);
+                    for (int c = 0; c < 10; c++)
+                        table.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
+                    var groupe = new TableRowGroup();
+                    for (int r = 0; r < 50; r++)
+                    {
+                        var ligne = new TableRow();
+                        bool entete = morceau == 0 && r == 0;
+                        for (int c = 0; c < 10; c++)
+                        {
+                            var para = entete
+                                ? new Paragraph { Margin = new Thickness(0), FontWeight = FontWeights.Bold, TextAlignment = TextAlignment.Left }
+                                : new Paragraph { Margin = new Thickness(0), TextAlignment = TextAlignment.Left };
+                            para.Inlines.Add(new Run(entete ? "c" + c : "w" + rGlobal));
+                            var cellule = new TableCell(para)
+                            {
+                                Padding = new Thickness(6, 3, 6, 3),
+                                BorderThickness = new Thickness(0, 0, 1, 1),
+                                BorderBrush = pinceauRegle,
+                            };
+                            if (entete) cellule.Background = pinceauFond;
+                            ligne.Cells.Add(cellule);
+                        }
+                        if (!entete) rGlobal++;
+                        groupe.Rows.Add(ligne);
+                    }
+                    table.RowGroups.Add(groupe);
+                    doc.Blocks.Add(table);
+                }
+                return doc;
+            }
+            FlowDocument ConstruireStyleV3()
+            {
+                var pinceauRegle = new SolidColorBrush(Color.FromRgb(0xCC, 0xCC, 0xCC));
+                pinceauRegle.Freeze();
+                var pinceauFond = new SolidColorBrush(Color.FromRgb(0xF5, 0xF5, 0xF5));
+                pinceauFond.Freeze();
+                var doc = new FlowDocument();
+                var table = new Table { CellSpacing = 0 };
+                table.BorderThickness = new Thickness(1, 1, 0, 0);
+                table.BorderBrush = pinceauRegle;
+                table.Margin = new Thickness(0, 0, 0, 8);
+                for (int c = 0; c < 10; c++)
+                    table.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
+                var styleCellule = new Style(typeof(TableCell));
+                styleCellule.Setters.Add(new Setter(TableCell.PaddingProperty, new Thickness(6, 3, 6, 3)));
+                styleCellule.Setters.Add(new Setter(TableCell.BorderThicknessProperty, new Thickness(0, 0, 1, 1)));
+                styleCellule.Setters.Add(new Setter(TableCell.BorderBrushProperty, pinceauRegle));
+                table.Resources.Add(typeof(TableCell), styleCellule);
+                var groupe = new TableRowGroup();
+                var entete = new TableRow();
+                for (int c = 0; c < 10; c++)
+                {
+                    var para = new Paragraph { Margin = new Thickness(0), FontWeight = FontWeights.Bold, TextAlignment = TextAlignment.Left };
+                    para.Inlines.Add(new Run("c" + c));
+                    entete.Cells.Add(new TableCell(para) { Background = pinceauFond });
+                }
+                groupe.Rows.Add(entete);
+                for (int r = 0; r < 499; r++)
+                {
+                    var ligne = new TableRow();
+                    for (int c = 0; c < 10; c++)
+                    {
+                        var para = new Paragraph { Margin = new Thickness(0), TextAlignment = TextAlignment.Left };
+                        para.Inlines.Add(new Run("w" + r));
+                        ligne.Cells.Add(new TableCell(para));
+                    }
+                    groupe.Rows.Add(ligne);
+                }
+                table.RowGroups.Add(groupe);
+                doc.Blocks.Add(table);
+                return doc;
+            }
+            async Task<(long Construction, long Pompe, long Relayout, long Total)> MesurerDocV3(
+                string etiquette, Func<FlowDocument> construire)
+            {
+                var boite = new RichTextBox { Width = 600, Height = 300 };
+                controlesV3.Add(boite);
+                ctx.Zone.Children.Add(boite);
+                await ctx.PomperAsync();
+                var chrono = System.Diagnostics.Stopwatch.StartNew();
+                long cpu0 = LireCpuThreadMsSty15();
+                long gc0 = GC.GetTotalMemory(false);
+                FlowDocument doc = construire();
+                long tConstruction = chrono.ElapsedMilliseconds;
+                long cpuConstruction = DeltaCpuV3(cpu0, LireCpuThreadMsSty15());
+                long gcConstruction = (GC.GetTotalMemory(false) - gc0) / 1024;
+                chrono.Restart();
+                boite.Document = doc;
+                long tAssignation = chrono.ElapsedMilliseconds;
+                chrono.Restart();
+                cpu0 = LireCpuThreadMsSty15();
+                gc0 = GC.GetTotalMemory(false);
+                await ctx.PomperAsync();
+                long tPompe = chrono.ElapsedMilliseconds;
+                long cpuPompe = DeltaCpuV3(cpu0, LireCpuThreadMsSty15());
+                long gcPompe = (GC.GetTotalMemory(false) - gc0) / 1024;
+                chrono.Restart();
+                boite.UpdateLayout();
+                long tLayout = chrono.ElapsedMilliseconds;
+                chrono.Restart();
+                cpu0 = LireCpuThreadMsSty15();
+                gc0 = GC.GetTotalMemory(false);
+                boite.Width = 560;
+                boite.UpdateLayout();
+                long tRelayout = chrono.ElapsedMilliseconds;
+                long cpuRelayout = DeltaCpuV3(cpu0, LireCpuThreadMsSty15());
+                long gcRelayout = (GC.GetTotalMemory(false) - gc0) / 1024;
+                long total = tConstruction + tAssignation + tPompe + tLayout;
+                JournalComptesV3(etiquette, doc);
+                ctx.Journal($"PIEGE-STY15-V3-{etiquette} construction={tConstruction} assignation={tAssignation} pompe={tPompe} layoutForce={tLayout} relayout={tRelayout} total={total} cpuConstruction={cpuConstruction} cpuPompe={cpuPompe} cpuRelayout={cpuRelayout} gcConstructionKio={gcConstruction} gcPompeKio={gcPompe} gcRelayoutKio={gcRelayout}");
+                ctx.Zone.Children.Remove(boite);
+                controlesV3.Remove(boite);
+                await ctx.PomperAsync();
+                return (tConstruction, tPompe, tRelayout, total);
+            }
+            var chunksV3 = await MesurerDocV3("CHUNKS", ConstruireChunksV3);
+            var styleV3 = await MesurerDocV3("STYLE", ConstruireStyleV3);
+            string lectureChunks = egalV3.Pompe > 0 && chunksV3.Pompe * 2 <= egalV3.Pompe
+                ? "levier découpage réel (décision de contrat Samuel : 137s -> ~22s en 10 morceaux à 20000 cellules)"
+                : egalV3.Pompe > 0 && chunksV3.Pompe * 100 >= egalV3.Pompe * 85
+                    ? "découpage réfuté (quadratique global client ; plafond cellules ~3300 ou acceptation)"
+                    : "non tranché entre les seuils pré-enregistrés, journal suivant";
+            string lectureStyle = egalV3.Total > 0 && styleV3.Total * 10 <= egalV3.Total * 9
+                ? "patch renderer style implicite candidat (total build+pompe en baisse >=10%)"
+                : "locaux conservés (total STYLE sans baisse >=10% vs EGAL)";
+            ctx.Journal($"PIEGE-STY15-V3-CHUNKS-STYLE-LECTURE chunksPompe={chunksV3.Pompe} egalPompe={egalV3.Pompe} ratioChunksPompe={(egalV3.Pompe > 0 ? chunksV3.Pompe * 100 / egalV3.Pompe : -1)}% lectureChunks={lectureChunks} ; styleTotal={styleV3.Total} egalTotal={egalV3.Total} ratioStyleTotal={(egalV3.Total > 0 ? styleV3.Total * 100 / egalV3.Total : -1)}% styleConstruction={styleV3.Construction} egalConstruction={egalV3.Construction} stylePompe={styleV3.Pompe} lectureStyle={lectureStyle}");
+
             // Verdicts aux seuils pré-enregistrés (arithmétique
             // entière, gardes division par zéro).
             bool EgalA5PourCent(int a, int b) => b > 0 && Math.Abs(a - b) * 100 <= b * 5;

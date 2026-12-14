@@ -6074,6 +6074,12 @@ internal static class UiaHelper
     // précédente retirait tous les marqueurs simples.
     internal static string RetirerMarqueursAcces(string texte)
     {
+        // Sans souligné, aucun marqueur ni « __ » à
+        // traiter (optimisation SEC-39, 2026-12-14) : le
+        // nom UIA de chaque item passe ici pendant une
+        // marche client, un seul balayage au lieu de
+        // deux (recherche de marqueur + Replace).
+        if (texte.IndexOf('_') < 0) return texte;
         int index = TrouverMarqueurAcces(texte);
         if (index >= 0 && index < texte.Length - 1)
             texte = texte.Remove(index, 1);
