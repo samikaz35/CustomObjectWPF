@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.1.71
+// VERSION : 0.1.72
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -962,6 +962,15 @@
 //        documentation seulement, aucun fichier librairie
 //        hors Version.cs, aucune assertion/plafond/API
 //        touché, exposition inchangée.
+//   v0.1.72 — Lot 270 (push 270) : correction du
+//        témoin natif UIA-20 (journal-seul) illisible
+//        au CI 338 (InvalidOperationException en
+//        24 ms : le ListBox natif non gardé lève sur
+//        le ToString hostile du filet) — items du
+//        témoin à GetHashCode/Equals hostiles mais
+//        ToString bénin compté, écart nommé dans les
+//        lectures pré-enregistrées. Aucun verdict/
+//        plafond/assertion touché, aucune librairie.
 //   v0.1.71 — Lot 269 (push 269), directive Samuel
 //        2026-12-14 06 h 39 (optimiser tableaux STY-15
 //        et SEC-39, trop lent) : optimisations
@@ -1079,6 +1088,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.1.71";
+    public const string Version = "0.1.72";
 }
 

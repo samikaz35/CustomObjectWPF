@@ -3264,9 +3264,10 @@ public sealed class UiaCacheChurnFilet : ScenarioBase
             chronoSynth153.Stop();
             ctx.ExclureTempsJournalSeul(chronoSynth153.ElapsedMilliseconds, "synthese filet UIA-20 push 153");
         }
-        // Témoin natif UIA-20 (lot 268, journal-seul) :
-        // même churn 10 lots x 50 sur ListBox natif WPF
-        // (aucun code librairie), mêmes sous-chronos que
+        // Témoin natif UIA-20 (lot 268, corrigé lot 270,
+        // journal-seul) : même churn 10 lots x 50 sur
+        // ListBox natif WPF (aucun code librairie),
+        // mêmes sous-chronos que
         // le filet jugé (finditem/ajouts/retraits/pompes,
         // filetLots), pour nommer le Lent local du
         // partiel 2026-12-14 06 h 18 (jugée 2020/1800,
@@ -3283,10 +3284,18 @@ public sealed class UiaCacheChurnFilet : ScenarioBase
         // de peers à travailler d'abord ; natif entre
         // les deux => partagé, journal suivant.
         // Temps exclu, verdict/plafond/assertions
-        // inchangés ; compteurs hostiles snapshotés
-        // (le natif peut appeler le code consommateur
-        // sans garde : deltas journalisés, aucune
-        // assertion après ce bloc dans le scénario).
+        // inchangés ; compteurs hostiles snapshotés.
+        // Correction lot 270 : au CI 338 le témoin
+        // était illisible (InvalidOperationException en
+        // 24 ms) — le natif non gardé appelle le
+        // ToString hostile à la réalisation/sélection
+        // et lève. Les items du témoin natif gardent
+        // GetHashCode/Equals hostiles mais un ToString
+        // bénin compté (ObjetHostileNatifUia20) : écart
+        // nommé dans les lectures — natif ~1700 malgré
+        // ToString bénin = parité forte ; natif ~1000 =
+        // maillon librairie (coalescence et/ou sondes
+        // de garde ToString) à séparer ensuite.
         {
             var chronoTemoinNatifUia20 = System.Diagnostics.Stopwatch.StartNew();
             try
@@ -3297,7 +3306,7 @@ public sealed class UiaCacheChurnFilet : ScenarioBase
                 int toStringNonGardeAvantNatif = ObjetHashHostileCompteur.ToStringNonGarde;
                 var sourceNativeUia20 = new System.Collections.ObjectModel.ObservableCollection<object>();
                 for (int pNatif = 0; pNatif < 9; pNatif++) sourceNativeUia20.Add("Perma" + pNatif);
-                sourceNativeUia20.Add(new ObjetHashHostileCompteur());
+                sourceNativeUia20.Add(new ObjetHostileNatifUia20());
                 var listeNativeUia20 = new System.Windows.Controls.ListBox { Width = 260, Height = 160, ItemsSource = sourceNativeUia20 };
                 ctx.Zone.Children.Add(listeNativeUia20);
                 await ctx.PomperAsync();
@@ -3311,7 +3320,7 @@ public sealed class UiaCacheChurnFilet : ScenarioBase
                     ctx.Annulation.ThrowIfCancellationRequested();
                     var chronoLotNatif = System.Diagnostics.Stopwatch.StartNew();
                     for (int iLotNatif = 0; iLotNatif < 50; iLotNatif++)
-                        sourceNativeUia20.Add(new ObjetHashHostileCompteur());
+                        sourceNativeUia20.Add(new ObjetHostileNatifUia20());
                     long msAjoutsNatif = chronoLotNatif.ElapsedMilliseconds;
                     chronoLotNatif.Restart();
                     await ctx.PomperAsync();
@@ -3401,6 +3410,24 @@ public sealed class UiaCacheChurnFilet : ScenarioBase
             ctx.ExclureTempsJournalSeul(chronoTemoin152.ElapsedMilliseconds, "piège décomposition UIA-11 témoins");
         }
         ctx.Journal("Cache churn : borne, identité, collectable, compteurs hostiles OK");
+    }
+
+    // Item du témoin natif UIA-20 (lot 270) :
+    // GetHashCode/Equals hostiles comme le filet jugé,
+    // ToString bénin compté — le ListBox natif non
+    // gardé lève sur le ToString hostile du filet
+    // (CI 338 : témoin illisible en 24 ms), aucun
+    // churn natif mesurable sans cet écart nommé.
+    private sealed class ObjetHostileNatifUia20
+    {
+        public static int AppelsToString;
+        public override int GetHashCode() => throw new InvalidOperationException("GetHashCode hostile témoin natif UIA-20");
+        public override bool Equals(object? obj) => throw new InvalidOperationException("Equals hostile témoin natif UIA-20");
+        public override string ToString()
+        {
+            AppelsToString++;
+            return "hostile-natif-uia20";
+        }
     }
 
     // Hostile compteur du filet cache-churn : compte les
