@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.1.66
+// VERSION : 0.1.67
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -962,6 +962,27 @@
 //        documentation seulement, aucun fichier librairie
 //        hors Version.cs, aucune assertion/plafond/API
 //        touché, exposition inchangée.
+//   v0.1.67 — Lot combiné 265 (push 265), journal local Samuel
+//        2026-12-13 18 h 17 (431/440, Lent 6, Anomalie 3,
+//        mêmes 9 qu'à 16 h 21 ; CI 334 440/440) : section
+//        « À regarder » StressTest (union pas-OK historique
+//        local + zones touchées du lot + signes >= 80 % du
+//        plafond, verdict essentiels, historique persistant
+//        interactif seulement, VALSTATE-03 phase tôt forcée
+//        en partiel journal-seul) ; correction instrument
+//        SEC-39 : compteur PASSES sorti du chemin jugé
+//        (confondant prouvé ratio 1,85 au discriminant lot
+//        264, PROPRIÉTÉ-SEULE déclencheur ; mesure gardée
+//        hors jugée par le discriminant bras alternés en
+//        temps exclu, deltas diag + coût auditeur toujours
+//        journalisés par segment) ; synthèse comptable
+//        UIA-13 journal-seul (quanta Add/Remove déjà dans
+//        invokeDelay, phases murales vs jugée runner).
+//        Aucun fichier librairie hors Version.cs, aucune
+//        assertion/plafond/API touché, exposition
+//        inchangée ; VALSTATE-03/MAX-04/VAL-08 sans levier
+//        librairie prouvé, contrat inchangé, aucun
+//        classement sans le mot de Samuel.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -974,6 +995,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.1.66";
+    public const string Version = "0.1.67";
 }
 

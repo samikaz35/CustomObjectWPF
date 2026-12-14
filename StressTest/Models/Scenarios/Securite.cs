@@ -2900,34 +2900,29 @@ public sealed class Sec39CollagePlainEtMaterialisation : ScenarioBase
                     return null;
                 }
             }
-            var chronoBranchementPassesSec39 = Stopwatch.StartNew();
-            try
-            {
-                bool auditeurStructurePreexistant = System.Windows.Automation.Peers.AutomationPeer.ListenerExists(System.Windows.Automation.Peers.AutomationEvents.StructureChanged);
-                bool auditeurProprietePreexistant = System.Windows.Automation.Peers.AutomationPeer.ListenerExists(System.Windows.Automation.Peers.AutomationEvents.PropertyChanged);
-                if (auditeurStructurePreexistant && auditeurProprietePreexistant)
-                {
-                    System.Windows.Automation.AutomationProperties.SetAutomationId(combo, "SEC39-JUGE");
-                    passesElementSec39 = ResoudreElementPassesSec39("SEC39-JUGE");
-                    if (passesElementSec39 != null)
-                    {
-                        System.Windows.Automation.Automation.AddStructureChangedEventHandler(passesElementSec39, System.Windows.Automation.TreeScope.Subtree, passesSurStructureSec39);
-                        System.Windows.Automation.Automation.AddAutomationPropertyChangedEventHandler(passesElementSec39, System.Windows.Automation.TreeScope.Subtree, passesSurProprieteSec39,
-                            System.Windows.Automation.AutomationElement.NameProperty,
-                            System.Windows.Automation.AutomationElement.IsEnabledProperty,
-                            System.Windows.Automation.AutomationElement.IsOffscreenProperty);
-                        passesActifsSec39 = true;
-                    }
-                }
-                ctx.Journal($"PASSES-SEC39 compteur démarré : auditeurs préexistants structure={auditeurStructurePreexistant} propriété={auditeurProprietePreexistant}, comptage événements={(passesActifsSec39 ? "actif" : "inactif (porte fermée ou élément non résolu : aucun auditeur ajouté, chemin jugé inchangé)")}");
-            }
-            catch (Exception ex)
-            {
-                passesActifsSec39 = false;
-                ctx.Journal($"PASSES-SEC39 compteur : échec de démarrage ({ex.GetType().Name} : {ex.Message}) — comptage n/a, verdict inchangé");
-            }
-            chronoBranchementPassesSec39.Stop();
-            ctx.ExclureTempsJournalSeul(chronoBranchementPassesSec39.ElapsedMilliseconds, "PASSES-SEC39 branchement compteur");
+            // Correction instrument SEC-39 (lot 265, journal
+            // local Samuel 2026-12-13 18 h 17) : le compteur
+            // PASSES n'est PLUS abonné pendant les 4 segments
+            // jugés. Le discriminant bras alternés du lot 264
+            // a prouvé le confondant au seuil pré-enregistré
+            // (ratio 1,85 : SANS ~6 372 ms, AVEC 11 760 ms,
+            // PROPRIÉTÉ-SEULE 12 006 ms déclencheur, bras
+            // 50 000 items) : abonner notre propre compteur
+            // Subtree gonflait la durée jugée d'environ x1,85
+            // sous auditeur réel. Aucun handler n'est donc
+            // branché ici (passesActifsSec39 reste faux,
+            // comptes événements n/a par segment) ; les
+            // deltas diag librairie et le coût auditeur
+            // restent journalisés par segment sans abonnement,
+            // et la mesure PASSES complète vit hors chemin
+            // jugé dans le discriminant bras alternés ci-dessous
+            // (temps journal-seul exclu), qui ré-abonne ses
+            // propres compteurs sur des combos frais. Jugée
+            // attendue ~84 525 -> ~46 000-51 000 ms sous
+            // auditeur (restera Lent : plafond « sans
+            // auditeur » documenté, aucun plafond touché).
+            // Aucune assertion, aucune opération jugée changée.
+            ctx.Journal("PASSES-SEC39 compteur non abonné pendant les segments jugés (lot 265, confondant prouvé ratio 1,85) : comptes événements n/a, deltas diag + coût auditeur journalisés, mesure PASSES hors jugée au discriminant bras alternés (temps exclu).");
 
             // (b) Sources hostiles : matérialisation bornée, pas de gel.
             ctx.Etape("Source IList Count=int.MaxValue");
@@ -2997,6 +2992,7 @@ public sealed class Sec39CollagePlainEtMaterialisation : ScenarioBase
             catch { }
             passesElementSec39 = null;
             if (passesActifsSec39) ctx.Journal("PASSES-SEC39 compteur débranché après les 4 segments.");
+            else ctx.Journal("PASSES-SEC39 aucun compteur à débrancher après les 4 segments (lot 265).");
             ctx.VerifierEgal("infini-0", combo.SelectedItem as string,
                 "Source infinie : premier item sélectionnable après bornage");
             ctx.Journal($"Matérialisation bornée : énorme {msEnorme} ms, infinie {msInfinie} ms.");
@@ -3175,7 +3171,7 @@ public sealed class Sec39CollagePlainEtMaterialisation : ScenarioBase
                     {
                         double sansRefDisc = (msSans1Disc + msSans3Disc) / 2.0;
                         string lectureDisc = msAvecDisc / sansRefDisc >= 1.5
-                            ? "confondant PASSES prouvé au seuil pré-enregistré (correctif instrument à décider, non appliqué)"
+                            ? "confondant PASSES prouvé au seuil pré-enregistré (correctif instrument appliqué au lot 265 : compteur sorti du chemin jugé)"
                             : msAvecDisc / sansRefDisc <= 1.15
                                 ? "PASSES réfuté au seuil pré-enregistré (excès = état combo jugé ou client externe)"
                                 : "non tranché entre les seuils pré-enregistrés, journal suivant";

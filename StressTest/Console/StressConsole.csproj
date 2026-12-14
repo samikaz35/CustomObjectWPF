@@ -10,4 +10,11 @@
     <AssemblyName>StressConsole</AssemblyName>
   </PropertyGroup>
 
+  <!-- Logique pure « À regarder » liée telle quelle (sans WPF) :
+       Tests/TestsARegarder.cs la martèle directement. -->
+  <ItemGroup>
+    <Compile Include="..\Services\ARegarder.cs" Link="ARegarder.cs" />
+    <Compile Include="..\Services\ZonesTouchees.cs" Link="ZonesTouchees.cs" />
+  </ItemGroup>
+
 </Project>

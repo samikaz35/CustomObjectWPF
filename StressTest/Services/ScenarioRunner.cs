@@ -92,6 +92,14 @@ public sealed class ScenarioRunner
     /// <summary>Vrai pendant l'exécution d'une liste de scénarios.</summary>
     public bool ExecutionEnCours { get; private set; }
 
+    /// <summary>
+    /// Mode « À regarder » (run partiel essentiels, posé par le
+    /// ViewModel avant le run) : force la phase HelpText tôt du
+    /// discriminant VALSTATE-03 dès qu'il est dans la liste, et
+    /// journalise que le tard/accumulation n'est pas reproduit.
+    /// </summary>
+    public bool ModeARegarder { get; set; }
+
     /// <summary>Levé avant chaque scénario (sélection et défilement côté vue).</summary>
     public event Action<ScenarioBase>? ScenarioDemarre;
 
@@ -146,14 +154,22 @@ public sealed class ScenarioRunner
         int indexValState03 = -1;
         for (int i = 0; i < liste.Count; i++)
             if (liste[i].Id == "VALSTATE-03") { indexValState03 = i; break; }
-        if (indexValState03 >= 50 && _zoneTest != null)
+        // Mode « À regarder » : la liste partielle est courte, le
+        // discriminant de position ne se déclencherait jamais —
+        // on force la phase tôt dès que VALSTATE-03 est présent
+        // (journal-seul). Le tard/accumulation d'auditeurs du run
+        // complet n'est PAS reproduit en partiel : un « essentiels
+        // OK » ne ferme donc aucun item positionnel.
+        if (ModeARegarder)
+            _journal.Journaliser("À regarder (partiel) : le tard/accumulation d'auditeurs du run complet n'est pas reproduit ; un « essentiels OK » partiel ne ferme aucun item positionnel (VALSTATE-03 inclus).");
+        if ((indexValState03 >= 50 || (ModeARegarder && indexValState03 >= 0)) && _zoneTest != null)
         {
             await StressTest.Models.Scenarios.PiegePortesUia
                 .PhaseHelpTextTotAsync(_zoneTest, _journal.Journaliser, _cts.Token);
         }
         else
         {
-            _journal.Journaliser($"PIEGE-POSITION-UIA VALSTATE03-TOT sauté : index VALSTATE-03={indexValState03} dans une liste de {liste.Count} (discriminant seulement si position >= 50 et zone attachée, journal-seul)");
+            _journal.Journaliser($"PIEGE-POSITION-UIA VALSTATE03-TOT sauté : index VALSTATE-03={indexValState03} dans une liste de {liste.Count} (discriminant seulement si position >= 50, ou mode À regarder avec VALSTATE-03 présent, et zone attachée, journal-seul)");
         }
         try
         {

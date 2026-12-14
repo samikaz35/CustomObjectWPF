@@ -46,6 +46,14 @@ public sealed class MainViewModel : ViewModelBase
     private string _journalTexte = "";
     private bool _rafraichissementVuePlanifie;
 
+    // Section « À regarder » (ARegarder/ZonesTouchees) : historique
+    // local des derniers verdicts + composition pas-OK/zones/signes.
+    // En mode automatique, l'historique n'est ni lu ni écrit.
+    private IReadOnlyDictionary<string, ARegarder.EntreeHistorique> _historique =
+        new Dictionary<string, ARegarder.EntreeHistorique>();
+    private IReadOnlyList<ARegarder.Entree> _aRegarder = Array.Empty<ARegarder.Entree>();
+    private HashSet<string> _idsARegarder = new();
+
     public MainViewModel(JournalService journal, DialogueService dialogue)
     {
         _journal = journal;
@@ -65,7 +73,9 @@ public sealed class MainViewModel : ViewModelBase
         _vue.GroupDescriptions.Add(new PropertyGroupDescription(nameof(ScenarioBase.Groupe)));
         _vue.Filter += FiltrerScenario;
 
-        var groupes = new List<string> { "Tous les groupes" };
+        // Pseudo-groupe « À regarder » en 2e position : cas spécial
+        // du filtre, aucun nouveau chemin d'exécution, XAML inchangé.
+        var groupes = new List<string> { "Tous les groupes", ARegarder.NomGroupe };
         groupes.AddRange(RegistreScenarios.Tous.Select(s => s.Groupe).Distinct().OrderBy(g => g));
         Groupes = groupes;
 
@@ -107,6 +117,7 @@ public sealed class MainViewModel : ViewModelBase
             ? $"Journal fichier : {_journal.Chemin} — écrit ligne par ligne, il survit aux plantages."
             : "Journal fichier indisponible : seul le journal à l'écran est conservé.");
         _journal.Journaliser("Les scénarios « dangereux » peuvent geler l'interface quelques secondes (c'est le constat cherché).");
+        ChargerHistoriqueEtComposer();
     }
 
     // ----- Registre et filtre -----
@@ -154,7 +165,11 @@ public sealed class MainViewModel : ViewModelBase
     private void FiltrerScenario(object sender, FilterEventArgs e)
     {
         if (e.Item is not ScenarioBase s) { e.Accepted = false; return; }
-        if (_groupeSelectionne != "Tous les groupes" && s.Groupe != _groupeSelectionne) { e.Accepted = false; return; }
+        if (_groupeSelectionne == ARegarder.NomGroupe)
+        {
+            if (!_idsARegarder.Contains(s.Id)) { e.Accepted = false; return; }
+        }
+        else if (_groupeSelectionne != "Tous les groupes" && s.Groupe != _groupeSelectionne) { e.Accepted = false; return; }
         string texte = _texteRecherche.Trim();
         if (texte.Length == 0) { e.Accepted = true; return; }
         e.Accepted = s.Id.Contains(texte, StringComparison.OrdinalIgnoreCase)
@@ -284,13 +299,20 @@ public sealed class MainViewModel : ViewModelBase
             return;
         }
         if (s.Dangereux && !_dialogue.ConfirmerDangereux(new[] { s })) return;
-        await ExecuterListeAsync(new[] { s });
+        await ExecuterListeAsync(new[] { s }, mode: "partiel");
     }
 
     private async Task ToutLancerAsync()
     {
         if (ExecutionEnCours) return;
         var liste = _vue.View.Cast<ScenarioBase>().ToList();
+        // Mode capturé au départ, liste figée : le verdict
+        // essentiels juge cette liste même si la section se
+        // recompose après la fusion de fin de run.
+        bool aRegarder = _groupeSelectionne == ARegarder.NomGroupe;
+        var listeFigee = aRegarder ? liste.ToList() : null;
+        string mode = !aRegarder && liste.Count == RegistreScenarios.Tous.Count
+            ? "complet" : "partiel";
         var dangereux = liste.Where(s => s.Dangereux).ToList();
         if (!InclureDangereux)
         {
@@ -306,11 +328,31 @@ public sealed class MainViewModel : ViewModelBase
         {
             return;
         }
-        await ExecuterListeAsync(liste);
+        await ExecuterListeAsync(liste, mode, listeFigee);
     }
 
-    private async Task ExecuterListeAsync(IReadOnlyList<ScenarioBase> liste)
+    private async Task ExecuterListeAsync(
+        IReadOnlyList<ScenarioBase> liste, string mode = "partiel",
+        IReadOnlyList<ScenarioBase>? listeFigeeEssentiels = null,
+        bool interactif = true)
     {
+        _runner.ModeARegarder = listeFigeeEssentiels != null;
+        if (listeFigeeEssentiels != null)
+        {
+            _journal.Journaliser(ARegarder.LigneEnTete(_aRegarder, RegistreScenarios.Tous.Count));
+            foreach (var entree in _aRegarder)
+                _journal.Journaliser($"    {entree.Info.Id} : {string.Join(" · ", entree.Raisons)}");
+        }
+        // Statuts remis à NonExecute avant le run : un scénario non
+        // atteint (arrêt) ne doit pas fusionner un verdict périmé
+        // d'un run précédent de la même session.
+        foreach (var s in liste)
+        {
+            s.Statut = StatutScenario.NonExecute;
+            s.Detail = "";
+            s.DureeMs = 0;
+            s.Notifier();
+        }
         ExecutionEnCours = true;
         ProgressionMaximum = Math.Max(1, liste.Count);
         ProgressionValeur = 0;
@@ -327,7 +369,86 @@ public sealed class MainViewModel : ViewModelBase
         finally
         {
             ExecutionEnCours = false;
+            _runner.ModeARegarder = false;
+            if (interactif)
+                FusionnerEtSauvegarder(liste, mode);
+            if (listeFigeeEssentiels != null)
+            {
+                var verdict = ARegarder.JugerEssentiels(listeFigeeEssentiels
+                    .Select(s => (InfoDe(s), ARegarder.DepuisNom(s.Statut.ToString())))
+                    .ToList());
+                _journal.Journaliser($"=== {verdict.Message} ===");
+                TexteStatut = verdict.Message;
+            }
         }
+    }
+
+    // ----- Section « À regarder » : historique et composition -----
+
+    private static ARegarder.InfoScenario InfoDe(ScenarioBase s) =>
+        new(s.Id, s.Groupe, s.Controle, s.Dangereux, s.SeuilLentMs);
+
+    private void RecomposerARegarder()
+    {
+        var (zones, invalides) = ARegarder.ParserZones(ZonesTouchees.Declarations);
+        foreach (string invalide in invalides)
+            _journal.Journaliser($"⚠ Zones touchées : déclaration invalide ignorée « {invalide} ».");
+        _aRegarder = ARegarder.Composer(
+            RegistreScenarios.Tous.Select(InfoDe).ToList(), _historique, zones);
+        _idsARegarder = _aRegarder.Select(e => e.Info.Id).ToHashSet();
+    }
+
+    private void ChargerHistoriqueEtComposer()
+    {
+        if (App.ModeAuto)
+        {
+            // CI/shards : historique ni lu ni écrit, dénominateur
+            // du registre inchangé ; la section n'est pas utilisée.
+            RecomposerARegarder();
+            _journal.Journaliser("Mode automatique : historique « À regarder » ni lu ni écrit.");
+            return;
+        }
+        var ids = RegistreScenarios.Tous.Select(s => s.Id).ToHashSet();
+        var (parse, chemin, erreur) = ARegarder.Charger(ids);
+        _historique = parse.Entrees;
+        _journal.Journaliser(erreur != null
+            ? $"⚠ Historique « À regarder » illisible ({chemin}) : {erreur} — section composée sans historique."
+            : $"Historique « À regarder » : {chemin} ({parse.Entrees.Count} verdict(s)"
+                + (parse.EnTete.Length > 0 ? $", {parse.EnTete}" : "") + ").");
+        int ignores = parse.LignesIgnorees + parse.IdsInconnus;
+        if (ignores > 0 || parse.Doublons > 0)
+            _journal.Journaliser($"⚠ Historique toléré : {parse.LignesIgnorees} ligne(s) ignorée(s) "
+                + $"(dont {parse.StatutsInconnus} statut(s) inconnu(s)), {parse.IdsInconnus} ID inconnu(s), "
+                + $"{parse.Doublons} doublon(s) (dernier gagne).");
+        if (ZonesTouchees.EstPerimee(MarqueurPush.PushCourant))
+            _journal.Journaliser($"⚠ Zones touchées périmées : déclaration pour le push "
+                + $"{ZonesTouchees.PushVise}, push courant {MarqueurPush.PushCourant} — "
+                + "section composée telle quelle, mettre ZonesTouchees à jour au prochain lot.");
+        RecomposerARegarder();
+        _journal.Journaliser(ARegarder.LigneEnTete(_aRegarder, RegistreScenarios.Tous.Count));
+        _vue.View.Refresh();
+    }
+
+    // Fusion + sauvegarde après chaque run interactif (partiel ou
+    // complet, arrêt inclus) ; jamais en mode automatique.
+    private void FusionnerEtSauvegarder(IReadOnlyList<ScenarioBase> liste, string mode)
+    {
+        string date = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss",
+            System.Globalization.CultureInfo.InvariantCulture);
+        _historique = ARegarder.Fusionner(_historique, liste.Select(s =>
+            new ARegarder.EntreeHistorique(s.Id,
+                ARegarder.DepuisNom(s.Statut.ToString()), s.DureeMs,
+                MarqueurPush.PushCourant, date)));
+        string contenu = ARegarder.SerialiserHistorique(_historique,
+            RegistreScenarios.Tous.Select(s => s.Id).ToList(),
+            MarqueurPush.PushCourant, date, mode, RegistreScenarios.Tous.Count);
+        var (chemin, erreur) = ARegarder.Sauvegarder(contenu);
+        _journal.Journaliser(chemin != null
+            ? $"Historique « À regarder » sauvegardé (mode={mode}) : {chemin} ({_historique.Count} verdict(s))."
+            : $"⚠ Historique « À regarder » non sauvegardé : {erreur}");
+        RecomposerARegarder();
+        _journal.Journaliser(ARegarder.LigneEnTete(_aRegarder, RegistreScenarios.Tous.Count));
+        _vue.View.Refresh();
     }
 
     private void SurScenarioDemarre(ScenarioBase s)
@@ -519,7 +640,7 @@ public sealed class MainViewModel : ViewModelBase
         bool echecHarnais = false;
         try
         {
-            await ExecuterListeAsync(liste);
+            await ExecuterListeAsync(liste, mode: "auto", interactif: false);
         }
         catch (Exception ex)
         {

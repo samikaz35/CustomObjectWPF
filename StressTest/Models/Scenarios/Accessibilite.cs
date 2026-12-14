@@ -5661,6 +5661,26 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         ctx.ExclureTempsJournalSeul(chronoTemoinTotal.ElapsedMilliseconds, "témoin natif UIA-13 A2");
         ctx.Journal($"PIEGE-UIA13-NATIF fin (fenêtre témoin fermée ; temps témoin {chronoTemoinTotal.ElapsedMilliseconds} ms exclu de la durée jugée ; plafond A2 3700 ms sur la durée jugée)");
         foreach (string phasePiege in phasesPiege) ctx.Journal($"PIEGE-UIA13 {phasePiege}");
+        // Synthèse comptable UIA-13 (lot 265, journal-seul,
+        // aucun verdict touché) : journal local Samuel
+        // 2026-12-13 18 h 17, jugée 16 168 ms vs somme des
+        // phases 12 307 ms. Les phases ci-dessus sont des
+        // segments muraux du chronoPiege (elles incluent le
+        // temps journal-seul exclu interne à invokeDelay :
+        // pièges portes/contexte, et excluent le témoin
+        // natif) ; la jugée du runner = murale totale du
+        // scénario moins tout le temps exclu. Les quanta
+        // Add/Remove du handler client (4 001 + 3 993 ms à
+        // 18 h 17) sont DÉJÀ dans invokeDelay (handler
+        // 4 003 ≈ addHandler, removeHandler dans le finally
+        // avant MarquerPiege) : ne pas les additionner une
+        // seconde fois à la somme des phases. Exclusion
+        // Add/Remove non approuvée par Samuel : mesure et
+        // lecture seulement, aucune exclusion ajoutée.
+        long sommePhases13 = 0;
+        foreach (long valeurPhase13 in valeursPiege.Values) sommePhases13 += valeurPhase13;
+        long invokeDelay13 = valeursPiege.TryGetValue("invokeDelay", out long vInvokeDelay13) ? vInvokeDelay13 : -1;
+        ctx.Journal($"PIEGE-UIA13-COMPTABILITE sommePhases={sommePhases13} invokeDelay={invokeDelay13} addHandler={msAddHandler13} removeHandler={msRemoveHandler13} quantaAddRemove={msAddHandler13 + Math.Max(msRemoveHandler13, 0)} invokeDelayHorsQuanta={(invokeDelay13 >= 0 ? invokeDelay13 - msAddHandler13 - Math.Max(msRemoveHandler13, 0) : -1)} (phases murales incluant exclus internes invokeDelay, témoin natif exclu des phases ; jugée runner = murale totale - exclu total ; quanta déjà dans invokeDelay, ne pas ré-additionner ; aucune exclusion Add/Remove appliquée)");
         ctx.Journal("Transverses équipe D : LabeledBy, SetFocus façades, Selection ComboBox, enfants composites OK");
     }
 }
