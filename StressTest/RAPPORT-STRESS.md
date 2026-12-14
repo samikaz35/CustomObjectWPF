@@ -1,5 +1,11 @@
 # RAPPORT DE STRESS — CustomObjectWPF
 
+## État v0.1.82 (2026-12-14)
+
+Correctif Toast surimpression (Samuel, MesFilms) : span complet du
+Grid hôte + ZIndex maximal par défaut, scénario **VAL-66** ajouté
+(shard-2). Dénominateur **442 scénarios**.
+
 ## État v0.1.81 (2026-12-14)
 
 Dénominateur **441 scénarios**, CI 349 : 440/441 (Lent 1 PERF-09 hors

@@ -1,0 +1,18 @@
+Log v0.1.82 — CustomObjectWPF
+====================================
+2026-12-14 — Correctif de bug Toast (Samuel, MesFilms).
+
+- Toast écrasé : ToastCustom.Show ajoutait le toast au
+  Grid hôte sans span ; il héritait de la cellule (0,0)
+  — dans MesFilms, la colonne barre latérale de 240 px.
+- Correctif librairie : span complet sur tout le Grid
+  hôte (ligne/colonne 0, RowSpan/ColumnSpan entiers),
+  ZIndex maximal (déjà pour Show, maintenant aussi par
+  défaut au constructeur pour un toast déclaré ; un
+  Panel.ZIndex posé par l'utilisateur gagne toujours).
+- Toast sur toast permis : à ZIndex égal, le dernier
+  ajouté est sur le dessus ; le hit-test ne livre le
+  clic qu'à lui et le handler pose Handled.
+- Scénario VAL-66 ajouté (shard-2), dénominateur 442.
+- MesFilms non branché : reste sur package v58, le
+  correctif arrivera au prochain package.

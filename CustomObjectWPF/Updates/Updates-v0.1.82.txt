@@ -1,0 +1,19 @@
+Updates prévues — après v0.1.82
+================================================
+v0.1.82 livrée le 2026-12-14 (correctif Toast
+surimpression, scénario VAL-66).
+
+À faire / à trancher :
+- Rapport visuel vitrine de Samuel (template dans
+  CustomObject/Rapport/, modifié en place).
+- Run local « À regarder » : prouver gains STY-15
+  (découpage) et UIA-21 (opt-in) sous auditeur.
+- Décisions MAX-04 / VAL-57 : connus locaux non
+  bloquants avec réouvertures écrites, plafonds
+  inchangés — en attente du mot de Samuel.
+- Animations 0.2.0 mercredi 2026-12-16 si
+  validation visuelle OK, puis stabilisation,
+  pré-NuGet, MesFilms via package (toast corrigé
+  inclus), 1.0.0 en dernier.
+- Une version = corrige des bugs ou ajoute/supprime
+  quelque chose ; doc/nettoyage sans incrément.

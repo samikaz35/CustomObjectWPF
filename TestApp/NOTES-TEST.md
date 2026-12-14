@@ -1,3 +1,11 @@
+## État v0.1.82 (2026-12-14)
+
+Toast écrasé vu par Samuel dans MesFilms : corrigé côté librairie
+v0.1.82 (span complet du Grid hôte + ZIndex maximal, toast sur toast
+permis, clic arrêté à celui du dessus). MesFilms reste sur le
+package v58, rien branché ici : le correctif arrivera au prochain
+package, à re-vérifier alors (toast par-dessus tout, coin bas-gauche).
+
 ## État v0.1.81 (2026-12-14)
 
 MesFilms reste sur le **package v58** jusqu'à la séquence de sortie :

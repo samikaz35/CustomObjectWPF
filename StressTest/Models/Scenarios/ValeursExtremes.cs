@@ -6408,3 +6408,112 @@ public sealed class ValNumericBoutonsMasques : ScenarioBase
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
 }
+
+// =====================================================================
+// VAL-66 — Toast : surimpression totale, pas écrasé (v0.1.82)
+// =====================================================================
+public sealed class ValToastSurimpression : ScenarioBase
+{
+    public override string Id => "VAL-66";
+    public override string Groupe => "Valeurs extrêmes";
+    public override string Titre => "Toast Show : au-dessus de tout, pas écrasé dans une cellule, clic au toast du dessus";
+    public override string Controle => "ToastCustom";
+    public override string Description =>
+        "Grid type MesFilms (colonne latérale 240 + contenu) avec un élément plein cadre " +
+        "ZIndex 999 : le toast Show couvre tout le Grid (span complet, ZIndex maximal), " +
+        "n'est pas écrasé dans la colonne 0, le hit-test au centre du toast tombe sur le " +
+        "toast ; deux toasts déclarés superposés : le clic ne va qu'à celui du dessus.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        var racine = new Grid { Width = 800, Height = 500 };
+        racine.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(240) });
+        racine.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var lateral = new Border { Background = Brushes.DarkSlateGray };
+        var contenu = new Border { Background = Brushes.LightGray };
+        Grid.SetColumn(contenu, 1);
+        var voile = new Border { Background = Brushes.Transparent };
+        Grid.SetColumnSpan(voile, 2);
+        Panel.SetZIndex(voile, 999);
+        racine.Children.Add(lateral);
+        racine.Children.Add(contenu);
+        racine.Children.Add(voile);
+        ctx.Zone.Children.Add(racine);
+        await ctx.PomperAsync();
+
+        ToastCustom.Show(racine, "Succès", "Toast de MesFilms, message assez long pour dépasser la colonne latérale.", ToastType.Success, 0);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(200);
+        racine.UpdateLayout();
+
+        ToastCustom? toast = ValAide.TrouverTous<ToastCustom>(racine).FirstOrDefault(t => t.IsOpen);
+        Exiger(toast != null, "Show : aucun toast ouvert trouvé");
+        if (toast != null)
+        {
+            ctx.Journal($"Toast : span {Grid.GetColumnSpan(toast)}x{Grid.GetRowSpan(toast)}, ZIndex {Panel.GetZIndex(toast)}, largeur {toast.ActualWidth:0}, pos {toast.TranslatePoint(new Point(0, 0), racine)}");
+            Exiger(Grid.GetColumnSpan(toast) == 2 && Grid.GetRowSpan(toast) >= 1,
+                $"Span : {Grid.GetColumnSpan(toast)}x{Grid.GetRowSpan(toast)}, attendu couverture complète du Grid (2 colonnes)");
+            Exiger(Panel.GetZIndex(toast) == int.MaxValue,
+                $"ZIndex : {Panel.GetZIndex(toast)}, attendu maximal (au-dessus du voile 999)");
+            Point coin = toast.TranslatePoint(new Point(0, 0), racine);
+            Exiger(coin.X >= 0 && coin.X + toast.ActualWidth <= racine.ActualWidth + 1,
+                $"Placement : x {coin.X:0} + largeur {toast.ActualWidth:0} hors du Grid {racine.ActualWidth:0}");
+            // Hit-test au centre du toast : doit tomber DANS le toast,
+            // pas sur le voile ZIndex 999 ni le contenu.
+            var centre = new Point(coin.X + toast.ActualWidth / 2, coin.Y + toast.ActualHeight / 2);
+            IInputElement? touche = racine.InputHitTest(centre);
+            bool dansToast = false;
+            DependencyObject? courant = touche as DependencyObject;
+            while (courant != null)
+            {
+                if (ReferenceEquals(courant, toast)) { dansToast = true; break; }
+                courant = courant is Visual ? VisualTreeHelper.GetParent(courant) : null;
+            }
+            Exiger(dansToast, $"Hit-test centre toast : tombé sur {touche?.GetType().Name ?? "null"}, attendu le toast (surimpression)");
+            toast.IsOpen = false;
+            await ctx.PomperAsync();
+        }
+
+        // Toast sur toast déclaré : même place, le dernier ajouté est
+        // sur le dessus, le clic ne va qu'à lui.
+        var dessous = new ToastCustom { Title = "Dessous", Message = "premier", Duration = 0, Width = 300 };
+        var dessus = new ToastCustom { Title = "Dessus", Message = "deuxième", Duration = 0, Width = 300 };
+        Grid.SetColumnSpan(dessous, 2);
+        Grid.SetColumnSpan(dessus, 2);
+        racine.Children.Add(dessous);
+        racine.Children.Add(dessus);
+        dessous.IsOpen = true;
+        dessus.IsOpen = true;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(200);
+        racine.UpdateLayout();
+        Exiger(Panel.GetZIndex(dessous) == int.MaxValue && Panel.GetZIndex(dessus) == int.MaxValue,
+            "Toast déclaré : ZIndex par défaut maximal attendu");
+        int clicsDessous = 0, clicsDessus = 0;
+        dessous.Click += (_, _) => clicsDessous++;
+        dessus.Click += (_, _) => clicsDessus++;
+        Point coinDessus = dessus.TranslatePoint(new Point(0, 0), racine);
+        var centreDessus = new Point(coinDessus.X + dessus.ActualWidth / 2, coinDessus.Y + dessus.ActualHeight / 2);
+        IInputElement? toucheDessus = racine.InputHitTest(centreDessus);
+        Exiger(toucheDessus is DependencyObject, "Toast sur toast : hit-test sans cible");
+        if (toucheDessus is UIElement cible)
+            cible.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+            {
+                RoutedEvent = UIElement.MouseLeftButtonDownEvent,
+                Source = cible
+            });
+        await ctx.PomperAsync();
+        ctx.Journal($"Clics : dessus {clicsDessus}, dessous {clicsDessous} ; ouvert dessus {dessus.IsOpen}, dessous {dessous.IsOpen}");
+        Exiger(clicsDessus == 1 && clicsDessous == 0,
+            $"Clic toast sur toast : dessus {clicsDessus}, dessous {clicsDessous}, attendu 1/0 (clic arrêté au dessus)");
+        Exiger(!dessus.IsOpen && dessous.IsOpen,
+            "Clic toast sur toast : seul celui du dessus se ferme");
+        dessous.IsOpen = false;
+        await ctx.PomperAsync();
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}

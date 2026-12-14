@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.1.81
+// VERSION : 0.1.82
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -962,6 +962,13 @@
 //        documentation seulement, aucun fichier librairie
 //        hors Version.cs, aucune assertion/plafond/API
 //        touché, exposition inchangée.
+//   v0.1.82 — Toast écrasé MesFilms (Samuel 2026-12-14) :
+//        le toast Show héritait de la cellule (0,0) du Grid
+//        hôte (colonne barre latérale MesFilms) ; span complet
+//        sur tout le Grid + ZIndex maximal par défaut aussi
+//        pour un toast déclaré (surimpression, toast sur toast
+//        permis, clic arrêté à celui du dessus). Scénario
+//        VAL-66, dénominateur 442.
 //   v0.1.81 — Lot 278-279 (push 278-279) : bulle de
 //        sélection et popups reliés au thème
 //        (ThemeBrushFallback, famille popup/sélection),
@@ -1167,6 +1174,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.1.81";
+    public const string Version = "0.1.82";
 }
 

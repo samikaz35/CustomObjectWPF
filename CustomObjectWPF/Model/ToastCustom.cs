@@ -950,6 +950,15 @@ public class ToastCustom : Control
         // l'application n'a pas posé les siens (RA5.3 / RA5.4 : voir
         // la région Type).
         RefreshTypeBrushes();
+        // v0.1.82 (Samuel, MesFilms) : un toast est une
+        // surimpression — par défaut au-dessus de tout élément
+        // frère (ZIndex maximal). Valeur posée au constructeur :
+        // un Panel.ZIndex posé ensuite en XAML ou en code par
+        // l'utilisateur gagne toujours. À ZIndex égal, le
+        // dernier enfant ajouté est sur le dessus (toast sur
+        // toast permis) et le hit-test ne livre le clic qu'à
+        // celui du dessus, qui pose Handled.
+        Panel.SetZIndex(this, int.MaxValue);
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         // Largeur raisonnable : MinWidth=240 en setter de style
         // (XAML), retiré à la fermeture par le trigger IsOpen — un
@@ -1292,6 +1301,12 @@ public class ToastCustom : Control
     /// plus 10 toasts simultanés : au-delà, les plus anciens
     /// sont fermés (événement Closed levé) pour borner le coût
     /// d'une rafale de Show.
+    /// Le toast est une surimpression : ZIndex maximal et, dans
+    /// un Grid, span sur toutes les lignes/colonnes — aucun
+    /// élément du panneau ne passe par-dessus ni ne l'écrase
+    /// dans une cellule (v0.1.82). Toast sur toast permis :
+    /// le dernier ajouté est sur le dessus et le clic ne va
+    /// qu'à lui.
     /// Si aucun Panel n'est trouvé au-dessus de host (host pas
     /// encore dans l'arbre visuel, ou null), Show ne fait RIEN —
     /// pas d'exception : un message de confirmation ne doit pas
@@ -1343,6 +1358,25 @@ public class ToastCustom : Control
         // spawn le toast dans le coin de host (P24).
         if (!ReferenceEquals(panneau, host)) toast.Host = host;
         Panel.SetZIndex(toast, int.MaxValue);
+        // v0.1.82 (Samuel, MesFilms : « le toast est écrasé
+        // par quelque chose d'autre ») : ajouté à un Grid, le
+        // toast héritait de la cellule par défaut (ligne 0,
+        // colonne 0) — dans MesFilms, la colonne de la barre
+        // latérale (240 px) : écrasé dedans, et un élément
+        // d'une autre cellule pouvait le recouvrir. Le toast
+        // Show couvre maintenant TOUT le Grid hôte (span
+        // complet, ligne/colonne 0) : surimpression sur tout
+        // le panneau, aligné au coin par ApplyPosition (ou
+        // translaté vers le coin de Host). Les définitions
+        // ajoutées après coup ne sont pas couvertes : le span
+        // est celui du Grid au moment du Show.
+        if (panneau is Grid grilleHote)
+        {
+            Grid.SetRow(toast, 0);
+            Grid.SetColumn(toast, 0);
+            Grid.SetRowSpan(toast, Math.Max(1, grilleHote.RowDefinitions.Count));
+            Grid.SetColumnSpan(toast, Math.Max(1, grilleHote.ColumnDefinitions.Count));
+        }
         panneau.Children.Add(toast);
 
         // Empilement : le toast entre dans la file de son coin avant
