@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.1.69
+// VERSION : 0.1.70
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -962,6 +962,27 @@
 //        documentation seulement, aucun fichier librairie
 //        hors Version.cs, aucune assertion/plafond/API
 //        touché, exposition inchangée.
+//   v0.1.70 — Lot 268 (push 268), partiel local Samuel
+//        2026-12-14 06 h 18 (24 scénarios, 19 OK,
+//        Lent 4, Anomalie 1 ; UIA-13/14 OK, quanta
+//        disparus) : journal-seul uniquement, aucun
+//        verdict/plafond/assertion touché, aucune
+//        décision Samuel appliquée (pas d'exclusion
+//        quanta, pas d'exposition opt-in, pas de
+//        connus non bloquants). MAX-04 : bascule 1
+//        froide jugée segmentée dans son chrono
+//        (36173/30000 Anomalie, segmentée contrôle
+//        25909), bascule 2 mesurée après échec en
+//        temps exclu, témoin natif ré-ajouté
+//        (réouverture écrite lot 267 déclenchée).
+//        UIA-20 : témoin natif même churn 10x50
+//        (Lent 2020/1800 régime récurrent, lectures
+//        parité native vs coalescence librairie).
+//        SEC-39 : discriminant PASSES bras alternés
+//        ré-ajouté (réouverture >135 µs/item
+//        déclenchée 4/4 segments 142-148, perturbation
+//        propre du discriminant notée). Aucun fichier
+//        librairie hors Version.cs.
 //   v0.1.69 — Lot 267 (push 267), partiel local Samuel
 //        2026-12-13 21 h 40 (34/40, Lent 5, Anomalie 1) :
 //        UIA-13/14 abonnements PropertyChanged jugés en
@@ -1031,6 +1052,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.1.69";
+    public const string Version = "0.1.70";
 }
 

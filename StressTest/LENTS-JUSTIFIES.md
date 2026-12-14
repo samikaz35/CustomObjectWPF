@@ -508,3 +508,31 @@ synthèse PIEGE-UIA13-COMPTABILITE conservée. Gain mural combiné
 et composition égales (composition réduite par les zones lot 267
 en plus). Réouverture : pompe1 jugée > 600 ms à un journal
 suivant -> ré-ajouter le piège (historique git).
+
+## Lot 268 — partiel « À regarder » 2026-12-14 06 h 18 (24 scénarios, 19 OK, Lent 4, Anomalie 1), réouvertures journal-seul
+
+UIA-13/14 rentrés OK (quanta disparus, levier fond indécis : quantum
+absent en sync aussi au discriminant). Restent, à signature déplacée :
+UIA-20 Lent 2020/1800 (régime lent récurrent, même travail compteurs
+identiques, CPU = travail réel) ; MAX-04 Anomalie bascule 1 froide
+36173/30000 (segmentée contrôle 25909, bascule 2 non mesurée, boucle
+cassée) ; SEC-39 Lent 57987, segments 142-148 µs/item, au-dessus du
+seuil de réouverture ~135 (4/4 segments) ; STY-15/VAL-57 planchers,
+pièges non supprimables. Lot 268 journal-seul uniquement, aucun
+verdict/plafond/assertion touché, aucune décision Samuel appliquée
+(pas d'exclusion quanta UIA-13/14, pas d'exposition opt-in, pas de
+connus non bloquants) : MAX-04 bascule 1 jugée segmentée dans son
+chrono (pompe Background / UpdateLayout / pose aperçu
+parse+construction, coût mural nul) + bascule 2 mesurée après échec
+en temps exclu + témoin natif ré-ajouté (réouverture écrite du lot 267 :
+bascule jugée hors zone -> ré-ajouter avant classement, coût mural
+attendu ~85-95 s gardé malgré le coût) ; UIA-20 témoin natif même
+churn 10 lots x 50, mêmes sous-chronos (natif ~1700 = parité native
+sous auditeur, dossier décision ; natif ~1000 et librairie ~1700 =
+maillon librairie coalescence StructureChanged) ; SEC-39 discriminant
+PASSES bras alternés ré-ajouté (réouverture >135 déclenchée ; bras
+SANS frais ~142-148 = régime auditeur/client général, SANS ~110-116
+= état du combo jugé ; perturbation propre du discriminant notée :
+les bras abonnés gonflent leur segment, seul SANS est comparable aux
+jugés). Zones lot 268 : familles UIA/MAX/SEC + UIA-20/MAX-04/SEC-39/
+STY-15/VAL-57, union pas-OK + signes au prochain partiel.

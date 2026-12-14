@@ -2829,7 +2829,79 @@ public sealed class Sec39CollagePlainEtMaterialisation : ScenarioBase
                 }
                 catch { }
             };
-            // Lot 266 : ResoudreElementPassesSec39 retirée avec le discriminant (preuve fermée).
+            // Lot 268 : ResoudreElementPassesSec39 ré-ajoutée avec le discriminant
+            // (réouverture >135 µs/item déclenchée au partiel 2026-12-14 06 h 18).
+            System.Windows.Automation.AutomationElement? ResoudreElementPassesSec39(string automationId)
+            {
+                var swResolution = Stopwatch.StartNew();
+                int visites = 0;
+                try
+                {
+                    var fenetreResolution = Window.GetWindow(ctx.Zone);
+                    if (fenetreResolution == null)
+                    {
+                        ctx.Journal("PASSES-SEC39 résolution : fenêtre introuvable — sonde n/a, verdict inchangé");
+                        return null;
+                    }
+                    var handleResolution = new System.Windows.Interop.WindowInteropHelper(fenetreResolution).Handle;
+                    if (handleResolution == IntPtr.Zero)
+                    {
+                        ctx.Journal("PASSES-SEC39 résolution : handle fenêtre nul — sonde n/a, verdict inchangé");
+                        return null;
+                    }
+                    var racineResolution = System.Windows.Automation.AutomationElement.FromHandle(handleResolution);
+                    var marcheurResolution = System.Windows.Automation.TreeWalker.RawViewWalker;
+                    var pileResolution = new System.Collections.Generic.Stack<System.Windows.Automation.AutomationElement>();
+                    pileResolution.Push(racineResolution);
+                    while (pileResolution.Count > 0)
+                    {
+                        if (ctx.Annulation.IsCancellationRequested)
+                        {
+                            ctx.Journal("PASSES-SEC39 résolution : annulation demandée — sonde n/a, verdict inchangé");
+                            return null;
+                        }
+                        if (swResolution.ElapsedMilliseconds > 15000)
+                        {
+                            ctx.Journal($"PASSES-SEC39 résolution : plafond 15000 ms atteint après {visites} nœuds — sonde n/a, verdict inchangé");
+                            return null;
+                        }
+                        var noeudResolution = pileResolution.Pop();
+                        visites++;
+                        if (visites % 50 == 0) ctx.Progression($"PASSES-SEC39 résolution : {visites} nœuds visités");
+                        string? idNoeud = null;
+                        try { idNoeud = noeudResolution.GetCurrentPropertyValue(System.Windows.Automation.AutomationElement.AutomationIdProperty) as string; } catch { }
+                        if (idNoeud == automationId)
+                        {
+                            ctx.Journal($"PASSES-SEC39 résolution : élément {automationId} résolu par descente fenêtre élaguée en {swResolution.ElapsedMilliseconds} ms ({visites} nœuds, sans énumération des peers items)");
+                            return noeudResolution;
+                        }
+                        bool descendreResolution = true;
+                        try
+                        {
+                            var typeNoeud = noeudResolution.GetCurrentPropertyValue(System.Windows.Automation.AutomationElement.ControlTypeProperty) as System.Windows.Automation.ControlType;
+                            if (typeNoeud == System.Windows.Automation.ControlType.ComboBox || typeNoeud == System.Windows.Automation.ControlType.List || typeNoeud == System.Windows.Automation.ControlType.DataGrid || typeNoeud == System.Windows.Automation.ControlType.Tree)
+                                descendreResolution = false;
+                        }
+                        catch { }
+                        if (!descendreResolution) continue;
+                        var enfantsResolution = new System.Collections.Generic.List<System.Windows.Automation.AutomationElement>();
+                        var enfantResolution = marcheurResolution.GetFirstChild(noeudResolution);
+                        while (enfantResolution != null && enfantsResolution.Count < 5000)
+                        {
+                            enfantsResolution.Add(enfantResolution);
+                            enfantResolution = marcheurResolution.GetNextSibling(enfantResolution);
+                        }
+                        for (int i = enfantsResolution.Count - 1; i >= 0; i--) pileResolution.Push(enfantsResolution[i]);
+                    }
+                    ctx.Journal($"PASSES-SEC39 résolution : élément {automationId} introuvable après {visites} nœuds en {swResolution.ElapsedMilliseconds} ms — sonde n/a, verdict inchangé");
+                    return null;
+                }
+                catch (Exception ex)
+                {
+                    ctx.Journal($"PASSES-SEC39 résolution : échec d'instrument ({ex.GetType().Name} : {ex.Message}) — sonde n/a, verdict inchangé");
+                    return null;
+                }
+            }
             // PASSES n'est PLUS abonné pendant les 4 segments
             // jugés. Le discriminant bras alternés du lot 264
             // a prouvé le confondant au seuil pré-enregistré
@@ -2924,23 +2996,223 @@ public sealed class Sec39CollagePlainEtMaterialisation : ScenarioBase
             ctx.VerifierEgal("infini-0", combo.SelectedItem as string,
                 "Source infinie : premier item sélectionnable après bornage");
             ctx.Journal($"Matérialisation bornée : énorme {msEnorme} ms, infinie {msInfinie} ms.");
-            // Nettoyage lot 266 (journal-seul, verdict
-            // inchangé) : discriminant PASSES et compteurs
-            // F50000 retirés, preuve fermée. Ratio 1,85 au
-            // journal local du lot 264, compteur sorti du
-            // chemin jugé au lot 265, segments jugés revenus
-            // à 10994-11159 ms (110-112 µs/item, un quantum)
-            // au partiel du 2026-12-13 20 h 27, discriminant
-            // reconfirmé (AVEC 222,2 / PROPRIETE 229,5 /
-            // STRUCTURE 148,6 µs/item contre SANS 116,4) et
-            // F50000 cores ~0 µs/item, GetChildren 86 ms,
-            // descente 32 ms/100000. Réouverture : segment
-            // jugé > ~135 µs/item ou DiagEnfants sans
-            // +100001 -> ré-ajouter le discriminant (historique
-            // git) avant tout classement. COUT-AUDITEUR et
-            // deltas diag par segment restent journalisés
-            // (coût nul). Gain mural attendu ~47,8 s.
-            ctx.Journal("SEC-39 nettoyage lot 266 : discriminant PASSES + F50000 retirés (preuve fermée, ratio 1,85, segments 110-112 µs/item) ; réouverture si segment > ~135 µs/item.");
+            // Discriminant PASSES (lot 264, retiré au lot
+            // 266 preuve fermée, RÉ-AJOUTÉ au lot 268 :
+            // réouverture écrite déclenchée au partiel
+            // local 2026-12-14 06 h 18, segments jugés
+            // 142-148 µs/item sur 4/4 segments, au-dessus
+            // du seuil ~135, compteur PASSES déjà sorti
+            // du chemin jugé depuis le lot 265 — l'excès
+            // ne peut donc pas être notre abonnement
+            // pendant les segments jugés. Question du
+            // lot 268 : régime auditeur/client général
+            // ce jour-là (bras SANS frais aussi
+            // ~142-148) ou état du combo jugé /
+            // accumulation dans le scénario (bras SANS
+            // frais revenu ~110-116 pendant que les
+            // jugés restent 142-148). PERTURBATION
+            // PROPRE du discriminant, notée dans les
+            // lectures : les bras AVEC/PROPRIETE/
+            // STRUCTURE abonent leur propre compteur
+            // Subtree et gonflent leur segment (ratio
+            // historique AVEC/SANS 1,85) — ne jamais
+            // comparer un bras abonné aux segments
+            // jugés non abonnés ; seul le bras SANS est
+            // comparable aux jugés. Journal-seul, hors
+            // jugée, temps exclu, verdict inchangé.
+            // Historique lot 264 : le journal local du
+            // 2026-12-13
+            // 16 h 21 tranche déjà une partie du dossier
+            // coûts. COUT-AUDITEUR : 26 672 auditeurs
+            // EventMap à SEC-39 (segments jugés 21 414-
+            // 21 760 ms = 214-218 µs/item, DiagEnfants
+            // +100 001 par segment) contre 27 190 à VAL-08
+            // (pose 50 000 jugée 6 062 ms = 121 µs/item) :
+            // l'accumulation d'auditeurs est réelle, mais
+            // le coût/item ne croît PAS avec elle (+1,9 %
+            // d'auditeurs, -44 % de µs/item entre les deux
+            // scénarios) — la branche pré-enregistrée
+            // « milliers ET croissant » du lot 263 n'est
+            // pas atteinte, et l'excès ×2 de SEC-39 n'est
+            // pas expliqué par le nombre d'auditeurs.
+            // Témoin déjà dans ce journal : le F50000
+            // ci-dessus pose 100 000 items sur un combo
+            // frais SANS compteur PASSES abonné, mêmes
+            // auditeurs, minutes après les segments jugés :
+            // pompe Render ~11,8 s = ~118 µs/item, un seul
+            // quantum, comme VAL-08. Différence restante
+            // entre segments jugés SEC-39 et ce témoin :
+            // le compteur PASSES lui-même, abonné
+            // TreeScope.Subtree (structure + propriété)
+            // pendant les 4 segments jugés, absent au
+            // 18 h 11 (~107 µs/item) et absent à VAL-08.
+            // Le handler est O(1) (tick + Interlocked) :
+            // le suspect n'est pas son corps, c'est
+            // l'abonnement client UIA supplémentaire —
+            // livraison de ~300 000 PropertyChanged et/ou
+            // relecture des enfants déclenchée côté client
+            // par l'abonnement structure. Discriminant :
+            // bras alternés sur combos frais, même source
+            // bénigne de 50 000 items, pose + pompe Render
+            // + pompe Background chronométrées (même
+            // segment que la pose jugée VAL-08) :
+            // 1 SANS abonnement, 2 AVEC les deux
+            // abonnements Subtree (réplique PASSES,
+            // handler O(1) identique, identité de source
+            // non relue : écart borné à 1 signal/segment),
+            // 3 SANS (alternance = contrôle de dérive),
+            // 4 STRUCTURE seule, 5 PROPRIÉTÉ seule
+            // (attribution du déclencheur). Lectures
+            // pré-enregistrées journalisées avant les bras ;
+            // porte auditeur préexistant (CI sans auditeur :
+            // aucun bras, aucun coût, NON JUGÉ) ; budget
+            // 90 s vérifié entre bras (abandon journalisé,
+            // contraste principal 1-3 d'abord) ; temps
+            // exclu de la jugée, aucune assertion, aucun
+            // plafond, segments jugés inchangés.
+            ctx.Journal("DISCRIMINANT-PASSES seuils pré-enregistrés (lot 268, réouverture segments jugés 142-148 µs/item > ~135 au partiel 06 h 18, compteur déjà hors jugée ; perturbation propre : bras abonnés gonflés par leur propre abonnement, seul SANS comparable aux jugés) : bras SANS frais ~142-148 µs/item => régime auditeur/client général ce jour-là, pas un état du combo jugé ; bras SANS frais ~110-116 et jugés 142-148 => état du combo jugé ou accumulation dans le scénario, maillon à nommer avant classement ; AVEC/SANS >= 1,5 => confondant PASSES reconfirmé (perturbation propre du discriminant, pas la librairie) ; ratio 0,85-1,15 => PASSES réfuté ce jour-là ; STRUCTURE seule ~ AVEC et PROPRIÉTÉ seule ~ SANS => déclencheur structure ; inverse => livraison PropertyChanged ; les deux intermédiaires => additif. Historique lot 264 : bras frais 50000 items pose+pompes, µs/item ; AVEC-les-deux / moyenne SANS >= 1,5 et SANS ~100-135 µs/item => confondant PASSES prouvé, les segments jugés SEC-39 sont gonflés par l'instrument (pas la librairie), correctif = sortir le compteur du chemin jugé (décision à appliquer après preuve, non appliquée ici) ; ratio 0,85-1,15 => PASSES réfuté, l'excès SEC-39 vient de l'état du combo jugé ou du client externe, discriminant suivant = type de mutation sur combo déjà matérialisé ; SANS aussi ~200+ µs/item => état auditeur/processus à cet instant, écart VAL-08 à réattribuer ; STRUCTURE seule ~ AVEC et PROPRIÉTÉ seule ~ SANS => déclencheur = abonnement structure (relecture enfants client) ; inverse => livraison PropertyChanged ; les deux intermédiaires => additif. DiagEnfants +~50001 sur un bras = relecture client complète sur ce bras.");
+            var chronoDiscSec39 = Stopwatch.StartNew();
+            try
+            {
+                bool auditeurStructureDiscSec39 = System.Windows.Automation.Peers.AutomationPeer.ListenerExists(System.Windows.Automation.Peers.AutomationEvents.StructureChanged);
+                bool auditeurProprieteDiscSec39 = System.Windows.Automation.Peers.AutomationPeer.ListenerExists(System.Windows.Automation.Peers.AutomationEvents.PropertyChanged);
+                if (!auditeurStructureDiscSec39 || !auditeurProprieteDiscSec39)
+                {
+                    ctx.Journal($"DISCRIMINANT-PASSES non jugé : auditeurs préexistants structure={auditeurStructureDiscSec39} propriété={auditeurProprieteDiscSec39} (porte fermée, aucun bras, chemin jugé inchangé).");
+                }
+                else
+                {
+                    var sourceDiscSec39 = Enumerable.Range(0, 50000).Select(i => "item-" + i).ToList();
+                    var resultatsDiscSec39 = new System.Collections.Generic.List<(string Etiquette, long SegmentMs)>();
+                    async Task BrasDiscSec39(string etiquette, bool abonnerStructure, bool abonnerPropriete)
+                    {
+                        ctx.Progression($"DISCRIMINANT-PASSES bras {etiquette}");
+                        long compteurStructureDisc = 0, compteurProprieteDisc = 0;
+                        System.Windows.Automation.StructureChangedEventHandler surStructureDisc = (_, _) =>
+                        {
+                            try { System.Threading.Interlocked.Increment(ref compteurStructureDisc); }
+                            catch { }
+                        };
+                        System.Windows.Automation.AutomationPropertyChangedEventHandler surProprieteDisc = (_, _) =>
+                        {
+                            try
+                            {
+                                System.Threading.Interlocked.Increment(ref compteurProprieteDisc);
+                            }
+                            catch { }
+                        };
+                        var comboDisc = new ComboBoxCustom { Width = 280 };
+                        System.Windows.Automation.AutomationProperties.SetAutomationId(comboDisc, "SEC39-DISCRIMINANT-" + etiquette);
+                        ctx.Zone.Children.Add(comboDisc);
+                        System.Windows.Automation.AutomationElement? elementDisc = null;
+                        try
+                        {
+                            await ctx.PomperAsync();
+                            if (abonnerStructure || abonnerPropriete)
+                            {
+                                elementDisc = ResoudreElementPassesSec39("SEC39-DISCRIMINANT-" + etiquette);
+                                if (elementDisc == null)
+                                {
+                                    ctx.Journal($"DISCRIMINANT-PASSES [{etiquette}] élément non résolu, bras sauté (verdict inchangé).");
+                                    return;
+                                }
+                                if (abonnerStructure)
+                                    System.Windows.Automation.Automation.AddStructureChangedEventHandler(elementDisc, System.Windows.Automation.TreeScope.Subtree, surStructureDisc);
+                                if (abonnerPropriete)
+                                    System.Windows.Automation.Automation.AddAutomationPropertyChangedEventHandler(elementDisc, System.Windows.Automation.TreeScope.Subtree, surProprieteDisc,
+                                        System.Windows.Automation.AutomationElement.NameProperty,
+                                        System.Windows.Automation.AutomationElement.IsEnabledProperty,
+                                        System.Windows.Automation.AutomationElement.IsOffscreenProperty);
+                            }
+                            compteurStructureDisc = 0;
+                            compteurProprieteDisc = 0;
+                            (long marchesAvantDisc, long enfantsAvantDisc) = LireDiagPassesSec39();
+                            var chronoSegmentDisc = Stopwatch.StartNew();
+                            comboDisc.ItemsSource = sourceDiscSec39;
+                            long msPoseDisc = chronoSegmentDisc.ElapsedMilliseconds;
+                            await ctx.Zone.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
+                            long msRenderDisc = chronoSegmentDisc.ElapsedMilliseconds - msPoseDisc;
+                            await ctx.PomperAsync();
+                            chronoSegmentDisc.Stop();
+                            long segmentDiscMs = chronoSegmentDisc.ElapsedMilliseconds;
+                            (long marchesApresDisc, long enfantsApresDisc) = LireDiagPassesSec39();
+                            resultatsDiscSec39.Add((etiquette, segmentDiscMs));
+                            ctx.Journal($"DISCRIMINANT-PASSES [{etiquette}] segment pose+pompes={segmentDiscMs} ms (pose sync {msPoseDisc} ms, pompe Render {msRenderDisc} ms, pompe Background {segmentDiscMs - msPoseDisc - msRenderDisc} ms) = {segmentDiscMs * 1000.0 / 50000:0.0} µs/item ; événements reçus structure={System.Threading.Interlocked.Read(ref compteurStructureDisc)} propriété={System.Threading.Interlocked.Read(ref compteurProprieteDisc)} ; DiagMarchesGetChildrenUIA +{marchesApresDisc - marchesAvantDisc}, DiagEnfantsMaterialisesUIA +{enfantsApresDisc - enfantsAvantDisc}");
+                            PiegePortesUia.JournaliserCoutAuditeur(ctx,
+                                $"SEC-39 discriminant {etiquette}", 50000, segmentDiscMs);
+                        }
+                        finally
+                        {
+                            try
+                            {
+                                if (elementDisc != null && abonnerStructure)
+                                    System.Windows.Automation.Automation.RemoveStructureChangedEventHandler(elementDisc, surStructureDisc);
+                            }
+                            catch { }
+                            try
+                            {
+                                if (elementDisc != null && abonnerPropriete)
+                                    System.Windows.Automation.Automation.RemoveAutomationPropertyChangedEventHandler(elementDisc, surProprieteDisc);
+                            }
+                            catch { }
+                            ctx.Zone.Children.Remove(comboDisc);
+                            var chronoRetraitDisc = Stopwatch.StartNew();
+                            await ctx.PomperAsync();
+                            chronoRetraitDisc.Stop();
+                            ctx.Journal($"DISCRIMINANT-PASSES [{etiquette}] retrait + pompe : {chronoRetraitDisc.ElapsedMilliseconds} ms (hors segment, dans le temps exclu).");
+                        }
+                    }
+                    await BrasDiscSec39("1-SANS", false, false);
+                    if (chronoDiscSec39.ElapsedMilliseconds <= 90000)
+                        await BrasDiscSec39("2-AVEC-LES-DEUX", true, true);
+                    else
+                        ctx.Journal("DISCRIMINANT-PASSES abandon avant bras 2 : budget 90000 ms dépassé (journal-seul, sans effet sur le verdict).");
+                    if (chronoDiscSec39.ElapsedMilliseconds <= 90000)
+                        await BrasDiscSec39("3-SANS", false, false);
+                    else
+                        ctx.Journal("DISCRIMINANT-PASSES abandon avant bras 3 : budget 90000 ms dépassé (journal-seul, sans effet sur le verdict).");
+                    if (chronoDiscSec39.ElapsedMilliseconds <= 90000)
+                        await BrasDiscSec39("4-STRUCTURE-SEULE", true, false);
+                    else
+                        ctx.Journal("DISCRIMINANT-PASSES abandon avant bras 4 : budget 90000 ms dépassé (journal-seul, sans effet sur le verdict).");
+                    if (chronoDiscSec39.ElapsedMilliseconds <= 90000)
+                        await BrasDiscSec39("5-PROPRIETE-SEULE", false, true);
+                    else
+                        ctx.Journal("DISCRIMINANT-PASSES abandon avant bras 5 : budget 90000 ms dépassé (journal-seul, sans effet sur le verdict).");
+                    long MsBrasDisc(string etiquette)
+                    {
+                        foreach ((string e, long ms) in resultatsDiscSec39)
+                            if (e == etiquette) return ms;
+                        return -1;
+                    }
+                    long msSans1Disc = MsBrasDisc("1-SANS");
+                    long msAvecDisc = MsBrasDisc("2-AVEC-LES-DEUX");
+                    long msSans3Disc = MsBrasDisc("3-SANS");
+                    long msStructureDisc = MsBrasDisc("4-STRUCTURE-SEULE");
+                    long msProprieteDisc = MsBrasDisc("5-PROPRIETE-SEULE");
+                    if (msSans1Disc > 0 && msAvecDisc > 0 && msSans3Disc > 0)
+                    {
+                        double sansRefDisc = (msSans1Disc + msSans3Disc) / 2.0;
+                        string lectureDisc = msAvecDisc / sansRefDisc >= 1.5
+                            ? "confondant PASSES reconfirmé au seuil pré-enregistré (perturbation propre du discriminant ; compteur déjà sorti du chemin jugé au lot 265, excès des jugés 142-148 à lire sur le bras SANS)"
+                            : msAvecDisc / sansRefDisc <= 1.15
+                                ? "PASSES réfuté au seuil pré-enregistré (excès = état combo jugé ou client externe)"
+                                : "non tranché entre les seuils pré-enregistrés, journal suivant";
+                        ctx.Journal($"DISCRIMINANT-PASSES synthèse : SANS 1={msSans1Disc} ms, AVEC-LES-DEUX={msAvecDisc} ms, SANS 3={msSans3Disc} ms, STRUCTURE-SEULE={(msStructureDisc < 0 ? "n/a" : msStructureDisc + " ms")}, PROPRIETE-SEULE={(msProprieteDisc < 0 ? "n/a" : msProprieteDisc + " ms")} ; référence SANS moyenne={sansRefDisc:0} ms ({sansRefDisc * 1000.0 / 50000:0.0} µs/item) ; ratio AVEC/SANS={msAvecDisc / sansRefDisc:0.00} ; lecture pré-enregistrée : {lectureDisc}.");
+                    }
+                    else
+                    {
+                        ctx.Journal("DISCRIMINANT-PASSES synthèse n/a : contraste principal 1-3 incomplet (bras sauté ou budget), aucun verdict tiré.");
+                    }
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception exDiscSec39)
+            {
+                ctx.Journal($"DISCRIMINANT-PASSES échec instrument ({exDiscSec39.GetType().Name} : {exDiscSec39.Message}) — verdict du scénario inchangé.");
+            }
+            chronoDiscSec39.Stop();
+            ctx.ExclureTempsJournalSeul(chronoDiscSec39.ElapsedMilliseconds, "DISCRIMINANT-PASSES SEC-39 (bras alternés)");
         }
         finally
         {

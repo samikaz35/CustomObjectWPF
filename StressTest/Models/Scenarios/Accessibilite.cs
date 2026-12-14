@@ -3264,6 +3264,90 @@ public sealed class UiaCacheChurnFilet : ScenarioBase
             chronoSynth153.Stop();
             ctx.ExclureTempsJournalSeul(chronoSynth153.ElapsedMilliseconds, "synthese filet UIA-20 push 153");
         }
+        // Témoin natif UIA-20 (lot 268, journal-seul) :
+        // même churn 10 lots x 50 sur ListBox natif WPF
+        // (aucun code librairie), mêmes sous-chronos que
+        // le filet jugé (finditem/ajouts/retraits/pompes,
+        // filetLots), pour nommer le Lent local du
+        // partiel 2026-12-14 06 h 18 (jugée 2020/1800,
+        // régime lent récurrent, même travail compteurs
+        // identiques, CPU processus = travail réel).
+        // Lectures pré-enregistrées : natif filetLots
+        // ~1700 (à +-25 % du filetLots librairie de la
+        // synthèse ci-dessus) => parité native sous
+        // auditeur, dossier décision Samuel (plafond
+        // sans auditeur documenté ou connu), aucun
+        // levier librairie à exposition égale ; natif
+        // ~1000 et librairie ~1700 => maillon librairie
+        // nommé, coalescence StructureChanged du cache
+        // de peers à travailler d'abord ; natif entre
+        // les deux => partagé, journal suivant.
+        // Temps exclu, verdict/plafond/assertions
+        // inchangés ; compteurs hostiles snapshotés
+        // (le natif peut appeler le code consommateur
+        // sans garde : deltas journalisés, aucune
+        // assertion après ce bloc dans le scénario).
+        {
+            var chronoTemoinNatifUia20 = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                ctx.Journal($"PIEGE-UIA20-NATIF seuils pré-enregistrés (lot 268) : même churn 10 lots x 50 hostiles sur ListBox natif, filetLots librairie={totalLots152} (finditem={totalFindItem152} ajouts={totalAjouts152} retraits={totalRetraits152} pompes={totalPompes152}) ; natif ~1700 ou à +-25 % de la librairie => parité native sous auditeur, dossier décision ; natif ~1000 et librairie ~1700 => maillon librairie coalescence StructureChanged ; entre => partagé. Temps exclu, verdict inchangé.");
+                int hashNonGardeAvantNatif = ObjetHashHostileCompteur.HashNonGarde;
+                int equalsNonGardeAvantNatif = ObjetHashHostileCompteur.EqualsNonGarde;
+                int toStringNonGardeAvantNatif = ObjetHashHostileCompteur.ToStringNonGarde;
+                var sourceNativeUia20 = new System.Collections.ObjectModel.ObservableCollection<object>();
+                for (int pNatif = 0; pNatif < 9; pNatif++) sourceNativeUia20.Add("Perma" + pNatif);
+                sourceNativeUia20.Add(new ObjetHashHostileCompteur());
+                var listeNativeUia20 = new System.Windows.Controls.ListBox { Width = 260, Height = 160, ItemsSource = sourceNativeUia20 };
+                ctx.Zone.Children.Add(listeNativeUia20);
+                await ctx.PomperAsync();
+                var conteneurNatifUia20 = UiaAide.MotifClient<IItemContainerProvider>(UiaAide.PeerDe(listeNativeUia20), PatternInterface.ItemContainer, "témoin natif UIA-20");
+                listeNativeUia20.SelectedIndex = 9;
+                await ctx.PomperAsync();
+                long cpuProc0NatifUia20 = (long)System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
+                long totalLotsNatif = 0, totalFindItemNatif = 0, totalAjoutsNatif = 0, totalRetraitsNatif = 0, totalPompesNatif = 0;
+                for (int lotNatif = 0; lotNatif < 10; lotNatif++)
+                {
+                    ctx.Annulation.ThrowIfCancellationRequested();
+                    var chronoLotNatif = System.Diagnostics.Stopwatch.StartNew();
+                    for (int iLotNatif = 0; iLotNatif < 50; iLotNatif++)
+                        sourceNativeUia20.Add(new ObjetHashHostileCompteur());
+                    long msAjoutsNatif = chronoLotNatif.ElapsedMilliseconds;
+                    chronoLotNatif.Restart();
+                    await ctx.PomperAsync();
+                    long msPompeAjoutsNatif = chronoLotNatif.ElapsedMilliseconds;
+                    chronoLotNatif.Restart();
+                    conteneurNatifUia20.FindItemByProperty(
+                        null, AutomationElementIdentifiers.NameProperty.Id, "introuvable-cache-churn");
+                    long msFindItemNatif = chronoLotNatif.ElapsedMilliseconds;
+                    chronoLotNatif.Restart();
+                    for (int iRetraitNatif = 0; iRetraitNatif < 50; iRetraitNatif++) sourceNativeUia20.RemoveAt(10);
+                    long msRetraitsNatif = chronoLotNatif.ElapsedMilliseconds;
+                    chronoLotNatif.Restart();
+                    await ctx.PomperAsync();
+                    long msPompeRetraitsNatif = chronoLotNatif.ElapsedMilliseconds;
+                    ctx.Journal($"PIEGE-UIA20-NATIF lot {lotNatif} ajouts={msAjoutsNatif} pompeAjouts={msPompeAjoutsNatif} finditem={msFindItemNatif} retraits={msRetraitsNatif} pompeRetraits={msPompeRetraitsNatif}");
+                    totalAjoutsNatif += msAjoutsNatif;
+                    totalRetraitsNatif += msRetraitsNatif;
+                    totalFindItemNatif += msFindItemNatif;
+                    totalPompesNatif += msPompeAjoutsNatif + msPompeRetraitsNatif;
+                    totalLotsNatif += msAjoutsNatif + msPompeAjoutsNatif + msFindItemNatif + msRetraitsNatif + msPompeRetraitsNatif;
+                }
+                ctx.Zone.Children.Remove(listeNativeUia20);
+                await ctx.PomperAsync();
+                double ratioNatifUia20 = totalLots152 > 0 ? (double)totalLotsNatif / totalLots152 : 0;
+                string lectureNatifUia20 = ratioNatifUia20 >= 0.75
+                    ? "parité native sous auditeur (dossier décision Samuel, aucun levier librairie nommé)"
+                    : ratioNatifUia20 <= 0.65
+                        ? "maillon librairie nommé (coalescence StructureChanged du cache de peers à travailler d'abord)"
+                        : "partagé entre natif et librairie, non tranché, journal suivant";
+                ctx.Journal($"PIEGE-UIA20-NATIF synthese filetLotsNatif={totalLotsNatif} filetFinditemNatif={totalFindItemNatif} filetAjoutsNatif={totalAjoutsNatif} filetRetraitsNatif={totalRetraitsNatif} filetPompesNatif={totalPompesNatif} filetLotsLibrairie={totalLots152} ratioNatifLibrairie={ratioNatifUia20:0.00} auditeurStructure={AutomationPeer.ListenerExists(AutomationEvents.StructureChanged)} auditeurSelection={AutomationPeer.ListenerExists(AutomationEvents.SelectionItemPatternOnElementSelected)} cpuProcLotsNatifMs={(long)System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds - cpuProc0NatifUia20} dHashNonGarde={ObjetHashHostileCompteur.HashNonGarde - hashNonGardeAvantNatif} dEqualsNonGarde={ObjetHashHostileCompteur.EqualsNonGarde - equalsNonGardeAvantNatif} dToStringNonGarde={ObjetHashHostileCompteur.ToStringNonGarde - toStringNonGardeAvantNatif} ; lecture pré-enregistrée : {lectureNatifUia20}");
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception exNatifUia20) { ctx.Journal($"PIEGE-UIA20-NATIF témoin illisible : {exNatifUia20.GetType().Name} — sans effet sur le verdict"); }
+            chronoTemoinNatifUia20.Stop();
+            ctx.ExclureTempsJournalSeul(chronoTemoinNatifUia20.ElapsedMilliseconds, "PIEGE-UIA20 témoin natif churn");
+        }
         // Témoins journal-seuls 152 : même recherche
         // introuvable sur 60 chaînes (aucun hostile),
         // librairie et natif, pour séparer le coût du
