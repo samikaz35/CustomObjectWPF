@@ -962,6 +962,20 @@
 //        documentation seulement, aucun fichier librairie
 //        hors Version.cs, aucune assertion/plafond/API
 //        touché, exposition inchangée.
+//   v0.1.81 — Lot 278-279 (push 278-279) : bulle de
+//        sélection et popups reliés au thème
+//        (ThemeBrushFallback, famille popup/sélection),
+//        index recherche vitrine complété (StyledText
+//        trouvable), mentions v59 visibles retirées.
+//   v0.1.80 — Lot 278 (push 278) : idem, première partie.
+//   v0.1.79 — Lot 277 (push 277) : avertissements à zéro
+//        (MC3072 EmptyContent, CS0219, CS8602) et
+//        sélecteur de thème relié au thème (défauts en
+//        métadonnées au lieu de valeurs locales,
+//        ComboBoxCustom + SearchBoxCustom).
+//   Nettoyage 2026-12-14 (sans incrément, doc seulement) :
+//        rapports v59 éparpillés à la racine et journaux
+//        CI temporaires retirés, logs/updates complétés.
 //   v0.1.78 — Lot 276 (push 276) : vitrine complétée
 //        (carte grand tableau Markdown 500x5 à la
 //        demande, carte Accueil MessageBoxCustom,

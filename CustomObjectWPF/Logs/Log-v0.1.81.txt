@@ -1,0 +1,28 @@
+Log v0.1.81 — CustomObjectWPF
+====================================
+Couvre v59 (2026-12-04) → v0.1.81 (2026-12-14).
+Les logs par version se sont arrêtés à Log-v59 ;
+ce fichier rattrape la période, sans incrément.
+
+- v0.1.60 : renommage de version décidé par Samuel
+  (0.1.N, pushes numérotés séparément).
+- v0.1.61–0.1.75 : boucle de correction sur journaux
+  locaux Samuel et CI (UIA, VALSTATE-03, SEC-39,
+  STY-15, MAX-04, VAL-57), section « À regarder »,
+  optimisations tableaux Markdown et ComboBox.
+- v0.1.76–0.1.77 : découpage des grands tableaux
+  Markdown > 2 000 cellules, exposition ComboBox
+  opt-in ExposeItemsToAutomationWhenClosed
+  (défaut inchangé), scénario UIA-21, CI 345 441/441.
+- v0.1.78 : vitrine complétée (grand tableau,
+  MessageBoxCustom, étiquettes à jour).
+- v0.1.79 : avertissements à zéro, sélecteur de
+  thème relié au thème (métadonnées).
+- v0.1.80–0.1.81 : bulle de sélection et popups
+  reliés au thème, StyledText trouvable en vitrine,
+  CI 349 440/441.
+- Nettoyage 2026-12-14 : rapports v59 éparpillés à
+  la racine retirés, .verif/ et journaux CI
+  temporaires retirés, template rapport vivant dans
+  CustomObject/Rapport/ modifié en place (règles
+  11.7/11.9), aucun incrément de version.
