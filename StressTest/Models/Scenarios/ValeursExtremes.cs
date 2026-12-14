@@ -6419,7 +6419,7 @@ public sealed class ValToastSurimpression : ScenarioBase
     public override string Titre => "Toast Show : au-dessus de tout, pas écrasé dans une cellule, clic au toast du dessus";
     public override string Controle => "ToastCustom";
     public override string Description =>
-        "Grid type MesFilms (colonne latérale 240 + contenu) avec un élément plein cadre " +
+        "Grid type MesFilms (colonne latérale + contenu) avec un élément plein cadre " +
         "ZIndex 999 : le toast Show couvre tout le Grid (span complet, ZIndex maximal), " +
         "n'est pas écrasé dans la colonne 0, le hit-test au centre du toast tombe sur le " +
         "toast ; deux toasts déclarés superposés : le clic ne va qu'à celui du dessus.";
@@ -6429,8 +6429,11 @@ public sealed class ValToastSurimpression : ScenarioBase
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
 
-        var racine = new Grid { Width = 800, Height = 500 };
-        racine.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(240) });
+        // Taille contenue dans la zone du harnais : un Grid plus
+        // grand que la zone est clippé et InputHitTest hors zone
+        // rend null (CI 352, première version du scénario).
+        var racine = new Grid { Width = 640, Height = 340 };
+        racine.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
         racine.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var lateral = new Border { Background = Brushes.DarkSlateGray };
         var contenu = new Border { Background = Brushes.LightGray };
