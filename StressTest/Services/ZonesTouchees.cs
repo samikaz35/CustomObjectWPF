@@ -20,12 +20,13 @@ namespace StressTest.Services;
 internal static class ZonesTouchees
 {
     /// <summary>
-    /// Push visé par la déclaration ci-dessous : lot 274
-    /// (v0.1.76), découpage grands tableaux +
-    /// exposition ComboBox opt-in (décision Samuel
-    /// 2026-12-14 13:14).
+    /// Push visé par la déclaration ci-dessous : lot 276
+    /// (v0.1.78), vitrine complétée + coquille dropdown
+    /// (aucun mécanisme librairie touché) ; zones
+    /// resserrées aux preuves des nouveautés montrées
+    /// (STY-15 grand tableau, UIA-21 exposition).
     /// </summary>
-    internal const int PushVise = 275;
+    internal const int PushVise = 276;
 
     /// <summary>
     /// Zones du lot 273 : id: seulement, resserrées aux
@@ -45,11 +46,7 @@ internal static class ZonesTouchees
     /// </summary>
     internal static readonly IReadOnlyList<string> Declarations = new[]
     {
-        "id:UIA-20",
-        "id:MAX-04",
-        "id:SEC-39",
         "id:STY-15",
-        "id:VAL-57",
         "id:UIA-21",
     };
 

@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.1.77
+// VERSION : 0.1.78
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -962,6 +962,17 @@
 //        documentation seulement, aucun fichier librairie
 //        hors Version.cs, aucune assertion/plafond/API
 //        touché, exposition inchangée.
+//   v0.1.78 — Lot 276 (push 276) : vitrine complétée
+//        (carte grand tableau Markdown 500x5 à la
+//        demande, carte Accueil MessageBoxCustom,
+//        étiquettes (nouveau …) périmées retirées,
+//        blocs code à copier à jour, bouton
+//        ApplyHighlight(couleur)) + coquille vitrine :
+//        themeCombo/navSearch posent fond/texte/
+//        bordure depuis le thème (le défaut blanc
+//        constructeur RA5.7 reste le défaut montré
+//        dans les démos). Aucun fichier librairie
+//        touché hors Version.cs, aucune API.
 //   v0.1.77 — Lot 275 (push 275) : STY-23 aligné
 //        découpage (2010 cellules en 2 morceaux,
 //        total inchangé, CI 344) + UIA-21 inscrit
@@ -1142,6 +1153,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.1.77";
+    public const string Version = "0.1.78";
 }
 

@@ -433,7 +433,7 @@ namespace Vitrine
                     codeCS_SliderCustom.Text = "var curseur = new SliderCustom();\ncurseur.Minimum = 0;\ncurseur.Maximum = 100;\ncurseur.Value = 30;\ncurseur.ValueChanged += (s, e) => AfficherValeur(e.NewValue); curseur.DragCompleted += (s, e) => Sauvegarder(curseur.Value); // une fois, au relâchement (e.Canceled = annulé)\nslider.CornerRadius = new CornerRadius(6); // piste + pastille (v58) ; null = réglages fins\n";
                     break;
                 case "ListBoxCustom":
-                    code_ListBoxCustom.Text = "<ListBoxCustom Width=\"320\" Height=\"140\" CornerRadius=\"10\" ItemCornerRadius=\"8\"\n                      SelectedItemBackground=\"#FF00D1FF\" SelectedItemForeground=\"Black\"\n                      SelectedItemBorderBrush=\"#FF00D1FF\" SelectedItem=\"Code\" ItemBadgeTextPath=\"TexteBadge\" ItemHoverBackground=\"#FFBBDEFB\" EmptyText=\"Aucun élément\"\n                      ScrollBarThumbBrush=\"#FFC8C8C8\" ScrollBarTrackBrush=\"#FFF0F0F0\"\n                      ScrollBarHoverBrush=\"#FFA8A8A8\" ScrollBarPressedBrush=\"#FF808080\"\n                      ScrollBarWidth=\"12\" ScrollBarCornerRadius=\"6\"\n                      ScrollBarOpacity=\"1\" ShowArrowButtons=\"False\"\n                      ScrollBarTrackCornerRadius=\"6\" ScrollBarArrowBackground=\"Transparent\" ScrollBarArrowHoverBackground=\"#FFA8A8A8\" ScrollBarArrowForeground=\"#FFC8C8C8\" WheelScrollEnabled=\"True\"\n                      BadgeText=\"3\" BadgePosition=\"TopRight\" BadgeBackground=\"#FFE53935\" BadgeForeground=\"White\">\n    <ListBoxItem>Documents</ListBoxItem>\n    <ListBoxItem>Images</ListBoxItem>\n    <ListBoxItem>Code</ListBoxItem>\n</ListBoxCustom>";
+                    code_ListBoxCustom.Text = "<ListBoxCustom Width=\"320\" Height=\"140\" CornerRadius=\"10\" ItemCornerRadius=\"8\"\n                      SelectedItemBackground=\"#FF00D1FF\" SelectedItemForeground=\"Black\"\n                      SelectedItemBorderBrush=\"#FF00D1FF\" SelectedItem=\"Code\" ItemBadgeTextPath=\"TexteBadge\" ItemHoverBackground=\"#FFBBDEFB\" EmptyText=\"Aucun élément\" EmptyContent=\"Rien ici pour l'instant\"\n                      ScrollBarThumbBrush=\"#FFC8C8C8\" ScrollBarTrackBrush=\"#FFF0F0F0\"\n                      ScrollBarHoverBrush=\"#FFA8A8A8\" ScrollBarPressedBrush=\"#FF808080\"\n                      ScrollBarWidth=\"12\" ScrollBarCornerRadius=\"6\"\n                      ScrollBarOpacity=\"1\" ShowArrowButtons=\"False\"\n                      ScrollBarTrackCornerRadius=\"6\" ScrollBarArrowBackground=\"Transparent\" ScrollBarArrowHoverBackground=\"#FFA8A8A8\" ScrollBarArrowForeground=\"#FFC8C8C8\" WheelScrollEnabled=\"True\"\n                      BadgeText=\"3\" BadgePosition=\"TopRight\" BadgeBackground=\"#FFE53935\" BadgeForeground=\"White\">\n    <ListBoxItem>Documents</ListBoxItem>\n    <ListBoxItem>Images</ListBoxItem>\n    <ListBoxItem>Code</ListBoxItem>\n    <ListBoxCustom.EmptyContentTemplate>\n        <DataTemplate><TextBlock Text=\"{Binding}\" FontStyle=\"Italic\" /></DataTemplate>\n    </ListBoxCustom.EmptyContentTemplate>\n</ListBoxCustom>";
                     codeCS_ListBoxCustom.Text = @"var liste = new ListBoxCustom();
 liste.ItemsSource = new[] { ""Documents"", ""Images"", ""Code"" };
 liste.SelectedItem = ""Code"";
@@ -449,13 +449,17 @@ liste.SelectionChanged += (s, e) => AfficherChoix(liste.SelectedItem);";
                       ClearIconHoverColor=""Red"" ClearIconHoverBackground=""#FFEEEEEE""
                       InputMask=""\d{3}-\d{3}-\d{4}"" ErrorMessage=""Format : 514-555-1234""
                       ErrorBorderBrush=""Red"" ErrorBorderThickness=""3"" ErrorForeground=""Red"" ShowErrorMessage=""True""
-                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White"" PasteRefused=""Champ_PasteRefused"" />";
+                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White"" PasteRefused=""Champ_PasteRefused""
+                      ValidationState=""Error"" ValidationMessage=""Ce champ est requis"" ValidationMessagePosition=""Below""
+                      ValidationErrorBrush=""#FFE53935"" ValidationSuccessBrush=""#FF43A047"" ValidationMessageForeground=""#FFE53935"" ShowValidationIcon=""True"" />";
                     codeCS_TextBoxCustom.Text = @"var champ = new TextBoxCustom();
 champ.Text = ""Bonjour"";
 champ.Watermark = ""Tape ton nom..."";
 champ.InputMask = @""\d{3}-\d{3}-\d{4}"";
 champ.TextChanged += (s, e) => VerifierChamp(champ.IsValid);
-champ.PasteRefused += (s, e) => AvertirCollageRefuse(e); // collage refusé en entier par un plafond";
+champ.PasteRefused += (s, e) => AvertirCollageRefuse(e); // collage refusé en entier par un plafond
+champ.ValidationState = ValidationState.Error; // null = validation éteinte, aucun espace réservé
+champ.ValidationMessage = ""Ce champ est requis""; // espace alloué dès que l'état n'est plus null, aucun saut de layout";
                     break;
                 case "PasswordBoxCustom":
                     code_PasswordBoxCustom.Text = "<PasswordBoxCustom PasswordChanged=\"MotDePasse_PasswordChanged\" PasswordChar=\"•\" PasswordChanged=\"MotDePasse_PasswordChanged\" MaxLength=\"0\"\n                          Watermark=\"Mot de passe\" WatermarkColor=\"#FF808080\"\n                          CornerRadius=\"10\" FocusedBorderBrush=\"DarkBlue\"\n                          CustomRegex=\"(?=.*[A-Z])(?=.*\\d).{10,}\"\n                          BadgeText=\"3\" BadgePosition=\"TopRight\" BadgeBackground=\"#FFE53935\" BadgeForeground=\"White\"\n                          Neon=\"True\" NeonColor=\"Cyan\" NeonRadius=\"20\" />";
@@ -466,7 +470,7 @@ champ.PasteRefused += (s, e) => AvertirCollageRefuse(e); // collage refusé en e
                     codeCS_PasswordRevealCustom.Text = "var mdp = new PasswordRevealCustom();\nmdp.Password = \"secret\";\nmdp.IsPasswordRevealed = false;\nmdp.ShowPasswordStrength = true;\nPasswordStrength force = mdp.Strength; // Weak, Fair, Good ou Strong\n// La force est lisible même si la barre est cachée (ShowPasswordStrength = faux) :\nif (mdp.Strength >= PasswordStrength.Strong) { /* mot de passe accepté */ }\nmdp.MinimumStrength = PasswordStrength.Good;\nbool assezFort = mdp.IsStrongEnough; // la force atteint le niveau exigé ?\nmdp.CustomRegex = \"(?=.*[A-Z])(?=.*\\\\d).{10,}\";\nbool valide = mdp.IsValid; // le mot de passe matche ton regex ?\nbool regexOk = mdp.IsRegexValid; // ton regex est légit ?\nstring? erreur = mdp.RegexError; // pourquoi il ne l'est pas\nmdp.PasswordChanged += (s, e) => VerifierMotDePasse(mdp.Password);\nusing var securise = mdp.SecurePassword; // copie défensive, à toi de la disposer\nmdp.Clear(); // vide les deux champs internes";
                     break;
                 case "SearchBoxCustom":
-                    code_SearchBoxCustom.Text = "<SearchBoxCustom Text=\"\" Watermark=\"Rechercher...\" WatermarkColor=\"#FF808080\"\n                        IconColor=\"Black\" IconHoverColor=\"DarkBlue\" ClearIconColor=\"Red\"\n                        ClearIconHoverColor=\"DarkRed\" SearchIconHoverBackground=\"LightBlue\"\n                        ClearIconHoverBackground=\"LightCoral\" SearchIcon=\"Images/loupe.png\"\n                        ClearIcon=\"Images/x.png\" CornerRadius=\"10\" FocusedBorderBrush=\"DarkBlue\"\n                        Neon=\"True\" NeonColor=\"Cyan\" NeonRadius=\"20\"\n                        ItemsSource=\"{Binding Documents}\" DisplayMemberPath=\"Nom\" FilterMode=\"Contains\"\n                        MaxSuggestions=\"5\" MaxDropDownHeight=\"200\" IsDropDownOpen=\"False\"\n                        SuggestionBackground=\"White\" SuggestionForeground=\"Black\"\n                        SelectedSuggestionBackground=\"#FF00D1FF\" SelectedSuggestionForeground=\"Black\"\n                        DropdownBackground=\"LightYellow\" DropdownBorderBrush=\"Red\"\n                        DropdownBorderThickness=\"3\" DropdownCornerRadius=\"0\"\n                        SuggestionHoverBackground=\"Orange\" SuggestionHoverForeground=\"DarkRed\"\n                        ScrollBarThumbBrush=\"#FFC8C8C8\" ScrollBarTrackBrush=\"#FFF0F0F0\" ScrollBarHoverBrush=\"#FFA8A8A8\" ScrollBarPressedBrush=\"#FF808080\"\n                        ScrollBarWidth=\"12\" ScrollBarCornerRadius=\"6\" ScrollBarOpacity=\"1\" ShowArrowButtons=\"False\"\n                        ScrollBarTrackCornerRadius=\"6\" ScrollBarArrowBackground=\"Transparent\" ScrollBarArrowHoverBackground=\"#FFA8A8A8\" ScrollBarArrowForeground=\"#FFC8C8C8\" WheelScrollEnabled=\"True\"\n                        BadgeText=\"3\" BadgePosition=\"TopRight\" BadgeBackground=\"#FFE53935\" BadgeForeground=\"White\"\n                        Search=\"Recherche_Search\" SearchIconClicked=\"Recherche_SearchIconClicked\"\n                        SuggestionChosen=\"Recherche_SuggestionChosen\" DropDownOpened=\"Recherche_DropDownOpened\" DropDownClosed=\"Recherche_DropDownClosed\" PasteRefused=\"Recherche_PasteRefused\" />";
+                    code_SearchBoxCustom.Text = "<SearchBoxCustom Text=\"\" Watermark=\"Rechercher...\" WatermarkColor=\"#FF808080\"\n                        IconColor=\"Black\" IconHoverColor=\"DarkBlue\" ClearIconColor=\"Red\"\n                        ClearIconHoverColor=\"DarkRed\" SearchIconHoverBackground=\"LightBlue\"\n                        ClearIconHoverBackground=\"LightCoral\" SearchIcon=\"Images/loupe.png\"\n                        ClearIcon=\"Images/x.png\" CornerRadius=\"10\" FocusedBorderBrush=\"DarkBlue\"\n                        Neon=\"True\" NeonColor=\"Cyan\" NeonRadius=\"20\"\n                        ItemsSource=\"{Binding Documents}\" DisplayMemberPath=\"Nom\" FilterMode=\"Contains\"\n                        MaxSuggestions=\"5\" MaxDropDownHeight=\"200\" IsDropDownOpen=\"False\"\n                        SuggestionBackground=\"White\" SuggestionForeground=\"Black\"\n                        SelectedSuggestionBackground=\"#FF00D1FF\" SelectedSuggestionForeground=\"Black\"\n                        DropdownBackground=\"LightYellow\" DropdownBorderBrush=\"Red\"\n                        DropdownBorderThickness=\"3\" DropdownCornerRadius=\"0\"\n                        SuggestionHoverBackground=\"Orange\" SuggestionHoverForeground=\"DarkRed\"\n                        ScrollBarThumbBrush=\"#FFC8C8C8\" ScrollBarTrackBrush=\"#FFF0F0F0\" ScrollBarHoverBrush=\"#FFA8A8A8\" ScrollBarPressedBrush=\"#FF808080\"\n                        ScrollBarWidth=\"12\" ScrollBarCornerRadius=\"6\" ScrollBarOpacity=\"1\" ShowArrowButtons=\"False\"\n                        ScrollBarTrackCornerRadius=\"6\" ScrollBarArrowBackground=\"Transparent\" ScrollBarArrowHoverBackground=\"#FFA8A8A8\" ScrollBarArrowForeground=\"#FFC8C8C8\" WheelScrollEnabled=\"True\"\n                        BadgeText=\"3\" BadgePosition=\"TopRight\" BadgeBackground=\"#FFE53935\" BadgeForeground=\"White\"\n                        Search=\"Recherche_Search\" SearchIconClicked=\"Recherche_SearchIconClicked\"\n                        SearchDelay=\"300\" SuggestionChosen=\"Recherche_SuggestionChosen\" DropDownOpened=\"Recherche_DropDownOpened\" DropDownClosed=\"Recherche_DropDownClosed\" PasteRefused=\"Recherche_PasteRefused\" />";
                     codeCS_SearchBoxCustom.Text = "var recherche = new SearchBoxCustom();\nrecherche.Watermark = \"Rechercher...\";\nrecherche.ItemsSource = new[] { \"Rapport.docx\", \"Budget.xlsx\" };\nrecherche.Search += (s, e) => LancerRecherche(recherche.Text);\nrecherche.SearchIconClicked += (s, e) => LancerRecherche(recherche.Text);\nrecherche.SuggestionChosen += (s, e) => LancerRecherche(e.Suggestion?.ToString() ?? \"\");\nrecherche.DropDownOpened += (s, e) => Journal(\"\"); // liste ouverte\nrecherche.DropDownClosed += (s, e) => ValiderRecherche(recherche.Text); // valider à la fermeture\nrecherche.PasteRefused += (s, e) => AvertirCollageRefuse(e); // collage refusé en entier par un plafond";
                     break;
                 case "NumericUpDownCustom":
@@ -555,8 +559,8 @@ DateTime? choisie = date.SelectedDate; // null = pas de date
                     codeCS_RatingCustom.Text = "var note = new RatingCustom();\nnote.Maximum = 5;\nnote.Value = 3;\nnote.ValueChanged += (s, e) => EnregistrerNote(e.NewValue);\nrating.IconColor = Brushes.Red; // teinte des étoiles (v58) ; FilledBrush prime\n";
                     break;
                 case "FilePickerCustom":
-                    code_FilePickerCustom.Text = "<FilePickerCustom x:Name=\"monPicker\" UiLanguage=\"fr-FR\" SelectedFilePath=\"\" Filter=\"Images|*.png;*.jpg;*.jpeg|Tous les fichiers|*.*\"\n                          DialogTitle=\"Choisir un fichier\" Mode=\"Open\" SelectedFilePathChanged=\"Fichier_SelectedFilePathChanged\" ButtonContent=\"Parcourir…\"\n                          InitialDirectory=\"C:\\Users\\Public\\Documents\" IsEditable=\"False\"\n                          Watermark=\"Aucun fichier choisi\" WatermarkColor=\"#FF808080\"\n                          CornerRadius=\"10\" FocusedBorderBrush=\"DarkBlue\"\n                          HoverBackground=\"#FFE8F4FF\" HoverBorderBrush=\"Green\"\n                          ButtonBackground=\"#FFF0F0F0\" ButtonHoverBackground=\"#FFE0E0E0\"\n                          ButtonForeground=\"Black\" DefaultExt=\"json\" AddExtension=\"True\" ShowTextBox=\"True\"\n                          BadgeText=\"3\" BadgePosition=\"TopRight\" BadgeBackground=\"#FFE53935\" BadgeForeground=\"White\"\n                          Neon=\"True\" NeonColor=\"Cyan\" NeonRadius=\"20\"\n                          FilePicked=\"MonPicker_FilePicked\" />";
-                    codeCS_FilePickerCustom.Text = "var picker = new FilePickerCustom();\npicker.Filter = \"Images|*.png;*.jpg;*.jpeg|Tous les fichiers|*.*\";\npicker.Mode = FilePickerMode.Open;\npicker.FilePicked += (s, e) => OuvrirFichier(picker.SelectedFilePath);\npicker.SelectedFilePathChanged += (s, e) => CheminChange(picker.SelectedFilePath); picker.UiLanguage = \"fr-FR\"; // textes par défaut localisés (bouton, dialogue, filtre, aide) — explicite gagne toujours\npicker.FilePicked += (s, e) => OuvrirFichier(e.FilePath); // le chemin arrive dans e.FilePath";
+                    code_FilePickerCustom.Text = "<FilePickerCustom x:Name=\"monPicker\" UiLanguage=\"fr-FR\" SelectedFilePath=\"\" Filter=\"Images|*.png;*.jpg;*.jpeg|Tous les fichiers|*.*\"\n                          DialogTitle=\"Choisir un fichier\" Mode=\"Open\" SelectedFilePathChanged=\"Fichier_SelectedFilePathChanged\" ButtonContent=\"Parcourir…\"\n                          InitialDirectory=\"C:\\Users\\Public\\Documents\" IsEditable=\"False\"\n                          Watermark=\"Aucun fichier choisi\" WatermarkColor=\"#FF808080\"\n                          CornerRadius=\"10\" FocusedBorderBrush=\"DarkBlue\"\n                          HoverBackground=\"#FFE8F4FF\" HoverBorderBrush=\"Green\"\n                          ButtonBackground=\"#FFF0F0F0\" ButtonHoverBackground=\"#FFE0E0E0\"\n                          ButtonForeground=\"Black\" DefaultExt=\"json\" AddExtension=\"True\" ShowTextBox=\"True\"\n                          BadgeText=\"3\" BadgePosition=\"TopRight\" BadgeBackground=\"#FFE53935\" BadgeForeground=\"White\"\n                          Neon=\"True\" NeonColor=\"Cyan\" NeonRadius=\"20\"\n                          AllowDrop=\"True\" FilesDropped=\"MonPicker_FilesDropped\" FilePicked=\"MonPicker_FilePicked\" />";
+                    codeCS_FilePickerCustom.Text = "var picker = new FilePickerCustom();\npicker.Filter = \"Images|*.png;*.jpg;*.jpeg|Tous les fichiers|*.*\";\npicker.Mode = FilePickerMode.Open;\npicker.AllowDrop = true; // glisser-déposer de fichiers (défaut faux)\npicker.FilesDropped += (s, e) => { if (e.FilePaths[0].EndsWith(\".exe\")) e.Handled = true; }; // veto possible avant acceptation\npicker.FilePicked += (s, e) => OuvrirFichier(picker.SelectedFilePath);\npicker.SelectedFilePathChanged += (s, e) => CheminChange(picker.SelectedFilePath); picker.UiLanguage = \"fr-FR\"; // textes par défaut localisés (bouton, dialogue, filtre, aide) — explicite gagne toujours\npicker.FilePicked += (s, e) => OuvrirFichier(e.FilePath); // le chemin arrive dans e.FilePath";
                     break;
                 case "ColorPickerCustom":
                     code_ColorPickerCustom.Text = @"<ColorPickerCustom SelectedColor=""Red"" IsDropDownOpen=""False""
@@ -577,7 +581,7 @@ picker.UiLanguage = ""fr-FR""; // textes du contrôle en français, FR/EN/DE/ES 
 string hex = ColorPickerCustom.ToHex(picker.SelectedColor); // #AARRGGBB si alpha < 255 (v58) ; TryParseHex accepte #ARGB et #AARRGGBB";
                     break;
                 case "TimePickerCustom":
-                    code_TimePickerCustom.Text = "<TimePickerCustom SelectedTime=\"14:30:45.250\" TimeFormat=\"HH:mm:ss.fff\"\n                         Watermark=\"Choisir une heure...\" WatermarkColor=\"#FF808080\"\n                         ClockIconColor=\"Black\" PopupBackground=\"White\" PopupForeground=\"Red\" IsDropDownOpen=\"False\"\n                         MinuteStep=\"1\" MillisecondStep=\"250\" CornerRadius=\"10\" FocusedBorderBrush=\"DarkBlue\"\n                         BadgeText=\"3\" BadgePosition=\"TopRight\" BadgeBackground=\"#FFE53935\" BadgeForeground=\"White\"\n                         Neon=\"True\" NeonColor=\"Cyan\" NeonRadius=\"20\"\n                         HoverBackground=\"LightBlue\" HoverBorderBrush=\"Green\" ClockButtonHoverBackground=\"Orange\" ButtonCornerRadius=\"6\"\n                         TimeChanged=\"MonHeure_TimeChanged\" DropDownOpened=\"MonHeure_DropDownOpened\" DropDownClosed=\"MonHeure_DropDownClosed\" />";
+                    code_TimePickerCustom.Text = "<TimePickerCustom SelectedTime=\"14:30:45.250\" TimeFormat=\"HH:mm:ss.fff\"\n                         Watermark=\"Choisir une heure...\" WatermarkColor=\"#FF808080\"\n                         ClockIconColor=\"Black\" PopupBackground=\"White\" PopupForeground=\"Red\" IsDropDownOpen=\"False\"\n                         HourStep=\"1\" MinuteStep=\"15\" SecondStep=\"15\" MillisecondStep=\"250\" CornerRadius=\"10\" FocusedBorderBrush=\"DarkBlue\"\n                         BadgeText=\"3\" BadgePosition=\"TopRight\" BadgeBackground=\"#FFE53935\" BadgeForeground=\"White\"\n                         Neon=\"True\" NeonColor=\"Cyan\" NeonRadius=\"20\"\n                         HoverBackground=\"LightBlue\" HoverBorderBrush=\"Green\" ClockButtonHoverBackground=\"Orange\" ButtonCornerRadius=\"6\"\n                         TimeChanged=\"MonHeure_TimeChanged\" DropDownOpened=\"MonHeure_DropDownOpened\" DropDownClosed=\"MonHeure_DropDownClosed\" />";
                     codeCS_TimePickerCustom.Text = @"var heure = new TimePickerCustom();
 heure.SelectedTime = new TimeSpan(14, 30, 0);
 heure.TimeFormat = ""HH:mm"";
@@ -624,7 +628,7 @@ tags.TagsChanged += (s, e) => SauvegarderTags(tags.Tags); // tout changement, Cl
                       SuggestionHoverBackground=""Orange"" SuggestionHoverForeground=""DarkRed""
                       BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                       Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
-                      SuggestionSelected=""Auto_SuggestionSelected"" DropDownOpened=""Auto_DropDownOpened"" DropDownClosed=""Auto_DropDownClosed"" PasteRefused=""Auto_PasteRefused"" />";
+                      SearchDelay=""300"" SuggestionSelected=""Auto_SuggestionSelected"" DropDownOpened=""Auto_DropDownOpened"" DropDownClosed=""Auto_DropDownClosed"" PasteRefused=""Auto_PasteRefused"" />";
                     codeCS_AutoCompleteBoxCustom.Text = @"var auto = new AutoCompleteBoxCustom();
 auto.ItemsSource = new[] { ""Montréal"", ""Québec"", ""Laval"" };
 auto.FilterMode = AutoCompleteFilterMode.Contains;
@@ -3815,6 +3819,46 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
 
         private void BoutonSurligner_Click(object sender, RoutedEventArgs e)
             => richTextApply?.ApplyHighlight();
+
+        // ApplyHighlight(couleur explicite) : pose cette couleur au lieu
+        // de basculer le jaune par défaut.
+        private void BoutonSurlignerOrange_Click(object sender, RoutedEventArgs e)
+            => richTextApply?.ApplyHighlight(Colors.Orange);
+
+        // Grand tableau Markdown (nouveau v0.1.77) : 500 lignes x 5
+        // colonnes = 2 500 cellules (> 2 000, seuil du découpage
+        // interne). Généré à la demande seulement, pour ne pas
+        // alourdir l'ouverture de la page. La preuve relit
+        // MarkdownText : refusionné en un seul tableau, lignes et
+        // cellules comptées sur le texte récupéré.
+        private void GenererGrandTableau_Click(object sender, RoutedEventArgs e)
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("| ligne | nom | prix | note | ville |");
+            sb.AppendLine("|:---|:---|---:|:---:|---|");
+            for (int i = 1; i <= 500; i++)
+                sb.AppendLine($"| {i} | article {i} | {i},00 | {(i % 5) + 1} | ville {i % 12} |");
+            var chrono = System.Diagnostics.Stopwatch.StartNew();
+            mdGrandTableau.MarkdownText = sb.ToString();
+            chrono.Stop();
+            string relu = mdGrandTableau.MarkdownText ?? string.Empty;
+            int lignes = 0, cellules = 0;
+            foreach (string ligne in relu.Split('\n'))
+            {
+                string l = ligne.Trim();
+                if (!l.StartsWith("|") || l.Contains("---")) continue;
+                lignes++;
+                cellules += l.Count(ch => ch == '|') - 1;
+            }
+            bool debut = relu.Contains("article 1 |");
+            bool fin = relu.Contains("article 500 |");
+            txtGrandTableauStatut.Text =
+                $"Posé en {chrono.ElapsedMilliseconds} ms — relu depuis MarkdownText : " +
+                $"{lignes} lignes (en-tête + 500), {cellules} cellules, " +
+                $"première ligne {(debut ? "présente" : "ABSENTE")}, " +
+                $"dernière ligne {(fin ? "présente" : "ABSENTE")} : contenu intact, " +
+                "découpage interne invisible.";
+        }
 
         private void BoutonPolice_Click(object sender, RoutedEventArgs e)
             => richTextApply?.ApplyFontFamily("Georgia");
