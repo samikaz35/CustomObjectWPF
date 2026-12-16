@@ -1,3 +1,13 @@
+## État v0.1.84 (2026-12-16)
+
+Lot suivi CI 355 : correctif librairie TXT-01
+(sérialisation Markdown linéaire, vues RichTextBox
+partagées par rendu) + scénarios au nouveau contrat.
+MesFilms reste sur le **package v58**, rien branché
+ici : les correctifs arriveront au prochain package,
+à re-vérifier alors (dont toast v0.1.82 et rupture
+`DividerCustom.TextCornerRadius` → `CornerRadius`).
+
 ## État v0.1.83 (2026-12-16)
 
 Batch rapport Samuel (8/10, animations NO-GO, tout OK d'abord) :

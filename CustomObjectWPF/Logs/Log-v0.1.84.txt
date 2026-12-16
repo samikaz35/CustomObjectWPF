@@ -1,0 +1,53 @@
+Log v0.1.84 — CustomObjectWPF
+====================================
+2026-12-16 — Lot suivi du CI 355 (push 283, v0.1.83 :
+Crash 0, Gel 0, Lent 1, Anomalie 6, OK 435/442).
+Samuel : tout OK avant les animations, feu vert
+corrections.
+
+Librairie (correctif de régression v0.1.83) :
+- TXT-01 prouvé : 5 Mo, layout 68 742 ms au CI 355
+  contre 207 ms au CI 354. Cause : la poussée des
+  vues StyledText/MarkdownText au Render (v0.1.83)
+  sérialisait le document, et la fusion des segments
+  Markdown concaténait la chaîne croissante à chaque
+  segment de même style — quadratique (~16 667
+  segments pour 5 Mo découpés par les sauts de ligne).
+- MarkdownSerializer : fusions en StringBuilder
+  (accumulation, re-fusion après absorption des
+  accents graves, normalisation des blancs
+  d'emphase) — modèle fusionné identique, linéaire.
+- RichTextBoxCustom : un seul LireModele par rendu
+  alimente StyledText et MarkdownText (deux lectures
+  du document entier avant). Exemples vides / petits
+  documents inchangés : poussée au Render comme en
+  v0.1.83, binding OneWay ElementName toujours servi.
+
+Scénarios au nouveau contrat (rapport Samuel,
+intentions préservées, anciens contrats documentés) :
+- TPL-11 DatePicker : popup taille naturelle
+  (MinWidth 0, cadre = calendrier), Calendar
+  transparent, seul le Border arrondi peint
+  CalendarBackground.
+- TPL-04 Circular : piste = taille - RingThickness,
+  trait entier dans le contrôle.
+- VALSTATE-12 : champ protégé à son MinHeight
+  (Height=32 : bordure 32, message rogné ; Height=64 :
+  champ et message dans la hauteur).
+- TXT-05/TXT-25 : poser SearchText sélectionne la
+  première occurrence, FindNext avance ensuite
+  (positions chat, chevauchements, P1 scission).
+
+PERF-09 Lent (segment texte 4 637 > 4 000) :
+discriminant hôte prouvé au journal 355 — blocs
+normaux 10-11 ms/500 poses, stalls 2 105/1 855 ms
+avec cpuThread 62/31 ms et pauses GC ~2 ms, témoin
+natif texte stallé 1 854 ms même signature, sonde
+texte-seul 0,022 ms/pose. Aucun plafond touché,
+aucune optimisation librairie à faire (plus rapide
+que le témoin natif), re-journal au prochain push.
+
+Template rapport : lignes MarkdownText/StyledText/
+SearchText déjà orange (batch v0.1.83) — couleurs
+accumulées inchangées, rien à recolorer.
+Vitrine/MesFilms : aucun code touché, logs à jour.

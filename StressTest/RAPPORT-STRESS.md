@@ -1,3 +1,26 @@
+## État v0.1.84 (2026-12-16, lot suivi CI 355)
+
+CI 355 (push 283, v0.1.83) : Crash 0, Gel 0, Lent 1
+(PERF-09), Anomalie 6, OK 435/442. Lot suivi : TPL-11
+(DatePicker taille naturelle, Calendar transparent),
+TPL-04 (piste Circular rentrée de RingThickness),
+VALSTATE-12 (champ jamais écrasé sous MinHeight),
+TXT-05/TXT-25 (poser SearchText sélectionne la première
+occurrence) réécrits au nouveau contrat du rapport
+Samuel, intentions préservées, anciens contrats
+documentés dans les scénarios. TXT-01 : régression
+vraie v0.1.83 prouvée (5 Mo layout 68 742 ms contre
+207 ms au CI 354) — fusion Markdown quadratique
+corrigée en linéaire + un seul LireModele par rendu
+(v0.1.84). PERF-09 : discriminant hôte au journal 355
+(seg3 blocs normaux 10-11 ms/500 poses, stalls
+2 105/1 855 ms cpuThread 62/31 ms, pauses GC ~2 ms,
+témoin natif texte stallé 1 854 ms même signature,
+sonde texte-seul 0,022 ms/pose) — aucun plafond
+touché, re-journal au prochain push. Dénominateur
+inchangé **442 scénarios**. MAX-04 / VAL-57 : connus
+locaux proposés, en attente du mot de Samuel.
+
 ## État v0.1.83 (2026-12-16)
 
 Batch rapport Samuel (8/10, animations NO-GO) : librairie et

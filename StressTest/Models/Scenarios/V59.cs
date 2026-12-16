@@ -1689,7 +1689,16 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
         ctx.Verifier(pisteAnneau != null && arc != null && pctAnneau != null, "Circular : une partie PART_ est introuvable");
         ctx.Verifier(arc!.Data != null, "Circular Value=25 : arc absent");
         ctx.VerifierEgal("25 %", pctAnneau!.Text, "Circular : texte du pourcentage");
-        ctx.VerifierEgal(120.0, pisteAnneau!.Width, "Circular : piste carrée posée en code (RefreshRing)");
+        // Nouveau contrat (rapport Samuel 2026-12-16,
+        // journal 355) : piste rentrée de RingThickness
+        // (défaut 8) — à diamètre = taille, le trait
+        // centré sur le bord était rogné de moitié
+        // (anneau pâle/invisible). Ancien contrat
+        // (piste = 120) documenté ; intention préservée :
+        // piste carrée posée en code, trait entier dans
+        // le contrôle (112 + 8 = 120).
+        ctx.VerifierEgal(120.0 - anneau.RingThickness, pisteAnneau!.Width, "Circular : piste carrée rentrée de RingThickness (RefreshRing)");
+        ctx.VerifierEgal(pisteAnneau.Width, pisteAnneau.Height, "Circular : piste carrée (largeur = hauteur)");
 
         anneau.Value = 0;
         await ctx.PomperAsync();

@@ -2958,6 +2958,35 @@ public class RichTextBoxCustom : Control
         {
             _pousseeVuesPlanifiee = false;
             if (_innerBox == null) return;
+            // Un seul LireModele pour les deux vues
+            // (v0.1.84, TXT-01 journal 355) : chaque vue
+            // relisait le document entier, donc deux
+            // lectures + deux sérialisations par rendu
+            // sur un gros document. Hors aperçu et
+            // document présent, le modèle partagé remplit
+            // les deux caches ; sinon les lectures
+            // canoniques habituelles décident (aperçu :
+            // MarkdownText = source, caches déjà chauds).
+            FlowDocument? doc = _innerBox.Document;
+            if (!MarkdownPreview && doc != null
+                && (_styledCache == null || _markdownCache == null))
+            {
+                try
+                {
+                    StyledDocument modele = StyledTextFlowDocument.LireModele(doc);
+                    if (_styledCache == null)
+                        _styledCache = StyledTextSerializer.Serialize(modele);
+                    if (_markdownCache == null)
+                        _markdownCache = MarkdownSerializer.Serialize(modele);
+                }
+                catch (Exception)
+                {
+                    // Repli : les lectures canoniques
+                    // ci-dessous rendent "" sans lever.
+                    _styledCache ??= string.Empty;
+                    _markdownCache ??= string.Empty;
+                }
+            }
             AlignerValeurStyledText(LireStyledTextCanonique());
             AlignerValeurMarkdownText(LireMarkdownTextCanonique());
         });

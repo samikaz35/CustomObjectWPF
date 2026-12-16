@@ -1,0 +1,14 @@
+Updates — version v0.1.84
+================================================
+Lot suivi du CI 355 (2026-12-16).
+
+Ce qui change :
+- RichTextBox : un gros document (5 Mo) ne bloque
+  plus le rendu — la sérialisation Markdown des
+  vues StyledText/MarkdownText est linéaire et les
+  deux vues partagent une seule lecture du document
+  par rendu. Les exemples ordinaires sont inchangés :
+  MarkdownText/StyledText restent toujours remplis,
+  même lus par binding.
+- Aucune API changée, aucune rupture.
+Détails : Log-v0.1.84.txt.

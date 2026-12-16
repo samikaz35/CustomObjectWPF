@@ -74,8 +74,12 @@ public sealed class Tpl11DatePickerTemplate : ScenarioBase
         "existent avec leurs types, le sous-template du bouton porte PART_CalendarButtonBorder, " +
         "les styles de cellules du calendrier (ressources XAML du correctif v58) se résolvent " +
         "transparents sans bordure en vue mois et en vue année, la sélection dans le Calendar " +
-        "ferme le popup et pose SelectedDate, le cadre suit la largeur du champ et les fonds " +
-        "CalendarBackground / repli blanc, le watermark suit le vide, la saisie tapée se valide.";
+        "ferme le popup et pose SelectedDate, le popup garde sa taille naturelle (rapport " +
+        "Samuel 2026-12-16 : plus de MinWidth = largeur du champ qui étirait les cellules ; " +
+        "ancien contrat P2 v53 documenté, intention préservée = calendrier lisible non " +
+        "étiré), le fond CalendarBackground est peint par le seul Border arrondi (Calendar " +
+        "transparent), repli blanc sans CalendarBackground, le watermark suit le vide, la " +
+        "saisie tapée se valide.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
 
@@ -143,8 +147,19 @@ public sealed class Tpl11DatePickerTemplate : ScenarioBase
         Exiger(ReferenceEquals(popup.PlacementTarget, dp), "PART_CalendarPopup PlacementTarget != le DatePicker");
         calendrier.UpdateLayout();
         dropBorder.UpdateLayout();
-        Exiger(Math.Abs(dropBorder.MinWidth - dp.ActualWidth) < 0.5,
-            $"Cadre MinWidth {dropBorder.MinWidth}, attendu largeur du champ {dp.ActualWidth} (P2 v53)");
+        // Nouveau contrat (rapport Samuel 2026-12-16,
+        // journal 355) : taille naturelle, aucun MinWidth
+        // imposé par la largeur du champ (280) — les
+        // cellules ne sont plus étirées. L'ancien contrat
+        // P2 v53 (MinWidth = champ) est remplacé, pas
+        // affaibli : on exige l'absence d'étirement ET
+        // une taille réelle du calendrier ouvert.
+        Exiger(dropBorder.MinWidth == 0,
+            $"Cadre MinWidth {dropBorder.MinWidth}, attendu 0 (taille naturelle, rapport 2026-12-16)");
+        Exiger(calendrier.ActualWidth > 0 && calendrier.ActualHeight > 0,
+            $"Calendrier ouvert : taille {calendrier.ActualWidth}x{calendrier.ActualHeight}, attendu > 0");
+        Exiger(Math.Abs(dropBorder.ActualWidth - calendrier.ActualWidth) < 2.5,
+            $"Cadre largeur {dropBorder.ActualWidth}, attendu celle du calendrier {calendrier.ActualWidth} (bordure 1 px, pas la largeur du champ {dp.ActualWidth})");
         Exiger(L5AAide.EstCouleur(dropBorder.Background, Colors.White),
             $"CalendarBackground null : fond du cadre {dropBorder.Background}, attendu blanc (repli)");
         Exiger(L5AAide.EstTransparent(calendrier.Background),
@@ -185,13 +200,18 @@ public sealed class Tpl11DatePickerTemplate : ScenarioBase
         calendrier.DisplayMode = CalendarMode.Month;
         await ctx.PomperAsync();
 
-        // --- Fond coloré : cadre et Calendar suivent ---
+        // --- Fond coloré : seul le Border arrondi peint ---
+        // Nouveau contrat (rapport Samuel 2026-12-16,
+        // journal 355) : le Calendar carré reste
+        // transparent par-dessus le Border arrondi, sinon
+        // ses coins carrés dépassent. Intention préservée :
+        // la couleur choisie se voit, portée par le cadre.
         dp.CalendarBackground = Brushes.Orange;
         await ctx.PomperAsync();
         Exiger(L5AAide.EstCouleur(dropBorder.Background, Colors.Orange),
             $"CalendarBackground Orange : fond du cadre {dropBorder.Background}, attendu Orange");
-        Exiger(L5AAide.EstCouleur(calendrier.Background, Colors.Orange),
-            $"CalendarBackground Orange : fond du Calendar {calendrier.Background}, attendu Orange");
+        Exiger(L5AAide.EstTransparent(calendrier.Background),
+            $"CalendarBackground Orange : fond du Calendar {calendrier.Background}, attendu transparent (seul le Border arrondi peint)");
         dp.CalendarBackground = null!; // null assumé : retour au fond par défaut
         await ctx.PomperAsync();
 

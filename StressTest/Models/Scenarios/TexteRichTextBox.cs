@@ -1140,7 +1140,8 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
     public override string Titre => "Recherche : « ( », « .* », « (a+)+$ » littéraux, boucles FindNext";
     public override string Controle => "RichTextBoxCustom";
     public override string Description =>
-        "SearchText avec caractères spéciaux regex : la recherche est littérale " +
+        "Poser SearchText sélectionne la première occurrence (rapport Samuel 2026-12-16, journal 355 ; ancien contrat : rien avant FindNext, " +
+        "documenté et remplacé), FindNext avance ensuite. SearchText avec caractères spéciaux regex : la recherche est littérale " +
         "(IndexOf), « .* » ne doit trouver que le littéral, « (a+)+$ » doit répondre " +
         "instantanément, casse insensible avec retour au début, FindPrevious " +
         "symétrique, occurrences chevauchantes (« aa » dans « aaa » : +1 après " +
@@ -1162,7 +1163,14 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
 
         void Chercher(string recherche, bool attenduTrouve, string? selectionAttendue = null)
         {
+            // Nouveau contrat : la pose de SearchText
+            // sélectionne déjà la première occurrence ;
+            // FindNext avance (wrap sur l'occurrence
+            // unique de ces cas littéraux).
             rtb.SearchText = recherche;
+            if (selectionAttendue != null)
+                Exiger(TxtAide.TexteSelection(rtb) == selectionAttendue,
+                    $"Pose SearchText « {recherche} » : sélection « {TxtAide.TexteSelection(rtb)} », attendu première occurrence « {selectionAttendue} »");
             bool trouve = rtb.FindNext();
             string selection = TxtAide.TexteSelection(rtb);
             ctx.Journal($"FindNext « {recherche} » → {trouve}, sélection « {selection} » à {TxtAide.DecalageSelection(rtb)}");
@@ -1203,9 +1211,14 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
             attendus.Add(idx);
             idx += 4;
         }
+        // La pose sélectionne la première occurrence,
+        // puis FindNext visite les suivantes et wrap :
+        // la suite complète reste exactement attendus.
         rtb.SearchText = "chat";
-        var obtenus = new List<int>();
-        for (int i = 0; i < attendus.Count; i++)
+        var obtenus = new List<int> { TxtAide.DecalageSelection(rtb) };
+        Exiger(string.Equals(TxtAide.TexteSelection(rtb), "chat", StringComparison.OrdinalIgnoreCase),
+            $"Pose SearchText chat : sélection « {TxtAide.TexteSelection(rtb)} », attendu première occurrence chat");
+        for (int i = 1; i < attendus.Count; i++)
         {
             Exiger(rtb.FindNext(), $"FindNext chat #{i} : retourné False");
             obtenus.Add(TxtAide.DecalageSelection(rtb));
@@ -1219,6 +1232,8 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
             $"FindNext après la dernière : décalage {TxtAide.DecalageSelection(rtb)}, attendu wrap {attendus[0]}");
         Exiger(rtb.FindPrevious() && TxtAide.DecalageSelection(rtb) == attendus[^1],
             $"FindPrevious wrap : décalage {TxtAide.DecalageSelection(rtb)}, attendu {attendus[^1]}");
+        Exiger(rtb.FindNext() && TxtAide.DecalageSelection(rtb) == attendus[0],
+            $"FindNext wrap après FindPrevious : décalage {TxtAide.DecalageSelection(rtb)}, attendu {attendus[0]}");
 
         // Occurrences chevauchantes (décision D9, 2026-12-05) :
         // « aa » dans « aaa » se trouve en 0 puis en 1 — après
@@ -1226,8 +1241,8 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
         // pas de la longueur du motif. FindPrevious symétrique.
         rtb.Text = "aaa";
         rtb.SearchText = "aa";
-        Exiger(rtb.FindNext() && TxtAide.DecalageSelection(rtb) == 0,
-            $"Chevauchement FindNext #1 : décalage {TxtAide.DecalageSelection(rtb)}, attendu 0");
+        Exiger(TxtAide.DecalageSelection(rtb) == 0,
+            $"Chevauchement pose SearchText #1 : décalage {TxtAide.DecalageSelection(rtb)}, attendu 0 (première occurrence)");
         Exiger(rtb.FindNext() && TxtAide.DecalageSelection(rtb) == 1,
             $"Chevauchement FindNext #2 : décalage {TxtAide.DecalageSelection(rtb)}, attendu 1");
         Exiger(rtb.FindNext() && TxtAide.DecalageSelection(rtb) == 0,
@@ -1608,8 +1623,8 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
         var texteCible = new string('x', 10) + "cible" + new string('y', 35) + "cible" + new string('z', 45);
         rtb.Text = texteCible;
         rtb.SearchText = "cible";
-        Exiger(rtb.FindNext() && TxtAide.DecalageSelection(rtb) == 10,
-            $"P1 FindNext #1 : décalage {TxtAide.DecalageSelection(rtb)}, attendu 10");
+        Exiger(TxtAide.DecalageSelection(rtb) == 10,
+            $"P1 pose SearchText #1 : décalage {TxtAide.DecalageSelection(rtb)}, attendu 10 (première occurrence)");
         RichTextBox? boiteP1 = TxtAide.BoiteInterne(rtb);
         ctx.Verifier(boiteP1 != null, "P1 : boîte interne introuvable");
         TextPointer debutGras = boiteP1!.Document.ContentStart.GetPositionAtOffset(22)!;
@@ -7091,8 +7106,8 @@ public sealed class TxtAppendEtRechercheCurseur : ScenarioBase
     public override string Controle => "RichTextBoxCustom";
     public override string Description =>
         "Sélection au milieu puis pose Text prolongée : sélection inchangée (InsertTextInRun). " +
-        "FindNext après pose du curseur au milieu trouve l'occurrence suivante ; « aa » dans " +
-        "« aaa » se trouve en 0 puis en 1 (chevauchement), FindPrevious symétrique.";
+        "FindNext après pose du curseur au milieu trouve l'occurrence suivante ; poser SearchText sélectionne la première occurrence " +
+        "(rapport Samuel 2026-12-16) puis « aa » dans « aaa » avance en 1 (chevauchement), FindPrevious symétrique.";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -7151,8 +7166,8 @@ public sealed class TxtAppendEtRechercheCurseur : ScenarioBase
         ctx.Zone.Children.Add(rtb3);
         await ctx.PomperAsync();
         rtb3.SearchText = "aa";
-        Exiger(rtb3.FindNext() && TxtAide.DecalageSelection(rtb3) == 0,
-            $"Chevauchement #1 : décalage {TxtAide.DecalageSelection(rtb3)}, attendu 0");
+        Exiger(TxtAide.DecalageSelection(rtb3) == 0,
+            $"Chevauchement pose SearchText #1 : décalage {TxtAide.DecalageSelection(rtb3)}, attendu 0 (première occurrence)");
         Exiger(rtb3.FindNext() && TxtAide.DecalageSelection(rtb3) == 1,
             $"Chevauchement #2 : décalage {TxtAide.DecalageSelection(rtb3)}, attendu 1 (occurrence qui se chevauche)");
         Exiger(rtb3.FindPrevious() && TxtAide.DecalageSelection(rtb3) == 0,

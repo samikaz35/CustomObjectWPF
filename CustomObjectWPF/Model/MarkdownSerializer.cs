@@ -363,32 +363,45 @@ internal static class MarkdownSerializer
     // c~~ », jamais « ~~a~~ **~~b~~** »).
     private static string RendreInlines(List<StyledInline> inlines, bool cellule)
     {
-        var segments = new List<(string Texte, StyleMarkdown Style)>();
+        // Fusion en StringBuilder (v0.1.84, TXT-01 journal
+        // 355) : concaténer la chaîne croissante à chaque
+        // segment de même style était quadratique — un
+        // paragraphe de 5 Mo découpé en ~16 667 segments
+        // par les sauts de ligne copiait ~41 G caractères
+        // (68 742 ms de layout contre 207 ms au journal
+        // 354, avant la poussée des vues au Render). Le
+        // modèle fusionné est identique, seul
+        // l'accumulateur change ; les chaînes ne sont
+        // matérialisées qu'une fois, après la fusion.
+        var accumules = new List<(StringBuilder Texte, StyleMarkdown Style)>();
+        void Accumuler(string texte, StyleMarkdown style)
+        {
+            if (accumules.Count > 0 && accumules[accumules.Count - 1].Style.Equals(style))
+                accumules[accumules.Count - 1].Texte.Append(texte);
+            else
+                accumules.Add((new StringBuilder(texte), style));
+        }
         foreach (StyledInline inline in inlines)
         {
             if (inline is StyledRun run)
             {
                 if (run.Texte.Length == 0) continue;
-                var style = new StyleMarkdown(run.Style);
-                if (segments.Count > 0 && segments[segments.Count - 1].Style.Equals(style))
-                    segments[segments.Count - 1] = (segments[segments.Count - 1].Texte + run.Texte, style);
-                else
-                    segments.Add((run.Texte, style));
+                Accumuler(run.Texte, new StyleMarkdown(run.Style));
             }
             else
             {
                 // Saut de ligne : espace dans le style du segment
                 // précédent (ou défaut) — la fusion ci-dessus le
                 // rattache au run suivant de même style.
-                StyleMarkdown style = segments.Count > 0
-                    ? segments[segments.Count - 1].Style
+                StyleMarkdown style = accumules.Count > 0
+                    ? accumules[accumules.Count - 1].Style
                     : new StyleMarkdown(new StyledStyle());
-                if (segments.Count > 0 && segments[segments.Count - 1].Style.Equals(style))
-                    segments[segments.Count - 1] = (segments[segments.Count - 1].Texte + " ", style);
-                else
-                    segments.Add((" ", style));
+                Accumuler(" ", style);
             }
         }
+        var segments = new List<(string Texte, StyleMarkdown Style)>(accumules.Count);
+        foreach ((StringBuilder texteAccumule, StyleMarkdown styleAccumule) in accumules)
+            segments.Add((texteAccumule.ToString(), styleAccumule));
         // Frontière texte/code : un accent grave littéral
         // collé à un code inline fusionne dans le code. Émis
         // en \` devant la cloture, le parseur consomme
@@ -414,14 +427,20 @@ internal static class MarkdownSerializer
         // ne sait plus découper (fuzz v60 étendu,
         // vérification exhaustive 2026-12-11).
         segments.RemoveAll(s => s.Texte.Length == 0);
-        for (int i = segments.Count - 2; i >= 0; i--)
+        // Re-fusion linéaire (même quadratique que ci-dessus
+        // si beaucoup de segments de même style se suivent
+        // après l'absorption des accents graves).
+        var refusionnes = new List<(StringBuilder Texte, StyleMarkdown Style)>();
+        foreach ((string texteSeg, StyleMarkdown styleSeg) in segments)
         {
-            if (segments[i].Style.Equals(segments[i + 1].Style))
-            {
-                segments[i] = (segments[i].Texte + segments[i + 1].Texte, segments[i].Style);
-                segments.RemoveAt(i + 1);
-            }
+            if (refusionnes.Count > 0 && refusionnes[refusionnes.Count - 1].Style.Equals(styleSeg))
+                refusionnes[refusionnes.Count - 1].Texte.Append(texteSeg);
+            else
+                refusionnes.Add((new StringBuilder(texteSeg), styleSeg));
         }
+        segments = new List<(string Texte, StyleMarkdown Style)>(refusionnes.Count);
+        foreach ((StringBuilder texteRefusionne, StyleMarkdown styleRefusionne) in refusionnes)
+            segments.Add((texteRefusionne.ToString(), styleRefusionne));
         // Blancs de bord d'emphase (défaut B, journal 266) :
         // un marqueur d'emphase collé à un blanc intérieur
         // (« petit** gras** », « **gras **suite ») n'est pas
@@ -446,17 +465,16 @@ internal static class MarkdownSerializer
         // la re-sérialisation redonne la même chaîne.
         {
             bool EstBlanc(char c) => char.IsWhiteSpace(c);
-            var normalises = new List<(string Texte, StyleMarkdown Style)>();
+            var normalisesAccumules = new List<(StringBuilder Texte, StyleMarkdown Style)>();
             var stylePlain = new StyleMarkdown(new StyledStyle());
             void AjouterNormalise(string texteSeg, StyleMarkdown styleSeg)
             {
                 if (texteSeg.Length == 0) return;
-                if (normalises.Count > 0
-                    && normalises[normalises.Count - 1].Style.Equals(styleSeg))
-                    normalises[normalises.Count - 1] =
-                        (normalises[normalises.Count - 1].Texte + texteSeg, styleSeg);
+                if (normalisesAccumules.Count > 0
+                    && normalisesAccumules[normalisesAccumules.Count - 1].Style.Equals(styleSeg))
+                    normalisesAccumules[normalisesAccumules.Count - 1].Texte.Append(texteSeg);
                 else
-                    normalises.Add((texteSeg, styleSeg));
+                    normalisesAccumules.Add((new StringBuilder(texteSeg), styleSeg));
             }
             foreach ((string texte, StyleMarkdown style) in segments)
             {
@@ -480,7 +498,9 @@ internal static class MarkdownSerializer
                 AjouterNormalise(texte.Substring(debut, fin - debut), style);
                 if (fin < texte.Length) AjouterNormalise(texte.Substring(fin), stylePlain);
             }
-            segments = normalises;
+            segments = new List<(string Texte, StyleMarkdown Style)>(normalisesAccumules.Count);
+            foreach ((StringBuilder texteNormalise, StyleMarkdown styleNormalise) in normalisesAccumules)
+                segments.Add((texteNormalise.ToString(), styleNormalise));
         }
         ElaguerBords(segments);
         var sb = new StringBuilder();

@@ -936,11 +936,13 @@ public sealed class ValStateHauteurFixe : ScenarioBase
 {
     public override string Id => "VALSTATE-12";
     public override string Groupe => "Validation v61";
-    public override string Titre => "ValidationState : Height fixe — la réserve prend sa place dans la hauteur, aucun débordement";
+    public override string Titre => "ValidationState : Height fixe — le champ n'est jamais écrasé sous son MinHeight";
     public override string Controle => "TextBoxCustom";
     public override string Description =>
-        "Height=32 posé par l'app (pas MinHeight) : la réserve prend sa place dans les 32 px, le champ se compresse — comportement documenté, " +
-        "asserté tel quel (la recette vitrine dit MinHeight). Aucun débordement, aucun crash, hauteur totale exactement 32.";
+        "Height=32 posé par l'app (= MinHeight par défaut) : nouveau contrat rapport Samuel 2026-12-16 (journal 355) — la rangée champ " +
+        "porte MinHeight lié, le champ garde ses 32 px et n'est jamais écrasé par le message (ancien contrat : champ compressé dans les 32 px, " +
+        "documenté et remplacé). Le message reste Visible mais rogné faute de place : la recette reste MinHeight, pas Height. Avec la place " +
+        "(Height=64), champ >= MinHeight et message dans la hauteur. Aucun crash, hauteur totale exactement celle posée.";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -952,10 +954,24 @@ public sealed class ValStateHauteurFixe : ScenarioBase
         ctx.Verifier(bloc != null && bloc.Visibility == Visibility.Visible, "Height=32 : message attendu Visible");
         ctx.Verifier(bloc!.ActualHeight > 0 && bloc.ActualHeight < 32, $"Height=32 : rangée message {bloc.ActualHeight:F1} px, attendue dans les 32 px");
         Border? bordure = ValStateAide.Bordure(champ);
-        ctx.Verifier(bordure != null && bordure.ActualHeight < 32, $"Height=32 : champ compressé attendu, bordure {bordure?.ActualHeight:F1} px");
+        // Nouveau contrat : champ protégé à son MinHeight
+        // (32), jamais écrasé — c'est le message qui est
+        // rogné quand Height ne laisse aucune place.
+        ctx.Verifier(bordure != null && Math.Abs(bordure.ActualHeight - 32) < 0.5,
+            $"Height=32 : champ protégé à MinHeight attendu, bordure {bordure?.ActualHeight:F1} px");
         champ.ValidationState = ValidationState.Normal;
         ValStateAide.ExigerEgalPixel(32, await ValStateAide.HauteurAsync(ctx, champ), "Height=32 Normal : hauteur totale");
-        ctx.Journal("VALSTATE-12 : Height fixe assumé, réserve dans les 32 px, aucun débordement");
+        // Avec la place : l'intention d'origine tient —
+        // champ non écrasé ET message dans la hauteur.
+        champ.Height = 64;
+        champ.ValidationState = ValidationState.Error;
+        ValStateAide.ExigerEgalPixel(64, await ValStateAide.HauteurAsync(ctx, champ), "Height=64 : hauteur totale");
+        ctx.Verifier(bordure!.ActualHeight >= 32 - 0.5,
+            $"Height=64 : champ {bordure.ActualHeight:F1} px, attendu >= MinHeight 32");
+        ctx.Verifier(bloc!.Visibility == Visibility.Visible && bloc.ActualHeight > 0
+            && bordure.ActualHeight + bloc.ActualHeight <= 64 + 0.5,
+            $"Height=64 : message {bloc.ActualHeight:F1} px + champ {bordure.ActualHeight:F1} px, attendu dans les 64 px");
+        ctx.Journal("VALSTATE-12 : Height fixe, champ jamais écrasé sous MinHeight, message rogné sans place et entier avec place");
     }
 }
 

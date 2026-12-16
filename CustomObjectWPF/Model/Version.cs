@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.1.83
+// VERSION : 0.1.84
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -962,6 +962,19 @@
 //        documentation seulement, aucun fichier librairie
 //        hors Version.cs, aucune assertion/plafond/API
 //        touché, exposition inchangée.
+//   v0.1.84 — Lot suivi CI 355 (push 284) : TXT-01
+//        régression vraie de la poussée des vues v0.1.83
+//        (5 Mo : layout 68 742 ms contre 207 ms au CI 354)
+//        — fusion des segments Markdown linéaire
+//        (StringBuilder, plus de concaténation
+//        quadratique) + un seul LireModele pour
+//        StyledText/MarkdownText par rendu. Scénarios
+//        TPL-11/TPL-04/VALSTATE-12/TXT-05/TXT-25 au
+//        nouveau contrat du rapport Samuel (assertions
+//        d'intention préservées, anciens contrats
+//        documentés). PERF-09 Lent = épisode hôte prouvé
+//        au journal (témoin natif texte stallé pareil),
+//        aucun plafond touché, re-journal.
 //   v0.1.83 — Batch rapport Samuel 2026-12-16 (8/10,
 //        animations NO-GO, tout OK d'abord) : sélecteur
 //        de thème suit le thème, CircularProgressBar
@@ -1195,6 +1208,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.1.83";
+    public const string Version = "0.1.84";
 }
 
