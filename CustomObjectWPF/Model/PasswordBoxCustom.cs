@@ -1607,6 +1607,17 @@ public class PasswordBoxCustom : Control
             _innerPwd.Focus();
     }
 
+    // Molette : relayée à la page (rapport Samuel 2026-12-16,
+    // scroll bloqué dessus). Le champ interne mono-ligne
+    // consommait MouseWheel sans rien défiler ; en Preview on
+    // relaie au ScrollViewer ancêtre avant lui.
+    /// <summary>OnPreviewMouseWheel(MouseWheelEventArgs).</summary>
+    protected override void OnPreviewMouseWheel(MouseWheelEventArgs e)
+    {
+        if (WheelScrollHelper.RelayerMoletteAncetre(this, e)) return;
+        base.OnPreviewMouseWheel(e);
+    }
+
     /// <summary>
     /// Largeur désirée fixe (v58, harmonisation RA5.8 — même
     /// principe que PasswordRevealCustom, demande de Samuel :

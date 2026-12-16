@@ -1,0 +1,26 @@
+Updates — version v0.1.83
+================================================
+Corrections du rapport de test rempli le 2026-12-16
+(v0.1.81 / v0.1.82, note 8/10). Animations 0.2.0 :
+NO-GO pour l'instant, seulement quand tout est OK.
+
+Ce qui change :
+- Sélecteur de thème lisible dans tous les thèmes.
+- CircularProgressBar visible sans rien régler.
+- Molette : NumericUpDown change de valeur, les
+  champs mot de passe et AutoComplete fermé laissent
+  la page défiler.
+- RichTextBox : taille de police sans perdre la
+  sélection, recherche surlignée, MarkdownText /
+  StyledText récupérés remplis.
+- TagBox : collage depuis Excel en plusieurs tags.
+- Validation : le champ n'est plus écrasé.
+- Button IconSpacing 8, CheckBox coins arrondis 3
+  + HoverBackground, ColorPicker pastilles 15,
+  MessageBox centré avec l'icône de l'app.
+- ComboBox : Watermark = alias de Placeholder.
+- RUPTURE : DividerCustom.TextCornerRadius retiré,
+  utiliser CornerRadius à la place.
+- Vitrine : titres au nom exact partout, thèmes
+  Light / Dark / Green / Sunset, exemples ajoutés.
+Détails : Log-v0.1.83.txt.

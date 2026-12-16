@@ -596,6 +596,9 @@ public class MessageBoxCustom : Window
             Window? proprietaire = ResoudreProprietaire(owner, ownerExplicite, boite);
             if (proprietaire != null)
             {
+                // Icône de l'app : celle du propriétaire (barre
+                // de titre / Alt+Tab), rapport Samuel 2026-12-16.
+                try { boite.Icon = proprietaire.Icon; } catch { /* icône illisible : défaut */ }
                 try
                 {
                     boite.Owner = proprietaire;
@@ -803,7 +806,9 @@ public class MessageBoxCustom : Window
         _texte.Text = TexteAffiche(langue);
         bool rtl = (Options & MessageBoxOptions.RtlReading) != 0;
         bool droite = rtl || (Options & MessageBoxOptions.RightAlign) != 0;
-        _texte.TextAlignment = droite ? TextAlignment.Right : TextAlignment.Left;
+        // Texte centré (rapport Samuel 2026-12-16), sauf
+        // alignement droite explicite (RightAlign/RtlReading).
+        _texte.TextAlignment = droite ? TextAlignment.Right : TextAlignment.Center;
         if (_racine != null)
             _racine.FlowDirection = rtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 

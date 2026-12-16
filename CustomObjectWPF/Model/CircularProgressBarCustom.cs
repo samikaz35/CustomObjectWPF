@@ -340,27 +340,30 @@ public class CircularProgressBarCustom : Control
 
     /// <summary>
     /// Couleur de la piste (l'anneau de fond, cercle complet).
-    /// Défaut : null = retombée sur le gris #FF555555 (la même que
-    /// ProgressBarCustom, via FirstNonNullBrushConverter, RA5.1).
+    /// Défaut : gris #FF555555 visible (rapport Samuel
+    /// 2026-12-16 : défaut null = anneau invisible par défaut,
+    /// juste le %). Null posé par l'utilisateur = même gris
+    /// de retombée dans RefreshRing.
     /// </summary>
     public static readonly DependencyProperty TrackBrushProperty =
         DependencyProperty.Register(
             nameof(TrackBrush),
             typeof(Brush),
             typeof(CircularProgressBarCustom),
-            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.CoercerPour(() => TrackBrushProperty)));
+            new PropertyMetadata(PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FF555555")), OnBrushChanged, FreezableHelper.CoercerPour(() => TrackBrushProperty)));
 
     /// <summary>
     /// Couleur de l'arc de remplissage.
-    /// Défaut : null = retombée sur le cyan #FF00D1FF (la même que
-    /// ProgressBarCustom, via FirstNonNullBrushConverter, RA5.1).
+    /// Défaut : cyan #FF00D1FF visible (rapport Samuel
+    /// 2026-12-16). Null posé par l'utilisateur = même cyan
+    /// de retombée dans RefreshRing.
     /// </summary>
     public static readonly DependencyProperty FillBrushProperty =
         DependencyProperty.Register(
             nameof(FillBrush),
             typeof(Brush),
             typeof(CircularProgressBarCustom),
-            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.CoercerPour(() => FillBrushProperty)));
+            new PropertyMetadata(PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FF00D1FF")), OnBrushChanged, FreezableHelper.CoercerPour(() => FillBrushProperty)));
 
     private static void OnBrushChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -1215,8 +1218,12 @@ public class CircularProgressBarCustom : Control
         double taille = Math.Min(ActualWidth, ActualHeight);
         if (_trackEllipse != null && double.IsFinite(taille) && taille > 0)
         {
-            _trackEllipse.Width = taille;
-            _trackEllipse.Height = taille;
+            // Piste rentrée de l'épaisseur : à Width = taille,
+            // le trait centré sur le bord était rogné de moitié
+            // hors du contrôle (anneau pâle/invisible).
+            double diametrePiste = Math.Max(0, taille - epaisseur);
+            _trackEllipse.Width = diametrePiste;
+            _trackEllipse.Height = diametrePiste;
         }
         double rayon = (taille - epaisseur) / 2;
         _centreAnneauX = ActualWidth / 2;

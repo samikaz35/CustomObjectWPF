@@ -2355,7 +2355,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         // librairie pendant Realize (assertions inchangées).
         try
         {
-            var champDiag = typeof(ListBoxCustom).Assembly.GetType("CustomObjectWPF.Model.PresentateurContenuGarde")
+            var champDiag = typeof(ListBoxCustom).Assembly.GetType("CustomObjectWPF.Model.GuardedContentPresenter")
                 ?.GetField("DiagDernierInvariant", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
             ctx.Journal($"DIAG-UIA11 invariant : {champDiag?.GetValue(null) ?? "aucun"}");
         // DIAG journal 68 (journal-seulement) : compteurs
@@ -2365,7 +2365,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         try
         {
             var typePresentateur = typeof(CustomObjectWPF.Model.ListBoxCustom).Assembly
-                .GetType("CustomObjectWPF.Model.PresentateurContenuGarde");
+                .GetType("CustomObjectWPF.Model.GuardedContentPresenter");
             object? LireChamp(string nom) => typePresentateur?
                 .GetField(nom, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
                 ?.GetValue(null);

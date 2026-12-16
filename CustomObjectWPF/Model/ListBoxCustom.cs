@@ -46,7 +46,7 @@ namespace CustomObjectWPF.Model;
 [TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
 [TemplatePart(Name = "PART_Scroll", Type = typeof(ScrollViewerCustom))]
 [TemplatePart(Name = "PART_EmptyText", Type = typeof(TextBlock))]
-[TemplatePart(Name = "PART_EmptyContent", Type = typeof(PresentateurContenuGarde))]
+[TemplatePart(Name = "PART_EmptyContent", Type = typeof(GuardedContentPresenter))]
 public class ListBoxCustom : Controls.ListBox
 {
 
@@ -1045,13 +1045,13 @@ public class ListBoxCustom : Controls.ListBox
     // Présentateur de l'état vide riche (EmptyContent, v61) :
     // même cycle de vie que PART_EmptyText (détaché dès
     // qu'il y a des items, parité VAL-62).
-    private PresentateurContenuGarde? _emptyContent;
+    private GuardedContentPresenter? _emptyContent;
     private Controls.Panel? _emptyContentParent;
     private int _emptyContentIndex = -1;
 
     // Présentateur vide actuellement affiché (parenté et
     // visible), pour le peer UIA (enfants de l'état vide).
-    internal PresentateurContenuGarde? PresentateurVideAffiche
+    internal GuardedContentPresenter? PresentateurVideAffiche
         => _emptyContent != null && _emptyContent.Parent != null
             && _emptyContent.Visibility == Visibility.Visible
             ? _emptyContent : null;
@@ -1121,7 +1121,7 @@ public class ListBoxCustom : Controls.ListBox
         // ListBox.OnGotKeyboardFocus ne fait suivre la sélection que
         // si le focus vient de l'intérieur de la liste (sources
         // WPF). Un mnémonique d'item venu de l'extérieur (cible
-        // posée par PresentateurContenuGarde) focalise sans
+        // posée par GuardedContentPresenter) focalise sans
         // sélectionner côté natif ; ce handler consomme la cible
         // mnémonique pendante et applique la sélection clavier
         // native. Tout autre focus (souris, Tab, UIA SetFocus,
@@ -1205,7 +1205,7 @@ public class ListBoxCustom : Controls.ListBox
             ? _emptyTextParent.Children.IndexOf(_emptyText) : -1;
         // Partie optionnelle : un template consommateur sans
         // PART_EmptyContent retombe sur EmptyText seul.
-        _emptyContent = GetTemplateChild("PART_EmptyContent") as PresentateurContenuGarde;
+        _emptyContent = GetTemplateChild("PART_EmptyContent") as GuardedContentPresenter;
         _emptyContentParent = _emptyContent?.Parent as Controls.Panel;
         _emptyContentIndex = _emptyContentParent != null && _emptyContent != null
             ? _emptyContentParent.Children.IndexOf(_emptyContent) : -1;
@@ -1333,7 +1333,7 @@ public class ListBoxCustom : Controls.ListBox
     private void SurFocusClavierMnemonique(object sender, KeyboardFocusChangedEventArgs e)
     {
         if (e.NewFocus is not Controls.ListBoxItem item) return;
-        if (!PresentateurContenuGarde.ConsommerCibleMnemonique(item)) return;
+        if (!GuardedContentPresenter.ConsommerCibleMnemonique(item)) return;
         if (!ReferenceEquals(ItemsControl.ItemsControlFromItemContainer(item), this)) return;
         try
         {
@@ -1408,7 +1408,7 @@ public class ListBoxCustom : Controls.ListBox
         if (element is ListBoxItem conteneurDiag
             && item != null && item.GetType().Name.Contains("Hostile"))
         {
-            PresentateurContenuGarde.DiagPreparationHostile =
+            GuardedContentPresenter.DiagPreparationHostile =
                 "styleLibrairie=" + ReferenceEquals(conteneurDiag.Style, ItemContainerStyle)
                 + " styleLocal=" + (conteneurDiag.ReadLocalValue(FrameworkElement.StyleProperty) != DependencyProperty.UnsetValue)
                 + " icsNull=" + (ItemContainerStyle == null)
@@ -2637,7 +2637,7 @@ public class ListBoxCustom : Controls.ListBox
             Controls.Border.PaddingProperty,
             new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
 
-        FrameworkElementFactory presenter = new(typeof(PresentateurContenuGarde));
+        FrameworkElementFactory presenter = new(typeof(GuardedContentPresenter));
         // Parité template ListBoxItem natif : sans
         // RecognizesAccessKey, le sélecteur gardé rendait le
         // template TextBlock et « _Fichier » s'affichait avec son
@@ -3836,8 +3836,8 @@ internal static class TexteAfficheGarde
         // pose du sélecteur gardé (sa livraison restaure le choix
         // normal, AccessText compris).
         if (presentateur.ContentTemplate != null
-            && !(presentateur is PresentateurContenuGarde
-                && PresentateurContenuGarde.EstTemplateRepli(presentateur.ContentTemplate)))
+            && !(presentateur is GuardedContentPresenter
+                && GuardedContentPresenter.EstTemplateRepli(presentateur.ContentTemplate)))
         {
             if (presentateur.ContentTemplateSelector is SelecteurTexteAfficheGarde)
                 presentateur.SetCurrentValue(
@@ -4790,7 +4790,7 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
 
     // Enveloppe gardée d'un template consommateur (VAL-62,
     // T2) : le template est hébergé par un
-    // PresentateurContenuGarde qui attrape l'exception
+    // GuardedContentPresenter qui attrape l'exception
     // d'activation des bindings (PropertyPathWorker ->
     // énumérateur hostile) pendant ApplyTemplate/Measure
     // et replie sur le texte gardé. Sans enveloppe, le
@@ -4803,7 +4803,7 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
     {
         if (Enveloppes.TryGetValue(templateConsommateur, out DataTemplate? existante))
             return existante;
-        var presentateur = new FrameworkElementFactory(typeof(PresentateurContenuGarde));
+        var presentateur = new FrameworkElementFactory(typeof(GuardedContentPresenter));
         // AK-01 : RecognizesAccessKey avant le contenu, le
         // choix AccessText/TextBlock se fait à la création
         // de l'enfant du présentateur.
@@ -5063,7 +5063,7 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
 // qui s'affiche lui-même). Le rendu normal est celui
 // du présentateur natif.
 /// <summary>Présentateur de contenu gardé : applique le template sous garde et replie sur un texte gardé si l'activation des bindings lève (item hostile).</summary>
-public sealed class PresentateurContenuGarde : ContentPresenter
+public class GuardedContentPresenter : ContentPresenter
 {
     internal static bool EstTemplateRepli(DataTemplate? template)
         => ReferenceEquals(template, RepliItem)
@@ -5089,8 +5089,8 @@ public sealed class PresentateurContenuGarde : ContentPresenter
     private bool _repliActif;
     private DataTemplate? _templateSauve;
     private bool _restaurationEnCours;
-    /// <summary>PresentateurContenuGarde().</summary>
-    public PresentateurContenuGarde()
+    /// <summary>GuardedContentPresenter().</summary>
+    public GuardedContentPresenter()
     {
         // AK-01 (journaux 62-63) : aucun maillon ne posait
         // AccessKeyPressedEventArgs.Target sur la chaîne
@@ -5716,4 +5716,14 @@ internal sealed class TexteAfficheGardeConverter : IMultiValueConverter
 
     public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) =>
         throw new NotSupportedException();
+}
+
+/// <summary>
+/// Ancien nom français de GuardedContentPresenter (rapport
+/// Samuel 2026-12-16 : noms français interdits dans l'API
+/// publique). Alias obsolète, même comportement.
+/// </summary>
+[Obsolete("Use GuardedContentPresenter instead.")]
+public sealed class PresentateurContenuGarde : GuardedContentPresenter
+{
 }

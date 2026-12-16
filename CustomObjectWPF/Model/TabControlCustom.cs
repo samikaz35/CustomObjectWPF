@@ -156,7 +156,7 @@ public enum TabPosition
 [TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
 [TemplatePart(Name = "PART_TabPanel", Type = typeof(TabPanel))]
 [TemplatePart(Name = "PART_ContentBorder", Type = typeof(Border))]
-[TemplatePart(Name = "PART_SelectedContentHost", Type = typeof(PresentateurContenuGarde))]
+[TemplatePart(Name = "PART_SelectedContentHost", Type = typeof(GuardedContentPresenter))]
 public class TabControlCustom : Controls.TabControl
 {
 

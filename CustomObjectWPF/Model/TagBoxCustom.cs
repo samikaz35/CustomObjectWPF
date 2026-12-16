@@ -1420,6 +1420,20 @@ public class TagBoxCustom : Control
         // continue de marcher (Focusable vrai) et est redirigé.
         IsTabStop = false;
 
+        // Ctrl+V quand le focus est sur le contrôle/pastille
+        // (pas le champ interne) : coller quand même, en
+        // redonnant le focus au champ puis en exécutant le
+        // collage natif dessus (handler Pasting ci-dessus).
+        CommandBindings.Add(new CommandBinding(ApplicationCommands.Paste,
+            (_, e) =>
+            {
+                if (_inputBox == null) return;
+                _inputBox.Focus();
+                ApplicationCommands.Paste.Execute(null, _inputBox);
+                e.Handled = true;
+            },
+            (_, e) => { e.CanExecute = _inputBox != null && IsEnabled; e.Handled = true; }));
+
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
 
@@ -3983,10 +3997,20 @@ public class TagBoxCustom : Control
         string colle;
         try
         {
+            // Excel ne propose pas toujours UnicodeText en
+            // premier format : repli sur Text (rapport Samuel
+            // 2026-12-16, collage Excel sans effet).
             present = e.SourceDataObject.GetDataPresent(DataFormats.UnicodeText);
             colle = present
                 ? e.SourceDataObject.GetData(DataFormats.UnicodeText) as string ?? string.Empty
                 : string.Empty;
+            if (!present || colle.Length == 0)
+            {
+                present = e.SourceDataObject.GetDataPresent(DataFormats.Text);
+                colle = present
+                    ? e.SourceDataObject.GetData(DataFormats.Text) as string ?? string.Empty
+                    : string.Empty;
+            }
         }
         catch (Exception)
         {

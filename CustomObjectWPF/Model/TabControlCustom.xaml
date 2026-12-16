@@ -153,7 +153,7 @@
                         <!-- Le TITRE de l'onglet (Header), pas le
                              contenu de la page : le contenu, c'est
                              PART_SelectedContentHost. -->
-                        <local:PresentateurContenuGarde RecognizesAccessKey="True"
+                        <local:GuardedContentPresenter RecognizesAccessKey="True"
                                           Content="{TemplateBinding Header}"
                                           ContentTemplate="{TemplateBinding HeaderTemplate}"
                                           ContentTemplateSelector="{TemplateBinding HeaderTemplateSelector}"
@@ -256,7 +256,7 @@
                          base : ne pas renommer. Marge =
                          Padding (le contenu ne touche
                          pas les bords de la carte). -->
-                    <local:PresentateurContenuGarde x:Name="PART_SelectedContentHost"
+                    <local:GuardedContentPresenter x:Name="PART_SelectedContentHost"
                                       ContentSource="SelectedContent"
                                       Margin="{TemplateBinding Padding}"/>
                 </Grid>

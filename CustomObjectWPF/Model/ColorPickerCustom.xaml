@@ -389,7 +389,7 @@
                                                    VerticalAlignment="Center"
                                                    Foreground="{TemplateBinding Foreground}"/>
                                         <Slider x:Name="PART_SliderR" Grid.Column="1" VerticalAlignment="Center"
-                                                Minimum="0" Maximum="255" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                Minimum="0" Maximum="255" SmallChange="1" LargeChange="10" IsMoveToPointEnabled="True"
                                                 Foreground="{TemplateBinding Foreground}"/>
                                         <TextBlock x:Name="PART_ValueR" Grid.Column="2" Text="0"
                                                    TextAlignment="Right" VerticalAlignment="Center"
@@ -406,7 +406,7 @@
                                                    VerticalAlignment="Center"
                                                    Foreground="{TemplateBinding Foreground}"/>
                                         <Slider x:Name="PART_SliderV" Grid.Column="1" VerticalAlignment="Center"
-                                                Minimum="0" Maximum="255" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                Minimum="0" Maximum="255" SmallChange="1" LargeChange="10" IsMoveToPointEnabled="True"
                                                 Foreground="{TemplateBinding Foreground}"/>
                                         <TextBlock x:Name="PART_ValueV" Grid.Column="2" Text="0"
                                                    TextAlignment="Right" VerticalAlignment="Center"
@@ -423,7 +423,7 @@
                                                    VerticalAlignment="Center"
                                                    Foreground="{TemplateBinding Foreground}"/>
                                         <Slider x:Name="PART_SliderB" Grid.Column="1" VerticalAlignment="Center"
-                                                Minimum="0" Maximum="255" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                Minimum="0" Maximum="255" SmallChange="1" LargeChange="10" IsMoveToPointEnabled="True"
                                                 Foreground="{TemplateBinding Foreground}"/>
                                         <TextBlock x:Name="PART_ValueB" Grid.Column="2" Text="0"
                                                    TextAlignment="Right" VerticalAlignment="Center"

@@ -35,7 +35,7 @@ namespace CustomObjectWPF.Model;
 [TemplatePart(Name = "PART_CheckBoxBorder", Type = typeof(Border))]
 [TemplatePart(Name = "PART_OptionMark", Type = typeof(Path))]
 [TemplatePart(Name = "PART_IndeterminateMark", Type = typeof(System.Windows.Shapes.Rectangle))]
-[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(PresentateurContenuGarde))]
+[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(GuardedContentPresenter))]
 public class CheckBoxCustom : Controls.CheckBox
 {
 
@@ -86,7 +86,7 @@ public class CheckBoxCustom : Controls.CheckBox
             nameof(CornerRadius),
             typeof(CornerRadius),
             typeof(CheckBoxCustom),
-            new PropertyMetadata(new CornerRadius(0), null, CoerceCornerRadius));
+            new PropertyMetadata(new CornerRadius(3), null, CoerceCornerRadius));
 
     /// <summary>Identifie la propriété de dépendance BorderHover.</summary>
     public static readonly DependencyProperty BorderHoverProperty =
@@ -96,6 +96,17 @@ public class CheckBoxCustom : Controls.CheckBox
             typeof(CheckBoxCustom),
             new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF2997DE")), null, FreezableHelper.CoercerPour(() => BorderHoverProperty)));
+
+    /// <summary>
+    /// Fond de la case au survol (rapport Samuel 2026-12-16).
+    /// Null (défaut) = Background, aucun changement au survol.
+    /// </summary>
+    public static readonly DependencyProperty HoverBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(HoverBackground),
+            typeof(Brush),
+            typeof(CheckBoxCustom),
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => HoverBackgroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance CheckColor.</summary>
     public static readonly DependencyProperty CheckColorProperty =
@@ -237,6 +248,14 @@ public class CheckBoxCustom : Controls.CheckBox
     {
         get => (Brush)GetValue(BorderHoverProperty);
         set => SetValue(BorderHoverProperty, value);
+    }
+
+    /// <summary>HoverBackground : fond de la case au survol, null = Background.</summary>
+    [Category("Apparence")]
+    public Brush? HoverBackground
+    {
+        get => (Brush?)GetValue(HoverBackgroundProperty);
+        set => SetValue(HoverBackgroundProperty, value);
     }
 
     /// <summary>CheckColor.</summary>

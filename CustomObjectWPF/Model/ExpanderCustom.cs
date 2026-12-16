@@ -73,11 +73,11 @@ public enum ExpandDirection
 [TemplatePart(Name = "PART_GlowBorder", Type = typeof(Border))]
 [TemplatePart(Name = "PART_HeaderBand", Type = typeof(Border))]
 [TemplatePart(Name = "PART_HeaderButton", Type = typeof(Button))]
-[TemplatePart(Name = "PART_HeaderPresenter", Type = typeof(PresentateurContenuGarde))]
+[TemplatePart(Name = "PART_HeaderPresenter", Type = typeof(GuardedContentPresenter))]
 [TemplatePart(Name = "PART_ArrowText", Type = typeof(TextBlock))]
 [TemplatePart(Name = "PART_HeaderFocusBorder", Type = typeof(Border))]
 [TemplatePart(Name = "PART_ContentHost", Type = typeof(Border))]
-[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(PresentateurContenuGarde))]
+[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(GuardedContentPresenter))]
 public class ExpanderCustom : ContentControl
 {
 
@@ -760,11 +760,8 @@ public class ExpanderCustom : ContentControl
 
     #region Constructeur
 
-    // Foreground suit le thème, avec retombée lisible sans
-    // thème (X2, audit 2026-12-05 : ThemeForegroundFallback,
-    // Common.cs — même patron que CheckBoxCustom). Remplace
-    // l'ancien SetValue(Foreground, Black) local.
-    private readonly ThemeForegroundFallback _themeForeground;
+    // Foreground noir par défaut, pas relié au thème
+    // (rapport Samuel 2026-12-16, voir constructeur).
 
     // X4 : pinceau de bordure par défaut partagé et gelé, une
     // seule instance pour tous les expandeurs.
@@ -781,7 +778,11 @@ public class ExpanderCustom : ContentControl
         // reprend le dessus, un Setter de Style non — l'héritage du
         // Foreground clair de la fenêtre écraserait un SetCurrentValue).
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
-        _themeForeground = new ThemeForegroundFallback(this);
+        // Foreground noir par défaut, PAS relié au thème
+        // (rapport Samuel 2026-12-16 : fond blanc par défaut +
+        // texte thème blanc en sombre = illisible). Un
+        // Foreground posé par l'utilisateur gagne toujours.
+        SetValue(ForegroundProperty, Media.Brushes.Black);
         // Bordure par défaut : gris #FFABADB3, épaisseur 1 (RA5.7,
         // comme les autres contrôles). Avant, aucun défaut n'était
         // posé (BorderBrush null, épaisseur 0) : aucune bordure
@@ -923,7 +924,6 @@ public class ExpanderCustom : ContentControl
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        _themeForeground.Refresh();
         // E10 : si l'ancien bouton d'en-tête avait le focus clavier,
         // le nouveau le reprend — sans ça, une réapplication de
         // template (changement de Style/Template) perdait le focus

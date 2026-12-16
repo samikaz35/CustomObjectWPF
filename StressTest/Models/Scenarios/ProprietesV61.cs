@@ -244,10 +244,10 @@ internal static class V61Aides
 
     // ---- EMP : sondes d'arbre ----
 
-    public static PresentateurContenuGarde? PresentateurVide(ListBoxCustom liste)
-        => Partie<PresentateurContenuGarde>(liste, "PART_EmptyContent");
+    public static GuardedContentPresenter? PresentateurVide(ListBoxCustom liste)
+        => Partie<GuardedContentPresenter>(liste, "PART_EmptyContent");
 
-    public static TextBlock? TexteDansPresentateur(PresentateurContenuGarde presentateur)
+    public static TextBlock? TexteDansPresentateur(GuardedContentPresenter presentateur)
     {
         presentateur.UpdateLayout();
         return TrouverDescendant<TextBlock>(presentateur);
@@ -1384,7 +1384,7 @@ public sealed class Emp01AffichageDetachement : ScenarioBase
         ctx.Zone.Children.Add(liste);
         await ctx.PomperAsync();
         liste.UpdateLayout();
-        PresentateurContenuGarde? presentateur = V61Aides.PresentateurVide(liste);
+        GuardedContentPresenter? presentateur = V61Aides.PresentateurVide(liste);
         ctx.Verifier(presentateur != null, "EMP-01 : PART_EmptyContent introuvable");
         ctx.Verifier(presentateur!.Parent != null && presentateur.Visibility == Visibility.Visible,
             "EMP-01 : présentateur absent ou masqué sur liste vide");
@@ -1426,7 +1426,7 @@ public sealed class Emp02ContenuHostile : ScenarioBase
         var liste = new ListBoxCustom { Width = 320, Height = 140 };
         ctx.Zone.Children.Add(liste);
         await ctx.PomperAsync();
-        PresentateurContenuGarde? presentateur = V61Aides.PresentateurVide(liste);
+        GuardedContentPresenter? presentateur = V61Aides.PresentateurVide(liste);
         ctx.Verifier(presentateur != null, "EMP-02 : PART_EmptyContent introuvable");
 
         liste.EmptyContent = new V61Aides.ObjetToStringLeve();
@@ -1479,7 +1479,7 @@ public sealed class Emp03ThreadEtranger : ScenarioBase
         var liste = new ListBoxCustom { Width = 320, Height = 140 };
         ctx.Zone.Children.Add(liste);
         await ctx.PomperAsync();
-        PresentateurContenuGarde? presentateur = V61Aides.PresentateurVide(liste);
+        GuardedContentPresenter? presentateur = V61Aides.PresentateurVide(liste);
         ctx.Verifier(presentateur != null, "EMP-03 : PART_EmptyContent introuvable");
 
         Button? etranger = null;
@@ -1521,7 +1521,7 @@ public sealed class Emp04CycleArbre : ScenarioBase
         panneau.Children.Add(liste);
         ctx.Zone.Children.Add(panneau);
         await ctx.PomperAsync();
-        PresentateurContenuGarde? presentateur = V61Aides.PresentateurVide(liste);
+        GuardedContentPresenter? presentateur = V61Aides.PresentateurVide(liste);
         ctx.Verifier(presentateur != null, "EMP-04 : PART_EmptyContent introuvable");
 
         void VerifierRefus(string cas)
@@ -1585,7 +1585,7 @@ public sealed class Emp05Bascule100 : ScenarioBase
         var liste = new ListBoxCustom { Width = 320, Height = 160, EmptyContent = contenu };
         ctx.Zone.Children.Add(liste);
         await ctx.PomperAsync();
-        PresentateurContenuGarde? presentateur = V61Aides.PresentateurVide(liste);
+        GuardedContentPresenter? presentateur = V61Aides.PresentateurVide(liste);
         Grid? racine = V61Aides.Partie<Grid>(liste, "PART_RootGrid");
         ctx.Verifier(presentateur != null && racine != null, "EMP-05 : parties introuvables");
 
@@ -1601,7 +1601,7 @@ public sealed class Emp05Bascule100 : ScenarioBase
         }
         await ctx.PomperAsync();
         liste.UpdateLayout();
-        int nombre = racine!.Children.OfType<PresentateurContenuGarde>().Count();
+        int nombre = racine!.Children.OfType<GuardedContentPresenter>().Count();
         ctx.Verifier(nombre == 1, $"EMP-05 : {nombre} présentateurs dans PART_RootGrid, attendu 1");
         ctx.Verifier(ReferenceEquals(presentateur!.Content, contenu),
             "EMP-05 : le contenu consommateur a été remplacé/perdu pendant les bascules");
@@ -1631,7 +1631,7 @@ public sealed class Emp06Precedence : ScenarioBase
         ctx.Zone.Children.Add(liste);
         await ctx.PomperAsync();
         liste.UpdateLayout();
-        PresentateurContenuGarde? presentateur = V61Aides.PresentateurVide(liste);
+        GuardedContentPresenter? presentateur = V61Aides.PresentateurVide(liste);
         TextBlock? texte = V61Aides.Partie<TextBlock>(liste, "PART_EmptyText");
         ctx.Verifier(presentateur != null && texte != null, "EMP-06 : parties introuvables");
         ctx.Verifier(presentateur!.Visibility == Visibility.Visible && presentateur.Parent != null,
@@ -1677,7 +1677,7 @@ public sealed class Emp07TemplateReapplique : ScenarioBase
         liste.Style = new Style(typeof(ListBoxCustom), liste.Style);
         await ctx.PomperAsync();
         liste.UpdateLayout();
-        PresentateurContenuGarde? presentateur = V61Aides.PresentateurVide(liste);
+        GuardedContentPresenter? presentateur = V61Aides.PresentateurVide(liste);
         ctx.Verifier(presentateur != null && presentateur.Parent != null
             && presentateur.Visibility == Visibility.Visible,
             "EMP-07 : contenu vide non réaffiché après réapplication du template");
@@ -1744,7 +1744,7 @@ public sealed class Emp08Uia : ScenarioBase
         // visuels du présentateur ? enfants du peer du
         // présentateur (noms) ? enfants du peer de la liste ?
         // Aucune assertion touchée.
-        PresentateurContenuGarde? presentateurPiege = V61Aides.PresentateurVide(liste);
+        GuardedContentPresenter? presentateurPiege = V61Aides.PresentateurVide(liste);
         ctx.Journal($"PIEGE-EMP08 presentateur={(presentateurPiege == null ? "null" : presentateurPiege.Visibility.ToString())} parent={(presentateurPiege?.Parent?.GetType().Name ?? "null")} enfantsVisuels={(presentateurPiege == null ? -1 : VisualTreeHelper.GetChildrenCount(presentateurPiege))} contenu={(presentateurPiege?.Content?.GetType().Name ?? "null")} template={(presentateurPiege?.ContentTemplate?.GetType().Name ?? "null")}");
         if (presentateurPiege != null)
         {
@@ -1805,7 +1805,7 @@ public sealed class Emp09GrosseListe : ScenarioBase
         var liste = new ListBoxCustom { Width = 320, Height = 200, EmptyContent = "Vide" };
         ctx.Zone.Children.Add(liste);
         await ctx.PomperAsync();
-        PresentateurContenuGarde? presentateur = V61Aides.PresentateurVide(liste);
+        GuardedContentPresenter? presentateur = V61Aides.PresentateurVide(liste);
         ctx.Verifier(presentateur != null, "EMP-09 : PART_EmptyContent introuvable");
 
         var source = new ObservableCollection<string>();
@@ -1841,7 +1841,7 @@ public sealed class Emp10TemplateQuiLeve : ScenarioBase
         var liste = new ListBoxCustom { Width = 320, Height = 140 };
         ctx.Zone.Children.Add(liste);
         await ctx.PomperAsync();
-        PresentateurContenuGarde? presentateur = V61Aides.PresentateurVide(liste);
+        GuardedContentPresenter? presentateur = V61Aides.PresentateurVide(liste);
         ctx.Verifier(presentateur != null, "EMP-10 : PART_EmptyContent introuvable");
 
         var template = new DataTemplate

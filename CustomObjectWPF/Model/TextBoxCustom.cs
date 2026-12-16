@@ -346,6 +346,13 @@ public class TextBoxCustom : Controls.TextBox
     /// au chargement et quand InputMask / ErrorMessage change. Un
     /// champ vide est toujours valide : IsValid signifie « format
     /// correct ou vide », pas « champ requis rempli ».
+    /// IsValid est le VERDICT seul, séparé du message (rapport
+    /// Samuel 2026-12-16) : ErrorMessage = message du masque
+    /// interne (InputMask), ValidationMessage = message du
+    /// verdict de l'app (ValidationState) ; si les deux sont
+    /// posés, ValidationMessage s'affiche en premier et
+    /// ErrorMessage reste le repli. ShowErrorMessage=False
+    /// garde le verdict et la bordure sans réserver la rangée.
     /// </summary>
     private static readonly DependencyPropertyKey IsValidPropertyKey =
         DependencyProperty.RegisterReadOnly(

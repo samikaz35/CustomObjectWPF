@@ -134,7 +134,7 @@
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="*" MinHeight="{Binding MinHeight, RelativeSource={RelativeSource TemplatedParent}}"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
                     <Grid x:Name="PART_FieldGrid" Background="Transparent" Grid.Row="1">
@@ -147,21 +147,24 @@
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="{TemplateBinding CornerRadius}"/>
-                        <Grid x:Name="PART_ContentGrid" Grid.ColumnSpan="2"
-                              Margin="{TemplateBinding Padding}">
+                        <!-- Bouton collé à la bordure droite/haut/bas
+                             (rapport Samuel 2026-12-16) : la grille de
+                             contenu n'a plus la marge Padding, c'est
+                             le champ du chemin qui la porte. -->
+                        <Grid x:Name="PART_ContentGrid" Grid.ColumnSpan="2">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <TextBox x:Name="PART_PathTextBox" Grid.Column="0"
-                                     VerticalAlignment="Center"
+                                     VerticalAlignment="Center" Margin="{TemplateBinding Padding}"
                                      BorderThickness="0" Background="Transparent" Padding="0"
                                      MaxLength="32767"
                                      Foreground="{TemplateBinding Foreground}"
                                      FontSize="{TemplateBinding FontSize}"
                                      Text="{Binding SelectedFilePath, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                             <TextBlock x:Name="PART_Watermark" Grid.Column="0"
-                                       VerticalAlignment="Center"
+                                       VerticalAlignment="Center" Margin="{TemplateBinding Padding}"
                                        IsHitTestVisible="False" Visibility="Collapsed" Opacity="0.6"
                                        Foreground="{TemplateBinding WatermarkColor}"
                                        FontSize="{TemplateBinding FontSize}"/>
@@ -188,7 +191,7 @@
                                                    FontSize="{TemplateBinding FontSize}"/>
                     </Grid>
                     <ControlTemplate.Triggers>
-                        <!-- Survol : fond HoverBackground, ou Background si non défini. -->
+                        <!-- Survol : HoverBackground posé par l'utilisateur, sinon Background inchangé (aucun fond de survol thème/défaut, rapport 2026-12-16). -->
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="PART_GlowBorder" Property="Background">
                                 <Setter.Value>

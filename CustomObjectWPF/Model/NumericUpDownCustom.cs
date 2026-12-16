@@ -1732,10 +1732,16 @@ public class NumericUpDownCustom : Control
         }
     }
 
-    /// <summary>OnMouseWheel(MouseWheelEventArgs).</summary>
-    protected override void OnMouseWheel(MouseWheelEventArgs e)
+    // Molette en Preview (tunnel) : le ScrollViewer interne
+    // du champ de valeur consommait MouseWheel en bulle avant
+    // le contrôle — la molette ne changeait jamais la valeur
+    // quand le curseur était sur le champ (rapport Samuel
+    // 2026-12-16). En tunnel, le contrôle décide d'abord ;
+    // désactivée, rien n'est marqué traité et la page défile.
+    /// <summary>OnPreviewMouseWheel(MouseWheelEventArgs).</summary>
+    protected override void OnPreviewMouseWheel(MouseWheelEventArgs e)
     {
-        base.OnMouseWheel(e);
+        base.OnPreviewMouseWheel(e);
         // Molette désactivée : on ne change pas la valeur et on ne
         // marque pas l'événement comme traité, pour que la molette
         // défile la page (le ScrollViewer parent) au lieu du nombre.

@@ -37,7 +37,7 @@ namespace CustomObjectWPF.Model;
 [TemplatePart(Name = "PART_GlowBorder", Type = typeof(Border))]
 [TemplatePart(Name = "PART_HeaderBand", Type = typeof(Border))]
 [TemplatePart(Name = "PART_Title", Type = typeof(TextBlock))]
-[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(PresentateurContenuGarde))]
+[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(GuardedContentPresenter))]
 public class CardCustom : ContentControl
 {
     // Le template vit en XAML (Model/CardCustom.xaml, fusionné
@@ -412,13 +412,8 @@ public class CardCustom : ContentControl
 
     #region Constructeur
 
-    // Foreground suit le thème, avec retombée lisible sans
-    // thème (X2, audit 2026-12-05 : ThemeForegroundFallback,
-    // Common.cs — même patron que CheckBoxCustom). Remplace
-    // l'ancien SetValue(Foreground, Black) local : le texte
-    // de la carte suit la fenêtre, claire ou sombre. Un
-    // Foreground posé par le consommateur reprend le dessus.
-    private readonly ThemeForegroundFallback _themeForeground;
+    // Foreground noir par défaut, pas relié au thème
+    // (rapport Samuel 2026-12-16, voir constructeur).
 
     // X4 : pinceau de bordure par défaut partagé et gelé — une
     // seule instance pour toutes les cartes, au lieu d'un
@@ -433,7 +428,11 @@ public class CardCustom : ContentControl
         // derrière). Posé avec SetCurrentValue : un Style ou
         // une valeur en XAML reprend le dessus normalement.
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
-        _themeForeground = new ThemeForegroundFallback(this);
+        // Foreground noir par défaut, PAS relié au thème
+        // (rapport Samuel 2026-12-16 : fond blanc par défaut +
+        // texte thème blanc en sombre = illisible). Un
+        // Foreground posé par l'utilisateur gagne toujours.
+        SetValue(ForegroundProperty, Media.Brushes.Black);
         // C1 : une carte est un conteneur, pas un arrêt Tab (même
         // patron qu'ExpanderCustom et DividerCustom) — sans ça, Tab
         // s'arrêtait sur la carte entière sans rien à y faire au
@@ -501,7 +500,6 @@ public class CardCustom : ContentControl
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        _themeForeground.Refresh();
         _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
         TexteAfficheGarde.PoserSelecteurContenuGarde(
             GetTemplateChild("PART_ContentPresenter") as ContentPresenter);

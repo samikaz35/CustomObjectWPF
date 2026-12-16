@@ -38,7 +38,7 @@ public enum IconPosition
 [TemplatePart(Name = "PART_GlowBorder", Type = typeof(Border))]
 [TemplatePart(Name = "PART_ContentPanel", Type = typeof(Grid))]
 [TemplatePart(Name = "PART_IconImage", Type = typeof(Image))]
-[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(PresentateurContenuGarde))]
+[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(GuardedContentPresenter))]
 [TemplatePart(Name = "PART_LoadingSpinner", Type = typeof(Ellipse))]
 public class ButtonCustom : Controls.Button
 {
@@ -387,9 +387,9 @@ public class ButtonCustom : Controls.Button
             nameof(IconSpacing),
             typeof(double),
             typeof(ButtonCustom),
-            new PropertyMetadata(16.0, OnIconLayoutChanged, CoerceIconSpacing));
+            new PropertyMetadata(8.0, OnIconLayoutChanged, CoerceIconSpacing));
 
-    // B7 : IconSpacing non fini retombe sur le défaut 16, fini
+    // B7 : IconSpacing non fini retombe sur le défaut 8, fini
     // borné à [0, 256].
     private static object CoerceIconSpacing(DependencyObject d, object baseValue)
     {
@@ -942,8 +942,11 @@ public class ButtonCustom : Controls.Button
         // pour l'alignement centré (défaut du Button) : avec
         // HorizontalContentAlignment Left/Right, l'alignement
         // demandé prime et le décalage disparaît (B6).
-        double decalage = HorizontalContentAlignment == HorizontalAlignment.Center
-            ? (iconWidth + spacing) / 2.0 : 0;
+        // Plus de décalage de centrage du texte seul : il
+        // poussait l'icône hors de la bordure (marge négative,
+        // rapport Samuel 2026-12-16). Le groupe icône+texte
+        // se centre comme un tout, comme les boutons natifs.
+        double decalage = 0;
         if (IconPosition == IconPosition.Right)
         {
             Controls.Grid.SetColumn(_contentPresenter, 0);
@@ -1166,6 +1169,29 @@ public class ButtonCustom : Controls.Button
     // coercition préserve un IsEnabled=false posé par le
     // consommateur (elle ne fait que ETer, jamais forcer
     // à vrai).
+    // IsLoading : aucun geste ne passe (rapport Samuel
+    // 2026-12-16, bouton quand même cliquable). IsEnabled est
+    // déjà coercé à faux, mais un clic déjà en vol ou un
+    // handler d'ancêtre en Preview pouvait encore réagir :
+    // on avale souris et clavier (Espace/Entrée) en tunnel.
+    /// <summary>OnPreviewMouseLeftButtonDown(MouseButtonEventArgs).</summary>
+    protected override void OnPreviewMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        if (IsLoading) { e.Handled = true; return; }
+        base.OnPreviewMouseLeftButtonDown(e);
+    }
+
+    /// <summary>OnPreviewKeyDown(KeyEventArgs).</summary>
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        if (IsLoading && (e.Key == Key.Space || e.Key == Key.Enter))
+        {
+            e.Handled = true;
+            return;
+        }
+        base.OnPreviewKeyDown(e);
+    }
+
     /// <summary>OnClick().</summary>
     protected override void OnClick()
     {

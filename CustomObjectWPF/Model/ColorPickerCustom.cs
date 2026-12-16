@@ -495,16 +495,16 @@ public class ColorPickerCustom : Control
 
     /// <summary>
     /// Taille des pastilles de la palette (carrés cliquables), en
-    /// px. Défaut : 24 (comme avant, où elle était fixée à 24 dans
-    /// RefreshPresets). Une valeur sous 8 px est ramenée à 8 (une
-    /// pastille trop petite n'est plus cliquable).
+    /// px. Défaut : 15 (rapport Samuel 2026-12-16). Une valeur
+    /// sous 8 px est ramenée à 8 (une pastille trop petite
+    /// n'est plus cliquable).
     /// </summary>
     public static readonly DependencyProperty PresetSwatchSizeProperty =
         DependencyProperty.Register(
             nameof(PresetSwatchSize),
             typeof(double),
             typeof(ColorPickerCustom),
-            new PropertyMetadata(24.0, OnPresetSwatchChanged));
+            new PropertyMetadata(15.0, OnPresetSwatchChanged));
 
     /// <summary>
     /// Espacement autour de chaque pastille de la palette, en px.

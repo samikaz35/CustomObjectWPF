@@ -38,7 +38,7 @@ namespace CustomObjectWPF.Model;
 [TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
 [TemplatePart(Name = "PART_RadioBorder", Type = typeof(Border))]
 [TemplatePart(Name = "PART_OptionDot", Type = typeof(Ellipse))]
-[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(PresentateurContenuGarde))]
+[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(GuardedContentPresenter))]
 public class RadioButtonCustom : Controls.RadioButton
 {
 

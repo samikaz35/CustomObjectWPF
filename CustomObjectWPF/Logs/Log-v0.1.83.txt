@@ -1,0 +1,74 @@
+Log v0.1.83 — CustomObjectWPF
+====================================
+2026-12-16 — Batch de corrections du rapport rempli
+par Samuel (v0.1.81 / v0.1.82, note 8/10).
+Animations 0.2.0 : NO-GO, seulement quand tout est OK.
+
+Librairie (46 fichiers Model) :
+- ComboBox : texte affiché lié au Foreground (ou
+  PlaceholderColor) — le sélecteur de thème n'est plus
+  noir sur noir / blanc sur blanc.
+- CircularProgressBar : FillBrush/TrackBrush visibles
+  par défaut, piste rentrée de RingThickness.
+- NumericUpDown : molette en Preview (tunnel) ;
+  Minimum librairie 0 conservé, vitrine Minimum -100.
+- PasswordBox/Reveal + AutoComplete fermé : molette
+  relayée au ScrollViewer ancêtre ; œil recentré.
+- RichTextBox : sélection capturée à l'ouverture des
+  combos police/taille ; SearchText sélectionne la
+  première occurrence, surlignage hors focus visible ;
+  ToolbarBackground suit CornerRadius (coins du haut) ;
+  MarkdownText/StyledText toujours poussés (coalescé
+  Render), même lus par binding OneWay ElementName.
+- TagBox : collage Excel (tab/CR/LF, repli Text,
+  CommandBinding Paste au niveau du contrôle).
+- Validation : rangée champ MinHeight lié dans les
+  11 templates, champ jamais écrasé ; exemples
+  vitrine en MinHeight 42. IsValid/ErrorMessage/
+  ValidationMessage clarifiés. Exemple RTL validation
+  supprimé de la vitrine (support RTL librairie gardé).
+- Expander/Card : Foreground noir par défaut (pas de
+  blanc sur blanc en sombre), hover Expander arrondi.
+  FilePicker : bouton collé à droite/haut/bas, aucun
+  câblage thème librairie (hover utilisateur).
+- DatePicker : popup taille naturelle, Calendar
+  transparent, seul le Border arrondi peint le fond.
+- Button : IconSpacing 16 -> 8, groupe icône+texte
+  centré, IsLoading avale souris/Espace/Entrée.
+- ComboBox : Padding gauche 10 ; Watermark/
+  WatermarkColor alias synchronisés de Placeholder/
+  PlaceholderColor (aucune casse).
+- Divider : TextCornerRadius SUPPRIMÉ (répétition de
+  CornerRadius) — casse : migrer vers CornerRadius.
+- CheckBox : CornerRadius défaut 3, HoverBackground
+  ajouté (défaut null = Background).
+- ColorPicker : sliders R/V/B fluides (SmallChange 1,
+  LargeChange 10, IsMoveToPointEnabled), valeur
+  entière ; PresetSwatchSize 24 -> 15.
+- MessageBox : texte centré par défaut, icône du
+  propriétaire posée sur la boîte.
+- Noms publics : IsTrack, GuardedContentPresenter ;
+  alias obsolètes Piste/PresentateurContenuGarde
+  gardés, usages internes et StressTest migrés.
+
+Vitrine : titres = nom exact de la propriété partout
+(672 titres audités), Light/Dark/Green/Sunset,
+recherche sélection au clic seulement, Generator
+témoin cachable + zone code retirée, pages
+ThemeManager/Data refaites dès le début, SilentUpdate
+jouable, Validation* sur 10 contrôles, familles
+partagées, exemples manquants (Password, FilePicker
+Filter/.exe, ColorPicker, TagBox, RichTextBox...),
+cartes claires, exemples déliés du thème, CornerRadius
+seuls contrôles affectés, cas d'utilisation à la fin.
+
+Template rapport régénéré en place (API intégrée) :
+895 propriétés, 54 événements, 31 contrôles ;
+couleurs réinitialisées puis batch : orange 212,
+jaune 59, bleu 37. Sections 1.11/1.12 supprimées,
+redistribuées dans leurs catégories.
+
+Décisions restantes Samuel : Minimum défaut
+NumericUpDown, Placeholder double nom ou obsolète,
+FilePicker hover thème (exemple vitrine ?), casse
+Divider confirmée.

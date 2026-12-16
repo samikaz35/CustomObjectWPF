@@ -62,7 +62,7 @@
                                               HorizontalScrollBarVisibility="Disabled"
                                               Focusable="False">
                                     <TextBlock x:Name="PART_MessageText" TextWrapping="Wrap"
-                                               VerticalAlignment="Top"/>
+                                               TextAlignment="Center" VerticalAlignment="Center"/>
                                 </ScrollViewer>
                                 <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal"
                                             HorizontalAlignment="Right" Margin="0,16,0,0">

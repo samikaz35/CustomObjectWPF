@@ -2941,13 +2941,29 @@ public class RichTextBoxCustom : Control
     // seulement quand un Binding observe la propriété (sans
     // Binding, la lecture CLR recalcule à la demande — la
     // sérialisation O(n) n'est pas payée à chaque frappe).
-    private void PousserStyledTextSiLie()
+    // Rapport Samuel 2026-12-16 : un Binding OneWay depuis la
+    // source (Text="{Binding StyledText, ElementName=...}")
+    // ne pose AUCUNE BindingExpression sur ce contrôle — le
+    // test SiLie ne voyait jamais ces observateurs et la vue
+    // croisée récupérée restait vide. On pousse donc toujours,
+    // mais coalescé à priorité Render : une rafale de frappes
+    // ne paie qu'une sérialisation par rendu.
+    private bool _pousseeVuesPlanifiee;
+
+    private void PlanifierPousseeVues()
     {
-        if (_innerBox == null) return;
-        if (BindingOperations.GetBindingExpressionBase(this, StyledTextProperty) == null)
-            return;
-        AlignerValeurStyledText(LireStyledTextCanonique());
+        if (_innerBox == null || _pousseeVuesPlanifiee) return;
+        _pousseeVuesPlanifiee = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
+        {
+            _pousseeVuesPlanifiee = false;
+            if (_innerBox == null) return;
+            AlignerValeurStyledText(LireStyledTextCanonique());
+            AlignerValeurMarkdownText(LireMarkdownTextCanonique());
+        });
     }
+
+    private void PousserStyledTextSiLie() => PlanifierPousseeVues();
 
     // Pose externe de MarkdownText (code, XAML, Binding) : le
     // document est remplacé par le Markdown décrit. Pose
@@ -3320,13 +3336,9 @@ public class RichTextBoxCustom : Control
 
     // Remontée MarkdownText après une mutation du document :
     // seulement quand un Binding observe la propriété.
-    private void PousserMarkdownTextSiLie()
-    {
-        if (_innerBox == null) return;
-        if (BindingOperations.GetBindingExpressionBase(this, MarkdownTextProperty) == null)
-            return;
-        AlignerValeurMarkdownText(LireMarkdownTextCanonique());
-    }
+    private void PousserMarkdownTextSiLie() => PlanifierPousseeVues();
+
+    private bool _depuisChampRecherche;
 
     private static void OnSearchTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -3339,6 +3351,18 @@ public class RichTextBoxCustom : Control
             c._debutOccurrenceRecherche = null;
             c._finOccurrenceRecherche = null;
             c._documentOccurrenceRecherche = null;
+            // Poser SearchText sélectionne/surligne la première
+            // occurrence (rapport Samuel 2026-12-16 : posé seul,
+            // rien ne se voyait). Depuis le champ de recherche
+            // interne, Recherche_TextChanged appelle déjà
+            // FindNext : le drapeau évite d'avancer deux fois.
+            // Sans focus volé ; le surlignage inactif est activé
+            // dans le template (IsInactiveSelectionHighlightEnabled).
+            if (!c._depuisChampRecherche && c._innerBox != null
+                && !string.IsNullOrEmpty(c.SearchText))
+            {
+                c.FindNextCore(focus: false);
+            }
         }
     }
 
@@ -14867,6 +14891,7 @@ public class RichTextBoxCustom : Control
         if (_majBarre || _comboPolice == null) return;
         if (_comboPolice.SelectedItem is FontFamily police)
         {
+            RestaurerPlageCombo();
             AppliquerProprieteCaractere(TextElement.FontFamilyProperty, police);
         }
     }
@@ -14876,6 +14901,7 @@ public class RichTextBoxCustom : Control
         if (_majBarre || _comboTaille == null) return;
         if (_comboTaille.SelectedItem is double taille)
         {
+            RestaurerPlageCombo();
             AppliquerProprieteCaractere(TextElement.FontSizeProperty, taille);
         }
     }
@@ -15632,9 +15658,39 @@ public class RichTextBoxCustom : Control
     /// s'ouvrait ; le transfert de capture natif des popups
     /// suffit — à valider visuellement sur Windows (TXT-27).
     /// </summary>
+    // Sélection capturée à l'ouverture d'une combo de barre :
+    // cliquer la combo peut réduire/perdre la sélection de
+    // l'éditeur, et la taille/police choisie s'appliquait
+    // alors à un curseur seul — « la taille marche pas »
+    // (rapport Samuel 2026-12-16). On restaure la plage
+    // capturée avant d'appliquer.
+    private TextPointer? _plageComboDebut;
+    private TextPointer? _plageComboFin;
+
     private void Combo_DropDownOpened(object? sender, EventArgs e)
     {
+        if (_innerBox != null && !_innerBox.Selection.IsEmpty)
+        {
+            _plageComboDebut = _innerBox.Selection.Start;
+            _plageComboFin = _innerBox.Selection.End;
+        }
+        else
+        {
+            _plageComboDebut = null;
+            _plageComboFin = null;
+        }
         if (sender is Controls.ComboBox combo) AttacherMoletteListeDeroulante(combo);
+    }
+
+    private void RestaurerPlageCombo()
+    {
+        if (_innerBox == null || _plageComboDebut == null || _plageComboFin == null) return;
+        try
+        {
+            if (_plageComboDebut.CompareTo(_plageComboFin) < 0)
+                _innerBox.Selection.Select(_plageComboDebut, _plageComboFin);
+        }
+        catch (Exception) { /* plage périmée : sélection courante gardée */ }
     }
 
     // Liste interne refermée (TXT-27) : si la désactivation
@@ -15899,7 +15955,9 @@ public class RichTextBoxCustom : Control
         // SetCurrentValue : la frappe dans le champ de recherche
         // recopie SearchText sans détruire un Binding posé dessus
         // par l'app (le setter CLR ferait un SetValue).
-        SetCurrentValue(SearchTextProperty, _champRecherche.Text ?? string.Empty);
+        _depuisChampRecherche = true;
+        try { SetCurrentValue(SearchTextProperty, _champRecherche.Text ?? string.Empty); }
+        finally { _depuisChampRecherche = false; }
         if (string.IsNullOrEmpty(SearchText))
         {
             if (_texteResultatRecherche != null) _texteResultatRecherche.Text = string.Empty;

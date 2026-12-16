@@ -93,7 +93,7 @@
                                         </TextBlock.Foreground>
                                     </TextBlock>
                                 </Border>
-                                <local:PresentateurContenuGarde x:Name="PART_ContentPresenter" Grid.Row="1"
+                                <local:GuardedContentPresenter x:Name="PART_ContentPresenter" Grid.Row="1"
                                                   HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                                   VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                                   Content="{TemplateBinding Content}"

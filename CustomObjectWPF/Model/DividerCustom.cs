@@ -92,8 +92,10 @@ public enum DividerLineStyle
 /// NOTE — pas de Néon (RA4.5.a, volontaire) : un trait de 1 px n'a
 /// pas besoin de lueur, et un DropShadowEffect sur le trait
 /// flouterait le texte (RA8.1 / RA8.2). CornerRadius
-/// arrondit la pastille de texte, comme TextCornerRadius (v38,
-/// 0 par défaut) : CornerRadius posée prime sur TextCornerRadius
+/// arrondit la pastille de texte (TextCornerRadius supprimé
+/// le 2026-12-16, répétition de CornerRadius : casse notée
+/// dans RAPPORT-A, migrer TextCornerRadius="x" vers
+/// CornerRadius="x")
 /// — il n'y a pas d'autre rectangle à arrondir sur un séparateur.
 /// Pas de Watermark (RA4.5) : il n'y a pas
 /// de texte à saisir. Pas de FocusedBorderBrush ni de propriétés de
@@ -383,37 +385,16 @@ public class DividerCustom : Separator
         set => SetValue(TextSpacingProperty, value);
     }
 
-    /// <summary>
-    /// Coins arrondis de la pastille de texte. Défaut : 0 (pastille
-    /// rectangulaire, comme avant — la pastille n'avait pas de coins
-    /// arrondis). 1000 = pilule. Sans effet quand Text est vide
-    /// (pas de pastille affichée). Si CornerRadius est
-    /// posée, c'est elle qui pilote la pastille.
-    /// </summary>
-    public static readonly DependencyProperty TextCornerRadiusProperty =
-        DependencyProperty.Register(
-            nameof(TextCornerRadius),
-            typeof(CornerRadius),
-            typeof(DividerCustom),
-            new PropertyMetadata(new CornerRadius(0), OnVisualPropertyChanged, CoerceCornerRadius));
 
-    /// <summary>Coins arrondis de la pastille de texte.</summary>
-    [Category("Apparence")]
-    [Description("Coins arrondis de la pastille de texte.")]
-    public CornerRadius TextCornerRadius
-    {
-        get => (CornerRadius)GetValue(TextCornerRadiusProperty);
-        set => SetValue(TextCornerRadiusProperty, value);
-    }
 
     /// <summary>
     /// Coins arrondis de la zone de texte (nouveau v58, demande de
     /// Samuel : « ça devrait arrondir la zone de texte ») : pilote
     /// la pastille de texte, comme le CornerRadius des autres
-    /// contrôles. Null par défaut (RA5.1, défaut neutre) =
-    /// TextCornerRadius pilote, comportement d'avant la v58
-    /// inchangé. Posée, elle PRIME sur TextCornerRadius (même
-    /// précédent que LinePattern sur LineStyle). Sans effet quand
+    /// contrôles. Null par défaut = coins carrés (0).
+    /// TextCornerRadius a été supprimé le 2026-12-16
+    /// (répétition demandée par Samuel) : migrer vers
+    /// CornerRadius. Sans effet quand
     /// Text est vide (pas de pastille : juste le trait).
     /// </summary>
     public static readonly DependencyProperty CornerRadiusProperty =
@@ -432,8 +413,7 @@ public class DividerCustom : Separator
         set => SetValue(CornerRadiusProperty, value);
     }
 
-    // Coin effectif de la pastille : CornerRadius posée prime
-    // sur TextCornerRadius. Garde géométrique des rayons (v58,
+    // Coin effectif de la pastille : CornerRadius, sinon 0. Garde géométrique des rayons (v58,
     // W8 — même garde que ScrollViewerCustom.CoerceCornerRadius,
     // RA5.8) : chaque coin non fini ou négatif devient 0, pour
     // que la Border ne reçoive jamais un rayon illisible (NaN =
@@ -452,7 +432,7 @@ public class DividerCustom : Separator
     }
 
     private CornerRadius EffectiveTextCornerRadius() =>
-        CornerRadius ?? TextCornerRadius;
+        CornerRadius ?? new CornerRadius(0);
 
     /// <summary>
     /// Fond de la pastille de texte. Défaut : null = Background du

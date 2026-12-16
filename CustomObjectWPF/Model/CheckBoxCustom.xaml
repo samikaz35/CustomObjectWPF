@@ -28,6 +28,7 @@
          correctif que Card). -->
 
     <local:DoubleToLeftMarginConverter x:Key="DoubleToLeftMargin"/>
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
 
     <Style TargetType="{x:Type local:CheckBoxCustom}" BasedOn="{StaticResource {x:Type CheckBox}}">
         <!-- Pas de MinWidth/MinHeight de style : ils
@@ -60,7 +61,7 @@
                                                Margin="3" Opacity="0"/>
                                 </Grid>
                             </Border>
-                            <local:PresentateurContenuGarde x:Name="PART_ContentPresenter"
+                            <local:GuardedContentPresenter x:Name="PART_ContentPresenter"
                                               RecognizesAccessKey="True"
                                               Content="{TemplateBinding Content}"
                                               ContentTemplate="{TemplateBinding ContentTemplate}"
@@ -78,6 +79,14 @@
                             <Setter TargetName="PART_IndeterminateMark" Property="Opacity" Value="1"/>
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="PART_CheckBoxBorder" Property="Background">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="HoverBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="Background" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
                             <Setter TargetName="PART_CheckBoxBorder" Property="BorderBrush"
                                     Value="{Binding BorderHover, RelativeSource={RelativeSource AncestorType={x:Type local:CheckBoxCustom}}}"/>
                         </Trigger>

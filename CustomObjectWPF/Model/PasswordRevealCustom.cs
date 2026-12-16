@@ -2736,6 +2736,17 @@ public class PasswordRevealCustom : Control
             new Binding { Path = new PropertyPath("(AutomationProperties.LabeledBy)"), RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent) });
     }
 
+    // Molette : relayée à la page (rapport Samuel 2026-12-16,
+    // scroll bloqué dessus). Le champ interne mono-ligne
+    // consommait MouseWheel sans rien défiler ; en Preview on
+    // relaie au ScrollViewer ancêtre avant lui.
+    /// <summary>OnPreviewMouseWheel(MouseWheelEventArgs).</summary>
+    protected override void OnPreviewMouseWheel(MouseWheelEventArgs e)
+    {
+        if (WheelScrollHelper.RelayerMoletteAncetre(this, e)) return;
+        base.OnPreviewMouseWheel(e);
+    }
+
     /// <summary>
     /// Largeur désirée fixe (revue v58, rapport v57 : « quand
     /// j'écris beaucoup trop, il s'agrandit »). Avant, le plafond

@@ -185,3 +185,23 @@ public class EffectiveCornerRadiusConverter : IMultiValueConverter
         throw new NotSupportedException();
     }
 }
+
+/// <summary>
+/// Coins du haut seulement (barre d'outils / bandeau collé au
+/// haut du cadre arrondi) : TopLeft/TopRight conservés,
+/// BottomRight/BottomLeft à 0. Sans lui, un fond posé sur la
+/// bande du haut dépasse en coins carrés sur le cadre arrondi
+/// (rapport Samuel 2026-12-16, ToolbarBackground RichTextBox).
+/// </summary>
+public class TopCornerRadiusConverter : IValueConverter
+{
+    /// <summary>Convert(object, Type, object, CultureInfo).</summary>
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        => value is CornerRadius r
+            ? new CornerRadius(r.TopLeft, r.TopRight, 0, 0)
+            : new CornerRadius(0);
+
+    /// <summary>ConvertBack(object, Type, object, CultureInfo).</summary>
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        => throw new NotSupportedException();
+}

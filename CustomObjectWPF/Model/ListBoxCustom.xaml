@@ -142,7 +142,7 @@
                                  l'arbre dès qu'il y a des items. Contrairement au
                                  texte, il reçoit les clics et le focus (bouton
                                  « Ajouter un élément » de l'état vide). -->
-                            <local:PresentateurContenuGarde x:Name="PART_EmptyContent"
+                            <local:GuardedContentPresenter x:Name="PART_EmptyContent"
                                                             HorizontalAlignment="Center" VerticalAlignment="Center"
                                                             Visibility="Collapsed"/>
                         </Grid>

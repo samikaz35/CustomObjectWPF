@@ -1,3 +1,12 @@
+## État v0.1.83 (2026-12-16)
+
+Batch rapport Samuel (8/10, animations NO-GO, tout OK d'abord) :
+correctifs librairie + vitrine v0.1.83 (voir Log-v0.1.83).
+MesFilms reste sur le **package v58**, rien branché ici : les
+correctifs (dont toast v0.1.82) arriveront au prochain package,
+à re-vérifier alors. Rupture à connaître au branchement :
+`DividerCustom.TextCornerRadius` retiré → `CornerRadius`.
+
 ## État v0.1.82 (2026-12-14)
 
 Toast écrasé vu par Samuel dans MesFilms : corrigé côté librairie

@@ -139,7 +139,7 @@
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="*" MinHeight="{Binding MinHeight, RelativeSource={RelativeSource TemplatedParent}}"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
                     <Grid x:Name="PART_FieldGrid" Grid.Row="1">
@@ -269,7 +269,7 @@
                             <Border x:Name="PART_DropBorder"
                                     BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
                                     CornerRadius="{TemplateBinding CornerRadius}"
-                                    MinWidth="{Binding ActualWidth, ElementName=PART_FieldGrid}">
+>
                                 <Border.Background>
                                     <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
                                         <Binding Path="CalendarBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
@@ -282,19 +282,19 @@
                                      Le Calendar s'étire à la largeur du cadre :
                                      seul le tour s'élargit, le calendrier garde
                                      sa taille. -->
-                                <Calendar x:Name="PART_Calendar" BorderThickness="0"
+                                <!-- Calendrier à sa taille naturelle (carrée) :
+                                     plus de MinWidth = largeur du champ qui
+                                     l'étirait (rapport Samuel 2026-12-16).
+                                     Fond transparent : seul le Border
+                                     arrondi peint CalendarBackground, le
+                                     Calendar carré ne dépasse plus. -->
+                                <Calendar x:Name="PART_Calendar" BorderThickness="0" Background="Transparent"
                                           CalendarDayButtonStyle="{StaticResource DatePickerCalendarDayButtonStyle}"
                                           CalendarButtonStyle="{StaticResource DatePickerCalendarButtonStyle}"
                                           CalendarItemStyle="{StaticResource DatePickerCalendarItemStyle}"
                                           SelectedDate="{Binding SelectedDate, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
                                           DisplayDate="{Binding DisplayDate, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
                                           FirstDayOfWeek="{TemplateBinding FirstDayOfWeek}">
-                                    <Calendar.Background>
-                                        <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
-                                            <Binding Path="CalendarBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
-                                            <Binding Source="{StaticResource DatePickerCalendarFallback}"/>
-                                        </MultiBinding>
-                                    </Calendar.Background>
                                 </Calendar>
                             </Border>
                         </Popup>

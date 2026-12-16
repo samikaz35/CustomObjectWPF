@@ -2299,6 +2299,18 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         remove => RemoveHandler(PasteRefusedEvent, value);
     }
 
+    // Molette liste fermée : relayée à la page (rapport
+    // Samuel 2026-12-16). Le ScrollViewer interne du champ
+    // consommait MouseWheel même liste fermée ; liste
+    // ouverte, la molette reste aux suggestions (chemin
+    // normal, rien n'est intercepté).
+    /// <summary>OnPreviewMouseWheel(MouseWheelEventArgs).</summary>
+    protected override void OnPreviewMouseWheel(MouseWheelEventArgs e)
+    {
+        if (!IsDropDownOpen && WheelScrollHelper.RelayerMoletteAncetre(this, e)) return;
+        base.OnPreviewMouseWheel(e);
+    }
+
     /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {

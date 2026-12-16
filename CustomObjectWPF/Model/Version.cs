@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.1.82
+// VERSION : 0.1.83
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -962,6 +962,27 @@
 //        documentation seulement, aucun fichier librairie
 //        hors Version.cs, aucune assertion/plafond/API
 //        touché, exposition inchangée.
+//   v0.1.83 — Batch rapport Samuel 2026-12-16 (8/10,
+//        animations NO-GO, tout OK d'abord) : sélecteur
+//        de thème suit le thème, CircularProgressBar
+//        visible par défaut, molette NumericUpDown/
+//        Password/AutoComplete, RichTextBox (police,
+//        SearchText, ToolbarBackground, MarkdownText/
+//        StyledText récupérés), TagBox collage Excel,
+//        validation sans écrasement, Expander/Card/
+//        FilePicker, DatePicker popup, Button IconSpacing
+//        8 + IsLoading, ComboBox Watermark alias,
+//        Divider TextCornerRadius SUPPRIMÉ (casse :
+//        migrer vers CornerRadius), CheckBox
+//        CornerRadius 3 + HoverBackground, ColorPicker
+//        sliders + PresetSwatchSize 15, MessageBox
+//        centré + icône propriétaire, noms publics
+//        IsTrack/GuardedContentPresenter (alias
+//        obsolètes gardés). Vitrine : titres exacts
+//        partout, Light/Dark/Green/Sunset, recherche
+//        au clic, Generator témoin cachable, exemples
+//        manquants ajoutés. Template rapport régénéré
+//        en place, couleurs réinitialisées puis batch.
 //   v0.1.82 — Toast écrasé MesFilms (Samuel 2026-12-14) :
 //        le toast Show héritait de la cellule (0,0) du Grid
 //        hôte (colonne barre latérale MesFilms) ; span complet
@@ -1174,6 +1195,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.1.82";
+    public const string Version = "0.1.83";
 }
 

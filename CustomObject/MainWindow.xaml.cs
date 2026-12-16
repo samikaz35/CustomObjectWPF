@@ -79,19 +79,23 @@ namespace Vitrine
         // Nom = l'affichage français (v59 : vitrine française seulement).
         private readonly record struct ChoixTheme(string Cle, string Nom);
 
+        // Titres = nom exact de la propriété / du système, partout
+        // sans exception (Samuel, 2026-12-16) : Neon, Hover,
+        // CornerRadius, ThemeManager, Generator... aucun nom
+        // français dans un titre.
         private static string NomPage(string cle) => cle switch
         {
-            "Home" => "Accueil",
-            "Neon" => "Néon",
+            "Home" => "Home",
+            "Neon" => "Neon",
             "Rounded corners" => "CornerRadius",
-            "Badge" => "Badge",
-            "Border" => "Bordure",
+            "Badge" => "BadgeText / BadgePosition",
+            "Border" => "BorderBrush / BorderThickness",
             "Data" => "Data",
             "Watermark" => "Watermark",
-            "Hover" => "Survol",
-            "Scrollbar" => "Scrollbar",
-            "Themes" => "Thèmes",
-            "Generator" => "Générateur",
+            "Hover" => "Hover",
+            "Scrollbar" => "ScrollBarThumbBrush / ScrollBarTrackBrush",
+            "Themes" => "ThemeManager",
+            "Generator" => "Generator",
             _ => cle,
         };
 
@@ -103,15 +107,10 @@ namespace Vitrine
         // "theme_" + cle garde le comportement d'avant pour un thème
         // enregistré sans nom français connu (ex. "Perso" de la démo
         // CloneTheme affichait "theme_Perso").
-        private static string NomTheme(string cle) => cle switch
-        {
-            "Light" => "Clair",
-            "Dark" => "Sombre",
-            "Green" => "Vert",
-            "Sunset" => "Coucher de soleil",
-            "Custom" => "Personnalisé",
-            _ => "theme_" + cle,
-        };
+        // Noms de thèmes originaux, exactement (Samuel,
+        // 2026-12-16) : Light / Dark / Green / Sunset, retrouvables
+        // tels quels dans le sélecteur et les textes.
+        private static string NomTheme(string cle) => cle;
 
         private List<ChoixTheme> ThemesChoix() =>
             ThemeManager.Themes.Keys.Select(cle => new ChoixTheme(cle, NomTheme(cle))).ToList();
@@ -173,19 +172,39 @@ namespace Vitrine
             Ajouter("ScrollViewerCustom", "CornerRadius", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground", "WheelScrollEnabled");
             Ajouter("RangeSliderCustom", "DragCompleted", "Minimum", "Maximum", "LowerValue", "UpperValue", "FillBrush", "TrackBrush", "ThumbBrush", "ThumbSize", "Orientation", "CornerRadius", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ValueTooltip", "ValueTooltipFormat", "ValueTooltipBackground", "ValueTooltipForeground", "ValueTooltipCombined", "ShowValuesLabel", "SmallChange", "LargeChange", "BadgeBorderBrush", "BadgeBorderThickness");
             Ajouter("PaginationCustom", "CurrentPage", "TotalPages", "ShowFirstLastButtons", "ShowPreviousNextButtons", "MaxVisiblePages", "SelectedBackground", "SelectedForeground", "CornerRadius", "ButtonSpacing", "Neon", "PageChanged", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "PageButtonWidth", "PageButtonHeight", "PageButtonBackground", "PageButtonForeground", "PageButtonBorderBrush", "NeonColor", "NeonRadius", "BadgeBorderBrush", "BadgeBorderThickness");
-            Ajouter("DividerCustom", "CornerRadius", "Thickness", "LineBrush", "LineStyle", "LinePattern", "Text", "TextForeground", "Spacing", "Orientation", "TextSpacing", "TextCornerRadius", "TextBackground", "TextLineGap");
+            Ajouter("DividerCustom", "CornerRadius", "Thickness", "LineBrush", "LineStyle", "LinePattern", "Text", "TextForeground", "Spacing", "Orientation", "TextSpacing", "TextBackground", "TextLineGap");
             Ajouter("RichTextBoxCustom", "StyledText", "MarkdownText", "ToggleBold", "ToggleItalic", "ToggleUnderline", "ToggleStrikethrough", "ApplyColor", "ApplyHighlight", "ApplyFontFamily", "ApplyFontSize", "ClearFormatting", "PasteRefused", "SilentUpdate", "Text", "Document", "ShowToolbar", "MarkdownPreview", "MarkdownBlockEditingEnabled", "Zoom", "SearchText", "WordCount", "CharacterCount", "IsReadOnly", "SpellCheckEnabled", "UiLanguage", "CornerRadius", "FocusedBorderBrush", "Watermark", "WatermarkColor", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ToolbarBackground", "ToolbarButtonBackground", "ToolbarButtonHoverBackground", "ToolbarButtonPressedBackground", "ToolbarButtonActiveBackground", "ToolbarButtonForeground", "ToolbarButtonCornerRadius", "ShowStatusBar", "ToolbarDropDownBackground", "ToolbarDropDownForeground", "ToolbarDropDownBorderBrush", "AllowXamlPaste", "MaxPasteTextChars", "Selection", "CaretPosition", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground", "WheelScrollEnabled", "BadgeBorderBrush", "BadgeBorderThickness", "LinkClicked", "SelectedText", "HasSelection", "SelectionIsBold", "SelectionIsItalic", "SelectionIsUnderline", "SelectionIsStrikethrough");
             Ajouter("Themes", "Theme", "ThemeManager", "ApplyTheme", "RegisterTheme", "CloneTheme", "ThemeChanged", "ThemeChanging", "ThemeChangingEventArgs");
             Ajouter("MessageBoxCustom", "MessageBoxCustom", "Show", "ShowModal", "MessageText", "Buttons", "MessageIcon", "DefaultResult", "Options", "Result", "MessageBackground", "MessageForeground", "ButtonBackground", "ButtonForeground", "ButtonBorderBrush", "UiLanguage", "RetryCancel", "AbortRetryIgnore", "CancelTryContinue");
             Ajouter("Data", "Data", "GetDataValue", "SetDataValue", "FindByData", "DataChanged", "FindByDataName", "GetAllData", "HasDataValue", "RemoveDataValue", "ClearDataValues");
             Ajouter("Neon", "Neon", "NeonColor", "NeonRadius", "NeonHelper");
-            Ajouter("Rounded corners", "CornerRadius", "TabCornerRadius", "TrackCornerRadius", "ThumbCornerRadius", "TextCornerRadius", "ScrollBarCornerRadius");
+            Ajouter("Rounded corners", "CornerRadius", "TabCornerRadius", "TrackCornerRadius", "ThumbCornerRadius", "ScrollBarCornerRadius");
             Ajouter("Badge", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "BadgeBorderBrush", "BadgeBorderThickness");
             Ajouter("Border", "BorderBrush", "BorderThickness", "FocusedBorderBrush");
             Ajouter("Watermark", "Watermark", "WatermarkColor", "Placeholder");
             Ajouter("Hover", "HoverBackground", "HoverBorderBrush", "ButtonHoverBackground", "ItemHoverBackground", "BorderHover", "HeaderHoverBackground", "HoverBrush", "ShowButtonsOnHover", "RevealOnHover", "PresetSwatchHoverBorderBrush", "SuggestionHoverBackground", "ToolbarButtonHoverBackground", "ScrollBarHoverBrush");
             Ajouter("Scrollbar", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
             Ajouter("Generator", "XAML", "C#", "Properties", "Editor");
+            // Exemples ajoutés au lot rapport 2026-12-16 : trouvables
+            // par la recherche comme les autres cartes.
+            Ajouter("PasswordBoxCustom", "Password", "SecurePassword", "PasswordChanged", "IsValid", "Clear", "CustomRegex", "IsRegexValid", "RegexError");
+            Ajouter("PasswordRevealCustom", "Password", "SecurePassword", "PasswordChanged", "IsPasswordRevealedChanged", "IsValid", "CustomRegex", "IsRegexValid", "RegexError", "Strength", "IsStrongEnough", "MinimumStrength");
+            Ajouter("FilePickerCustom", "FilePath", "FilePaths", "IsFileDragOver", "TotalCount", "WasTruncated", "SelectedFilePathChanged");
+            Ajouter("ColorPickerCustom", "ColorChanged", "NewColor", "OldColor", "OldIsEmpty", "HexWatermark", "HexWatermarkColor");
+            Ajouter("CircularProgressBarCustom", "ValueChanged", "Value");
+            Ajouter("RangeSliderCustom", "Canceled", "DraggedThumb", "HorizontalChange", "VerticalChange");
+            Ajouter("SegmentedControlCustom", "Text", "Image", "IsSelected", "SelectionContainer");
+            Ajouter("TagBoxCustom", "Tag", "Action", "AddedTags", "RemovedTags", "TryAddTag", "RemoveTag");
+            Ajouter("RichTextBoxCustom", "SelectedText", "HasSelection", "SelectionIsBold", "SelectionIsItalic", "SelectionIsUnderline", "SelectionIsStrikethrough", "Undo", "Redo", "SelectAll", "FindNext", "FindPrevious", "Uri", "IsTextTruncated");
+            Ajouter("Data", "SilentUpdate", "DataHelper");
+            Ajouter("Themes", "Light", "Dark", "Green", "Sunset", "Current", "CurrentName", "Themes", "UnregisterTheme", "Name", "Background", "Surface", "Foreground", "ForegroundSecondary", "Accent", "AccentForeground", "Border", "Error", "Success", "Warning");
+            Ajouter("MessageBoxCustom", "Result", "UiLanguage");
+            Ajouter("ExpanderCustom", "Expanded", "Collapsed", "Header");
+            Ajouter("ComboBoxCustom", "DropDownOpened", "DropDownClosed", "SelectionChanged");
+            Ajouter("DatePickerCustom", "CalendarOpened", "CalendarClosed", "DisplayDateChanged");
+            Ajouter("NumericUpDownCustom", "ValueChanged");
+            Ajouter("ProgressBarCustom", "ValueChanged");
+            Ajouter("ToastCustom", "Opened", "Click", "Closed");
             // IMPL-VALIDATION début
             foreach (string controleValidation in new[]
             {
@@ -326,7 +345,11 @@ namespace Vitrine
 
             // Recherche poussée (v37) : clavier + suggestions.
             navSearch.KeyDown += NavSearch_KeyDown;
-            lstSuggestions.SelectionChanged += Suggestions_SelectionChanged;
+            // Suggestions : navigation au CLIC seulement (et Entrée).
+            // SelectionChanged ne navigue plus : flèche bas ou
+            // reconstruction de la liste ne doit jamais ouvrir une
+            // page tout seul pendant la frappe (Samuel, 2026-12-16).
+            lstSuggestions.MouseLeftButtonUp += Suggestions_Click;
             lstSuggestions.KeyDown += Suggestions_KeyDown;
             // Clic ailleurs que sur la recherche / les suggestions : on ferme
             // la Popup (StaysOpen="True", on la gère nous-mêmes, sinon un clic
@@ -685,13 +708,13 @@ pages.PageChanged += (s, e) => ChargerPage(e.NewValue);";
                 case "DividerCustom":
                     code_DividerCustom.Text = @"<DividerCustom Orientation=""Horizontal"" Thickness=""1"" LineBrush=""#FFABADB3""
                      LineStyle=""Solid"" LinePattern=""4,2"" Text=""ou"" TextForeground=""White""
-                     TextSpacing=""24"" TextCornerRadius=""1000"" TextBackground=""#FF42A227""
+                     TextSpacing=""24"" CornerRadius=""1000"" TextBackground=""#FF42A227""
                      TextLineGap=""0"" Spacing=""8"" Background=""White"" CornerRadius=""14"" />";
                     codeCS_DividerCustom.Text = @"var separateur = new DividerCustom();
 separateur.Text = ""ou"";
 separateur.LineStyle = DividerLineStyle.Solid;
 separateur.Thickness = 1;
-separateur.CornerRadius = new CornerRadius(14); // pastille de texte (v58) ; null = TextCornerRadius";
+separateur.CornerRadius = new CornerRadius(14); // pastille de texte";
                     break;
                 case "RichTextBoxCustom":
                     code_RichTextBoxCustom.Text = @"<RichTextBoxCustom AllowXamlPaste=""False"" MaxPasteTextChars=""100000"" Text=""{Binding Critique}"" Watermark=""Write your note here...""
@@ -737,7 +760,8 @@ string choix = monTexte.Selection?.Text ?? ""; // sélection de la zone visible 
 monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeights.Bold); // gras sur la sélection";
                     break;
                 case "Themes":
-                    code_Themes.Text = "// Un thème, c'est un objet Theme : un nom + des couleurs. Clair, Sombre, Vert\n// et Coucher de soleil sont fournis (voir ThemeManager.cs) :\nThemeManager.ApplyTheme(\"Green\"); // ou \"Light\" / \"Dark\" / \"Sunset\"\n// Ton propre thème, comme dans le playground ci-dessus :\nTheme coucherSoleil = new Theme\n{\n    Name = \"Sunset\",\n    Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FF2E1B12\")),\n    Surface = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FF3E2718\")),\n    Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FFFFF3E0\")),\n    ForegroundSecondary = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FFD7B89A\")),\n    Accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FFFF8C42\")),\n    AccentForeground = Brushes.Black,\n    Border = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FF6B4226\")),\n};\nThemeManager.RegisterTheme(\"Sunset\", coucherSoleil);\nThemeManager.ApplyTheme(\"Sunset\");\n// Le thème actif se lit en code, et l'événement prévient quand il change :\nTheme? actif = ThemeManager.Current; // le thème appliqué en ce moment\nThemeManager.ThemeChanged += (s, e) => Console.WriteLine(\"Thème : \" + e.Name); // Partir d'un thème existant (v56) : copie indépendante, l'original n'est jamais touché :\nTheme perso = ThemeManager.CloneTheme(\"Dark\");\nperso.Accent = new SolidColorBrush(Colors.Orange);\nThemeManager.RegisterTheme(\"Perso\", perso);\nThemeManager.ApplyTheme(\"Perso\");\n// Retirer le thème actif ramène à Light (DefaultTheme) et lève ThemeChanged :\nThemeManager.UnregisterTheme(\"Perso\");\n";
+                    code_ThemesCreation.Text = "// 1) Crée ton Theme : un Name + 10 pinceaux\nvar monTheme = new Theme\n{\n    Name = \"MonTheme\",\n    Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FFF2F2F2\")),\n    Surface = Brushes.White,\n    Foreground = Brushes.Black,\n    ForegroundSecondary = Brushes.Gray,\n    Accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FF42A227\")),\n    AccentForeground = Brushes.White,\n    Border = Brushes.LightGray,\n    Error = Brushes.Red,\n    Success = Brushes.Green,\n    Warning = Brushes.Orange,\n};\n// 2) Enregistre-le sous son nom\nThemeManager.RegisterTheme(\"MonTheme\", monTheme);\n// 3) Applique-le (écrit les clés Theme* dans Application.Resources)\nThemeManager.ApplyTheme(\"MonTheme\");\n// 4) Consomme les pinceaux là où tu veux suivre le thème\n//    Background=\"{DynamicResource ThemeBackground}\" en XAML, ou\n//    SetResourceReference(Control.BackgroundProperty, \"ThemeBackground\") en C#.\n// Les 4 fournis (Light, Dark, Green, Sunset) sont déjà enregistrés :\nThemeManager.ApplyTheme(\"Dark\");";
+                    code_Themes.Text = "// Un thème, c'est un objet Theme : un nom + des couleurs. Light, Dark, Green\n// et Sunset sont fournis (voir ThemeManager.cs) :\nThemeManager.ApplyTheme(\"Green\"); // ou \"Light\" / \"Dark\" / \"Sunset\"\n// Ton propre thème, comme dans le playground ci-dessus :\nTheme coucherSoleil = new Theme\n{\n    Name = \"Sunset\",\n    Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FF2E1B12\")),\n    Surface = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FF3E2718\")),\n    Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FFFFF3E0\")),\n    ForegroundSecondary = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FFD7B89A\")),\n    Accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FFFF8C42\")),\n    AccentForeground = Brushes.Black,\n    Border = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FF6B4226\")),\n};\nThemeManager.RegisterTheme(\"Sunset\", coucherSoleil);\nThemeManager.ApplyTheme(\"Sunset\");\n// Le thème actif se lit en code, et l'événement prévient quand il change :\nTheme? actif = ThemeManager.Current; // le thème appliqué en ce moment\nThemeManager.ThemeChanged += (s, e) => Console.WriteLine(\"Thème : \" + e.Name); // Partir d'un thème existant (v56) : copie indépendante, l'original n'est jamais touché :\nTheme perso = ThemeManager.CloneTheme(\"Dark\");\nperso.Accent = new SolidColorBrush(Colors.Orange);\nThemeManager.RegisterTheme(\"Perso\", perso);\nThemeManager.ApplyTheme(\"Perso\");\n// Retirer le thème actif ramène à Light (DefaultTheme) et lève ThemeChanged :\nThemeManager.UnregisterTheme(\"Perso\");\n";
                     code_ThemesAppliquer.Text = "ThemeManager.ApplyTheme(\"Dark\"); // ou \"Light\" / \"Green\" / \"Sunset\"\nTheme? actif = ThemeManager.Current; // le thème appliqué en ce moment\nstring? nom = ThemeManager.CurrentName; // son nom (\"Dark\"...)";
                     code_ThemesConsommer.Text = "<!-- En XAML : le champ suit le thème actif -->\n<TextBoxCustom Background=\"{DynamicResource ThemeSurface}\"\n                      BorderBrush=\"{DynamicResource ThemeBorder}\"\n                      Foreground=\"{DynamicResource ThemeForeground}\" />\n\n// En C# : même chose, référence dynamique (suit les changements)\nchamp.SetResourceReference(Control.BackgroundProperty, \"ThemeSurface\");\nchamp.SetResourceReference(Control.BorderBrushProperty, \"ThemeBorder\");";
                     code_ThemesAppXaml.Text = "<Application.Resources>\n    <SolidColorBrush x:Key=\"ThemeBackground\" Color=\"#FF212121\" />\n    <SolidColorBrush x:Key=\"ThemeSurface\" Color=\"#FF2D2D2D\" />\n    <SolidColorBrush x:Key=\"ThemeForeground\" Color=\"White\" />\n    <SolidColorBrush x:Key=\"ThemeForegroundSecondary\" Color=\"#FFB0B0B0\" />\n    <SolidColorBrush x:Key=\"ThemeAccent\" Color=\"#FF00D1FF\" />\n    <SolidColorBrush x:Key=\"ThemeAccentForeground\" Color=\"Black\" />\n    <SolidColorBrush x:Key=\"ThemeBorder\" Color=\"#FF555555\" />\n    <SolidColorBrush x:Key=\"ThemeError\" Color=\"#FFE53935\" />\n    <SolidColorBrush x:Key=\"ThemeSuccess\" Color=\"#FF43A047\" />\n    <SolidColorBrush x:Key=\"ThemeWarning\" Color=\"#FFFB8C00\" />\n</Application.Resources>";
@@ -754,6 +778,7 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                     code_Scrollbar.Text = "<ListBoxCustom Width=\"320\" Height=\"140\"\n    ScrollBarThumbBrush=\"Cyan\" ScrollBarTrackBrush=\"#FFF0F0F0\"\n    ScrollBarHoverBrush=\"#FFA8A8A8\" ScrollBarPressedBrush=\"#FF808080\"\n    ScrollBarWidth=\"12\" ScrollBarCornerRadius=\"6\" ScrollBarTrackCornerRadius=\"6\"\n    ScrollBarOpacity=\"1\" ShowArrowButtons=\"False\"\n    ScrollBarArrowBackground=\"Transparent\" ScrollBarArrowHoverBackground=\"#FFA8A8A8\"\n    ScrollBarArrowForeground=\"#FFC8C8C8\" />\n// Les mêmes 12 réglages existent sur ScrollViewerCustom, ComboBoxCustom,\n// SearchBoxCustom, AutoCompleteBoxCustom et TagBoxCustom.";
                     break;
                 case "Data":
+                    code_DataMethodes.Text = "// Poser en XAML : DataHelper.Data=\"groupe=menu;priorite=1\"\n// Lire / changer / vérifier :\nstring? groupe = DataHelper.GetDataValue(monBouton, \"groupe\");\nDataHelper.SetDataValue(monBouton, \"priorite\", \"2\");\nbool aNom = DataHelper.HasDataValue(monBouton, \"nom\");\nDataHelper.RemoveDataValue(monBouton, \"priorite\");\nDataHelper.ClearDataValues(monBouton);\nvar toutes = DataHelper.GetAllData(monBouton); // dictionnaire nom -> valeur\n// Retrouver un groupe / par nom seul :\nvar menu = DataHelper.FindByData(maFenetre, \"groupe\", \"menu\");\nvar avecGroupe = DataHelper.FindByDataName(maFenetre, \"groupe\");\n// Réagir :\nDataHelper.DataChanged += (s, e) => Console.WriteLine($\"{e.Name} : {e.OldValue} -> {e.NewValue}\");\n// Charger sans événements échos :\nusing (SilentUpdate.Begin()) { DataHelper.SetDataValue(monBouton, \"priorite\", \"5\"); }";
                     code_Data.Text = "// Poser des données en XAML : DataHelper.Data=\"groupe=menu;nom=Accueil\"\n// Les lire / les changer en code :\nstring? groupe = DataHelper.GetDataValue(monBouton, \"groupe\"); // \"menu\"\nDataHelper.SetDataValue(monBouton, \"priorite\", \"2\");\nbool aNom = DataHelper.HasDataValue(monBouton, \"nom\");\n// Retrouver tout un groupe sous la fenêtre :\nvar groupeMenu = DataHelper.FindByData(maFenetre, \"groupe\", \"menu\");\nforeach (DependencyObject el in groupeMenu) { /* on fait ça pour chaque objet */ }\n// Trouver par le nom de la clé, peu importe la valeur :\nvar avecGroupe = DataHelper.FindByDataName(maFenetre, \"groupe\");\n// Tout lire d'un coup, ou tout effacer :\nvar toutes = DataHelper.GetAllData(monBouton); // dictionnaire nom -> valeur\nDataHelper.RemoveDataValue(monBouton, \"priorite\");\nDataHelper.ClearDataValues(monBouton);\n// Être prévenu quand une donnée change :\nDataHelper.DataChanged += (s, e) => Console.WriteLine($\"{e.Name} : {e.OldValue} -> {e.NewValue}\");";
                     break;
                 case "Neon":
@@ -772,7 +797,11 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                     code_Watermark.Text = "// Le watermark en XAML :\n<TextBoxCustom Watermark=\"Écris ici...\" WatermarkColor=\"Gray\" />\n// Le watermark en C# :\nmonChamp.Watermark = \"Écris ici...\";\nmonChamp.WatermarkColor = Brushes.Gray;\n// ColorPickerCustom : le texte d'aide du champ Hex :\n<ColorPickerCustom HexWatermark=\"#RRGGBB\" HexWatermarkColor=\"Gray\" />\n";
                     break;
                 case "Generator":
-                    code_Generator.Text = "// Un bouton généré ici, en XAML et en C# :\n<ButtonCustom Content=\"Exemple\" CornerRadius=\"8\" Neon=\"True\" NeonColor=\"#FF00FFFF\" NeonRadius=\"20\" BadgeText=\"3\" />\n// Le même en C# :\nvar controle = new ButtonCustom();\ncontrole.Content = \"Exemple\";\ncontrole.CornerRadius = new CornerRadius(8);\ncontrole.Neon = true;\ncontrole.NeonColor = (Color)ColorConverter.ConvertFromString(\"#FF00FFFF\");\ncontrole.NeonRadius = 20;\ncontrole.BadgeText = \"3\";\n// Contenu en lignes (CardCustom / ScrollViewerCustom) :\n<CardCustom Title=\"Exemple\">\n    <StackPanel>\n        <TextBlock Text=\"Ligne 1\" />\n        <TextBlock Text=\"Ligne 2\" />\n    </StackPanel>\n</CardCustom>\n";
+                    // Zone « Code à copier-coller » retirée du
+                    // Generator (Samuel, 2026-12-16 : complètement
+                    // inutile dans cette section). Le XAML / C#
+                    // générés restent : c'est le produit du
+                    // générateur.
                     break;
             }
         }
@@ -818,11 +847,15 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
         // RadioButtonCustom restent dans la liste avec la note
         // « formes fixes par conception » (choix en attente : on ne
         // les retire pas).
+        // CornerRadius : seulement les contrôles réellement
+        // affectés (Samuel, 2026-12-16). ToggleSwitchCustom
+        // (pilule) et RadioButtonCustom (cercle) ont des formes
+        // fixes sans CornerRadius : retirés de la liste, pas
+        // d'exemple qui ne change rien.
         private static readonly string[] _controlesCoins =
             _tousControlesPartages.Where(nom =>
                 APresenceDP(nom, "CornerRadius", "TrackCornerRadius", "ThumbCornerRadius",
-                    "TabCornerRadius", "ScrollBarCornerRadius", "TextCornerRadius")
-                || nom == "ToggleSwitchCustom" || nom == "RadioButtonCustom").ToArray();
+                    "TabCornerRadius", "ScrollBarCornerRadius")).ToArray();
         private static readonly string[] _controlesBadge = ControlesAvecDP("BadgeText");
         // Watermark : Watermark, ou HexWatermark pour le ColorPicker.
         private static readonly string[] _controlesWatermark = ControlesAvecDP("Watermark", "HexWatermark");
@@ -854,13 +887,13 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
         private static List<(string Page, string Texte)> LiensPourControle(string nom)
         {
             var liens = new List<(string, string)>();
-            if (APresenceDP(nom, "Neon")) liens.Add(("Neon", "Néon"));
+            if (APresenceDP(nom, "Neon")) liens.Add(("Neon", "Neon"));
             if (APresenceDP(nom, "CornerRadius", "TrackCornerRadius", "ThumbCornerRadius",
-                    "TabCornerRadius", "ScrollBarCornerRadius", "TextCornerRadius")
-                || nom == "ToggleSwitchCustom" || nom == "RadioButtonCustom")
+                    "TabCornerRadius", "ScrollBarCornerRadius")
+                )
                 liens.Add(("Rounded corners", "CornerRadius"));
             if (APresenceDP(nom, "BadgeText")) liens.Add(("Badge", "Badge"));
-            liens.Add(("Border", "Bordure"));
+            liens.Add(("Border", "BorderBrush / BorderThickness"));
             if (APresenceDP(nom, "Watermark", "HexWatermark")) liens.Add(("Watermark", "Watermark"));
             liens.Add(("Data", "Data"));
             if (APresenceDP(nom, "HoverBackground", "HoverBorderBrush", "ButtonHoverBackground",
@@ -870,8 +903,8 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                     "IconHoverColor", "ClearIconHoverColor", "ClearIconHoverBackground",
                     "SearchIconHoverBackground", "EyeHoverColor", "ClockButtonHoverBackground",
                     "ScrollBarArrowHoverBackground"))
-                liens.Add(("Hover", "Survol"));
-            if (APresenceDP(nom, "ScrollBarThumbBrush")) liens.Add(("Scrollbar", "Scrollbar"));
+                liens.Add(("Hover", "Hover"));
+            if (APresenceDP(nom, "ScrollBarThumbBrush")) liens.Add(("Scrollbar", "ScrollBarThumbBrush / ScrollBarTrackBrush"));
             return liens;
         }
 
@@ -990,6 +1023,7 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             // v59 : molette fermé + focusé (17) et WheelScrollEnabled (18).
             comboDemo17.ItemsSource = categories;
             comboDemo18.ItemsSource = _documents;
+            if (comboEvenementsDemo != null) comboEvenementsDemo.ItemsSource = categories;
             // SelectedItem : on choisit un élément par le code (la liste doit
             // déjà être remplie, d'où l'ordre : ItemsSource puis SelectedItem).
             comboDemo13.SelectedItem = categories[2]; // « Code »
@@ -1191,6 +1225,7 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             filtreCategorie.ItemsSource = new[] { "All", "Fruits", "Vegetables" };
             filtreCategorie.SelectionChanged += (s, e) => FiltrerCategorie();
             filtreCategorie.SelectedItem = "All";
+            DataHelper.DataChanged += SilencieuxDemo_DataChanged;
         }
 
         // Pose une propriété par son nom, en trouvant le champ statique
@@ -1441,14 +1476,6 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             // v58 : formes fixes par conception (pilule / cercle) —
             // aucun réglage ne s'applique, la note l'explique et le
             // XAML généré ne promet plus un CornerRadius sans effet.
-            bool formesFixes = controle is ToggleSwitchCustom or RadioButtonCustom;
-            if (coinsNoteFixe != null)
-                coinsNoteFixe.Visibility = formesFixes ? Visibility.Visible : Visibility.Collapsed;
-            if (formesFixes)
-            {
-                coinsXaml.Text = $"<{controle.GetType().Name}{AttributsDemo(controle)} />";
-                return;
-            }
             bool differents = coinsDifferents.IsChecked == true;
             coinsQuatre.Visibility = differents ? Visibility.Visible : Visibility.Collapsed;
             CornerRadius coins = differents
@@ -1458,7 +1485,7 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             // la v58, SliderCustom / TabControlCustom /
             // DividerCustom / ScrollViewerCustom la possèdent et
             // elle prime sur leurs réglages fins (Track/Thumb,
-            // TabCornerRadius, TextCornerRadius, ScrollBar*) quand
+            // TabCornerRadius, ScrollBar*) quand
             // elle est posée ; le XAML généré affiche donc le vrai
             // nom partout.
             AppliquerPropriete(controle, "CornerRadius", coins);
@@ -3003,6 +3030,10 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
         // elles ne doivent pas rouvrir un groupe replié à la main.
         private void SynchroNavGen(string nom, bool deplierGroupe = false)
         {
+            bool avant = _navProgramme;
+            _navProgramme = true;
+            try
+            {
             foreach (var groupeNav in GroupesNav())
             {
                 ListBoxCustom liste = groupeNav.Liste;
@@ -3034,6 +3065,8 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 navAccueil.Background = Brushes.Transparent;
                 navAccueilTexte.SetResourceReference(TextBlock.ForegroundProperty, "ThemeForeground");
             }
+            }
+            finally { _navProgramme = avant; }
         }
 
         // Survol du bouton Accueil (v58) : fond ThemeBorder au
@@ -3142,10 +3175,16 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 _entreesSystemes = EntreesNav(_navSystemes);
                 _entreesPartages = EntreesNav(_navPartages);
                 _entreesGenerateur = EntreesNav(_navGenerateur);
-                navControles.ItemsSource = _entreesControles;
-                navSystemes.ItemsSource = _entreesSystemes;
-                navPartages.ItemsSource = _entreesPartages;
-                navGenerateur.ItemsSource = _entreesGenerateur;
+                bool avant = _navProgramme;
+                _navProgramme = true;
+                try
+                {
+                    navControles.ItemsSource = _entreesControles;
+                    navSystemes.ItemsSource = _entreesSystemes;
+                    navPartages.ItemsSource = _entreesPartages;
+                    navGenerateur.ItemsSource = _entreesGenerateur;
+                }
+                finally { _navProgramme = avant; }
             }
             SynchroNavGen(_pageCourante);
             // Recherche active pendant une reconstruction (v54,
@@ -3324,13 +3363,13 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             {
                 apercuTheme.Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x1E, 0x1E));
                 txtTheme.Foreground = Brushes.White;
-                txtTheme.Text = "Thème Sombre : fond #FF1E1E1E, texte blanc — le segment actif reste cyan.";
+                txtTheme.Text = "Dark : fond #FF1E1E1E, texte blanc — le segment actif reste cyan.";
             }
             else
             {
                 apercuTheme.Background = Brushes.White;
                 txtTheme.Foreground = Brushes.Black;
-                txtTheme.Text = "Thème Clair : fond blanc, texte noir — le segment actif reste cyan.";
+                txtTheme.Text = "Light : fond blanc, texte noir — le segment actif reste cyan.";
             }
         }
 
@@ -3349,8 +3388,17 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
         private void NavAccueil_Click(object sender, MouseButtonEventArgs e) => ShowPage("Home");
 
 
+        // Vrai pendant les poses programmatiques de la navigation
+        // (filtrage par la recherche, synchro, reconstruction) :
+        // SelectionChanged ne navigue que sur un vrai clic.
+        // Sans ce garde, remplacer ItemsSource à chaque frappe
+        // gardait l'ancien index et sélectionnait une autre page
+        // tout seul, en plus du lag de reconstruction.
+        private bool _navProgramme;
+
         private void NavSection_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (_navProgramme) return;
             if (sender is ListBoxCustom liste && liste.SelectedItem is EntreeNav entree && entree.Cle != _pageCourante) ShowPage(entree.Cle);
         }
 
@@ -3411,7 +3459,20 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                     || e.Cle.Contains(filtre, StringComparison.OrdinalIgnoreCase)
                     || parPropriete.Contains(e.Cle))
                 .ToList();
-            liste.ItemsSource = visibles;
+            // Anti-lag : ne pas remplacer ItemsSource quand la
+            // liste visible est la même qu'à la frappe précédente
+            // (remplacer reconstruit tous les conteneurs et
+            // resélectionne par index).
+            bool memeListe = liste.ItemsSource is List<EntreeNav> actuelle
+                && actuelle.Count == visibles.Count
+                && actuelle.Zip(visibles, (a, b) => a.Cle == b.Cle).All(egal => egal);
+            if (!memeListe)
+            {
+                bool avant = _navProgramme;
+                _navProgramme = true;
+                try { liste.ItemsSource = visibles; }
+                finally { _navProgramme = avant; }
+            }
             // Groupe vide = masqué au complet (en-tête + liste) ;
             // groupe avec résultats = visible, et forcé déplié pendant
             // une recherche active pour montrer les résultats même si
@@ -3458,7 +3519,7 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             themeCombo.SelectedItem = _choixThemesCombo.FirstOrDefault(c => c.Cle == cle);
         }
 
-        // « Thème actif : Sombre. » — le nom affiché est français
+        // « Thème actif : Dark. » — le nom affiché est français
         // (NomTheme), la clé du registre reste "Dark" etc.
         private void ActualiserThemeActuel()
         {
@@ -3516,7 +3577,9 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             else AllerALaCarte(entree.Controle, entree.Propriete);
         }
 
-        private void Suggestions_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        // Clic seulement : sélectionner une suggestion au clavier
+        // (flèches) ne navigue pas ; Entrée ou clic, oui.
+        private void Suggestions_Click(object sender, MouseButtonEventArgs e)
         {
             if (lstSuggestions.SelectedItem is string affichage)
             {
@@ -4772,15 +4835,22 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             // v56 : base + accent — on part d'une copie de Dark
             // (CloneTheme) au lieu de recopier les 10 pinceaux à
             // la main ; seuls les choix du playground écrasent.
-            Theme perso = ThemeManager.CloneTheme("Dark") ?? new Theme();
-            perso.Name = "Custom";
-            perso.Background = new SolidColorBrush(fond);
-            perso.Surface = new SolidColorBrush(surface);
-            perso.Foreground = new SolidColorBrush(texte);
-            perso.ForegroundSecondary = new SolidColorBrush(MelangerCouleurs(texte, fond, 0.4));
-            perso.Accent = new SolidColorBrush(accent);
-            perso.AccentForeground = TexteLisibleSur(accent);
-            perso.Border = new SolidColorBrush(MelangerCouleurs(accent, fond, 0.5));
+            // Toutes les propriétés du Theme viennent des
+            // sélecteurs de la carte (aucune déduite en cachette).
+            var perso = new Theme
+            {
+                Name = "Custom",
+                Background = new SolidColorBrush(fond),
+                Surface = new SolidColorBrush(surface),
+                Foreground = new SolidColorBrush(texte),
+                ForegroundSecondary = new SolidColorBrush(themePersoSecondaire?.SelectedColor ?? MelangerCouleurs(texte, fond, 0.4)),
+                Accent = new SolidColorBrush(accent),
+                AccentForeground = new SolidColorBrush(themePersoAccentTexte?.SelectedColor ?? Colors.White),
+                Border = new SolidColorBrush(themePersoBordure?.SelectedColor ?? MelangerCouleurs(accent, fond, 0.5)),
+                Error = new SolidColorBrush(themePersoErreur?.SelectedColor ?? Colors.Red),
+                Success = new SolidColorBrush(themePersoSucces?.SelectedColor ?? Colors.Green),
+                Warning = new SolidColorBrush(themePersoAvertissement?.SelectedColor ?? Colors.Orange),
+            };
             ThemeManager.RegisterTheme("Custom", perso);
             if (!ThemeManager.ApplyTheme("Custom")) return;
             ReconstruireThemesCombo();
@@ -5293,6 +5363,421 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
         // IMPL-VALIDATION fin
 
         #endregion
+
+        // ===== Lot rapport 2026-12-16 (batch B vitrine) =====
+        // Handlers des cartes ajoutées : exemples manquants signalés
+        // dans le rapport rempli. Chaque handler garde ses champs
+        // (RA6.1 : un événement peut partir pendant l'initialisation).
+
+        private int _pwdFrappes;
+        private int _pwdRevealFrappes;
+        private int _pwdRevealBascules;
+
+        private void PwdExempleDemo_PasswordChanged(object sender, RoutedEventArgs e)
+        {
+            _pwdFrappes++;
+            if (txtPwdExemple != null && pwdExempleDemo != null)
+                txtPwdExemple.Text = string.Format(
+                    "PasswordChanged : {0} frappe(s) · longueur {1} · IsValid = {2} · IsRegexValid = {3}",
+                    _pwdFrappes, pwdExempleDemo.Password.Length,
+                    pwdExempleDemo.IsValid, pwdExempleDemo.IsRegexValid);
+        }
+
+        private void PwdRevealExempleDemo_PasswordChanged(object sender, RoutedEventArgs e)
+        {
+            _pwdRevealFrappes++;
+            ActualiserPwdReveal();
+        }
+
+        private void PwdRevealExempleDemo_IsPasswordRevealedChanged(object sender, RoutedEventArgs e)
+        {
+            _pwdRevealBascules++;
+            ActualiserPwdReveal();
+        }
+
+        private void ActualiserPwdReveal()
+        {
+            if (txtPwdRevealExemple == null || pwdRevealExempleDemo == null) return;
+            txtPwdRevealExemple.Text = string.Format(
+                "PasswordChanged : {0} · IsPasswordRevealedChanged : {1} · visible = {2} · longueur {3}",
+                _pwdRevealFrappes, _pwdRevealBascules,
+                pwdRevealExempleDemo.IsPasswordRevealed,
+                pwdRevealExempleDemo.Password.Length);
+        }
+
+        private void BtnLireMotDePasse_Click(object sender, RoutedEventArgs e)
+        {
+            // On ne montre jamais le mot de passe en clair dans la
+            // vitrine : longueur de Password et de SecurePassword,
+            // verdicts seulement.
+            if (sender is Button bouton && bouton.Tag as string == "reveal")
+            {
+                if (txtPwdRevealExemple == null || pwdRevealExempleDemo == null) return;
+                txtPwdRevealExemple.Text = string.Format(
+                    "Password.Length = {0} · SecurePassword.Length = {1} · IsValid = {2}",
+                    pwdRevealExempleDemo.Password.Length,
+                    pwdRevealExempleDemo.SecurePassword.Length,
+                    pwdRevealExempleDemo.IsValid);
+            }
+            else
+            {
+                if (txtPwdExemple == null || pwdExempleDemo == null) return;
+                txtPwdExemple.Text = string.Format(
+                    "Password.Length = {0} · SecurePassword.Length = {1} · IsValid = {2} · RegexError = {3}",
+                    pwdExempleDemo.Password.Length,
+                    pwdExempleDemo.SecurePassword.Length,
+                    pwdExempleDemo.IsValid,
+                    pwdExempleDemo.RegexError ?? "(aucune)");
+            }
+        }
+
+        private void BtnEffacerMotDePasse_Click(object sender, RoutedEventArgs e)
+        {
+            pwdExempleDemo?.Clear();
+            if (txtPwdExemple != null)
+                txtPwdExemple.Text = "Clear() : le champ est vide.";
+        }
+
+        private void BtnBasculerMotDePasse_Click(object sender, RoutedEventArgs e)
+        {
+            if (pwdRevealExempleDemo != null) pwdRevealExempleDemo.IsPasswordRevealed = !pwdRevealExempleDemo.IsPasswordRevealed;
+        }
+
+        private void PickerLecturesDemo_FilesDropped(object sender, FilesDroppedEventArgs e)
+        {
+            if (txtPickerLectures == null) return;
+            txtPickerLectures.Text = string.Format(
+                "FilesDropped : FilePaths = [{0}] · TotalCount = {1} · WasTruncated = {2}",
+                string.Join(", ", e.FilePaths), e.TotalCount, e.WasTruncated);
+        }
+
+        private void PickerLecturesDemo_SelectedFilePathChanged(object sender, RoutedEventArgs e)
+        {
+            if (txtPickerLectures == null || pickerLecturesDemo == null) return;
+            txtPickerLectures.Text = string.Format(
+                "SelectedFilePathChanged : SelectedFilePath = {0} · IsFileDragOver = {1}",
+                pickerLecturesDemo.SelectedFilePath ?? "(aucun)",
+                pickerLecturesDemo.IsFileDragOver);
+        }
+
+        private void BtnSimulerDepot_Click(object sender, RoutedEventArgs e)
+        {
+            // Simulation du dépôt, pour vérifier le veto .exe même
+            // quand le glisser depuis l'Explorateur est bloqué
+            // (Visual Studio en administrateur : UIPI). On lève le
+            // même événement que la librairie, sur les deux cartes.
+            if (sender is not Button bouton) return;
+            string chemin = bouton.Tag as string == "exe"
+                ? @"C:\Users\Public\Downloads\setup.exe"
+                : @"C:\Users\Public\Documents\Rapport.pdf";
+            foreach (FilePickerCustom? picker in new[] { pickerLecturesDemo, pickerVetoDemo, pickerPdfDemo })
+            {
+                picker?.RaiseEvent(new FilesDroppedEventArgs(
+                    FilePickerCustom.FilesDroppedEvent, picker,
+                    new[] { chemin }, 1, false));
+            }
+        }
+
+        private void ColorArgsDemo_ColorChanged(object sender, ColorChangedEventArgs e)
+        {
+            if (txtColorArgs == null) return;
+            txtColorArgs.Text = string.Format(
+                "ColorChanged : OldColor = {0} → NewColor = {1}", e.OldColor, e.NewColor);
+        }
+
+        private void ColorArgsDemo_ColorConfirmed(object sender, ColorConfirmedEventArgs e)
+        {
+            if (txtColorArgs == null) return;
+            txtColorArgs.Text = string.Format(
+                "ColorConfirmed : OldColor = {0} → NewColor = {1} · OldIsEmpty = {2} · IsEmpty = {3}",
+                e.OldColor, e.NewColor, e.OldIsEmpty, e.IsEmpty);
+        }
+
+        private int _circValeurPas;
+
+        private void CircValeurDemo_ValueChanged(object sender,
+            System.Windows.RoutedPropertyChangedEventArgs<double> e)
+        {
+            _circValeurPas++;
+            if (txtCircValeur != null)
+                txtCircValeur.Text = string.Format(
+                    "ValueChanged : {0:0} → {1:0} ({2} pas)", e.OldValue, e.NewValue, _circValeurPas);
+        }
+
+        private void CircCurseurDemo_ValueChanged(object sender,
+            System.Windows.RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (circValeurDemo != null) circValeurDemo.Value = e.NewValue;
+        }
+
+        private void SegItemDemo_SelectionChanged(object sender, RoutedEventArgs e)
+        {
+            if (txtSegItem == null || segItemDemo == null) return;
+            var item = segItemDemo.SelectedItem as SegmentedItem;
+            txtSegItem.Text = string.Format(
+                "SelectedIndex = {0} · Text = {1} · Image = {2}",
+                segItemDemo.SelectedIndex,
+                item?.Text ?? "(aucun)",
+                item?.Image == null ? "(aucune)" : "posée");
+        }
+
+        private void TagArgsDemo_TagAdded(object sender, TagEventArgs e)
+        {
+            if (txtTagArgs != null)
+                txtTagArgs.Text = "TagAdded : e.Tag = " + e.Tag;
+        }
+
+        private void TagArgsDemo_TagRemoved(object sender, TagEventArgs e)
+        {
+            if (txtTagArgs != null)
+                txtTagArgs.Text = "TagRemoved : e.Tag = " + e.Tag;
+        }
+
+        private void TagArgsDemo_TagsChanged(object sender, TagsChangedEventArgs e)
+        {
+            if (txtTagArgs != null)
+                txtTagArgs.Text = string.Format(
+                    "TagsChanged : Action = {0} · AddedTags = [{1}] · RemovedTags = [{2}]",
+                    e.Action, string.Join(", ", e.AddedTags),
+                    string.Join(", ", e.RemovedTags));
+        }
+
+        private void BtnTagArgs_Click(object sender, RoutedEventArgs e)
+        {
+            if (tagArgsDemo == null || sender is not Button bouton) return;
+            if (bouton.Tag as string == "add") tagArgsDemo.TryAddTag("XAML");
+            else tagArgsDemo.RemoveTag("C#");
+        }
+
+        private void BtnLireSelection_Click(object sender, RoutedEventArgs e)
+        {
+            if (txtRtbSelection == null || rtbSelectionLectureDemo == null) return;
+            txtRtbSelection.Text = string.Format(
+                "SelectedText = « {0} » · HasSelection = {1} · SelectionIsBold = {2} · SelectionIsItalic = {3}",
+                rtbSelectionLectureDemo.SelectedText,
+                rtbSelectionLectureDemo.HasSelection,
+                rtbSelectionLectureDemo.SelectionIsBold?.ToString() ?? "null (mélangé)",
+                rtbSelectionLectureDemo.SelectionIsItalic?.ToString() ?? "null (mélangé)");
+        }
+
+        private void BtnRtbMethodes_Click(object sender, RoutedEventArgs e)
+        {
+            if (rtbMethodesDemo == null || sender is not Button bouton) return;
+            string action = bouton.Tag as string ?? string.Empty;
+            bool trouve = action switch
+            {
+                "next" => rtbMethodesDemo.FindNext(),
+                "prev" => rtbMethodesDemo.FindPrevious(),
+                _ => false,
+            };
+            if (action == "all") rtbMethodesDemo.SelectAll();
+            if (action == "undo") rtbMethodesDemo.Undo();
+            if (action == "redo") rtbMethodesDemo.Redo();
+            if (txtRtbMethodes != null)
+                txtRtbMethodes.Text = action is "next" or "prev"
+                    ? string.Format("{0} : {1} · SelectedText = « {2} »",
+                        action == "next" ? "FindNext()" : "FindPrevious()",
+                        trouve ? "trouvé" : "pas trouvé",
+                        rtbMethodesDemo.SelectedText)
+                    : action + "() fait.";
+        }
+
+        private void BtnMsgResult_Click(object sender, RoutedEventArgs e)
+        {
+            var boite = new MessageBoxCustom
+            {
+                MessageText = "Result and UiLanguage demo.",
+                Buttons = MessageBoxButton.OKCancel,
+                UiLanguage = "en-US",
+            };
+            MessageBoxResult resultat = boite.ShowModal();
+            if (txtMsgResult != null)
+                txtMsgResult.Text = string.Format(
+                    "ShowModal() a rendu {0} · Result = {1} · UiLanguage = {2}",
+                    resultat, boite.Result, boite.UiLanguage);
+        }
+
+        private int _expOuvertures;
+        private int _expFermetures;
+
+        private void ExpEvenementsDemo_Expanded(object sender, RoutedEventArgs e)
+        {
+            _expOuvertures++;
+            ActualiserExpEvenements("Expanded");
+        }
+
+        private void ExpEvenementsDemo_Collapsed(object sender, RoutedEventArgs e)
+        {
+            _expFermetures++;
+            ActualiserExpEvenements("Collapsed");
+        }
+
+        private void ActualiserExpEvenements(string dernier)
+        {
+            if (txtExpEvenements != null)
+                txtExpEvenements.Text = string.Format(
+                    "Expanded : {0} · Collapsed : {1} · dernier : {2}",
+                    _expOuvertures, _expFermetures, dernier);
+        }
+
+        private void ComboEvenementsDemo_DropDownOpened(object sender, RoutedEventArgs e)
+        {
+            if (txtComboEvenements != null)
+                txtComboEvenements.Text = "DropDownOpened : la liste est ouverte.";
+        }
+
+        private void ComboEvenementsDemo_DropDownClosed(object sender, RoutedEventArgs e)
+        {
+            if (txtComboEvenements != null && comboEvenementsDemo != null)
+                txtComboEvenements.Text = string.Format(
+                    "DropDownClosed : choix = {0}", comboEvenementsDemo.SelectedItem ?? "(aucun)");
+        }
+
+        private void ComboEvenementsDemo_SelectionChanged(object sender, RoutedEventArgs e)
+        {
+            if (txtComboEvenements != null && comboEvenementsDemo != null)
+                txtComboEvenements.Text = string.Format(
+                    "SelectionChanged : SelectedIndex = {0} · SelectedItem = {1}",
+                    comboEvenementsDemo.SelectedIndex,
+                    comboEvenementsDemo.SelectedItem ?? "(aucun)");
+        }
+
+        private void DateEvenementsDemo_CalendarOpened(object sender, RoutedEventArgs e)
+        {
+            if (txtDateEvenements != null)
+                txtDateEvenements.Text = "CalendarOpened : le calendrier est ouvert.";
+        }
+
+        private void DateEvenementsDemo_CalendarClosed(object sender, RoutedEventArgs e)
+        {
+            if (txtDateEvenements != null)
+                txtDateEvenements.Text = "CalendarClosed : le calendrier est fermé.";
+        }
+
+        private void DateEvenementsDemo_DisplayDateChanged(object sender, RoutedEventArgs e)
+        {
+            if (txtDateEvenements != null && dateEvenementsDemo != null)
+                txtDateEvenements.Text = string.Format(
+                    "DisplayDateChanged : mois affiché = {0:yyyy-MM}",
+                    dateEvenementsDemo.DisplayDate);
+        }
+
+        private void NumValeurDemo_ValueChanged(object sender,
+            System.Windows.RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (txtNumValeur != null)
+                txtNumValeur.Text = string.Format(
+                    "ValueChanged : {0:0} → {1:0}", e.OldValue, e.NewValue);
+        }
+
+        private void BarreValeurDemo_ValueChanged(object sender,
+            System.Windows.RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (txtBarreValeur != null)
+                txtBarreValeur.Text = string.Format(
+                    "ValueChanged : {0:0} → {1:0}", e.OldValue, e.NewValue);
+        }
+
+        private void BarreCurseurDemo_ValueChanged(object sender,
+            System.Windows.RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (barreValeurDemo != null) barreValeurDemo.Value = e.NewValue;
+        }
+
+        private void ToastEvenementsDemo_Opened(object sender, RoutedEventArgs e)
+        {
+            if (txtToastEvenements != null)
+                txtToastEvenements.Text = "Opened : le toast est affiché.";
+        }
+
+        private void ToastEvenementsDemo_Click(object sender, RoutedEventArgs e)
+        {
+            if (txtToastEvenements != null)
+                txtToastEvenements.Text = "Click : tu as cliqué le toast.";
+        }
+
+        private void ToastEvenementsDemo_Closed(object sender, RoutedEventArgs e)
+        {
+            if (txtToastEvenements != null)
+                txtToastEvenements.Text = "Closed : le toast a disparu.";
+        }
+
+        private void BtnToastEvenements_Click(object sender, RoutedEventArgs e)
+        {
+            if (toastEvenementsDemo != null) toastEvenementsDemo.IsOpen = true;
+        }
+
+        private void BtnGenTemoin_Click(object sender, RoutedEventArgs e)
+        {
+            // Bouton afficher / cacher le témoin du Generator
+            // (Samuel, 2026-12-16 : exactement ce qu'il voulait).
+            if (genTemoinZone == null || btnGenTemoin == null) return;
+            bool visible = genTemoinZone.Visibility == Visibility.Visible;
+            genTemoinZone.Visibility = visible ? Visibility.Collapsed : Visibility.Visible;
+            btnGenTemoin.Content = visible ? "Afficher le témoin" : "Cacher le témoin";
+        }
+
+        private void BtnLireTheme_Click(object sender, RoutedEventArgs e)
+        {
+            if (txtLireTheme == null) return;
+            txtLireTheme.Text = string.Format(
+                "CurrentName = {0} · Current.Name = {1} · Themes = [{2}]",
+                ThemeManager.CurrentName ?? "(aucun)",
+                ThemeManager.Current?.Name ?? "(aucun)",
+                string.Join(", ", ThemeManager.Themes.Keys));
+        }
+
+        private int _silencieuxDataCompteur;
+        private int _silencieuxSliderCompteur;
+        private int _silencieuxPriorite = 1;
+
+        private void SliderSilencieuxDemo_ValueChanged(object sender,
+            System.Windows.RoutedPropertyChangedEventArgs<double> e)
+        {
+            _silencieuxSliderCompteur++;
+            ActualiserSilencieuxDemo();
+        }
+
+        private void BtnPoseDataSilencieuse_Click(object sender, RoutedEventArgs e)
+        {
+            if (btnSilencieuxDemo == null || sliderSilencieuxDemo == null
+                || sender is not Button bouton) return;
+            _silencieuxPriorite = _silencieuxPriorite == 1 ? 5 : 1;
+            double valeur = sliderSilencieuxDemo.Value < 50 ? 80 : 20;
+            void Poser()
+            {
+                DataHelper.SetDataValue(btnSilencieuxDemo, "priorite",
+                    _silencieuxPriorite.ToString(CultureInfo.InvariantCulture));
+                sliderSilencieuxDemo.Value = valeur;
+            }
+            if (bouton.Tag as string == "silencieux")
+            {
+                using (SilentUpdate.Begin()) Poser();
+            }
+            else
+            {
+                Poser();
+            }
+            ActualiserSilencieuxDemo();
+        }
+
+        private void SilencieuxDemo_DataChanged(object? sender, DataChangedEventArgs e)
+        {
+            if (e.Element != btnSilencieuxDemo) return;
+            _silencieuxDataCompteur++;
+            ActualiserSilencieuxDemo();
+        }
+
+        private void ActualiserSilencieuxDemo()
+        {
+            if (txtSilencieuxDemo == null || btnSilencieuxDemo == null
+                || sliderSilencieuxDemo == null) return;
+            txtSilencieuxDemo.Text = string.Format(
+                "priorite = {0} · Value = {1:0} · DataChanged reçus : {2} · ValueChanged du curseur : {3}",
+                DataHelper.GetDataValue(btnSilencieuxDemo, "priorite") ?? "(aucune)",
+                sliderSilencieuxDemo.Value, _silencieuxDataCompteur, _silencieuxSliderCompteur);
+        }
+
 
         public record Categorie(string Nom);
 

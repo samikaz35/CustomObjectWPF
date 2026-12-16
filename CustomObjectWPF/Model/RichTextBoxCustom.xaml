@@ -70,6 +70,7 @@
          plus le fond actif quand le bouton est coché. -->
     <!-- Pas de BasedOn : Control n'a pas de style implicite dans les thèmes WPF ; un BasedOn sur {x:Type Control} lève une XamlParseException au chargement (correctif 2026-12-04). -->
     <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrushConverter" />
+    <local:TopCornerRadiusConverter x:Key="TopCornerRadius"/>
 
     <SolidColorBrush x:Key="RichTextBoxToolbarHoverFallbackBrush" Color="#14000000" />
 
@@ -436,6 +437,7 @@
                         <!-- Barre d'outils (ligne 0) -->
                         <Border x:Name="PART_ToolbarBorder" Grid.Row="0"
                                 Background="{TemplateBinding ToolbarBackground}"
+                                CornerRadius="{Binding CornerRadius, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource TopCornerRadius}}"
                                 BorderThickness="0,0,0,1" BorderBrush="#FFE0E0E0">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -683,7 +685,7 @@
 
                         <!-- Zone d'édition (ligne 1) -->
                         <Grid x:Name="PART_EditorGrid" Grid.Row="1">
-                            <RichTextBox x:Name="PART_InnerBox"
+                            <RichTextBox x:Name="PART_InnerBox" IsInactiveSelectionHighlightEnabled="True"
                                          Background="Transparent" BorderThickness="0"
                                          AcceptsReturn="True"
                                          VerticalScrollBarVisibility="Auto"
@@ -700,7 +702,7 @@
                                     <Style TargetType="{x:Type ScrollBar}" BasedOn="{StaticResource RichTextBoxScrollBarStyle}" />
                                 </RichTextBox.Resources>
                             </RichTextBox>
-                            <RichTextBox x:Name="PART_PreviewBox"
+                            <RichTextBox x:Name="PART_PreviewBox" IsInactiveSelectionHighlightEnabled="True"
                                          Background="Transparent" BorderThickness="0"
                                          IsReadOnly="True" IsDocumentEnabled="True"
                                          VerticalScrollBarVisibility="Auto"

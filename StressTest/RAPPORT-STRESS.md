@@ -1,3 +1,15 @@
+## État v0.1.83 (2026-12-16)
+
+Batch rapport Samuel (8/10, animations NO-GO) : librairie et
+vitrine corrigées (voir Log-v0.1.83). StressTest : usages
+`PresentateurContenuGarde` migrés vers `GuardedContentPresenter`
+(alias obsolète gardé côté librairie, 0 avertissement ici).
+Dénominateur inchangé **442 scénarios** ; scénarios proposés
+pour le batch (ComboBox thème, molette, RichTextBox vues,
+TagBox collage Excel, validation MinHeight) à ajouter au
+prochain lot. MAX-04 / VAL-57 : connus locaux proposés,
+réouverture MAX-04 > 23 000 ms, en attente du mot de Samuel.
+
 # RAPPORT DE STRESS — CustomObjectWPF
 
 ## État v0.1.82 (2026-12-14)

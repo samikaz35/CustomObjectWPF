@@ -1434,18 +1434,26 @@ public sealed class ScrollBarGlyphSizeConverter : IValueConverter
 // (v59, lot 5C : rendu public top-level pour être instanciable
 // depuis le template XAML — il était une classe privée imbriquée
 // quand le template était construit en code. API additive :
-// aucun membre existant n'est modifié. La propriété Piste
+// aucun membre existant n'est modifié. La propriété IsTrack
 // remplace le ConverterParameter booléen du code : en XAML,
 // ConverterParameter="True" donnerait une chaîne, pas un bool.)
 public sealed class ScrollBarCornerRadiusConverter : IMultiValueConverter
 {
     /// <summary>
-    /// Vrai = rayon de la PISTE (ScrollBarTrackCornerRadius),
+    /// Vrai = rayon de la piste (ScrollBarTrackCornerRadius),
     /// faux = rayon de la pastille (ScrollBarCornerRadius).
     /// Posée par l'instance XAML ; un ConverterParameter booléen
     /// vrai (ancien code) est aussi honoré.
     /// </summary>
-    public bool Piste { get; set; }
+    public bool IsTrack { get; set; }
+
+    /// <summary>Ancien nom français de IsTrack (obsolète).</summary>
+    [Obsolete("Use IsTrack instead.")]
+    public bool Piste
+    {
+        get => IsTrack;
+        set => IsTrack = value;
+    }
 
     /// <summary>Convert(object[], Type, object, CultureInfo).</summary>
     public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
@@ -1454,7 +1462,7 @@ public sealed class ScrollBarCornerRadiusConverter : IMultiValueConverter
             || values[1] is not CornerRadius cadre
             || values[2] is not ScrollViewerCustom viewer)
             return values.Length > 0 ? values[0] : new CornerRadius(0);
-        DependencyProperty dpSpecifique = parameter is true || Piste
+        DependencyProperty dpSpecifique = parameter is true || IsTrack
             ? ScrollViewerCustom.ScrollBarTrackCornerRadiusProperty
             : ScrollViewerCustom.ScrollBarCornerRadiusProperty;
         bool specifiquePosee = DependencyPropertyHelper.GetValueSource(viewer, dpSpecifique)

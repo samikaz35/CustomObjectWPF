@@ -170,6 +170,37 @@ public static class WheelScrollHelper
     }
 
     /// <summary>
+    /// Relaie la molette au premier ScrollViewer ancêtre
+    /// (rapport Samuel 2026-12-16 : molette bloquée sur
+    /// PasswordBox/PasswordReveal, AutoComplete liste fermée).
+    /// Cause : le ScrollViewer interne du champ (mono-ligne,
+    /// rien à défiler) consomme MouseWheel en bulle avant
+    /// l'ancêtre qui défile la page. L'appelant intercepte en
+    /// Preview (tunnel, avant le champ interne) et relaie ici :
+    /// l'événement MouseWheel est relevé sur l'ancêtre, qui
+    /// défile comme si la molette était sur la page. Aucun
+    /// ancêtre ScrollViewer : rien n'est marqué traité, la
+    /// bulle normale continue. Retourne vrai si relayé.
+    /// </summary>
+    internal static bool RelayerMoletteAncetre(UIElement element, MouseWheelEventArgs e)
+    {
+        DependencyObject? courant = VisualTreeHelper.GetParent(element)
+            ?? LogicalTreeHelper.GetParent(element);
+        while (courant != null && courant is not ScrollViewer)
+            courant = VisualTreeHelper.GetParent(courant)
+                ?? LogicalTreeHelper.GetParent(courant);
+        if (courant is not ScrollViewer ancetre) return false;
+        var relais = new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+        {
+            RoutedEvent = UIElement.MouseWheelEvent,
+            Source = element
+        };
+        ancetre.RaiseEvent(relais);
+        e.Handled = true;
+        return true;
+    }
+
+    /// <summary>
     /// Lignes à défiler pour un Delta de molette (fonction pure,
     /// extraite pour les tests console — v58, lot B1) : un cran
     /// vaut 120, une molette haute résolution (Delta sous 120)
@@ -2090,7 +2121,7 @@ internal static class FreezableHelper
     // arrière-plan) et ses seuls risques fonctionnels (throw,
     // retour étranger) sont impossibles sans dérivation ; les
     // dérivés gardent le traitement ci-dessous, et
-    // PresentateurContenuGarde attrape leurs throws au site
+    // GuardedContentPresenter attrape leurs throws au site
     // d'appel (ChooseTemplate gardé). Le proxy ReferenceEquals
     // de FUZZ-01 reste porté par ItemTemplateSelector, qui garde
     // l'emballage.
@@ -2122,7 +2153,7 @@ internal static class FreezableHelper
         // son thread de création est indétectable, et
         // l'emballer cassait l'identité native. Ses throws
         // et ses retours étrangers (template inter-thread)
-        // sont attrapés par PresentateurContenuGarde à
+        // sont attrapés par GuardedContentPresenter à
         // chaque site d'appel de la librairie (repli texte
         // gardé, aucun filet Dispatcher) — la sécurité
         // fonctionnelle de FUZZ-01 tient sans emballage.

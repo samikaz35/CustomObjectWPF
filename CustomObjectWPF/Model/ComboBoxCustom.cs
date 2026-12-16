@@ -386,7 +386,7 @@ public class ComboBoxCustom : Control
             nameof(Placeholder),
             typeof(string),
             typeof(ComboBoxCustom),
-            new PropertyMetadata("Choisir...", null, CoercePlaceholder));
+            new PropertyMetadata("Choisir...", OnPlaceholderAliasChanged, CoercePlaceholder));
     // Coercition Placeholder (fuzz équipe 4, 2026-12-06) :
     // même plafond 256 que les watermarks frères (mesure du
     // texte d'aide bornée) ; null préservé.
@@ -405,7 +405,69 @@ public class ComboBoxCustom : Control
             typeof(Brush),
             typeof(ComboBoxCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF808080")), null, FreezableHelper.CoercerPour(() => PlaceholderColorProperty)));
+                (Color)ColorConverter.ConvertFromString("#FF808080")), OnPlaceholderColorAliasChanged, FreezableHelper.CoercerPour(() => PlaceholderColorProperty)));
+
+    /// <summary>
+    /// Alias Watermark de Placeholder (rapport Samuel
+    /// 2026-12-16 : uniformiser sur Watermark, le nom des
+    /// autres champs). Même valeur, synchronisée dans les
+    /// deux sens ; Placeholder reste supporté (aucune casse).
+    /// Poser l'un pose l'autre.
+    /// </summary>
+    public static readonly DependencyProperty WatermarkProperty =
+        DependencyProperty.Register(
+            nameof(Watermark),
+            typeof(string),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata("Choisir...", OnWatermarkAliasChanged, CoercePlaceholder));
+
+    /// <summary>Alias WatermarkColor de PlaceholderColor (même valeur, synchronisée).</summary>
+    public static readonly DependencyProperty WatermarkColorProperty =
+        DependencyProperty.Register(
+            nameof(WatermarkColor),
+            typeof(Brush),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(PinceauHelper.Gele(
+                (Color)ColorConverter.ConvertFromString("#FF808080")), OnWatermarkColorAliasChanged, FreezableHelper.CoercerPour(() => WatermarkColorProperty)));
+
+    private bool _syncAliasWatermark;
+
+    private static void OnPlaceholderAliasChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not ComboBoxCustom combo) return;
+        if (!combo._syncAliasWatermark)
+        {
+            combo._syncAliasWatermark = true;
+            try { combo.SetCurrentValue(WatermarkProperty, e.NewValue); }
+            finally { combo._syncAliasWatermark = false; }
+        }
+        combo.RefreshDisplayText();
+    }
+
+    private static void OnWatermarkAliasChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not ComboBoxCustom combo || combo._syncAliasWatermark) return;
+        combo._syncAliasWatermark = true;
+        try { combo.SetCurrentValue(PlaceholderProperty, e.NewValue); }
+        finally { combo._syncAliasWatermark = false; }
+        combo.RefreshDisplayText();
+    }
+
+    private static void OnPlaceholderColorAliasChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not ComboBoxCustom combo || combo._syncAliasWatermark) return;
+        combo._syncAliasWatermark = true;
+        try { combo.SetCurrentValue(WatermarkColorProperty, e.NewValue); }
+        finally { combo._syncAliasWatermark = false; }
+    }
+
+    private static void OnWatermarkColorAliasChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not ComboBoxCustom combo || combo._syncAliasWatermark) return;
+        combo._syncAliasWatermark = true;
+        try { combo.SetCurrentValue(PlaceholderColorProperty, e.NewValue); }
+        finally { combo._syncAliasWatermark = false; }
+    }
 
     /// <summary>
     /// Hauteur max de la liste déroulée (au-delà, elle défile).
@@ -1221,6 +1283,24 @@ public class ComboBoxCustom : Control
         set => SetValue(PlaceholderColorProperty, value);
     }
 
+    /// <summary>Alias Watermark de Placeholder (même valeur).</summary>
+    [Category("Texte")]
+    [Description("Alias Watermark de Placeholder : texte affiché quand rien n'est choisi.")]
+    public string Watermark
+    {
+        get => (string)GetValue(WatermarkProperty);
+        set => SetValue(WatermarkProperty, value);
+    }
+
+    /// <summary>Alias WatermarkColor de PlaceholderColor (même valeur).</summary>
+    [Category("Apparence")]
+    [Description("Alias WatermarkColor de PlaceholderColor.")]
+    public Brush WatermarkColor
+    {
+        get => (Brush)GetValue(WatermarkColorProperty);
+        set => SetValue(WatermarkColorProperty, value);
+    }
+
     /// <summary>Hauteur max de la liste déroulée (au-delà, elle défile).</summary>
     [Category("Disposition")]
     [Description("Hauteur max de la liste déroulée (au-delà, elle défile).")]
@@ -1772,7 +1852,10 @@ public class ComboBoxCustom : Control
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         SetCurrentValue(MinWidthProperty, 200.0);
         SetCurrentValue(MinHeightProperty, 32.0);
-        SetCurrentValue(PaddingProperty, new Thickness(8, 2, 8, 2));
+        // Padding gauche 10 : même retrait texte/bordure que
+        // TextBoxCustom (Padding 8 + inset natif du TextBox),
+        // rapport Samuel 2026-12-16.
+        SetCurrentValue(PaddingProperty, new Thickness(10, 2, 8, 2));
         SetCurrentValue(VerticalContentAlignmentProperty, VerticalAlignment.Center);
         // Texte noir par défaut : le fond du champ est blanc par défaut,
         // donc le texte (et le curseur, et les points du mot de passe)
@@ -4253,7 +4336,14 @@ public class ComboBoxCustom : Control
         if (SelectedItem == null)
         {
             _displayText.Text = Placeholder;
-            _displayText.Foreground = PlaceholderColor;
+            // Binding, jamais un snapshot : poser le pinceau en
+            // valeur locale figeait l'ancien thème (texte
+            // noir/noir ou blanc/blanc au changement de thème,
+            // rapport Samuel 2026-12-16). Le Binding suit
+            // PlaceholderColor/Foreground en direct, y compris
+            // un DynamicResource Theme* posé par l'app.
+            _displayText.SetBinding(TextBlock.ForegroundProperty,
+                new WPF.Data.Binding(nameof(PlaceholderColor)) { Source = this });
             if (_displayAccess != null) _displayAccess.Text = string.Empty;
         }
         else if (IsEditable)
@@ -4262,7 +4352,8 @@ public class ComboBoxCustom : Control
             // focus, aucun mnemonic de sélection (parité
             // native : la boîte de sélection est masquée).
             _displayText.Text = TexteSansMarqueurAcces(texteChoisi);
-            _displayText.Foreground = Foreground;
+            _displayText.SetBinding(TextBlock.ForegroundProperty,
+                new WPF.Data.Binding(nameof(Foreground)) { Source = this });
             if (_displayAccess != null) _displayAccess.Text = string.Empty;
         }
         else
@@ -4272,7 +4363,8 @@ public class ComboBoxCustom : Control
             // boîte de sélection native ; le TextBlock
             // affiche sans marqueur.
             _displayText.Text = TexteSansMarqueurAcces(texteChoisi);
-            _displayText.Foreground = Foreground;
+            _displayText.SetBinding(TextBlock.ForegroundProperty,
+                new WPF.Data.Binding(nameof(Foreground)) { Source = this });
             if (_displayAccess != null) _displayAccess.Text = texteChoisi ?? string.Empty;
         }
         // En mode éditable, le champ de frappe suit la sélection —

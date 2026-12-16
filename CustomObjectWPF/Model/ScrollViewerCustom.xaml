@@ -46,7 +46,7 @@
          Rayons : ScrollBarCornerRadiusConverter départage la
          propriété spécifique et le CornerRadius du viewer
          (la spécifique posée gagne, sinon le cadre) — deux
-         instances, Piste=False pour la pastille, True pour la
+         instances, IsTrack=False pour la pastille, True pour la
          piste.
 
          Value des barres : OneWay explicite (VerticalOffset /
@@ -101,9 +101,9 @@
 
     <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
 
-    <local:ScrollBarCornerRadiusConverter x:Key="ScrollBarThumbRadius" Piste="False"/>
+    <local:ScrollBarCornerRadiusConverter x:Key="ScrollBarThumbRadius" IsTrack="False"/>
 
-    <local:ScrollBarCornerRadiusConverter x:Key="ScrollBarTrackRadius" Piste="True"/>
+    <local:ScrollBarCornerRadiusConverter x:Key="ScrollBarTrackRadius" IsTrack="True"/>
 
     <SolidColorBrush x:Key="ScrollBarThumbDefaultBrush" Color="#FFC8C8C8"/>
 
