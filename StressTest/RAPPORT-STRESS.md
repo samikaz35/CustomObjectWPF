@@ -1,3 +1,7 @@
+## CI 358/359 (2026-12-17)
+
+CI 358 v0.1.85 : 438/442, Anomalie 4. CI 359 v0.1.86 : 441/442, Anomalie 1 TPL-04 ancien contrat, corrige scenario arc=piste. Console 402/402.
+
 ## État v0.1.86 (2026-12-17, rapport v0.1.84)
 
 Lots 3-5 : ComboBox doublons supprimes + Watermark uniformise alias garde, PasswordReveal IsValid exemple restaure, recherche sans doublons, ColorPicker sliders visibles + PresetSwatchSize 40, cosmetique 1px/hover/tailles, exemples separes, code cartes, ordre liste, ValidationState propriete partagee.

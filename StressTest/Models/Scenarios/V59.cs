@@ -1693,16 +1693,24 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
         ctx.Verifier(pisteAnneau != null && arc != null && pctAnneau != null, "Circular : une partie PART_ est introuvable");
         ctx.Verifier(arc!.Data != null, "Circular Value=25 : arc absent");
         ctx.VerifierEgal("25 %", pctAnneau!.Text, "Circular : texte du pourcentage");
-        // Nouveau contrat (rapport Samuel 2026-12-16,
-        // journal 355) : piste rentrée de RingThickness
-        // (défaut 8) — à diamètre = taille, le trait
-        // centré sur le bord était rogné de moitié
-        // (anneau pâle/invisible). Ancien contrat
-        // (piste = 120) documenté ; intention préservée :
-        // piste carrée posée en code, trait entier dans
-        // le contrôle (112 + 8 = 120).
-        ctx.VerifierEgal(120.0 - anneau.RingThickness, pisteAnneau!.Width, "Circular : piste carrée rentrée de RingThickness (RefreshRing)");
+        // Contrat géométrie (rapport Samuel 2026-12-16,
+        // journal 355, puis lot 4 rapport v0.1.84,
+        // CI 359) : piste ET arc rentrés de RingThickness
+        // (défaut 8) + 1 px de chaque côté — à diamètre
+        // = taille, le trait centré sur le bord était
+        // rogné de moitié (anneau pâle/invisible), et à
+        // bord extérieur affleurant (112 + 8 = 120)
+        // l'anticrénelage rognait le bord, l'arc
+        // paraissait plus petit que la piste. Nouveau
+        // contrat exact : même diamètre de centre de
+        // trait des deux côtés (120 - 8 - 2 = 110),
+        // même épaisseur, bord extérieur à 118, soit
+        // 1 px de jeu de chaque côté. Intention
+        // préservée : piste carrée posée en code, trait
+        // entier dans le contrôle, arc = piste.
+        ctx.VerifierEgal(120.0 - anneau.RingThickness - 2, pisteAnneau!.Width, "Circular : piste carrée rentrée de RingThickness + 1 px de chaque côté (RefreshRing)");
         ctx.VerifierEgal(pisteAnneau.Width, pisteAnneau.Height, "Circular : piste carrée (largeur = hauteur)");
+        ctx.VerifierEgal(pisteAnneau.StrokeThickness, arc.StrokeThickness, "Circular : épaisseur arc = épaisseur piste");
 
         anneau.Value = 0;
         await ctx.PomperAsync();
@@ -1710,6 +1718,12 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
         anneau.Value = 100;
         await ctx.PomperAsync();
         ctx.Verifier(arc.Data != null, "Circular Value=100 : arc plein absent");
+        // Arc plein = même diamètre de centre de trait
+        // que la piste (110) : bornes de la géométrie
+        // (sans le trait) égales à la taille de la piste.
+        ctx.Verifier(Math.Abs(arc.Data!.Bounds.Width - pisteAnneau.Width) < 0.001
+            && Math.Abs(arc.Data.Bounds.Height - pisteAnneau.Height) < 0.001,
+            $"Circular Value=100 : diamètre arc {arc.Data.Bounds.Width:0.###}x{arc.Data.Bounds.Height:0.###}, attendu = piste {pisteAnneau.Width:0.###}");
 
         anneau.IsIndeterminate = true;
         await ctx.PomperAsync();

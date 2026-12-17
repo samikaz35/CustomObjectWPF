@@ -1,3 +1,5 @@
 Log v0.1.85 — 2026-12-17, batchs rapport v0.1.84
 
 Lots 1-2 fonctionnement : crash generateur ToggleSwitch non-fini, molette relais champs fermes + page SearchBox, NumericUpDown negatif exemple, RichTextBox taille police toolbar + StyledText styles paragraphe + tableau GFM, TagBox editable/hauteur, TextBox IsValid separe message + RTL supprime, Button IsLoading IsEnabled jamais force.
+
+CI 358 (3eae521) : Crash 0, Gel 0, Lent 0, Anomalie 4, OK 438/442, 99,1 %. Console 401/401. Anomalies TXT-27/STY-08/STY-15/STY-17 corrigees en v0.1.86.
