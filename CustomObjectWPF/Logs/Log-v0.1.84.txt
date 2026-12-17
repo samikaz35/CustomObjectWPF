@@ -51,3 +51,17 @@ Template rapport : lignes MarkdownText/StyledText/
 SearchText déjà orange (batch v0.1.83) — couleurs
 accumulées inchangées, rien à recolorer.
 Vitrine/MesFilms : aucun code touché, logs à jour.
+
+Verdict CI 356 (push 284, v0.1.84) : Crash 0, Gel 0,
+Lent 0, Anomalie 0, OK 442/442, 100 % de réussite.
+Console 397/397. Lot des batchs de correction du
+rapport visuel de Samuel fermé au CI ; prochaine
+étape : sa passe visuelle sur les lignes en couleur
+du template (orange 212, jaune 4, bleu 44), puis son
+verdict avant les animations 0.2.0.
+
+2026-12-17 — Vitrine, correctif mineur sans
+incrément (push 8afeef4) : titre de fenêtre posé
+dynamiquement depuis LibraryVersion.Version dans
+ActualiserTampons(), comme la sidebar — il disait
+encore v0.1.83 codé en dur. Plus jamais en arrière.

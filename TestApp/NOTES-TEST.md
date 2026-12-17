@@ -1,3 +1,11 @@
+## État v0.1.84 — lot fermé CI 356 (2026-12-16)
+
+CI 356 : 442/442, 100 %. MesFilms reste sur le
+**package v58**, rien branché ici : les correctifs
+arriveront au prochain package, à re-vérifier alors.
+2026-12-17 : titre vitrine dynamique (8afeef4, sans
+incrément), TestApp non touché.
+
 ## État v0.1.84 (2026-12-16)
 
 Lot suivi CI 355 : correctif librairie TXT-01

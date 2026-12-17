@@ -1,3 +1,14 @@
+## État v0.1.84 — verdict CI 356 (2026-12-16)
+
+CI 356 (push 284, v0.1.84) : Crash 0, Gel 0, Lent 0,
+Anomalie 0, OK 442/442, 100 % de réussite. Console
+397/397. Lot fermé au CI ; prochaine étape : passe
+visuelle de Samuel sur les lignes en couleur du
+template, puis verdict avant animations 0.2.0.
+2026-12-17 : titre de fenêtre vitrine dynamique
+depuis LibraryVersion.Version (push 8afeef4, sans
+incrément), StressTest non touché.
+
 ## État v0.1.84 (2026-12-16, lot suivi CI 355)
 
 CI 355 (push 283, v0.1.83) : Crash 0, Gel 0, Lent 1
