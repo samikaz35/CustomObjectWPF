@@ -889,7 +889,7 @@ public sealed class Val65MoletteImbriquee : ScenarioBase
     public override string Id => "VAL-65";
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "Molette : déférence aux défilables imbriqués, saut des non-sélectionnables";
-    public override string Controle => "ListBoxCustom, ComboBoxCustom, RichTextBoxCustom, ScrollViewerCustom, NumericUpDownCustom";
+    public override string Controle => "ListBoxCustom, ComboBoxCustom, RichTextBoxCustom, ScrollViewerCustom, NumericUpDownCustom, PasswordBoxCustom, PasswordRevealCustom, SearchBoxCustom, AutoCompleteBoxCustom";
     public override string Description =>
         "Re-vérification adverse 2026-12-06. A : ScrollViewerCustom dans un item de ListBoxCustom — " +
         "la molette défile le viewer interne (la liste reste à 0), relais à la liste au bout, " +
@@ -899,7 +899,11 @@ public sealed class Val65MoletteImbriquee : ScenarioBase
         "RichTextBox — la liste défile, pas le texte. E : molette ComboBox fermé + focusé saute les " +
         "lignes désactivées (conteneur désactivé par style, élément UIElement désactivé), parité " +
         "SelectItemHelper. F : ComboBox liste ouverte + désactivé — la molette au bout de la liste " +
-        "reste avalée (Handled), ordre natif ComboBox.OnMouseWheel.";
+        "reste avalée (Handled), ordre natif ComboBox.OnMouseWheel. G (rapport v0.1.84) : geste " +
+        "levé sur l'hôte de texte interne réel (PART_ContentHost, ce que la souris survole) — " +
+        "PasswordBox/PasswordReveal/SearchBox/AutoComplete liste fermée relaient à la page, " +
+        "WheelScrollEnabled faux avale, NumericUpDown Minimum=-100 descend dans le négatif à la " +
+        "molette sur la barre (pas seulement les boutons).";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(180);
     // Nouveau scénario : seuil sans mesure, chronos par phase
@@ -992,7 +996,16 @@ public sealed class Val65MoletteImbriquee : ScenarioBase
         ctx.Verifier(scrollListeB != null && numericB != null, "B : liste ou NumericUpDown introuvable");
         numericB!.Value = 5;
         await ctx.PomperAsync();
-        MoletteAide.LeverGeste(numericB, -120);
+        // Geste sur l'hôte de texte interne (ce que la souris
+        // survole sur la barre) : lever sur le contrôle seul
+        // contournait le maillon fautif du rapport v0.1.84
+        // (l'avalement sur PART_ContentHost avant la branche
+        // NumericUpDown — incrément seulement sur les boutons).
+        TextBox? valeurB = ValAide.Partie<TextBox>(numericB, "PART_ValueBox");
+        ScrollViewer? hoteB = valeurB != null
+            ? ValAide.Partie<ScrollViewer>(valeurB, "PART_ContentHost") : null;
+        ctx.Verifier(hoteB != null, "B : PART_ContentHost du champ de valeur introuvable");
+        MoletteAide.LeverGeste(hoteB!, -120);
         await ctx.PomperAsync();
         Exiger(numericB.Value != 5,
             $"B : valeur {numericB.Value}, attendu != 5 (la molette change la valeur, déférence)");
@@ -1252,6 +1265,99 @@ public sealed class Val65MoletteImbriquee : ScenarioBase
         }
         contenu.Children.Remove(comboF);
         ChronoAudit("F ouvert + désactivé");
+
+        // ---- G. Champs mono-ligne : relais à la page (v0.1.84) ----
+        // Geste levé sur l'hôte de texte interne réel : avant le
+        // correctif, le tunnel de la page avalait l'événement sur
+        // PART_ContentHost (viewer plain au bout) avant le relais
+        // du champ — molette bloquée sur PasswordBox/Reveal,
+        // SearchBox (page entière) et AutoComplete liste fermée.
+        async Task VerifierRelaisChamp(string nom, Control champ, UIElement? cible)
+        {
+            contenu.Children.Insert(0, champ);
+            await ctx.PomperAsync();
+            page.UpdateLayout();
+            ctx.Verifier(cible != null, $"G {nom} : hôte de texte interne introuvable");
+            page.ScrollToVerticalOffset(0);
+            await ctx.PomperAsync();
+            MoletteAide.LeverGeste(cible!, -120);
+            await ctx.PomperAsync();
+            Exiger(page.VerticalOffset > 0,
+                $"G {nom} : page offset {page.VerticalOffset:0.0}, attendu > 0 (relais liste fermée)");
+            contenu.Children.Remove(champ);
+            await ctx.PomperAsync();
+        }
+
+        var pwdG = new PasswordBoxCustom { Width = 320, Height = 42 };
+        contenu.Children.Insert(0, pwdG);
+        await ctx.PomperAsync();
+        PasswordBox? innerPwdG = ValAide.Partie<PasswordBox>(pwdG, "PART_InnerPwd");
+        ScrollViewer? hotePwdG = innerPwdG != null
+            ? ValAide.Partie<ScrollViewer>(innerPwdG, "PART_ContentHost") : null;
+        contenu.Children.Remove(pwdG);
+        await VerifierRelaisChamp("PasswordBoxCustom", pwdG, hotePwdG);
+
+        var revealG = new PasswordRevealCustom { Width = 320, Height = 42 };
+        contenu.Children.Insert(0, revealG);
+        await ctx.PomperAsync();
+        PasswordBox? innerRevealG = ValAide.Partie<PasswordBox>(revealG, "PART_PwdBox");
+        ScrollViewer? hoteRevealG = innerRevealG != null
+            ? ValAide.Partie<ScrollViewer>(innerRevealG, "PART_ContentHost") : null;
+        contenu.Children.Remove(revealG);
+        await VerifierRelaisChamp("PasswordRevealCustom", revealG, hoteRevealG);
+
+        var searchG = new SearchBoxCustom { Width = 320, Height = 42 };
+        contenu.Children.Insert(0, searchG);
+        await ctx.PomperAsync();
+        ScrollViewer? hoteSearchG = ValAide.Partie<ScrollViewer>(searchG, "PART_ContentHost");
+        contenu.Children.Remove(searchG);
+        await VerifierRelaisChamp("SearchBoxCustom fermée", searchG, hoteSearchG);
+
+        var autoG = new AutoCompleteBoxCustom { Width = 320, Height = 42 };
+        contenu.Children.Insert(0, autoG);
+        await ctx.PomperAsync();
+        ScrollViewer? hoteAutoG = ValAide.Partie<ScrollViewer>(autoG, "PART_ContentHost");
+        contenu.Children.Remove(autoG);
+        await VerifierRelaisChamp("AutoCompleteBoxCustom fermée", autoG, hoteAutoG);
+
+        // WheelScrollEnabled faux : opt-out respecté, la page ne
+        // défile pas sur le champ fermé (natif qui consomme).
+        var searchFauxG = new SearchBoxCustom { Width = 320, Height = 42, WheelScrollEnabled = false };
+        contenu.Children.Insert(0, searchFauxG);
+        await ctx.PomperAsync();
+        page.UpdateLayout();
+        ScrollViewer? hoteFauxG = ValAide.Partie<ScrollViewer>(searchFauxG, "PART_ContentHost");
+        ctx.Verifier(hoteFauxG != null, "G SearchBox faux : hôte interne introuvable");
+        page.ScrollToVerticalOffset(0);
+        await ctx.PomperAsync();
+        var argsFauxG = MoletteAide.LeverGeste(hoteFauxG!, -120);
+        await ctx.PomperAsync();
+        Exiger(page.VerticalOffset == 0 && argsFauxG.Handled,
+            $"G SearchBox WheelScrollEnabled faux : page {page.VerticalOffset:0.0} / handled {argsFauxG.Handled}, attendu 0 / vrai");
+        contenu.Children.Remove(searchFauxG);
+        await ctx.PomperAsync();
+
+        // NumericUpDown négatif : Minimum=-100, molette bas sur
+        // la barre (hôte interne) descend sous zéro ; la page ne
+        // défile pas (la valeur consomme).
+        var numericG = new NumericUpDownCustom { Width = 320, Height = 42, Minimum = -100, Value = 0 };
+        contenu.Children.Insert(0, numericG);
+        await ctx.PomperAsync();
+        page.UpdateLayout();
+        TextBox? valeurG = ValAide.Partie<TextBox>(numericG, "PART_ValueBox");
+        ScrollViewer? hoteNumericG = valeurG != null
+            ? ValAide.Partie<ScrollViewer>(valeurG, "PART_ContentHost") : null;
+        ctx.Verifier(hoteNumericG != null, "G NumericUpDown : hôte interne introuvable");
+        page.ScrollToVerticalOffset(0);
+        await ctx.PomperAsync();
+        MoletteAide.LeverGeste(hoteNumericG!, -120);
+        await ctx.PomperAsync();
+        Exiger(numericG.Value < 0,
+            $"G NumericUpDown Minimum=-100 molette sur la barre : valeur {numericG.Value}, attendu < 0");
+        Exiger(page.VerticalOffset == 0,
+            $"G NumericUpDown : page offset {page.VerticalOffset:0.0}, attendu 0 (la valeur consomme)");
+        contenu.Children.Remove(numericG);
+        ChronoAudit("G champs mono-ligne + négatif");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" ; ", fautes));
     }

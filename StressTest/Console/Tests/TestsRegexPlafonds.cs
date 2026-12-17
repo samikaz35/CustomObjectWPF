@@ -34,8 +34,8 @@ public static class TestsRegexPlafonds
             "Pattern de 4096 caractères : compilé, 4096 'a' valides (frontière)");
         var trop = Masque(new string('a', 4097), new string('a', 4097));
         Cadre.Verifier(!trop.IsValid, "Pattern de 4097 caractères : invalide sans compilation");
-        Cadre.VerifierEgal("Masque invalide", trop.MessageErreur,
-            "Pattern trop long : message « Masque invalide »");
+        Cadre.VerifierEgal("", trop.MessageErreur,
+            "Pattern trop long : aucun message imposé sans ErrorMessage");
 
         var p = Pwd(new string('a', 5000), "abc");
         Cadre.Verifier(!p.IsValid && !p.IsRegexValid, "CustomRegex de 5000 caractères : IsValid et IsRegexValid faux");
@@ -56,8 +56,8 @@ public static class TestsRegexPlafonds
         var trop = Masque("[a-z]+", new string('a', 1000001));
         Cadre.Verifier(!trop.IsValid,
             "Texte de 1000001 caractères qui matcherait : invalide sans lancer le regex (plafond)");
-        Cadre.VerifierEgal("Format invalide", trop.MessageErreur,
-            "Texte trop long : même message qu'un non-match");
+        Cadre.VerifierEgal("", trop.MessageErreur,
+            "Texte trop long : aucun message imposé sans ErrorMessage");
         var m = new MasqueTexteSim { InputMask = "[a-z]+", Text = new string('a', 1000001), ErrorMessage = "Trop long !" };
         m.CompileMask();
         m.ValidateText();

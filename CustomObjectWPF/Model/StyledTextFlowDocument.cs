@@ -17,13 +17,18 @@
 //
 // Dégradations documentées (jamais d'exception, le texte
 // survit toujours) : tableau -> StyledTableau (en-tête,
-// rangées, alignements ; StyledText le dégrade en texte
-// seul, MarkdownText ré-émet un tableau GFM, D2) ;
+// rangées, alignements ; StyledText et MarkdownText
+// ré-émettent un tableau GFM) ;
 // InlineUIContainer / BlockUIContainer / AnchoredBlock ->
-// leur texte ; pinceau non solide -> couleur perdue ; police,
-// taille, gras, italique et décorations portés par le
-// paragraphe entier (hors titre et citation) -> défauts, donc
-// perdus ; une Section du document se lit comme une citation ;
+// leur texte ; pinceau non solide -> couleur perdue ; les
+// styles LOCAUX du paragraphe entier (barre d'outils sur tout
+// le paragraphe : taille, police, couleur, surlignage, gras,
+// italique, décorations) sont récupérés en balises sur chaque
+// run (rapport v0.1.84 : « StyledText ne récupère pas les
+// styles »), sauf les conventions de construction — gras+
+// taille d'un titre, italique d'une citation Markdown, gras de
+// l'en-tête de tableau — qui restent implicites ; une Section
+// du document se lit comme une citation ;
 // [code] impose police et fond de code (un [font=] ou
 // [highlight=] explicite dans un [code] est ignoré à la
 // construction) ; le bleu et le souligné par défaut d'un lien
@@ -162,9 +167,9 @@ internal static class StyledTextFlowDocument
 
     // Tableau du modèle -> vrai Table WPF, mêmes conventions
     // que MarkdownRenderer (colonnes étoile égales, en-tête
-    // gras sur fond de code, alignement par colonne). Le
-    // parseur StyledText ne produit jamais de tableau (D2) :
-    // ce chemin sert les modèles lus depuis un document.
+    // gras sur fond de code, alignement par colonne). Sert
+    // les modèles lus depuis un document et ceux parsés
+    // depuis le GFM du StyledText.
     // Grand tableau : découpé en morceaux d'au plus 2 000
     // cellules, même plan et même marque de suite que
     // MarkdownRenderer (lot 274) — la relecture refusionne,
@@ -441,6 +446,20 @@ internal static class StyledTextFlowDocument
         internal string? Surlignage;
         internal bool Souligne;
         internal bool Barre;
+        // Valeurs LOCALES du paragraphe (rapport v0.1.84) :
+        // appliquer la barre d'outils à tout un paragraphe pose
+        // la propriété sur le Paragraph, pas sur les runs — sans
+        // ces lectures, l'écart run/paragraphe valait zéro et
+        // StyledText/MarkdownText perdaient le style entier.
+        // Null = aucun local (héritage seul, rien à émettre).
+        internal bool? GrasLocal;
+        internal bool? ItaliqueLocal;
+        internal string? PoliceLocale;
+        internal double? TailleLocale;
+        internal string? CouleurLocale;
+        internal string? SurlignageLocal;
+        internal bool? SouligneLocal;
+        internal bool? BarreLocal;
     }
 
     /// <summary>
@@ -473,7 +492,7 @@ internal static class StyledTextFlowDocument
     /// Égalité structurelle de deux modèles (push 234,
     /// STY-08) : les sérialisations StyledText et MarkdownText
     /// sont perteuses (dégradation code→texte échappé en
-    /// cellule, tableau D2, styles non exprimables), donc
+    /// cellule, styles non exprimables), donc
     /// deux documents différents peuvent partager la même
     /// chaîne canonique. Le court-circuit « même contenu :
     /// aucun remplacement » des poses chaîne ne peut pas
@@ -559,13 +578,13 @@ internal static class StyledTextFlowDocument
             // comparent cellule à cellule (comparaison
             // normalisée ci-dessus) ; aucun tableau des
             // deux côtés, DegraderTableaux serait
-            // l'identité et le verdict est déjà rendu. Le
-            // parseur StyledText ne produit jamais de
-            // StyledTableau (seul LireModele en crée,
-            // depuis un Table WPF) : la repose StyledText
-            // d'un document tableau reste le cas
-            // « exactement un côté » et le tableau survit
-            // (STY-25).
+            // l'identité et le verdict est déjà rendu.
+            // Depuis le rapport v0.1.84, StyledText émet et
+            // relit le tableau en GFM : la repose de sa
+            // propre vue oppose tableau à tableau (égalité
+            // directe/normalisée). Le pont « exactement un
+            // côté » ne sert plus qu'aux anciennes chaînes
+            // dégradées D2 reposées telles quelles.
             if (ContientTableau(a) == ContientTableau(b))
                 return false;
             return ModelesEgaux(
@@ -605,8 +624,8 @@ internal static class StyledTextFlowDocument
         }
     }
 
-    // Dégrade chaque StyledTableau en le paragraphe que le
-    // parseur StyledText produit pour sa forme dégradée D2
+    // Dégrade chaque StyledTableau en le paragraphe que
+    // produisait l'ancienne forme dégradée D2
     // (cellules jointes par un espace, rangées par un saut
     // de ligne, styles perdus, rangées vides omises — même
     // texte que EcrireRangeeTableau du sérialiseur, relu
@@ -919,6 +938,15 @@ internal static class StyledTextFlowDocument
             return new List<StyledBlock> { new StyledCodeBlock { Texte = texte } };
         }
         int niveauTitre = DetecterTitre(defauts);
+        // Conventions de construction, pas des styles à émettre :
+        // gras + taille d'échelle d'un titre, italique d'une
+        // citation Markdown (bordure gauche + FontStyle local).
+        if (niveauTitre > 0)
+        {
+            defauts.GrasLocal = null;
+            defauts.TailleLocale = null;
+        }
+        if (signatureCitation) defauts.ItaliqueLocal = null;
         var paragraphe = new StyledParagraphe
         {
             NiveauTitre = niveauTitre,
@@ -1089,7 +1117,7 @@ internal static class StyledTextFlowDocument
     // Tableau -> StyledTableau : première rangée = en-tête,
     // alignements lus sur ses paragraphes, cellules lues en
     // inlines stylés (gras/liens/code survivent pour
-    // MarkdownText ; StyledText dégrade en texte seul, D2).
+    // MarkdownText et pour le GFM du StyledText).
     // Rangées ramenées au nombre de colonnes de l'en-tête
     // (complétées/tronquées) ; cellules bornées à 20 000
     // comme le rendu. Un tableau sans rangée ne produit rien.
@@ -1114,7 +1142,7 @@ internal static class StyledTextFlowDocument
                 var cellules = new List<List<StyledInline>>();
                 foreach (TableCell cellule in rangee.Cells)
                 {
-                    cellules.Add(LireCellule(cellule, etat));
+                    cellules.Add(LireCellule(cellule, etat, entete: premiere));
                     cellulesLues++;
                 }
                 if (premiere)
@@ -1154,7 +1182,7 @@ internal static class StyledTextFlowDocument
     // défauts (l'en-tête gras devient le défaut, aucun gras
     // émis), paragraphes multiples joints par un saut de
     // ligne, blocs exotiques dégradés en texte.
-    private static List<StyledInline> LireCellule(TableCell cellule, EtatLecture etat)
+    private static List<StyledInline> LireCellule(TableCell cellule, EtatLecture etat, bool entete = false)
     {
         var inlines = new List<StyledInline>();
         bool premier = true;
@@ -1164,7 +1192,7 @@ internal static class StyledTextFlowDocument
             {
                 if (bloc is Paragraph p)
                 {
-                    DefautsParagraphe defauts = LireDefauts(p);
+                    DefautsParagraphe defauts = LireDefauts(p, enteteTableau: entete);
                     var lus = new List<StyledInline>();
                     LireInlines(p.Inlines, defauts, lien: null, 0, etat, lus);
                     ElaguerSauts(lus);
@@ -1315,10 +1343,13 @@ internal static class StyledTextFlowDocument
         // document distingue encore l'explicite (local) de
         // l'imposé (hérité). Sans local, l'écart historique
         // s'applique (dégradations documentées inchangées).
+        // Local du paragraphe (style posé sur tout le
+        // paragraphe, rapport v0.1.84) entre le local du run
+        // et l'écart : c'est un choix explicite, il s'émet.
         bool gras = EstGras(run.GetValue(TextElement.FontWeightProperty));
-        style.Gras = GrasLocal(run) ?? (gras && !defauts.Gras);
+        style.Gras = GrasLocal(run) ?? defauts.GrasLocal ?? (gras && !defauts.Gras);
         bool italique = EstItalique(run.GetValue(TextElement.FontStyleProperty));
-        style.Italique = ItaliqueLocal(run) ?? (italique && !defauts.Italique);
+        style.Italique = ItaliqueLocal(run) ?? defauts.ItaliqueLocal ?? (italique && !defauts.Italique);
 
         string? police = NomPolice(run.GetValue(TextElement.FontFamilyProperty));
         double taille = LireTaille(run.GetValue(TextElement.FontSizeProperty));
@@ -1337,13 +1368,19 @@ internal static class StyledTextFlowDocument
         {
             if (!string.Equals(police, defauts.Police, StringComparison.OrdinalIgnoreCase))
                 style.Police = police;
+            else
+                style.Police = defauts.PoliceLocale;
             if (!string.Equals(surlignage, defauts.Surlignage, StringComparison.Ordinal))
                 style.Surlignage = surlignage;
+            else
+                style.Surlignage = defauts.SurlignageLocal;
         }
-        // Taille explicite égale à l'échelle du titre : le
-        // local la distingue de l'héritage (même collision
-        // que le gras, STY-21) ; hors titre, l'écart suffit.
-        double? tailleLocale = titre ? TailleLocale(run) : null;
+        // Taille explicite : le local (run, puis paragraphe
+        // entier) la distingue de l'héritage — même égale à
+        // l'échelle du titre (STY-21) ou au défaut du document
+        // (barre d'outils sur tout le paragraphe, rapport
+        // v0.1.84 : la taille choisie doit se récupérer).
+        double? tailleLocale = TailleLocale(run) ?? defauts.TailleLocale;
         if (tailleLocale.HasValue)
             style.Taille = tailleLocale.Value;
         else if (Math.Abs(taille - defauts.Taille) > 0.001)
@@ -1353,19 +1390,25 @@ internal static class StyledTextFlowDocument
         if (!string.Equals(couleur, defauts.Couleur, StringComparison.Ordinal)
             && !(lien != null && string.Equals(couleur, HexLien, StringComparison.Ordinal)))
             style.Couleur = couleur;
+        else if (defauts.CouleurLocale != null
+            && !(lien != null && string.Equals(defauts.CouleurLocale, HexLien, StringComparison.Ordinal)))
+            style.Couleur = defauts.CouleurLocale;
 
         LireDecorationsRun(run, out bool souligne, out bool barre);
+        bool? souligneLocal = DecorationLocale(run, TextDecorationLocation.Underline);
+        bool? barreLocale = DecorationLocale(run, TextDecorationLocation.Strikethrough);
         if (lien != null)
         {
             // Le souligné du thème sur un lien est le défaut :
-            // seul un souligné local (barre d'outils) est émis.
-            style.Souligne = SouligneLocal(run);
-            style.Barre = barre && !defauts.Barre;
+            // seul un souligné local (run ou paragraphe entier,
+            // barre d'outils) est émis.
+            style.Souligne = souligneLocal ?? defauts.SouligneLocal ?? false;
+            style.Barre = barreLocale ?? defauts.BarreLocal ?? (barre && !defauts.Barre);
         }
         else
         {
-            style.Souligne = souligne && !defauts.Souligne;
-            style.Barre = barre && !defauts.Barre;
+            style.Souligne = souligneLocal ?? defauts.SouligneLocal ?? (souligne && !defauts.Souligne);
+            style.Barre = barreLocale ?? defauts.BarreLocal ?? (barre && !defauts.Barre);
         }
 
         BaselineAlignment position = LirePosition(run);
@@ -1376,7 +1419,7 @@ internal static class StyledTextFlowDocument
         return style;
     }
 
-    private static DefautsParagraphe LireDefauts(Paragraph p)
+    private static DefautsParagraphe LireDefauts(Paragraph p, bool enteteTableau = false)
     {
         var defauts = new DefautsParagraphe
         {
@@ -1390,6 +1433,36 @@ internal static class StyledTextFlowDocument
         LireDecorations(p, out bool souligne, out bool barre);
         defauts.Souligne = souligne;
         defauts.Barre = barre;
+        // Locaux du paragraphe : la signature d'un style posé
+        // sur tout le paragraphe (barre d'outils, Document
+        // consommateur). L'en-tête de tableau est gras par
+        // convention de construction : son gras local reste
+        // implicite, sinon chaque cellule d'en-tête ressortait
+        // en [bold]/**…** et la forme canonique cassait.
+        if (!enteteTableau
+            && p.ReadLocalValue(TextElement.FontWeightProperty) is FontWeight poidsLocal)
+            defauts.GrasLocal = EstGras(poidsLocal);
+        if (p.ReadLocalValue(TextElement.FontStyleProperty) is FontStyle styleLocal)
+            defauts.ItaliqueLocal = EstItalique(styleLocal);
+        defauts.PoliceLocale = NomPolice(p.ReadLocalValue(TextElement.FontFamilyProperty));
+        if (p.ReadLocalValue(TextElement.FontSizeProperty) is double tailleLocale
+            && double.IsFinite(tailleLocale) && tailleLocale > 0)
+            defauts.TailleLocale = tailleLocale;
+        defauts.CouleurLocale = HexPinceau(p.ReadLocalValue(TextElement.ForegroundProperty));
+        defauts.SurlignageLocal = HexPinceau(p.ReadLocalValue(TextElement.BackgroundProperty));
+        if (p.ReadLocalValue(Inline.TextDecorationsProperty)
+                is TextDecorationCollection decorationsLocales)
+        {
+            defauts.SouligneLocal = false;
+            defauts.BarreLocal = false;
+            foreach (TextDecoration decoration in decorationsLocales)
+            {
+                if (decoration.Location == TextDecorationLocation.Underline)
+                    defauts.SouligneLocal = true;
+                else if (decoration.Location == TextDecorationLocation.Strikethrough)
+                    defauts.BarreLocal = true;
+            }
+        }
         return defauts;
     }
 
@@ -1548,10 +1621,10 @@ internal static class StyledTextFlowDocument
         return null;
     }
 
-    // Souligné posé localement (run ou Span ancêtre) : le
+    // Décoration posée localement (run ou Span ancêtre) : le
     // souligné hérité du style de thème d'un Hyperlink n'en
-    // est pas un.
-    private static bool SouligneLocal(Inline inline)
+    // est pas un. Null = aucun local sur la chaîne.
+    private static bool? DecorationLocale(Inline inline, TextDecorationLocation emplacement)
     {
         DependencyObject? courant = inline;
         while (courant is Inline element)
@@ -1561,14 +1634,14 @@ internal static class StyledTextFlowDocument
             {
                 foreach (TextDecoration decoration in locales)
                 {
-                    if (decoration.Location == TextDecorationLocation.Underline)
+                    if (decoration.Location == emplacement)
                         return true;
                 }
                 return false;
             }
             courant = element.Parent;
         }
-        return false;
+        return null;
     }
 
     private static BaselineAlignment LirePosition(Inline inline)

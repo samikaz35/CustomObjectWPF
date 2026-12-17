@@ -785,8 +785,8 @@ public sealed class StyMatriceDegradations : ScenarioBase
         "littéraux (D3), tailles clampées 1-512 (D4, bornes incluses), schémas " +
         "de lien refusés (javascript/ftp/file/data/relatif/sans hôte), police " +
         "vide, align inconnu, balises croisées (fermeture nommée dépile, " +
-        "orpheline littérale), tableau→texte StyledText strict (D2, styles de " +
-        "cellules perdus), pinceau non solide→couleur perdue, image→alt, HTML " +
+        "orpheline littérale), tableau→GFM StyledText (styles de cellules en " +
+        "balises, relu comme tableau), pinceau non solide→couleur perdue, image→alt, HTML " +
         "littéral, code+lien→lien seul en Markdown, emphase sur code préservée, " +
         "citation dégradée stable, accent grave collé au code, ! collé à un " +
         "lien. Aucune ne doit lever ni corrompre le texte.";
@@ -867,12 +867,12 @@ public sealed class StyMatriceDegradations : ScenarioBase
         Exiger(croiseLien == "[link=https://exemple.com][bold]x[/bold][/link]y\\[/bold]",
             $"croisées lien : canonique <{croiseLien}>");
 
-        ctx.Etape("tableau vers StyledText (D2)");
+        ctx.Etape("tableau vers StyledText (GFM)");
         StyEtape7Aide.AllerRetourMarkdown(rtb,
-            "| a | b |\n| --- | ---: |\n| **1** | 2 |", fautes, "tableau D2");
-        Exiger(StyAide.PremierTableau(rtb.Document) != null, "D2 : Table absente après pose MarkdownText");
-        Exiger(rtb.StyledText == "a b\n1 2",
-            $"D2 : StyledText <{StyEtape7Aide.Echapper(rtb.StyledText)}>, attendu texte seul strict « a b / 1 2 » (styles de cellules perdus, D2)");
+            "| a | b |\n| --- | ---: |\n| **1** | 2 |", fautes, "tableau GFM StyledText");
+        Exiger(StyAide.PremierTableau(rtb.Document) != null, "tableau GFM : Table absente après pose MarkdownText");
+        Exiger(rtb.StyledText == "| a | b |\n| --- | ---: |\n| [bold]1[/bold] | 2 |",
+            $"tableau GFM : StyledText <{StyEtape7Aide.Echapper(rtb.StyledText)}>, attendu le GFM avec [bold] de cellule");
 
         ctx.Etape("pinceau non solide");
         var docDegrade = new FlowDocument();
@@ -1085,7 +1085,7 @@ public sealed class StyCouvertureExemples : ScenarioBase
         "sauvegarde JSON et rechargement. Ajouts du plan d'implémentation " +
         "(étape 7) : ex.3 bornes [size=0]→1 et [color=red] littéral, ex.10 " +
         "balises croisées, ex.11 forme canonique en paragraphes séparés, " +
-        "ex.15 tableau GFM (vrai tableau, alignements, dégradation D2 lue en " +
+        "ex.15 tableau GFM (vrai tableau, alignements, GFM lu en " +
         "StyledText), ex.16 codeblock avec [/codeblock] tapé, ex.17 citation " +
         "multi-paragraphe, sous-liste et règle. Aucun exemple de vitrine " +
         "sans scénario (COUVERTURE-EXEMPLES).";
@@ -1218,8 +1218,7 @@ public sealed class StyCouvertureExemples : ScenarioBase
         ctx.Etape("exemples 15-17 ajouts du plan");
         // Ex.15 : tableau GFM posé en MarkdownText → vrai tableau
         // à l'écran → Markdown canonique récupéré (alignements
-        // inclus) → même document lu en StyledText = texte seul
-        // (perte D2 montrée honnêtement).
+        // inclus) → même document lu en StyledText = même GFM.
         string? md15 = StyEtape7Aide.AllerRetourMarkdown(rtb,
             "| Fruit | Quantité |\n| :--- | ---: |\n| pommes | 3 |\n| poires | 5 |",
             fautes, "ex15 tableau GFM");
@@ -1235,8 +1234,8 @@ public sealed class StyCouvertureExemples : ScenarioBase
             Exiger(droite15?.TextAlignment == TextAlignment.Right,
                 $"ex15 : colonne Quantité alignée {droite15?.TextAlignment}, attendu Right");
         }
-        Exiger(rtb.StyledText == "Fruit Quantité\npommes 3\npoires 5",
-            $"ex15 : StyledText <{StyEtape7Aide.Echapper(rtb.StyledText)}>, attendu la dégradation D2 en texte seul");
+        Exiger(rtb.StyledText == "| Fruit | Quantité |\n| --- | ---: |\n| pommes | 3 |\n| poires | 5 |",
+            $"ex15 : StyledText <{StyEtape7Aide.Echapper(rtb.StyledText)}>, attendu le tableau GFM");
 
         Exemple("[codeblock]\nvar s = \"\\[/codeblock]\";\n[/codeblock]",
             "[codeblock]\nvar s = \"\\[/codeblock]\";\n[/codeblock]", "ex16 codeblock");

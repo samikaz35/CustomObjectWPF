@@ -2646,6 +2646,10 @@ travail("MoletteBadge.g.cs", ["System"], [
      None, "verbatim sauf visibilité (modèle pur de la boucle "
      "LineUp/LineDown : cible bornée, pas de ligne paramétré ; page sans viewport -> bout).", 4),
     ("methode", "Common.cs",
+     "internal static bool HoteTexteSansExtentSens(bool estHoteTexte, double scrollableHeight, double scrollableWidth, bool shift)",
+     [("internal static bool HoteTexteSansExtentSens", "public static bool HoteTexteSansExtentSens")],
+     None, "verbatim sauf visibilité (hôte de texte mono-ligne sans étendue dans l'axe : ne pas avaler, rapport v0.1.84).", 4),
+    ("methode", "Common.cs",
      "internal static bool PeutDefilerHorizontal(double offset, double scrollableWidth, int delta, bool droiteVersGauche)",
      [("internal static bool PeutDefilerHorizontal", "public static bool PeutDefilerHorizontal")],
      None, "verbatim sauf visibilité (arbitrage Shift+molette, inversion RTL, C5).", 4),

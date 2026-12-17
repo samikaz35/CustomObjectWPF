@@ -621,7 +621,12 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
         champ.Text = "abc";
         await ctx.PomperAsync();
         ctx.Verifier(!champ.IsValid, "TextBox masque : IsValid devrait être faux");
-        ctx.VerifierEgal(Visibility.Visible, erreur!.Visibility, "TextBox invalide : message d'erreur");
+        // IsValid séparé du message (rapport v0.1.84) : sans
+        // ErrorMessage posé, aucun message ne s'affiche.
+        ctx.VerifierEgal(Visibility.Collapsed, erreur!.Visibility, "TextBox invalide sans ErrorMessage : aucun message imposé");
+        champ.ErrorMessage = "Chiffres seulement";
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(Visibility.Visible, erreur.Visibility, "TextBox invalide : message d'erreur posé par l'app");
         // Contrat v61 (push 255, nommé) : le défaut d'erreur
         // n'est plus le rouge pur Brushes.Red mais le rouge
         // classique gelé #FFE53935 (ValidationHelper.
@@ -633,9 +638,8 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
         champ.Text = "123";
         await ctx.PomperAsync();
         ctx.Verifier(champ.IsValid, "TextBox masque : IsValid devrait être vrai");
-        // Contrat v61 : InputMask actif arme la réserve dès le
-        // départ — valide = Hidden (place gardée, aucun saut),
-        // plus Collapsed (le saut historique corrigé).
+        // ErrorMessage posé arme la réserve — valide = Hidden
+        // (place gardée, aucun saut), plus Collapsed.
         ctx.VerifierEgal(Visibility.Hidden, erreur.Visibility, "TextBox valide : message masqué, réserve gardée (Hidden)");
         ctx.VerifierEgal(Brushes.Gray, bordure.BorderBrush, "TextBox valide : bordure normale");
         champ.InputMask = null;

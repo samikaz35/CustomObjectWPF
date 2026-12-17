@@ -26,8 +26,8 @@ public static class TestsRegex
         Cadre.Verifier(Masque("[0-9]{3}", "").IsValid, "Champ vide toujours valide (documenté)");
         Cadre.Verifier(Masque(null, "n'importe quoi").IsValid, "Pas de masque : valide");
         Cadre.Verifier(Masque("a|ab", "ab").IsValid, "Alternation \"a|ab\" : \"ab\" valide (groupe non capturant)");
-        Cadre.VerifierEgal("Format invalide", Masque("[0-9]{3}", "12").MessageErreur,
-            "Message par défaut quand ErrorMessage est null");
+        Cadre.VerifierEgal("", Masque("[0-9]{3}", "12").MessageErreur,
+            "IsValid séparé du message (v0.1.84) : aucun message imposé quand ErrorMessage est null");
         var m = new MasqueTexteSim { InputMask = "[0-9]+", Text = "x", ErrorMessage = "Chiffres seulement" };
         m.CompileMask();
         m.ValidateText();
@@ -38,7 +38,7 @@ public static class TestsRegex
     {
         var m = Masque("[0-9", "123");
         Cadre.Verifier(!m.IsValid, "Masque \"[0-9\" mal formé : IsValid faux");
-        Cadre.VerifierEgal("Masque invalide", m.MessageErreur, "Message \"Masque invalide\"");
+        Cadre.VerifierEgal("", m.MessageErreur, "Masque mal formé : aucun message imposé sans ErrorMessage");
         Cadre.Verifier(!Masque("a{2,1}", "aa").IsValid, "Masque \"a{2,1}\" mal formé : invalide sans crash");
         Cadre.Verifier(!Masque("(", "x").IsValid, "Masque \"(\" mal formé : invalide sans crash");
 

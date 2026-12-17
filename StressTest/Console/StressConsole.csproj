@@ -15,6 +15,11 @@
   <ItemGroup>
     <Compile Include="..\Services\ARegarder.cs" Link="ARegarder.cs" />
     <Compile Include="..\Services\ZonesTouchees.cs" Link="ZonesTouchees.cs" />
+    <!-- Modèle StyledText pur (sans WPF) : tableau GFM dans
+         StyledText, Tests/TestsStyledTextTableau.cs. -->
+    <Compile Include="..\..\CustomObjectWPF\Model\StyledTextParser.cs" Link="StyledTextParser.cs" />
+    <Compile Include="..\..\CustomObjectWPF\Model\StyledTextSerializer.cs" Link="StyledTextSerializer.cs" />
+    <Compile Include="..\..\CustomObjectWPF\Model\MarkdownSerializer.cs" Link="MarkdownSerializer.cs" />
   </ItemGroup>
 
 </Project>

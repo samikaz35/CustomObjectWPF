@@ -67,26 +67,41 @@ internal static class StyledTextSerializer
                     return sb.ToString();
                 }
             case StyledTableau tableau:
-                // Dégradation D2 (lot correctif STY-15,
-                // journal 263 ; texte seul strict au journal
-                // 266) : StyledText n'a aucune balise tableau
-                // — le tableau lu depuis un document se
-                // dégrade en texte seul : cellules d'une
-                // rangée jointes par un espace, rangées par
-                // un saut de ligne, styles des cellules
-                // perdus (perte documentée D2 : aucun tag de
-                // style, de lien ni de code n'est émis, le
-                // texte des runs part échappé comme partout,
-                // un saut de ligne interne à une cellule
-                // devient un espace). Rangées vides omises
-                // (une ligne vide relirait un nouveau bloc).
-                // Sans ce cas, le tableau disparaissait de la
-                // lecture StyledText (chaîne vide au 263).
+                // Tableau en forme Markdown/GFM (rapport
+                // v0.1.84 : « tableau pas sorti en Markdown »
+                // dans le StyledText — l'ancienne dégradation
+                // D2 en texte seul est retirée). Même forme que
+                // MarkdownText, mais les styles des cellules
+                // restent en balises StyledText ([bold],
+                // [link=...], [size=...]) : le parseur StyledText
+                // reconnaît ce bloc et reconstruit le tableau,
+                // aller-retour stable. Pipe littéral échappé
+                // \| dans les cellules, saut de ligne interne
+                // à une cellule rendu en espace.
                 {
+                    int colonnes = tableau.Entete.Count;
+                    if (colonnes == 0) return string.Empty;
                     var sb = new StringBuilder();
-                    EcrireRangeeTableau(sb, tableau.Entete);
+                    EcrireRangeeTableau(sb, tableau.Entete, colonnes);
+                    sb.Append('\n').Append('|');
+                    for (int c = 0; c < colonnes; c++)
+                    {
+                        StyledAlignement alignement =
+                            c < tableau.Alignements.Count
+                                ? tableau.Alignements[c]
+                                : StyledAlignement.Gauche;
+                        sb.Append(alignement switch
+                        {
+                            StyledAlignement.Centre => " :---: |",
+                            StyledAlignement.Droite => " ---: |",
+                            _ => " --- |",
+                        });
+                    }
                     foreach (List<List<StyledInline>> rangee in tableau.Rangees)
-                        EcrireRangeeTableau(sb, rangee);
+                    {
+                        sb.Append('\n');
+                        EcrireRangeeTableau(sb, rangee, colonnes);
+                    }
                     return sb.ToString();
                 }
             case StyledParagraphe p:
@@ -107,46 +122,22 @@ internal static class StyledTextSerializer
         }
     }
 
-    // Rangée dégradée D2 : texte seul des cellules. Les
-    // styles, liens et codes des runs ne sont pas émis
-    // (perte documentée) ; le texte part échappé selon les
-    // règles du sérialiseur (\\ et \[ doublés/échappés par
-    // Echapper), et un saut de ligne interne à une cellule
-    // devient un espace — sinon il se confondrait avec le
-    // saut qui sépare les rangées. Passer par EcrireInlines
-    // émettait les tags de style ([bold], [link=...]...) :
-    // la relecture rendait un paragraphe stylé, pas le
-    // texte seul promis par D2 (journal 266).
+    // Rangée GFM : | cellule | cellule |, styles des
+    // cellules en balises StyledText, pipe littéral échappé.
     private static void EcrireRangeeTableau(
-        StringBuilder sb, List<List<StyledInline>> cellules)
+        StringBuilder sb, List<List<StyledInline>> cellules, int colonnes)
     {
-        var ligne = new StringBuilder();
-        foreach (List<StyledInline> cellule in cellules)
+        sb.Append('|');
+        for (int c = 0; c < colonnes; c++)
         {
             var texteCellule = new StringBuilder();
-            foreach (StyledInline inline in cellule)
-            {
-                if (inline is StyledRun run)
-                {
-                    string texteRun = run.Texte
-                        .Replace("\r\n", " ")
-                        .Replace('\n', ' ')
-                        .Replace('\r', ' ');
-                    Echapper(texteCellule, texteRun);
-                }
-                else
-                {
-                    texteCellule.Append(' ');
-                }
-            }
-            string texte = texteCellule.ToString().Trim();
-            if (texte.Length == 0) continue;
-            if (ligne.Length > 0) ligne.Append(' ');
-            ligne.Append(texte);
+            if (c < cellules.Count)
+                EcrireInlines(texteCellule, cellules[c], echapperPipe: true);
+            string texte = texteCellule.ToString()
+                .Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ')
+                .Trim();
+            sb.Append(' ').Append(texte).Append(" |");
         }
-        if (ligne.Length == 0) return;
-        if (sb.Length > 0) sb.Append('\n');
-        sb.Append(ligne);
     }
 
     private static void EcrireListe(StringBuilder sb, StyledListe liste)
@@ -162,7 +153,8 @@ internal static class StyledTextSerializer
         sb.Append("[/list]");
     }
 
-    private static void EcrireInlines(StringBuilder sb, List<StyledInline> inlines)
+    private static void EcrireInlines(StringBuilder sb, List<StyledInline> inlines,
+        bool echapperPipe = false)
     {
         // Fusion des runs adjacents de même style (canonique) :
         // le parseur fusionne déjà, mais un modèle construit par
@@ -191,7 +183,7 @@ internal static class StyledTextSerializer
                 for (int i = commun; i < pileCible.Count; i++)
                     sb.Append(pileCible[i].Ouvrir);
                 pileOuverte = pileCible;
-                Echapper(sb, run.Texte);
+                Echapper(sb, run.Texte, echapperPipe);
             }
             else
             {
@@ -242,13 +234,17 @@ internal static class StyledTextSerializer
     }
 
     // Échappement §3.1 : doubler les \, échapper les [.
-    // Rien d'autre. Vaut aussi dans [codeblock].
-    private static void Echapper(StringBuilder sb, string texte)
+    // Dans une cellule de tableau, échapper aussi le pipe
+    // littéral (\|) pour ne pas le confondre avec le
+    // séparateur de colonnes. Vaut aussi dans [codeblock]
+    // (sans le pipe).
+    private static void Echapper(StringBuilder sb, string texte, bool echapperPipe = false)
     {
         foreach (char c in texte)
         {
             if (c == '\\') sb.Append("\\\\");
             else if (c == '[') sb.Append("\\[");
+            else if (c == '|' && echapperPipe) sb.Append("\\|");
             else sb.Append(c);
         }
     }

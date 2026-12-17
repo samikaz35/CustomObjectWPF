@@ -65,6 +65,12 @@ public static class MoletteBadgeExtrait
         double cible = delta < 0 ? depart + deplacement : depart - deplacement;
         return Math.Clamp(cible, 0, max);
     }
+    public static bool HoteTexteSansExtentSens(bool estHoteTexte, double scrollableHeight, double scrollableWidth, bool shift)
+    {
+        if (!estHoteTexte) return false;
+        double extent = shift ? scrollableWidth : scrollableHeight;
+        return double.IsFinite(extent) && extent <= 0;
+    }
     public static bool PeutDefilerHorizontal(double offset, double scrollableWidth, int delta, bool droiteVersGauche)
     {
         if (delta == 0) return false;

@@ -83,6 +83,32 @@ public static class TestsMoletteBadge
         Cadre.Verifier(!MoletteBadgeExtrait.PeutDefilerHorizontal(50, double.PositiveInfinity, -120, true), "largeur infinie : relais");
     }
 
+    public static void Test_Molette_HoteTexteSansExtent()
+    {
+        // Rapport v0.1.84 : l'hôte de texte interne mono-ligne
+        // (PART_ContentHost) avalait la molette en tunnel avant
+        // le relais du champ — bloquée sur PasswordBox/Reveal,
+        // SearchBox, AutoComplete fermée ; NumericUpDown
+        // seulement sur les boutons. Sans étendue dans l'axe :
+        // ne pas avaler (relais / pas / sélection).
+        Cadre.Verifier(MoletteBadgeExtrait.HoteTexteSansExtentSens(true, 0, 0, false),
+            "hôte mono-ligne, aucune étendue : relais");
+        Cadre.Verifier(MoletteBadgeExtrait.HoteTexteSansExtentSens(true, 0, 500, false),
+            "texte long horizontal, molette verticale : relais (pas d'étendue verticale)");
+        Cadre.Verifier(!MoletteBadgeExtrait.HoteTexteSansExtentSens(true, 0, 500, true),
+            "texte long horizontal, Shift+molette : arbitrage horizontal ordinaire");
+        Cadre.Verifier(MoletteBadgeExtrait.HoteTexteSansExtentSens(true, 500, 0, true),
+            "multiligne sans débordement horizontal, Shift+molette : relais");
+        Cadre.Verifier(!MoletteBadgeExtrait.HoteTexteSansExtentSens(true, 500, 0, false),
+            "multiligne avec étendue verticale : avaler au bout (VAL-65)");
+        Cadre.Verifier(!MoletteBadgeExtrait.HoteTexteSansExtentSens(false, 0, 0, false),
+            "viewer plain consommateur : jamais un hôte de texte");
+        Cadre.Verifier(!MoletteBadgeExtrait.HoteTexteSansExtentSens(true, double.NaN, 0, false),
+            "étendue NaN : pas de relais inventé");
+        Cadre.Verifier(!MoletteBadgeExtrait.HoteTexteSansExtentSens(true, double.PositiveInfinity, 0, false),
+            "étendue infinie : pas de relais inventé");
+    }
+
     public static void Test_Molette_AccumulerDelta()
     {
         long reste = 0;

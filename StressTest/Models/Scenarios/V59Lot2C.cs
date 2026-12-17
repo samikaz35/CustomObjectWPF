@@ -600,8 +600,10 @@ public sealed class Sec20RegexPlafonds : ScenarioBase
         TextBlock? erreur = ValAide.Partie<TextBlock>(tb, "PART_ErrorText");
         ctx.Journal($"Pattern 100000 : IsValid={tb.IsValid}, message « {erreur?.Text} » en {duree} ms");
         Exiger(!tb.IsValid, "Pattern géant : IsValid vrai, attendu faux");
-        Exiger(erreur?.Text == "Masque invalide",
-            $"Pattern géant : message « {erreur?.Text} », attendu « Masque invalide »");
+        // IsValid séparé du message (rapport v0.1.84) : aucun
+        // message imposé, même masque mal formé.
+        Exiger(string.IsNullOrEmpty(erreur?.Text),
+            $"Pattern géant : message « {erreur?.Text} », attendu aucun message imposé");
         Exiger(duree < 2000, $"Pattern géant : {duree} ms, attendu < 2000 ms (pas de compilation)");
 
         tb.InputMask = new string('a', 4096);

@@ -1,3 +1,8 @@
+## État v0.1.85 (2026-12-17)
+
+Lots 1-2 fonctionnement : crash generateur ToggleSwitch non-fini, molette relais champs fermes + page SearchBox, NumericUpDown negatif exemple, RichTextBox taille police toolbar + StyledText styles paragraphe + tableau GFM, TagBox editable/hauteur, TextBox IsValid separe message + RTL supprime, Button IsLoading IsEnabled jamais force.
+MesFilms reste sur le package v58.
+
 ## État v0.1.84 — lot fermé CI 356 (2026-12-16)
 
 CI 356 : 442/442, 100 %. MesFilms reste sur le

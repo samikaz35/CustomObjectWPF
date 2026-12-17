@@ -28,11 +28,15 @@ namespace CustomObjectWPF.Model;
 /// qui change au focus (FocusedBorderBrush).
 /// Tout le reste est hérité de TextBox : Text, MaxLength, sélection,
 /// clavier, copier/coller, etc.
-/// Validation : InputMask (regex) + IsValid / ErrorMessage.
-/// Quand le texte ne matche pas le masque, la bordure devient rouge
-/// (ErrorBorderBrush, sinon rouge) et un message s'affiche sous le champ
-/// (sauf si ShowErrorMessage est faux). La saisie n'est jamais bloquée :
-/// on valide, on n'empêche pas de taper.
+/// Validation : InputMask (regex) + IsValid, le verdict seul.
+/// Quand le texte ne matche pas le masque, IsValid vaut faux et la
+/// bordure devient rouge (ErrorBorderBrush, sinon rouge), mais
+/// AUCUN message ne s'affiche tout seul (rapport Samuel v0.1.84 :
+/// IsValid séparé du message d'erreur, ValidationState fait le
+/// lien) : le message sous le champ n'existe que si l'app pose
+/// ErrorMessage (message du masque) ou ValidationState +
+/// ValidationMessage (son propre verdict). La saisie n'est jamais
+/// bloquée : on valide, on n'empêche pas de taper.
 /// Template en XAML (Model/TextBoxCustom.xaml, fusionné par
 /// Themes/Generic.xaml, v59) : les parties nommées PART_... sont
 /// le contrat du template (voir [TemplatePart] ci-dessous) ;
@@ -347,9 +351,13 @@ public class TextBoxCustom : Controls.TextBox
     /// champ vide est toujours valide : IsValid signifie « format
     /// correct ou vide », pas « champ requis rempli ».
     /// IsValid est le VERDICT seul, séparé du message (rapport
-    /// Samuel 2026-12-16) : ErrorMessage = message du masque
-    /// interne (InputMask), ValidationMessage = message du
-    /// verdict de l'app (ValidationState) ; si les deux sont
+    /// Samuel v0.1.84, après celui du 2026-12-16) : poser un
+    /// InputMask ne fait apparaître aucun message et ne réserve
+    /// aucune rangée. ErrorMessage = message du masque interne,
+    /// affiché seulement si l'app le pose (null/vide = aucun
+    /// message, plus de « Format invalide » imposé) ;
+    /// ValidationMessage = message du verdict de l'app
+    /// (ValidationState, le lien d'affichage) ; si les deux sont
     /// posés, ValidationMessage s'affiche en premier et
     /// ErrorMessage reste le repli. ShowErrorMessage=False
     /// garde le verdict et la bordure sans réserver la rangée.
@@ -366,10 +374,12 @@ public class TextBoxCustom : Controls.TextBox
         IsValidPropertyKey.DependencyProperty;
 
     /// <summary>
-    /// Message affiché sous le champ quand le texte est invalide.
-    /// null ou vide (défaut) = "Format invalide". Si le masque lui-même
-    /// est mal formé, le message affiché est "Masque invalide" (peu
-    /// importe ce qui est mis ici).
+    /// Message du masque, affiché sous le champ quand le texte est
+    /// invalide — seulement si l'app le pose. null ou vide (défaut)
+    /// = aucun message et aucune rangée réservée : IsValid reste le
+    /// verdict seul (rapport Samuel v0.1.84). Masque mal formé :
+    /// IsValid faux, et ce message s'affiche s'il est posé (plus de
+    /// « Masque invalide » imposé).
     /// </summary>
     public static readonly DependencyProperty ErrorMessageProperty =
         DependencyProperty.Register(
@@ -1349,7 +1359,12 @@ public class TextBoxCustom : Controls.TextBox
             regleInterneActive: _maskRegex != null || _maskInvalid,
             regleInterneInvalide: !IsValid,
             messageInterne: _dernierMessageErreur,
-            afficherMessageInterne: ShowErrorMessage);
+            // IsValid séparé du message (v0.1.84) : la rangée du
+            // masque ne s'arme que si l'app a posé un ErrorMessage
+            // à afficher ; sans lui, aucun espace, aucun message —
+            // ValidationState reste le lien d'affichage de l'app.
+            afficherMessageInterne: ShowErrorMessage
+                && !string.IsNullOrEmpty(ErrorMessage));
         ValidationState? ancienEffectif = EffectiveValidationState;
         string ancienUia = _messageValidationUia;
         if (ancienEffectif != effectif) SetValue(EffectiveValidationStatePropertyKey, effectif);
@@ -1674,7 +1689,7 @@ public class TextBoxCustom : Controls.TextBox
     // Compile le masque une fois (au lieu de le recompiler à chaque
     // frappe). Un pattern mal formé ou trop long ne plante pas :
     // _maskInvalid est vrai, et ValidateText met IsValid à faux
-    // avec le message "Masque invalide".
+    // (message seulement si l'app a posé ErrorMessage).
     private void CompileMask()
     {
         _maskInvalid = false;
@@ -1691,9 +1706,10 @@ public class TextBoxCustom : Controls.TextBox
     // RA6.1/6.4 : le callback d'InputMask peut arriver avant que
     // le template soit appliqué). Règles : pas de masque =
     // valide ; champ vide = valide (pas d'erreur avant d'avoir
-    // tapé) ; masque mal formé = invalide ("Masque invalide") ;
-    // sinon le message est ErrorMessage, ou "Format invalide" si
-    // ErrorMessage est null/vide. Garde de réentrance de
+    // tapé) ; masque mal formé = invalide ; le message est
+    // ErrorMessage tel quel, vide si l'app n'en a pas posé
+    // (IsValid séparé du message, rapport v0.1.84). Garde de
+    // réentrance de
     // ValidateText : poser IsValid peut déclencher un handler
     // consommateur (binding, AddValueChanged) qui repose Text ou
     // InputMask, donc ValidateText en pleine validation. Sans
@@ -1746,7 +1762,9 @@ public class TextBoxCustom : Controls.TextBox
         if (_maskInvalid)
         {
             valid = false;
-            message = "Masque invalide";
+            // Aucun message imposé (v0.1.84) : seul l'ErrorMessage
+            // posé par l'app s'affiche, même masque mal formé.
+            message = ErrorMessage ?? string.Empty;
         }
         else if (_maskRegex == null)
         {
@@ -1765,7 +1783,7 @@ public class TextBoxCustom : Controls.TextBox
             // saturerait le thread UI en agrégat. Même verdict et
             // même message qu'un non-match.
             valid = false;
-            message = string.IsNullOrEmpty(ErrorMessage) ? "Format invalide" : ErrorMessage;
+            message = ErrorMessage ?? string.Empty;
         }
         else
         {
@@ -1790,7 +1808,7 @@ public class TextBoxCustom : Controls.TextBox
             else
             {
                 valid = false;
-                message = string.IsNullOrEmpty(ErrorMessage) ? "Format invalide" : ErrorMessage;
+                message = ErrorMessage ?? string.Empty;
             }
         }
         // Poses seulement sur changement (optimisation

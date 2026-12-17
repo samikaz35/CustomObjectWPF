@@ -145,13 +145,12 @@ internal sealed class StyledCodeBlock : StyledBlock
 internal sealed class StyledRegle : StyledBlock { }
 
 /// <summary>
-/// Tableau lu depuis un document (v60 étape 5) : en-tête,
-/// rangées et alignements par colonne, cellules en inlines
-/// stylés. Le parseur StyledText n'en produit jamais (aucune
-/// balise tableau, D2) : seul LireModele en crée, pour que
-/// MarkdownText ré-émette un tableau GFM. StyledText le
-/// dégrade en texte seul (cellules séparées par des espaces,
-/// rangées par des sauts de ligne).
+/// Tableau (v60 étape 5, forme GFM dans StyledText depuis le
+/// rapport v0.1.84) : en-tête, rangées et alignements par
+/// colonne, cellules en inlines stylés. LireModele en crée
+/// depuis un document ; le parseur StyledText reconnaît le
+/// bloc GFM émis par le sérialiseur (styles des cellules en
+/// balises StyledText) et reconstruit le même modèle.
 /// </summary>
 internal sealed class StyledTableau : StyledBlock
 {
@@ -270,6 +269,15 @@ internal static class StyledTextParser
                             continue;
                     }
                 }
+                // Tableau GFM (forme émise par le sérialiseur) :
+                // reconnu en début de bloc, y compris dans une
+                // citation — sinon la relecture dégradait le
+                // tableau en paragraphe de pipes.
+                if (EssayerLireTableau(out StyledTableau? tableau))
+                {
+                    blocs.Add(tableau!);
+                    continue;
+                }
                 int posAvant = _pos;
                 StyledParagraphe? p = LireParagraphe(baliseFin, profondeur);
                 if (p != null) blocs.Add(p);
@@ -329,6 +337,134 @@ internal static class StyledTextParser
                 _pos = debut; // blanc simple : fait partie du paragraphe
                 return;
             }
+        }
+
+        // Tableau GFM en début de bloc (rapport v0.1.84) :
+        // ligne d'en-tête | … |, ligne séparatrice | --- |,
+        // rangées | … |. Strict : sans séparatrice valide du
+        // même nombre de colonnes, rien n'est consommé et le
+        // texte reste un paragraphe (un pipe tapé à la main ne
+        // devient pas un tableau par accident). Cellules lues
+        // comme fragments StyledText (styles conservés), pipe
+        // échappé \| respecté au découpage. Bornes : 64
+        // colonnes, 10 000 cellules.
+        private bool EssayerLireTableau(out StyledTableau? tableau)
+        {
+            tableau = null;
+            // Blanc de tête toléré : la forme canonique d'une
+            // citation émet [quote]\n| … | — le saut simple
+            // après la balise ne doit pas masquer le tableau.
+            int debut = _pos;
+            while (debut < _s.Length && (_s[debut] == ' ' || _s[debut] == '\t')) debut++;
+            if (debut < _s.Length && _s[debut] == '\n')
+            {
+                debut++;
+                while (debut < _s.Length && (_s[debut] == ' ' || _s[debut] == '\t')) debut++;
+            }
+            string? ligneEntete = LireLigneBrute(debut, out int apresEntete);
+            if (ligneEntete == null || !EstLigneTableau(ligneEntete)) return false;
+            string? ligneSep = LireLigneBrute(apresEntete, out int apresSep);
+            if (ligneSep == null || !EstLigneTableau(ligneSep)) return false;
+            List<string> cellulesEntete = DecouperCellules(ligneEntete);
+            List<string> cellulesSep = DecouperCellules(ligneSep);
+            if (cellulesEntete.Count == 0 || cellulesEntete.Count > 64
+                || cellulesSep.Count != cellulesEntete.Count)
+                return false;
+            var alignements = new List<StyledAlignement>();
+            foreach (string cellule in cellulesSep)
+            {
+                string sep = cellule.Trim();
+                bool gauche = sep.StartsWith(":", StringComparison.Ordinal);
+                bool droite = sep.EndsWith(":", StringComparison.Ordinal);
+                string tirets = sep.Trim(':');
+                if (tirets.Length < 3) return false;
+                foreach (char c in tirets)
+                    if (c != '-') return false;
+                alignements.Add(gauche && droite ? StyledAlignement.Centre
+                    : droite ? StyledAlignement.Droite
+                    : StyledAlignement.Gauche);
+            }
+            var modele = new StyledTableau { Alignements = alignements };
+            foreach (string cellule in cellulesEntete)
+                modele.Entete.Add(LireCelluleFragment(cellule));
+            int cellulesLues = cellulesEntete.Count;
+            int pos = apresSep;
+            while (cellulesLues < 10_000)
+            {
+                string? ligne = LireLigneBrute(pos, out int apres);
+                if (ligne == null || !EstLigneTableau(ligne)) break;
+                List<string> cellules = DecouperCellules(ligne);
+                if (cellules.Count == 0) break;
+                var rangee = new List<List<StyledInline>>();
+                for (int c = 0; c < cellulesEntete.Count; c++)
+                    rangee.Add(c < cellules.Count
+                        ? LireCelluleFragment(cellules[c])
+                        : new List<StyledInline>());
+                modele.Rangees.Add(rangee);
+                cellulesLues += cellulesEntete.Count;
+                pos = apres;
+            }
+            _pos = pos;
+            tableau = modele;
+            return true;
+        }
+
+        private string? LireLigneBrute(int debut, out int apres)
+        {
+            apres = debut;
+            if (debut >= _s.Length) return null;
+            int fin = _s.IndexOf('\n', debut);
+            if (fin < 0) fin = _s.Length;
+            apres = fin < _s.Length ? fin + 1 : fin;
+            return _s.Substring(debut, fin - debut);
+        }
+
+        private static bool EstLigneTableau(string ligne)
+        {
+            string t = ligne.Trim();
+            return t.Length >= 2 && t[0] == '|' && t[t.Length - 1] == '|';
+        }
+
+        // Découpe | a | b \| c | en cellules brutes (le pipe
+        // échappé reste dans la cellule, le fragment le
+        // déséchappera).
+        private static List<string> DecouperCellules(string ligne)
+        {
+            var cellules = new List<string>();
+            string t = ligne.Trim();
+            var courante = new StringBuilder();
+            for (int i = 1; i < t.Length - 1; i++)
+            {
+                char c = t[i];
+                if (c == '\\' && i + 1 < t.Length && t[i + 1] == '|')
+                {
+                    courante.Append("\\|");
+                    i++;
+                    continue;
+                }
+                if (c == '|')
+                {
+                    cellules.Add(courante.ToString());
+                    courante.Clear();
+                    continue;
+                }
+                courante.Append(c);
+            }
+            cellules.Add(courante.ToString());
+            return cellules;
+        }
+
+        private List<StyledInline> LireCelluleFragment(string cellule)
+        {
+            string fragment = cellule.Trim();
+            if (fragment.Length == 0) return new List<StyledInline>();
+            var lecteur = new Lecteur(fragment)
+            {
+                _inlinesRestants = _inlinesRestants
+            };
+            StyledParagraphe? p = lecteur.LireParagraphe(null, 0);
+            _inlinesRestants = lecteur._inlinesRestants;
+            return p?.Inlines ?? new List<StyledInline>();
         }
 
         private StyledCodeBlock LireCodeBlock()
@@ -415,7 +551,7 @@ internal static class StyledTextParser
             while (!Fin)
             {
                 char c = _s[_pos];
-                if (c == '\\' && _pos + 1 < _s.Length && (_s[_pos + 1] == '\\' || _s[_pos + 1] == '['))
+                if (c == '\\' && _pos + 1 < _s.Length && (_s[_pos + 1] == '\\' || _s[_pos + 1] == '[' || _s[_pos + 1] == '|'))
                 {
                     texte.Append(_s[_pos + 1]);
                     _pos += 2;
@@ -530,7 +666,7 @@ internal static class StyledTextParser
                     _pos++;
                     continue;
                 }
-                if (c == '\\' && _pos + 1 < _s.Length && (_s[_pos + 1] == '\\' || _s[_pos + 1] == '['))
+                if (c == '\\' && _pos + 1 < _s.Length && (_s[_pos + 1] == '\\' || _s[_pos + 1] == '[' || _s[_pos + 1] == '|'))
                 {
                     texte.Append(_s[_pos + 1]);
                     _pos += 2;

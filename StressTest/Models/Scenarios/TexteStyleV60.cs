@@ -1215,10 +1215,11 @@ public sealed class StySynchroTroisVues : ScenarioBase
         RichTextBox? interne = TxtAide.BoiteInterne(rtb);
         var btnGras = Lot5FAide.Partie<System.Windows.Controls.Primitives.ToggleButton>(rtb, "PART_BtnGras");
         ComboBox? comboPolice = Lot5FAide.Partie<ComboBox>(rtb, "PART_ComboPolice");
+        ComboBox? comboTaille = Lot5FAide.Partie<ComboBox>(rtb, "PART_ComboTaille");
         var barreCouleur = Lot5FAide.Partie<System.Windows.Shapes.Rectangle>(rtb, "PART_BarreCouleurTexte");
-        Exiger(interne != null && btnGras != null && comboPolice != null && barreCouleur != null,
-            "parties de barre introuvables (boîte interne, gras, combo police, barre couleur)");
-        if (interne == null || btnGras == null || comboPolice == null || barreCouleur == null)
+        Exiger(interne != null && btnGras != null && comboPolice != null && comboTaille != null && barreCouleur != null,
+            "parties de barre introuvables (boîte interne, gras, combos police/taille, barre couleur)");
+        if (interne == null || btnGras == null || comboPolice == null || comboTaille == null || barreCouleur == null)
         {
             ctx.Verifier(false, string.Join(" | ", fautes));
             return;
@@ -1328,6 +1329,33 @@ public sealed class StySynchroTroisVues : ScenarioBase
             "alpha [font=Arial][bold]beta[/bold][/font] gamma delta", "alpha **beta** gamma delta",
             aT, aS, aM, styledApresMarkdown: "alpha [bold]beta[/bold] gamma delta");
 
+        // 4b) Barre : taille 20 par la combo (rapport
+        // v0.1.84 : « la taille de police ne s'effectue pas »).
+        ctx.Etape("barre taille combo");
+        Selectionner("beta");
+        Invoquer(rtb, "Combo_CapturePlage", comboTaille, new RoutedEventArgs());
+        (aT, aS, aM) = Compteurs();
+        comboTaille.SelectedItem = 20.0;
+        await ctx.PomperAsync();
+        await VerifierVues("barre taille combo", "alpha beta gamma delta",
+            "alpha [font=Arial][size=20][bold]beta[/bold][/size][/font] gamma delta",
+            "alpha **beta** gamma delta", aT, aS, aM,
+            styledApresMarkdown: "alpha [bold]beta[/bold] gamma delta");
+
+        // 4c) Barre : taille tapée 18, appliquée à la perte de
+        // focus sur la plage capturée.
+        ctx.Etape("barre taille tapée");
+        Selectionner("beta");
+        Invoquer(rtb, "Combo_CapturePlage", comboTaille, new RoutedEventArgs());
+        (aT, aS, aM) = Compteurs();
+        comboTaille.Text = "18";
+        Invoquer(rtb, "ComboTaille_LostFocus", comboTaille, new RoutedEventArgs());
+        await ctx.PomperAsync();
+        await VerifierVues("barre taille tapée", "alpha beta gamma delta",
+            "alpha [font=Arial][size=18][bold]beta[/bold][/size][/font] gamma delta",
+            "alpha **beta** gamma delta", aT, aS, aM,
+            styledApresMarkdown: "alpha [bold]beta[/bold] gamma delta");
+
         // 5) Barre : couleur rouge par la palette (pastille).
         ctx.Etape("barre couleur");
         Selectionner("beta");
@@ -1344,7 +1372,22 @@ public sealed class StySynchroTroisVues : ScenarioBase
         Exiger((barreCouleur.Fill as SolidColorBrush)?.Color == Colors.Red,
             $"barre couleur : barre sur {(barreCouleur.Fill as SolidColorBrush)?.Color}, attendu rouge (barre ≠ style effectif)");
         await VerifierVues("barre couleur", "alpha beta gamma delta",
-            "alpha [font=Arial][color=#FF0000][bold]beta[/bold][/color][/font] gamma delta",
+            "alpha [font=Arial][size=18][color=#FF0000][bold]beta[/bold][/color][/size][/font] gamma delta",
+            "alpha **beta** gamma delta", aT, aS, aM,
+            styledApresMarkdown: "alpha [bold]beta[/bold] gamma delta");
+
+        // 5b) Taille sur tout le paragraphe : le style local du
+        // Paragraph se récupère en [size] sur chaque run
+        // (rapport v0.1.84 : StyledText ne récupérait pas les
+        // styles de l'exemple).
+        ctx.Etape("barre taille paragraphe entier");
+        interne.SelectAll();
+        Invoquer(rtb, "Combo_CapturePlage", comboTaille, new RoutedEventArgs());
+        (aT, aS, aM) = Compteurs();
+        comboTaille.SelectedItem = 24.0;
+        await ctx.PomperAsync();
+        await VerifierVues("taille paragraphe entier", "alpha beta gamma delta",
+            "[size=24]alpha [/size][font=Arial][size=24][color=#FF0000][bold]beta[/bold][/color][/size][/font][size=24] gamma delta[/size]",
             "alpha **beta** gamma delta", aT, aS, aM,
             styledApresMarkdown: "alpha [bold]beta[/bold] gamma delta");
 
@@ -2174,7 +2217,7 @@ public sealed class StyConversionsCroisees : ScenarioBase
         "et ordonnées, code inline et bloc, citation, tableau GFM aligné avec " +
         "\\| et code+pipe) → StyledText → contrôle neuf : styles " +
         "Markdown-exprimables identiques, texte brut identique, tableau " +
-        "dégradé en texte seul D2 caractère pour caractère. StyledText " +
+        "sorti en Markdown GFM dans le StyledText, caractère pour caractère. StyledText " +
         "complet (12 balises + blocs) → MarkdownText → contrôle neuf : " +
         "pertes exactement documentées (police, couleur, taille, souligné, " +
         "surlignage, sup/sub, alignement) et rien d'autre. Échappements " +
@@ -2261,9 +2304,10 @@ public sealed class StyConversionsCroisees : ScenarioBase
         Exiger(styled1.Contains("[codeblock]\nnote = 9/10\n[/codeblock]"), "monde réel : codeblock absent du StyledText croisé");
         Exiger(styled1.Contains("[link=https://exemple.com/film]la fiche[/link]"), "monde réel : lien absent du StyledText croisé");
         Exiger(styled1.Contains("[code]code[/code]"), "monde réel : code inline absent du StyledText croisé");
-        // Tableau → texte seul D2, caractère pour caractère.
-        Exiger(styled1.Contains("critère note avis\njeu | scène 9/10 fort\na|b 8 fiche"),
-            $"monde réel : dégradation D2 du tableau <{styled1}>");
+        // Tableau → Markdown GFM dans le StyledText (rapport
+        // v0.1.84), styles des cellules en balises.
+        Exiger(styled1.Contains("| critère | note | avis |\n| --- | ---: | :---: |\n| jeu \\| scène | [code]9/10[/code] | [bold]fort[/bold] |\n| [code]a\\|b[/code] | 8 | [link=https://exemple.com]fiche[/link] |"),
+            $"monde réel : tableau GFM absent du StyledText <{styled1}>");
         List<StyAide.RunEffectif> runs1 = StyAide.Runs(rtb.Document);
         Exiger(StyAide.RunContenant(runs1, "a|b")?.Police == "Consolas",
             "monde réel : code de cellule a|b sans police code (pipe du code perdu ?)");
@@ -2271,7 +2315,7 @@ public sealed class StyConversionsCroisees : ScenarioBase
         Exiger(table1 != null && table1.Columns.Count == 3, "monde réel : tableau 3 colonnes absent");
 
         // Repose StyledText dans un contrôle neuf : mêmes vues,
-        // tableau dégradé en texte (D2) dans la vue Markdown.
+        // tableau reconstruit depuis le GFM du StyledText.
         ctx.Etape("repose Styled monde réel");
         RichTextBoxCustom neufStyled = await StyAide.NouveauAsync(ctx);
         neufStyled.StyledText = styled1;
@@ -2280,23 +2324,22 @@ public sealed class StyConversionsCroisees : ScenarioBase
             $"repose Styled : <{neufStyled.StyledText}>, attendu <{styled1}>");
         Exiger(BrutNormalise(neufStyled.Text) == BrutNormalise(texte1),
             $"repose Styled : texte brut <{neufStyled.Text}> != <{texte1}>");
-        Exiger(StyAide.PremierTableau(neufStyled.Document) == null,
-            "repose Styled : un tableau est réapparu (D2 violée)");
+        Exiger(StyAide.PremierTableau(neufStyled.Document) != null,
+            "repose Styled : tableau non reconstruit depuis le GFM StyledText");
         string mdDegrade = neufStyled.MarkdownText;
-        Exiger(mdDegrade.Contains("critère note avis jeu | scène 9/10 fort a|b 8 fiche"),
-            $"repose Styled : tableau non dégradé en texte dans Markdown <{mdDegrade}>");
-        Exiger(!mdDegrade.Contains("| ---"), "repose Styled : séparation de tableau réémise (D2 violée)");
+        Exiger(mdDegrade.Contains("| critère | note | avis |"),
+            $"repose Styled : tableau absent de la vue Markdown <{mdDegrade}>");
+        Exiger(mdDegrade.Contains("| --- | ---: | :---: |"),
+            "repose Styled : séparation/alignements du tableau perdus");
         // Styles Markdown-exprimables identiques, run par run,
-        // hors cellules du tableau (dégradées D2 des deux côtés :
-        // les runs de cellules de l'original portent gras/lien/code
-        // que la dégradation perd, perte documentée).
+        // hors cellules du tableau (comparées par les chaînes
+        // canoniques ci-dessus).
         string[] cellules = { "critère", "note", "avis", "jeu | scène", "9/10", "fort", "a|b", "8", "fiche" };
         var signatures1 = runs1
             .Where(r => !cellules.Contains(r.Texte) && r.Texte != "\n")
             .Select(Signature).ToList();
-        // Côté repose, le tableau dégradé est un paragraphe à
-        // sauts de ligne : ses trois rangées et ses sauts sont
-        // exclus comme les cellules de l'original.
+        // Côté repose, les cellules reconstruites sont exclues
+        // comme celles de l'original.
         var signaturesNeuf = StyAide.Runs(neufStyled.Document)
             .Where(r => !cellules.Contains(r.Texte) && r.Texte != "\n"
                         && !r.Texte.Contains("critère note avis")
@@ -3135,14 +3178,14 @@ public sealed class StyAdjacents : ScenarioBase
 }
 
 // =====================================================================
-// STY-15 — Tableaux Markdown (D2)
+// STY-15 — Tableaux Markdown (GFM dans StyledText)
 // =====================================================================
 
 public sealed class StyTableaux : ScenarioBase
 {
     public override string Id => "STY-15";
     public override string Groupe => "Texte stylé v60";
-    public override string Titre => "Tableaux GFM : vrai Table, alignements, mal formés, géant borné découpé, dégradation D2";
+    public override string Titre => "Tableaux GFM : vrai Table, alignements, mal formés, géant borné découpé, GFM dans StyledText";
     public override string Controle => "RichTextBoxCustom";
     public override string Description =>
         "Tableau GFM 3 colonnes (alignements gauche/centre/droite, cellules gras/" +
@@ -3151,7 +3194,7 @@ public sealed class StyTableaux : ScenarioBase
         "littéral ; géant borné à 20 000 cellules sans exception, découpé en " +
         "Table de 2 000 cellules au plus (lot 274, contenu intact, en-tête " +
         "non répété, aller-retour MarkdownText en un seul tableau) ; lecture " +
-        "StyledText d'un document avec tableau = texte seul documenté (D2) ; " +
+        "StyledText d'un document avec tableau = tableau Markdown GFM relu comme tableau ; " +
         "aller-retour MarkdownText du tableau (GFM canonique, alignements, " +
         "\\| restitué) ; compteurs sur Text inchangés. " +
         "Filet Dispatcher 0 (ensemble hostile).";
@@ -3394,8 +3437,8 @@ public sealed class StyTableaux : ScenarioBase
             .Count(ligne => ligne.Contains("---"));
         Exiger(separations == 1 && canoniqueGrand.Contains("| v999 | x999 | y999 |"),
             $"grand tableau : canonique avec {separations} ligne(s) de séparation, attendu 1 (refusion) et dernière rangée présente");
-        Exiger(rtb.StyledText.Split('\n').Length == 1001,
-            $"grand tableau : StyledText {rtb.StyledText.Split('\n').Length} lignes, attendu 1001 (dégradation D2 complète)");
+        Exiger(rtb.StyledText.Split('\n').Length == 1002,
+            $"grand tableau : StyledText {rtb.StyledText.Split('\n').Length} lignes, attendu 1002 (en-tête + séparatrice + 1000 rangées GFM)");
 
         // Nettoyage lot 272 (journal-seul, verdict
         // inchangé) : discriminant STY-15 v3 complet
@@ -3420,8 +3463,8 @@ public sealed class StyTableaux : ScenarioBase
         // ré-ajouter le discriminant (historique git).
         ctx.Journal("STY-15 nettoyage lot 272 : discriminant v3 complet retiré (preuve fermée, EGAL 108 % LIBDIRECT structure égale, CHUNKS pompe 10 % EGAL = levier découpage prouvé, STYLE 96 % locaux conservés) ; découpage appliqué au lot 274 (décision Samuel 2026-12-14, seuil 2000 cellules par morceau) : géant attendu ~17-24 s jugée en local contre ~120-156 s en table unique, plafond 6000 inchangé, Lent documenté tant que la pompe des morceaux domine.");
 
-        // Dégradation StyledText (D2) : cellules par espaces, rangées par \n.
-        ctx.Etape("dégradation D2");
+        // StyledText d'un document tableau : GFM complet.
+        ctx.Etape("tableau GFM StyledText");
         var docTable = new FlowDocument();
         var tableDoc = new Table();
         var groupeDoc = new TableRowGroup();
@@ -3436,13 +3479,13 @@ public sealed class StyTableaux : ScenarioBase
         docTable.Blocks.Add(tableDoc);
         rtb.Document = docTable;
         await ctx.PomperAsync();
-        Exiger(rtb.StyledText == "A1 B1\nA2 B2",
-            $"dégradation D2 : StyledText <{rtb.StyledText}>, attendu <A1 B1\\nA2 B2>");
-        Exiger(rtb.WordCount == 4, $"dégradation D2 : WordCount {rtb.WordCount}, attendu 4 (sur Text)");
+        Exiger(rtb.StyledText == "| A1 | B1 |\n| --- | --- |\n| A2 | B2 |",
+            $"tableau GFM : StyledText <{rtb.StyledText}>, attendu le GFM complet");
+        Exiger(rtb.WordCount == 4, $"tableau GFM : WordCount {rtb.WordCount}, attendu 4 (sur Text)");
 
         // Aller-retour MarkdownText : le tableau se pose, se relit en
         // GFM canonique et se repose à l'identique ; StyledText du même
-        // document dégrade en texte seul.
+        // document sort le même tableau en GFM.
         ctx.Etape("aller-retour MarkdownText tableau");
         string canoniqueTable = await StyAide.AllerRetourMarkdownAsync(ctx, rtb, source,
             fautes, "tableau MarkdownText");

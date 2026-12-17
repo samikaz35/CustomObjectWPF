@@ -1428,7 +1428,7 @@ public class TagBoxCustom : Control
             (_, e) =>
             {
                 if (_inputBox == null) return;
-                _inputBox.Focus();
+                FocaliserSaisieVisible();
                 ApplicationCommands.Paste.Execute(null, _inputBox);
                 e.Handled = true;
             },
@@ -1869,6 +1869,11 @@ public class TagBoxCustom : Control
 
     private void OnLoadedReabonnerTags(object sender, RoutedEventArgs e)
     {
+        // Le message de validation (texte + pinceau, dont
+        // ValidationMessageForeground) est rejoué à l'entrée
+        // dans l'arbre : un template appliqué tardivement ou un
+        // thème posé entre-temps ne laisse pas un message périmé.
+        RefreshValidation();
         if (_tagsAbonnee && !_desabonnementEchoue) return;
         // Re-dérivation (re-vérification INCC faible,
         // harmonisation RA5.8) : si la référence a été perdue
@@ -2754,6 +2759,10 @@ public class TagBoxCustom : Control
         _rootGrid = GetTemplateChild("PART_RootGrid") as Grid;
         _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
         _validationText = GetTemplateChild("PART_ValidationText") as Controls.TextBlock;
+        // Validation posée en XAML avant le template (état,
+        // message, ValidationMessageForeground...) : rejouée ici
+        // sur la partie fraîche, pinceau du message inclus
+        // (rapport v0.1.84, ValidationMessageForeground Ko).
         RefreshValidation();
         _tagsPanel = GetTemplateChild("PART_TagsPanel") as WrapPanel;
         _watermark = GetTemplateChild("PART_Watermark") as Controls.TextBlock;
@@ -2890,12 +2899,45 @@ public class TagBoxCustom : Control
             _inputBox.Focus();
     }
 
+    // Focus de saisie + champ ramené dans la zone visible :
+    // avec assez de pastilles pour enrouler sur plusieurs
+    // lignes dans un TagBox à hauteur fixe, le champ de saisie
+    // (dernier enfant du WrapPanel) peut vivre sous le pli du
+    // défilement — cliquer le champ donnait le focus à un
+    // curseur invisible, « même pas editable » (rapport
+    // v0.1.84, collage Excel). Le BringIntoView est différé
+    // après le layout du clic/collage (pastilles reconstruites).
+    private void FocaliserSaisieVisible()
+    {
+        if (_inputBox == null) return;
+        if (!_inputBox.IsKeyboardFocused) _inputBox.Focus();
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            try { _inputBox?.BringIntoView(); }
+            catch (Exception) { /* partie détachée : rien à montrer */ }
+        }));
+    }
+
     // Clic (tunnel) n'importe où sur le champ : le focus va au
-    // champ de saisie interne, pour taper tout de suite.
+    // champ de saisie interne, pour taper tout de suite, et le
+    // champ est ramené en vue s'il était sous le pli.
     private void RootGrid_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (_inputBox != null && !_inputBox.IsKeyboardFocused)
-            _inputBox.Focus();
+        // Clic sur une pastille ou son X : ne pas voler le geste
+        // (le X doit recevoir son clic sans que le défilement
+        // déplace la pastille sous la souris, la pastille doit
+        // pouvoir prendre le focus clavier). Tout le reste du
+        // champ (fond, zone vide, watermark) va à la saisie.
+        DependencyObject? noeud = e.OriginalSource as DependencyObject;
+        while (noeud != null && !ReferenceEquals(noeud, _rootGrid))
+        {
+            if (noeud is Controls.Button) return;
+            if (noeud is Border { Focusable: true }) return;
+            noeud = noeud is Visual || noeud is Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(noeud)
+                : LogicalTreeHelper.GetParent(noeud);
+        }
+        FocaliserSaisieVisible();
     }
 
     private void RefreshNeon()
@@ -3809,6 +3851,9 @@ public class TagBoxCustom : Control
             int ajoutes = AddTagsFromTextCore(_inputBox.Text);
             if (ajoutes > 0)
                 _inputBox.Text = string.Empty;
+            // La nouvelle pastille peut pousser le champ sous le
+            // pli (hauteur fixe) : le ramener en vue.
+            FocaliserSaisieVisible();
             e.Handled = true;
         }
         else if (e.Key == Key.Back
@@ -4083,6 +4128,10 @@ public class TagBoxCustom : Control
             _traitementSeparateurs = false;
         }
         RefreshWatermark();
+        // Collage Excel : les pastilles ajoutées peuvent pousser
+        // le champ sous le pli — focus gardé, champ ramené en
+        // vue, prêt pour le collage ou la frappe suivante.
+        FocaliserSaisieVisible();
     }
 
     // Watermark visible seulement quand il n'y a aucun tag ET que le

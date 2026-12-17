@@ -58,37 +58,17 @@ public class ButtonCustom : Controls.Button
         // Background/BorderBrush/Foreground/OpacityMask/Effect/
         // RenderTransform/Clip coercés comme les DP librairie.
         FreezableHelper.AppliquerCoercitionHeritees(typeof(ButtonCustom));
-        // B4 : IsLoading désactive réellement le bouton (coercition
-        // IsEnabled ci-dessous), pas seulement OnClick — un Invoke
-        // UIA ou un raccourci clavier contournait l'ancien garde. La
-        // métadonnée fusionne avec celle d'UIElement : seul le
-        // callback de coercition est remplacé (le callback de
-        // changement d'UIElement, qui propage l'état aux enfants et
-        // lève IsEnabledChanged, est conservé par la fusion), donc
-        // CoerceIsEnabled doit reproduire la règle de la base
-        // (parent désactivé ou IsEnabledCore faux = désactivé).
-        IsEnabledProperty.OverrideMetadata(
-            typeof(ButtonCustom),
-            new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.None, null, CoerceIsEnabled));
-    }
-
-    // IsEnabled effectif = valeur posée ET pas de chargement
-    // ET base activée (IsEnabledCore + parent activé, la
-    // règle d'UIElement.CoerceIsEnabled que cette surcharge
-    // remplace). Changement de comportement signalé : pendant
-    // IsLoading, IsEnabled lit faux et le trigger « désactivé »
-    // du template estompe le bouton (avant, seul OnClick
-    // était bloqué, le bouton gardait l'air actif).
-    private static object CoerceIsEnabled(DependencyObject d, object baseValue)
-    {
-        if (d is not ButtonCustom bouton) return baseValue;
-        if (baseValue is not bool valeur || !valeur) return false;
-        if (bouton.IsLoading) return false;
-        if (!bouton.IsEnabledCore) return false;
-        DependencyObject? parent = VisualTreeHelper.GetParent(bouton)
-            ?? LogicalTreeHelper.GetParent(bouton);
-        if (parent is UIElement parentUi && !parentUi.IsEnabled) return false;
-        return true;
+        // IsLoading ne force JAMAIS IsEnabled (rapport Samuel
+        // v0.1.84 : « doit rester true sauf si l'utilisateur le
+        // change », imposer le moins possible). L'ancienne
+        // coercition B4 rendait IsEnabled faux pendant le
+        // chargement et estompait le bouton via le trigger
+        // « désactivé » : retirée. IsEnabled reste la valeur de
+        // l'utilisateur (et la règle native parent désactivé) ;
+        // le clic pendant le chargement reste ignoré par les
+        // gardes souris/clavier/OnClick ci-dessous, et une app
+        // qui veut un bouton désactivé pose IsEnabled=false
+        // elle-même, en plus de IsLoading.
     }
 
     #region Dependency Properties
@@ -428,6 +408,9 @@ public class ButtonCustom : Controls.Button
     /// <summary>
     /// Chargement en cours : le contenu (icône + texte) est remplacé par
     /// un arc qui tourne, et le clic est ignoré tant que c'est vrai.
+    /// IsEnabled n'est jamais forcé : il reste la valeur posée par
+    /// l'utilisateur (vrai par défaut) — poser IsEnabled=False
+    /// soi-même pour un bouton désactivé pendant le chargement.
     /// À remettre à False quand l'action est finie. Faux par défaut.
     /// </summary>
     public static readonly DependencyProperty IsLoadingProperty =
@@ -437,9 +420,9 @@ public class ButtonCustom : Controls.Button
             typeof(ButtonCustom),
             new PropertyMetadata(false, OnIsLoadingChanged));
 
-    /// <summary>Chargement en cours : le contenu (icône + texte) est remplacé par un arc qui tourne, et le clic est ignoré tant que c'est vrai.</summary>
+    /// <summary>Chargement en cours : arc qui tourne, clic ignoré, IsEnabled jamais forcé (reste la valeur de l'utilisateur).</summary>
     [Category("Comportement")]
-    [Description("Chargement en cours : le contenu (icône + texte) est remplacé par un arc qui tourne, et le clic est ignoré tant que c'est vrai.")]
+    [Description("Chargement en cours : arc qui tourne, clic ignoré, IsEnabled jamais forcé (reste la valeur de l'utilisateur).")]
     public bool IsLoading
     {
         get => (bool)GetValue(IsLoadingProperty);
@@ -450,11 +433,10 @@ public class ButtonCustom : Controls.Button
     {
         if (d is ButtonCustom button)
         {
-            // B4 : IsEnabled suit IsLoading (coercition).
-            button.CoerceValue(IsEnabledProperty);
-            // Un chargement qui démarre pendant un clic tenu
-            // annule l'état pressé visuel (le bouton devient
-            // désactivé : pas d'échelle 0.97 coincée).
+            // IsEnabled n'est pas touché (voir constructeur
+            // statique) : seul l'état pressé visuel est annulé
+            // quand un chargement démarre pendant un clic tenu
+            // (pas d'échelle 0.97 coincée sous l'arc).
             if (button.IsLoading) button.ResetPressed();
             button.RefreshLoading();
         }
@@ -1163,17 +1145,11 @@ public class ButtonCustom : Controls.Button
     }
 
     // Pas de clic pendant le chargement : le bouton est
-    // « occupé ». IsEnabled est coercé à faux pendant le
-    // chargement (B4), donc OnClick n'est en principe plus
-    // atteint ; le garde reste en ceinture-bretelles. La
-    // coercition préserve un IsEnabled=false posé par le
-    // consommateur (elle ne fait que ETer, jamais forcer
-    // à vrai).
-    // IsLoading : aucun geste ne passe (rapport Samuel
-    // 2026-12-16, bouton quand même cliquable). IsEnabled est
-    // déjà coercé à faux, mais un clic déjà en vol ou un
-    // handler d'ancêtre en Preview pouvait encore réagir :
-    // on avale souris et clavier (Espace/Entrée) en tunnel.
+    // « occupé », mais IsEnabled n'est jamais forcé (rapport
+    // Samuel v0.1.84) — ces gardes sont donc le seul blocage :
+    // souris et clavier (Espace/Entrée) avalés en tunnel,
+    // OnClick sans Click. Un IsEnabled=false posé par
+    // l'utilisateur reste évidemment respecté par le natif.
     /// <summary>OnPreviewMouseLeftButtonDown(MouseButtonEventArgs).</summary>
     protected override void OnPreviewMouseLeftButtonDown(MouseButtonEventArgs e)
     {
@@ -1368,20 +1344,12 @@ public class ButtonCustomAutomationPeer : ButtonAutomationPeer
         catch { return AutomationProperties.GetHelpText(Owner) ?? string.Empty; }
     }
 
-    // IsLoading : le bouton occupé
-    // avale les clics (OnClick retourne sans Click) mais
-    // restait « activé » pour UIA — Invoke réussissait en
-    // silence, sans aucun retour pour le lecteur d'écran.
-    // IsEnabledCore faux pendant le chargement : Invoke
-    // lève ElementNotEnabled (contrat de base), le bouton
-    // s'annonce désactivé, et UpdateSubtree lève le
-    // PropertyChanged IsEnabled aux transitions. Le visuel
-    // et le clic souris sont inchangés (IsEnabled du
-    // contrôle n'est pas touché).
-    /// <inheritdoc/>
-    protected override bool IsEnabledCore() =>
-        base.IsEnabledCore()
-        && !(Owner is ButtonCustom bouton && bouton.IsLoading);
+    // IsLoading n'altère pas non plus l'état activé UIA
+    // (rapport Samuel v0.1.84, même règle que IsEnabled) :
+    // IsEnabledCore de base fait foi, Invoke pendant le
+    // chargement aboutit à OnClick, qui ignore le clic sans
+    // lever Click — comme un clic souris. Une app qui veut
+    // ElementNotEnabled pose IsEnabled=false elle-même.
 
     // GetAccessKeyCore de base passe par
     // AccessKeyManager.GetAccessKeyCharacter, qui lève

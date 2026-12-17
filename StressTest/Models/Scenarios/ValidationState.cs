@@ -213,6 +213,42 @@ public sealed class ValStateAucunSaut : ScenarioBase
             ctx.Journal($"VALSTATE-01 {nom} : null={hNull:F1} → réserve {hNormal:F1} constante");
             ctx.Zone.Children.Remove(controle);
         }
+
+        // TagBox avec pastilles (rapport v0.1.84 : hauteur qui
+        // gagne, ValidationMessageForeground Ko, champ pas
+        // éditable) : sans Height imposé, la réserve est la
+        // seule hauteur ajoutée, constante entre états ; le
+        // pinceau du message posé gagne sur le pinceau d'état ;
+        // le champ de saisie reste éditable et focalisable.
+        ctx.Etape("TagBox pastilles + foreground message");
+        var tagBox = new TagBoxCustom { Width = 420, VerticalAlignment = VerticalAlignment.Top };
+        foreach (string tag in new[] { "C#", "WPF", "XAML", "Data" }) tagBox.TryAddTag(tag);
+        ctx.Zone.Children.Add(tagBox);
+        double hTagNull = await ValStateAide.HauteurAsync(ctx, tagBox);
+        tagBox.ValidationState = ValidationState.Error;
+        tagBox.ValidationMessage = "Erreur orange, texte violet.";
+        tagBox.ValidationErrorBrush = Brushes.DarkOrange;
+        tagBox.ValidationMessageForeground = Brushes.Purple;
+        tagBox.ValidationMessageLines = 2;
+        double hTagErreur = await ValStateAide.HauteurAsync(ctx, tagBox);
+        TextBlock? blocTag = ValStateAide.Bloc(tagBox);
+        ctx.Verifier(blocTag != null && blocTag.Text == "Erreur orange, texte violet.",
+            $"TagBox validation : message <{blocTag?.Text}>");
+        ctx.Verifier((blocTag?.Foreground as SolidColorBrush)?.Color == Colors.Purple,
+            $"TagBox ValidationMessageForeground : {(blocTag?.Foreground as SolidColorBrush)?.Color}, attendu Purple (pas DarkOrange)");
+        tagBox.ValidationState = ValidationState.Success;
+        double hTagSucces = await ValStateAide.HauteurAsync(ctx, tagBox);
+        ValStateAide.ExigerEgalPixel(hTagErreur, hTagSucces, "TagBox hauteur Error→Success");
+        ctx.Verifier(hTagErreur > hTagNull && hTagErreur - hTagNull < 60,
+            $"TagBox réserve : null={hTagNull:F1}, erreur={hTagErreur:F1} (réserve seule, pas de hauteur imposée)");
+        TextBox? saisieTag = ValAide.Partie<TextBox>(tagBox, "PART_InputBox");
+        ctx.Verifier(saisieTag != null && saisieTag.IsEnabled && !saisieTag.IsReadOnly,
+            "TagBox : champ de saisie désactivé ou en lecture seule");
+        saisieTag?.Focus();
+        await ctx.PomperAsync();
+        ctx.Verifier(saisieTag?.IsKeyboardFocused == true,
+            "TagBox : champ de saisie non focalisable (pas éditable)");
+        ctx.Zone.Children.Remove(tagBox);
     }
 }
 
@@ -591,12 +627,12 @@ public sealed class ValStateArmement : ScenarioBase
 {
     public override string Id => "VALSTATE-06";
     public override string Groupe => "Validation v61";
-    public override string Titre => "ValidationState : null = aucun espace, état posé = espace immédiat, InputMask arme dès le départ";
+    public override string Titre => "ValidationState : null = aucun espace, état posé = espace immédiat, InputMask seul sans message";
     public override string Controle => "TextBoxCustom, PasswordBoxCustom";
     public override string Description =>
         "null (défaut) : hauteur strictement égale à celle d'avant la fonction, bloc Collapsed, effectif null — même avec un ValidationMessage posé seul. " +
         "Normal posé : réserve dès le premier layout, et le message posé par l'app s'y affiche (Visible, texte exact, sans glyphe). " +
-        "InputMask actif sans état d'app : réserve dès le départ (correctif du saut historique). " +
+        "InputMask actif sans ErrorMessage : aucun espace, aucun message (IsValid séparé, rapport v0.1.84) ; ErrorMessage posé arme la réserve dès le départ, hauteur constante à l'erreur. " +
         "CustomRegex actif : même armement sur PasswordBoxCustom, rendu enfin visible.";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -624,16 +660,30 @@ public sealed class ValStateArmement : ScenarioBase
         double hRetour = await ValStateAide.HauteurAsync(ctx, champ);
         ValStateAide.ExigerEgalPixel(hEteint, hRetour, "retour à null : hauteur d'origine");
 
-        // InputMask arme dès le départ, avant toute erreur.
+        // InputMask seul : IsValid séparé du message (rapport
+        // v0.1.84) — aucun espace, aucun message imposé.
         champ.InputMask = "[0-9]+";
+        double hMasqueSeul = await ValStateAide.HauteurAsync(ctx, champ);
+        ValStateAide.ExigerEgalPixel(hEteint, hMasqueSeul, "InputMask sans ErrorMessage : aucun espace");
+        ctx.Verifier(bloc.Visibility == Visibility.Collapsed, "InputMask seul : bloc attendu Collapsed");
+        champ.Text = "abc";
+        await ctx.PomperAsync();
+        ctx.Verifier(!champ.IsValid && champ.EffectiveValidationState == ValidationState.Error,
+            "masque invalide sans ErrorMessage : verdict faux/Error, sans message");
+        ctx.Verifier(bloc.Visibility == Visibility.Collapsed && bloc.Text.Length == 0,
+            $"masque invalide sans ErrorMessage : aucun message attendu, obtenu « {bloc.Text} » / {bloc.Visibility}");
+        // ErrorMessage posé par l'app : la réserve s'arme dès la
+        // pose et la hauteur reste constante ensuite.
+        champ.Text = string.Empty;
+        champ.ErrorMessage = "Chiffres seulement";
         double hMasque = await ValStateAide.HauteurAsync(ctx, champ);
-        ctx.Verifier(hMasque > hEteint, $"InputMask actif : réserve attendue dès le départ (éteint={hEteint:F1}, masque={hMasque:F1})");
+        ctx.Verifier(hMasque > hEteint, $"ErrorMessage posé : réserve attendue dès la pose (éteint={hEteint:F1}, masque={hMasque:F1})");
         ctx.Verifier(champ.EffectiveValidationState == ValidationState.Normal, "masque actif, champ vide : effectif attendu Normal");
         champ.Text = "abc";
         double hInvalide = await ValStateAide.HauteurAsync(ctx, champ);
         ValStateAide.ExigerEgalPixel(hMasque, hInvalide, "masque : hauteur constante à la première erreur (saut historique corrigé)");
         ctx.Verifier(champ.EffectiveValidationState == ValidationState.Error, "masque invalide : effectif attendu Error");
-        ctx.Verifier(bloc.Text == "Format invalide", $"masque invalide : message « {bloc.Text} », attendu « Format invalide »");
+        ctx.Verifier(bloc.Text == "Chiffres seulement", $"masque invalide : message « {bloc.Text} », attendu celui posé par l'app");
 
         // PasswordBox : CustomRegex enfin rendu.
         var pwd = new PasswordBoxCustom { Width = 300, VerticalAlignment = VerticalAlignment.Top, CustomRegex = "[0-9]+" };
@@ -878,7 +928,7 @@ public sealed class ValStateCompatibiliteTextBox : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
-        var champ = new TextBoxCustom { Width = 320, VerticalAlignment = VerticalAlignment.Top, InputMask = "[0-9]+", Text = "abc", ShowErrorMessage = false };
+        var champ = new TextBoxCustom { Width = 320, VerticalAlignment = VerticalAlignment.Top, InputMask = "[0-9]+", ErrorMessage = "Chiffres seulement", Text = "abc", ShowErrorMessage = false };
         ctx.Zone.Children.Add(champ);
         double hSansMessage = await ValStateAide.HauteurAsync(ctx, champ);
         TextBlock? bloc = ValStateAide.Bloc(champ);
@@ -887,7 +937,7 @@ public sealed class ValStateCompatibiliteTextBox : ScenarioBase
         ctx.Verifier(champ.EffectiveValidationState == ValidationState.Error, "ShowErrorMessage=False : effectif attendu Error (bordure)");
         ctx.Verifier(bordure!.BorderBrush is SolidColorBrush r && r.Color == Color.FromRgb(0xE5, 0x39, 0x35),
             $"ShowErrorMessage=False : bordure {bordure.BorderBrush}, attendu rouge classique");
-        ctx.Verifier(ValStateAide.HelpText(champ) == "Format invalide", "ShowErrorMessage=False : HelpText historique toujours servi");
+        ctx.Verifier(ValStateAide.HelpText(champ) == "Chiffres seulement", "ShowErrorMessage=False : HelpText du message posé toujours servi");
 
         // Un état d'app réarme l'affichage de SON message.
         champ.ValidationState = ValidationState.Error;

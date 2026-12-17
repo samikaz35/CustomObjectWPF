@@ -1891,23 +1891,24 @@ public sealed class Thm02Horm08Adverse : ScenarioBase
 
 // =====================================================================
 // PERSO-14 — Button : transform consommateur, chip sélectionné,
-// IsLoading désactive (audit exhaustif 2026-12-05, équipe 3 :
-// B1/B2/B4/B7/X3). Le transform posé par le consommateur sur le
-// contrôle survit au survol et au clic (l'échelle 0.97 vit sur
-// PART_RootGrid) ; SelectedForeground blanc s'applique au
-// présentateur sur fond sombre ; IsLoading rend IsEnabled faux
-// et Invoke UIA lève ElementNotEnabled.
+// IsLoading sans IsEnabled forcé (audit exhaustif 2026-12-05,
+// équipe 3 : B1/B2/B7/X3 ; B4 renversé au rapport v0.1.84). Le
+// transform posé par le consommateur sur le contrôle survit au
+// survol et au clic (l'échelle 0.97 vit sur PART_RootGrid) ;
+// SelectedForeground blanc s'applique au présentateur sur fond
+// sombre ; IsLoading laisse IsEnabled à l'utilisateur et Invoke
+// UIA ne lève aucun Click pendant le chargement.
 // =====================================================================
 public sealed class Perso14ButtonTransformChipLoading : ScenarioBase
 {
     public override string Id => "PERSO-14";
     public override string Groupe => "Personnalisation extrême";
-    public override string Titre => "Button : transform consommateur, chip sombre, IsLoading désactive";
+    public override string Titre => "Button : transform consommateur, chip sombre, IsLoading sans IsEnabled forcé";
     public override string Controle => "ButtonCustom";
     public override string Description =>
         "ScaleTransform 1.2 consommateur inchangé après Down/Up/MouseLeave simulés (échelle 0.97 sur PART_RootGrid pendant le clic) ; " +
-        "chip IsSelected fond noir + SelectedForeground blanc : le présentateur rend blanc ; IsLoading -> IsEnabled faux, " +
-        "Invoke UIA lève ElementNotEnabled, retour à vrai après chargement ; coercitions IconWidth/IconSpacing/CornerRadius.";
+        "chip IsSelected fond noir + SelectedForeground blanc : le présentateur rend blanc ; IsLoading laisse IsEnabled vrai " +
+        "(jamais forcé, rapport v0.1.84), Invoke UIA sans Click pendant le chargement, IsEnabled=false utilisateur respecté ; coercitions IconWidth/IconSpacing/CornerRadius.";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -1986,29 +1987,38 @@ public sealed class Perso14ButtonTransformChipLoading : ScenarioBase
         ctx.VerifierEgal<object?>(Brushes.Red, fgApres,
             "Button chip : après désélection, le présentateur hérite de nouveau le Foreground du bouton (B2)");
 
-        // --- IsLoading désactive (B4) ---
+        // --- IsLoading ne force jamais IsEnabled (rapport v0.1.84) ---
         ctx.Verifier(charge.IsEnabled, "Button : IsEnabled devrait être vrai avant chargement");
+        int clicsCharge = 0;
+        charge.Click += (_, _) => clicsCharge++;
         charge.IsLoading = true;
         await ctx.PomperAsync();
         ctx.Journal($"IsLoading=true : IsEnabled={charge.IsEnabled}.");
-        ctx.Verifier(!charge.IsEnabled, "Button : IsLoading devrait rendre IsEnabled faux (B4)");
+        ctx.Verifier(charge.IsEnabled, "Button : IsLoading ne doit jamais forcer IsEnabled à faux");
         System.Windows.Automation.Peers.AutomationPeer peer = UiaAide.PeerDe(charge);
+        ctx.Verifier(peer.IsEnabled(), "Button IsLoading : IsEnabled UIA suit IsEnabled, jamais forcé");
         var invocation = UiaAide.MotifClient<System.Windows.Automation.Provider.IInvokeProvider>(
             peer, System.Windows.Automation.Peers.PatternInterface.Invoke, "ButtonCustom");
-        UiaAide.ExigerLeve<System.Windows.Automation.ElementNotEnabledException>(
-            () => invocation.Invoke(), "Button IsLoading : Invoke UIA");
+        invocation.Invoke();
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(0, clicsCharge, "Button IsLoading : Invoke UIA ne doit lever aucun Click");
         charge.IsLoading = false;
         await ctx.PomperAsync();
-        ctx.Verifier(charge.IsEnabled, "Button : IsEnabled devrait revenir à vrai après chargement (B4)");
+        ctx.Verifier(charge.IsEnabled, "Button : IsEnabled reste vrai après chargement");
 
-        // Un IsEnabled=false consommateur survit au cycle de chargement.
+        // Un IsEnabled=false consommateur survit au cycle de chargement,
+        // et c'est lui (pas IsLoading) qui fait lever ElementNotEnabled.
         charge.IsEnabled = false;
         charge.IsLoading = true;
         await ctx.PomperAsync();
+        ctx.Verifier(!charge.IsEnabled,
+            "Button : un IsEnabled=false posé par le consommateur reste faux pendant IsLoading");
+        UiaAide.ExigerLeve<System.Windows.Automation.ElementNotEnabledException>(
+            () => invocation.Invoke(), "Button désactivé par l'utilisateur : Invoke UIA");
         charge.IsLoading = false;
         await ctx.PomperAsync();
         ctx.Verifier(!charge.IsEnabled,
-            "Button : un IsEnabled=false posé par le consommateur ne doit pas être forcé à vrai par IsLoading (B4)");
+            "Button : un IsEnabled=false posé par le consommateur ne doit pas être forcé à vrai par IsLoading");
         charge.IsEnabled = true;
 
         // --- Coercitions (B7/X3) ---

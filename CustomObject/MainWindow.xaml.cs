@@ -1920,6 +1920,8 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             {
                 RafraichirEditeurGen(FrameworkElement.WidthProperty);
                 RafraichirEditeurGen(FrameworkElement.HeightProperty);
+                RafraichirEditeurGen(FrameworkElement.MaxWidthProperty);
+                RafraichirEditeurGen(FrameworkElement.MaxHeightProperty);
             }), DispatcherPriority.Loaded);
         }
 
@@ -2140,12 +2142,40 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             finally { _genSynchroSilencieuse = false; }
         }
 
-        // Taille mesurée de la démo (éditeurs Width/Height en NaN).
+        // Taille mesurée de la démo (éditeurs Width/Height en
+        // NaN, MaxWidth/MaxHeight en infini : le nombre affiché
+        // est la taille réelle, pas la borne absente).
         private double MesureGen(DependencyProperty dp)
         {
             if (_genDemo == null) return 0;
-            double mesure = dp == FrameworkElement.WidthProperty ? _genDemo.ActualWidth : _genDemo.ActualHeight;
+            double mesure = dp == FrameworkElement.WidthProperty
+                || dp == FrameworkElement.MaxWidthProperty
+                ? _genDemo.ActualWidth : _genDemo.ActualHeight;
             return mesure > 0 ? Math.Round(mesure) : 0;
+        }
+
+        // Valeur affichable dans l'éditeur numérique du
+        // générateur : toujours finie et dans ses bornes
+        // [-10000, 10000]. Une valeur non finie (NaN = auto,
+        // +infini = sans limite, ex. MaxWidth/MaxHeight hérités
+        // de WPF sur TOUS les contrôles) ne doit jamais entrer
+        // dans NumericUpDownCustom.Value : sa validation DP la
+        // refuse par ArgumentException — crash du rapport
+        // v0.1.84 en sélectionnant ToggleSwitch (« '∞' n'est pas
+        // une valeur valide pour la propriété 'Value' »), en
+        // fait sur n'importe quel contrôle du générateur. On
+        // affiche la taille mesurée pour les tailles, 0 sinon ;
+        // le bouton Auto (ClearValue) ramène la valeur non
+        // finie d'origine.
+        private double ValeurEditeurGen(DependencyProperty dp, double valeur)
+        {
+            if (!double.IsFinite(valeur))
+                return dp == FrameworkElement.WidthProperty
+                    || dp == FrameworkElement.HeightProperty
+                    || dp == FrameworkElement.MaxWidthProperty
+                    || dp == FrameworkElement.MaxHeightProperty
+                    ? MesureGen(dp) : 0;
+            return Math.Clamp(valeur, -10000, 10000);
         }
 
         private void AppliquerFiltreGen()
@@ -2212,14 +2242,19 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                     // entrer dans l'éditeur (champ vide/mort) — on
                     // affiche la taille mesurée, avec infobulle et
                     // bouton Auto pour revenir au naturel.
+                    // v0.1.84 : même règle pour +/-infini
+                    // (MaxWidth/MaxHeight hérités) — l'éditeur les
+                    // recevait tels quels et NumericUpDownCustom
+                    // levait ArgumentException à la sélection du
+                    // contrôle (crash ToggleSwitch du rapport).
                     double valeur = courant is double d ? d : courant is int i ? i : 0;
-                    bool auto = double.IsNaN(valeur);
+                    bool auto = !double.IsFinite(valeur);
                     var nombre = new NumericUpDownCustom
                     {
                         Width = 160, Height = 36, HorizontalAlignment = HorizontalAlignment.Left,
                         Minimum = -10000, Maximum = 10000,
                         Format = genre == "int" ? "0" : "0.##",
-                        Value = auto ? MesureGen(dp) : valeur,
+                        Value = ValeurEditeurGen(dp, valeur),
                     };
                     nombre.Tag = (dp, genre);
                     nombre.ValueChanged += GenNombre_Changed;
@@ -2227,12 +2262,18 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                     _genRafraichisseurs[dp] = v =>
                     {
                         double nv = v is double dd ? dd : v is int ii ? ii : 0;
-                        if (double.IsNaN(nv)) nv = MesureGen(dp);
+                        nv = ValeurEditeurGen(dp, nv);
                         if (!nombre.Value.Equals(nv)) nombre.Value = nv;
                     };
-                    if (nom == "Width" || nom == "Height")
+                    if (auto || nom == "Width" || nom == "Height"
+                        || nom == "MaxWidth" || nom == "MaxHeight")
                     {
-                        nombre.ToolTip = "Taille automatique : le contrôle prend sa taille naturelle. Le nombre affiché est la taille mesurée ; tape un nombre pour fixer la taille, Auto pour revenir au naturel.";
+                        string aideAuto = nom == "MaxWidth" || nom == "MaxHeight"
+                            ? "Sans limite par défaut (infini) : le nombre affiché est la taille mesurée ; tape un nombre pour fixer une limite, Auto pour revenir sans limite."
+                            : auto
+                                ? "Valeur automatique par défaut : tape un nombre pour la fixer, Auto pour revenir au naturel."
+                                : "Taille automatique : le contrôle prend sa taille naturelle. Le nombre affiché est la taille mesurée ; tape un nombre pour fixer la taille, Auto pour revenir au naturel.";
+                        nombre.ToolTip = aideAuto;
                         var rangeeAuto = new StackPanel { Orientation = Orientation.Horizontal };
                         rangeeAuto.Children.Add(nombre);
                         var boutonAuto = new Button
@@ -2240,7 +2281,7 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                             Content = "Auto",
                             Width = 60, Height = 36,
                             Margin = new Thickness(8, 0, 0, 0),
-                            ToolTip = "Taille automatique : le contrôle prend sa taille naturelle. Le nombre affiché est la taille mesurée ; tape un nombre pour fixer la taille, Auto pour revenir au naturel.",
+                            ToolTip = aideAuto,
                         };
                         boutonAuto.Click += (s, e) =>
                         {
@@ -2578,7 +2619,7 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             else if (genre == "Thickness" && courant is Thickness epaisseur)
                 valeurs = new[] { epaisseur.Left, epaisseur.Top, epaisseur.Right, epaisseur.Bottom };
             for (int i = 0; i < 4; i++)
-                if (double.IsNaN(valeurs[i])) valeurs[i] = 0;
+                if (!double.IsFinite(valeurs[i])) valeurs[i] = 0;
             return valeurs;
         }
 
@@ -2922,8 +2963,16 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             return a.Equals(b);
         }
 
-        private static string FormaterNombreGen(double valeur) =>
-            double.IsNaN(valeur) ? "NaN" : valeur.ToString("0.##", CultureInfo.InvariantCulture);
+        // Nombre généré : NaN/infini s'écrivent en toutes
+        // lettres (XAML : NaN/Infinity, acceptés par le
+        // convertisseur WPF ; C# : double.NaN /
+        // double.PositiveInfinity) — jamais « ∞ », invalide des
+        // deux côtés (même famille que le crash v0.1.84).
+        private static string FormaterNombreGen(double valeur, bool csharp = false) =>
+            double.IsNaN(valeur) ? csharp ? "double.NaN" : "NaN"
+            : double.IsPositiveInfinity(valeur) ? csharp ? "double.PositiveInfinity" : "Infinity"
+            : double.IsNegativeInfinity(valeur) ? csharp ? "double.NegativeInfinity" : "-Infinity"
+            : valeur.ToString("0.##", CultureInfo.InvariantCulture);
 
         private static string FormaterCoinsGen(CornerRadius coins) =>
             coins.TopLeft.Equals(coins.TopRight) && coins.TopLeft.Equals(coins.BottomRight) && coins.TopLeft.Equals(coins.BottomLeft)
@@ -2970,7 +3019,7 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             return genre switch
             {
                 "bool" => (bool)valeur ? "true" : "false",
-                "double" => FormaterNombreGen((double)valeur),
+                "double" => FormaterNombreGen((double)valeur, csharp: true),
                 "int" => ((int)valeur).ToString(CultureInfo.InvariantCulture),
                 "string" => "\"" + EchappementCSharpGen((string)valeur) + "\"",
                 "char" => "'" + EchappementCSharpGen(valeur.ToString() ?? string.Empty) + "'",
@@ -2993,13 +3042,13 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
 
         private static string FormaterCoinsCSharpGen(CornerRadius coins) =>
             coins.TopLeft.Equals(coins.TopRight) && coins.TopLeft.Equals(coins.BottomRight) && coins.TopLeft.Equals(coins.BottomLeft)
-                ? $"new CornerRadius({FormaterNombreGen(coins.TopLeft)})"
-                : $"new CornerRadius({FormaterNombreGen(coins.TopLeft)}, {FormaterNombreGen(coins.TopRight)}, {FormaterNombreGen(coins.BottomRight)}, {FormaterNombreGen(coins.BottomLeft)})";
+                ? $"new CornerRadius({FormaterNombreGen(coins.TopLeft, csharp: true)})"
+                : $"new CornerRadius({FormaterNombreGen(coins.TopLeft, csharp: true)}, {FormaterNombreGen(coins.TopRight, csharp: true)}, {FormaterNombreGen(coins.BottomRight, csharp: true)}, {FormaterNombreGen(coins.BottomLeft, csharp: true)})";
 
         private static string FormaterEpaisseurCSharpGen(Thickness epaisseur) =>
             epaisseur.Left.Equals(epaisseur.Top) && epaisseur.Left.Equals(epaisseur.Right) && epaisseur.Left.Equals(epaisseur.Bottom)
-                ? $"new Thickness({FormaterNombreGen(epaisseur.Left)})"
-                : $"new Thickness({FormaterNombreGen(epaisseur.Left)}, {FormaterNombreGen(epaisseur.Top)}, {FormaterNombreGen(epaisseur.Right)}, {FormaterNombreGen(epaisseur.Bottom)})";
+                ? $"new Thickness({FormaterNombreGen(epaisseur.Left, csharp: true)})"
+                : $"new Thickness({FormaterNombreGen(epaisseur.Left, csharp: true)}, {FormaterNombreGen(epaisseur.Top, csharp: true)}, {FormaterNombreGen(epaisseur.Right, csharp: true)}, {FormaterNombreGen(epaisseur.Bottom, csharp: true)})";
 
         private void ShowPage(string nom)
         {

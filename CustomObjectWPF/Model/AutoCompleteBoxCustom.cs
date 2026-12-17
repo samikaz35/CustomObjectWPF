@@ -777,7 +777,10 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     /// ListBox WPF plain (molette verticale seulement, événement
     /// consommé aux bouts, la page derrière la Popup ne défile
     /// pas). L'opt-out vise notre arbitrage tunnel, pas le
-    /// défilement natif des suggestions.
+    /// défilement natif des suggestions. Liste fermée, vrai
+    /// (défaut) relaie aussi la molette du champ à la page
+    /// (rapport v0.1.84 : bloquée liste fermée, basculer la
+    /// propriété ne changeait rien) ; faux garde le natif.
     /// </summary>
     public static readonly DependencyProperty WheelScrollEnabledProperty =
         DependencyProperty.Register(
@@ -2300,14 +2303,18 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     }
 
     // Molette liste fermée : relayée à la page (rapport
-    // Samuel 2026-12-16). Le ScrollViewer interne du champ
-    // consommait MouseWheel même liste fermée ; liste
-    // ouverte, la molette reste aux suggestions (chemin
-    // normal, rien n'est intercepté).
+    // Samuel 2026-12-16, toujours bloquée au rapport v0.1.84 —
+    // le tunnel de la page avalait l'événement sur l'hôte de
+    // texte interne avant ce relais, voir
+    // WheelScrollHelper.HoteTexteSansExtentSens). Le
+    // ScrollViewer interne du champ consommait MouseWheel même
+    // liste fermée ; liste ouverte, la molette reste aux
+    // suggestions ; WheelScrollEnabled faux garde le natif.
     /// <summary>OnPreviewMouseWheel(MouseWheelEventArgs).</summary>
     protected override void OnPreviewMouseWheel(MouseWheelEventArgs e)
     {
-        if (!IsDropDownOpen && WheelScrollHelper.RelayerMoletteAncetre(this, e)) return;
+        if (!IsDropDownOpen && WheelScrollEnabled
+            && WheelScrollHelper.RelayerMoletteAncetre(this, e)) return;
         base.OnPreviewMouseWheel(e);
     }
 

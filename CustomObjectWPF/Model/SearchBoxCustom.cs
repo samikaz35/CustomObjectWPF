@@ -856,7 +856,10 @@ public class SearchBoxCustom : Controls.TextBox
     /// ListBox WPF plain (molette verticale seulement, événement
     /// consommé aux bouts, la page derrière la Popup ne défile
     /// pas). L'opt-out vise notre arbitrage tunnel, pas le
-    /// défilement natif des suggestions.
+    /// défilement natif des suggestions. Liste fermée, vrai
+    /// (défaut) relaie aussi la molette du champ à la page
+    /// (rapport v0.1.84 : page SearchBox impossible à défiler) ;
+    /// faux garde le comportement natif du champ, qui consomme.
     /// </summary>
     public static readonly DependencyProperty WheelScrollEnabledProperty =
         DependencyProperty.Register(
@@ -2541,6 +2544,21 @@ public class SearchBoxCustom : Controls.TextBox
     // n'est ni le champ, ni un de ses descendants visuels,
     // ni le contenu du Popup (clic dans la liste, navigation
     // clavier dedans : le focus y reste légitime).
+    // Molette liste fermée : relayée à la page (rapport
+    // v0.1.84, même mécanisme que PasswordBox/AutoComplete —
+    // SearchBox n'avait pas ce relais, et le ScrollViewer
+    // interne du champ consommait MouseWheel sans rien
+    // défiler : la page de la vitrine ne défilait plus sur les
+    // exemples). Liste ouverte, la molette reste aux
+    // suggestions ; WheelScrollEnabled faux garde le natif.
+    /// <summary>OnPreviewMouseWheel(MouseWheelEventArgs).</summary>
+    protected override void OnPreviewMouseWheel(MouseWheelEventArgs e)
+    {
+        if (!IsDropDownOpen && WheelScrollEnabled
+            && WheelScrollHelper.RelayerMoletteAncetre(this, e)) return;
+        base.OnPreviewMouseWheel(e);
+    }
+
     /// <inheritdoc/>
     protected override void OnLostKeyboardFocus(KeyboardFocusChangedEventArgs e)
     {

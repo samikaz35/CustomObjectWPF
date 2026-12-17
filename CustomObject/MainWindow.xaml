@@ -542,7 +542,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="IsLoading" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Quand c'est vrai, le contenu est remplacé par un arc qui tourne, et le clic est ignoré tant que ça charge. Ici, il est toujours en chargement." Style="{StaticResource Description}" />
+                            <TextBlock Text="Quand c'est vrai, le contenu est remplacé par un arc qui tourne, et le clic est ignoré tant que ça charge. IsEnabled n'est jamais forcé : il reste vrai sauf si tu le poses à False toi-même. Ici, il est toujours en chargement." Style="{StaticResource Description}" />
                             <ButtonCustom Content="Chargement..." IsLoading="True" Width="180" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
@@ -1399,7 +1399,7 @@
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="IsValid" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Vrai quand le texte matche le masque (ou quand il n'y a pas de masque). Lecture seule : on le lit en code, on ne peut pas le poser en XAML. Ici, le champ contient « abc » : IsValid vaut False en dessous. Tape 514-555-1234 et regarde la valeur passer à True." Style="{StaticResource Description}" />
+                            <TextBlock Text="Le verdict seul, séparé du message d'erreur : vrai quand le texte matche le masque (ou quand il n'y a pas de masque), faux sinon — aucun message ne s'affiche tout seul et aucune rangée n'est réservée. Lecture seule : on le lit en code, on ne peut pas le poser en XAML. Ici, le champ contient « abc » : IsValid vaut False en dessous, bordure rouge, pas de message. Tape 514-555-1234 et regarde la valeur passer à True. Pour afficher un message, c'est toi qui fais le lien : ErrorMessage (message du masque) ou ValidationState + ValidationMessage (ton verdict)." Style="{StaticResource Description}" />
                             <TextBoxCustom x:Name="textIsValidDemo" Text="abc" InputMask="\d{3}-\d{3}-\d{4}" Width="320" MinHeight="42" FontSize="16" />
                             <TextBlock Text="{Binding IsValid, ElementName=textIsValidDemo, StringFormat='IsValid = {0}'}" Margin="0,8,0,0" FontWeight="Bold" Foreground="#FF00D1FF" />
                         </StackPanel>
@@ -1407,7 +1407,7 @@
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ErrorMessage" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Le texte de l'erreur du masque. Affiché sous le champ quand le texte ne matche pas InputMask. Null ou vide = « Format invalide ». Pour cacher le message sans changer le texte, c'est ShowErrorMessage. Ne pas confondre avec ValidationMessage, qui est le message de ton application (avec ValidationState)." Style="{StaticResource Description}" />
+                            <TextBlock Text="Le texte de l'erreur du masque, affiché sous le champ quand le texte ne matche pas InputMask — seulement parce qu'il est posé ici. Null ou vide (défaut) = aucun message, aucune rangée réservée : IsValid reste le verdict seul. Pour cacher le message sans changer le texte, c'est ShowErrorMessage. Ne pas confondre avec ValidationMessage, qui est le message de ton application (avec ValidationState)." Style="{StaticResource Description}" />
                             <TextBoxCustom Text="abc" InputMask="\d{3}-\d{3}-\d{4}" ErrorMessage="Il faut 10 chiffres, comme 514-555-1234" Width="320" MinHeight="42" FontSize="16" />
                         </StackPanel>
                     </Border>
@@ -1415,28 +1415,28 @@
                         <StackPanel>
                             <TextBlock Text="ErrorBorderBrush" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La couleur de la bordure quand le texte est invalide. Null par défaut = rouge. Ici, violette : la bordure devient violette au lieu de rouge (le message, lui, reste rouge)." Style="{StaticResource Description}" />
-                            <TextBoxCustom Text="abc" InputMask="\d{3}-\d{3}-\d{4}" ErrorBorderBrush="Purple" Width="320" MinHeight="42" FontSize="16" />
+                            <TextBoxCustom Text="abc" InputMask="\d{3}-\d{3}-\d{4}" ErrorMessage="Format : 514-555-1234" ErrorBorderBrush="Purple" Width="320" MinHeight="42" FontSize="16" />
                         </StackPanel>
                     </Border>
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ErrorBorderThickness" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="L'épaisseur de la bordure quand le texte est invalide. Null par défaut = BorderThickness du champ : la bordure change de couleur, pas d'épaisseur. Ici, 3 : une bordure d'erreur bien marquée. Le champ ne change pas de taille." Style="{StaticResource Description}" />
-                            <TextBoxCustom Text="abc" InputMask="\d{3}-\d{3}-\d{4}" ErrorBorderThickness="3" Width="320" MinHeight="42" FontSize="16" />
+                            <TextBoxCustom Text="abc" InputMask="\d{3}-\d{3}-\d{4}" ErrorMessage="Format : 514-555-1234" ErrorBorderThickness="3" Width="320" MinHeight="42" FontSize="16" />
                         </StackPanel>
                     </Border>
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ErrorForeground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La couleur du message d'erreur sous le champ. Null par défaut = rouge. Ici, orange foncé : le message devient orange, la bordure reste rouge." Style="{StaticResource Description}" />
-                            <TextBoxCustom Text="abc" InputMask="\d{3}-\d{3}-\d{4}" ErrorForeground="DarkOrange" Width="320" MinHeight="42" FontSize="16" />
+                            <TextBoxCustom Text="abc" InputMask="\d{3}-\d{3}-\d{4}" ErrorMessage="Format : 514-555-1234" ErrorForeground="DarkOrange" Width="320" MinHeight="42" FontSize="16" />
                         </StackPanel>
                     </Border>
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ShowErrorMessage" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="L'interrupteur d'affichage du message du masque (ErrorMessage). À faux, la bordure reste rouge mais aucun message ne s'affiche. Ne touche pas au message de ValidationState / ValidationMessage." Style="{StaticResource Description}" />
-                            <TextBoxCustom Text="abc" InputMask="\d{3}-\d{3}-\d{4}" ShowErrorMessage="False" Width="320" MinHeight="42" FontSize="16" />
+                            <TextBoxCustom Text="abc" InputMask="\d{3}-\d{3}-\d{4}" ErrorMessage="Format : 514-555-1234" ShowErrorMessage="False" Width="320" MinHeight="42" FontSize="16" />
                         </StackPanel>
                     </Border>
 <Border Style="{StaticResource CarteExemple}">
@@ -1507,13 +1507,6 @@
                             <DatePickerCustom x:Name="formDate" ValidationState="Normal" SelectedDateChanged="Formulaire_Change" Width="320" MinHeight="42" FontSize="16" />
                             <Button x:Name="btnEnvoyerForm" Content="Envoyer" Click="EnvoyerForm_Click" Width="180" Height="34" HorizontalAlignment="Left" Margin="0,12,0,0" />
                             <TextBlock x:Name="txtFormResultat" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,0" />
-                        </StackPanel>
-                    </Border>
-<Border Style="{StaticResource CarteExemple}">
-                        <StackPanel FlowDirection="RightToLeft">
-                            <TextBlock Text="ValidationState / FlowDirection" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Le même champ en FlowDirection=RightToLeft : le message et son glyphe partent de la droite, la hauteur réservée est identique. Rien à coder de spécial, l'alignement suit la direction du texte." Style="{StaticResource Description}" />
-                            <TextBoxCustom Text="abc" ValidationState="Error" ValidationMessage="Message en RTL" Width="320" MinHeight="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -2207,7 +2200,7 @@
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="NumericUpDownCustom" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Le champ tel quel, sans aucun réglage : Value 0, boutons +/− et molette actifs." Style="{StaticResource Description}" />
+                            <TextBlock Text="Le champ avec Minimum=-100 : Value 0, et on peut descendre dans le négatif (boutons +/−, flèches, frappe, molette sur toute la barre — pas seulement sur les boutons). Sans Minimum posé, le défaut de la librairie est 0 : le négatif est alors refusé, c'est le réglage qui décide." Style="{StaticResource Description}" />
                             <NumericUpDownCustom Width="320" Height="42" FontSize="16" Minimum="-100" />
                         </StackPanel>
                     </Border>
@@ -2299,7 +2292,7 @@
                         <StackPanel>
                             <TextBlock Text="ValidationState" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le principe en exemple : la librairie accepte la valeur négative (elle n'impose aucune règle), et c'est le code de cette page qui pose Error avec son message. Descends sous zéro avec les flèches ou tape -5 : bordure rouge, sans que rien ne saute. Remonte à zéro ou plus : l'erreur disparaît." Style="{StaticResource Description}" />
-                            <NumericUpDownCustom x:Name="nombreValidationDemo" Value="0" ValidationState="Normal" ValueChanged="NombreValidationDemo_ValueChanged" Width="320" MinHeight="42" FontSize="16" />
+                            <NumericUpDownCustom x:Name="nombreValidationDemo" Value="0" Minimum="-100" ValidationState="Normal" ValueChanged="NombreValidationDemo_ValueChanged" Width="320" MinHeight="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -4544,7 +4537,7 @@
                             <TextBlock Text="Tags" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Colle un bloc copié d'Excel (tabulations entre les cellules, retours entre les rangées) : chaque cellule devient un tag. Les séparateurs acceptés : virgule, point-virgule, tabulation et retour de ligne. Copie le texte ci-dessous et colle-le dans le champ : 6 tags d'un coup. Les doublons refusés restent dans le champ pour correction." Style="{StaticResource Description}" />
                             <TextBox Text="rouge&#9;vert&#9;bleu&#10;jaune&#9;orange&#9;violet" IsReadOnly="True" AcceptsReturn="True" FontFamily="Consolas" FontSize="12" Width="320" HorizontalAlignment="Left" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" />
-                            <TagBoxCustom x:Name="tagCollageDemo" Width="320" Height="100" Margin="0,8,0,0" />
+                            <TagBoxCustom x:Name="tagCollageDemo" Width="320" Margin="0,8,0,0" Watermark="Clique ici, puis colle (Ctrl+V)…" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -4586,16 +4579,16 @@
                         <StackPanel>
                             <TextBlock Text="ValidationState / ValidationMessage / EffectiveValidationState / ValidationMessagePosition / ValidationMessageLines / ValidationErrorBrush / ValidationSuccessBrush / ValidationMessageForeground / ShowValidationIcon" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La famille Validation* au complet, sur ce contrôle. ValidationState = le verdict de ton application (Normal, Error, Success ; null = fonctionnalité éteinte, aucun espace réservé). ValidationMessage = le texte affiché. EffectiveValidationState = l'état réellement affiché, en lecture seule : une erreur interne du contrôle (masque, regex) gagne sur ton ValidationState. ValidationMessagePosition = Below (défaut) ou Above. ValidationMessageLines = nombre de lignes réservées au message. ValidationErrorBrush / ValidationSuccessBrush = les pinceaux de bordure et d'icône, ValidationMessageForeground = la couleur du texte, ShowValidationIcon = afficher ou non le glyphe. Aucun câblage automatique au thème : lier {DynamicResource ThemeError} reste ton choix. Ci-dessous : Error en dessous, Success au-dessus, Error sans icône avec pinceaux maison, Normal armé (espace réservé, aucun saut de layout)." Style="{StaticResource Description}" />
-                            <TagBoxCustom Width="420" Height="90" HorizontalAlignment="Left" ValidationState="Error" ValidationMessage="Valeur refusée par ton application." Margin="0,0,0,10">
+                            <TagBoxCustom Width="420" HorizontalAlignment="Left" ValidationState="Error" ValidationMessage="Valeur refusée par ton application." Margin="0,0,0,10">
                                 <TagBoxCustom.Tags><sys:String>C#</sys:String><sys:String>WPF</sys:String><sys:String>XAML</sys:String><sys:String>Data</sys:String></TagBoxCustom.Tags>
                             </TagBoxCustom>
-                            <TagBoxCustom Width="420" Height="90" HorizontalAlignment="Left" ValidationState="Success" ValidationMessage="Valeur acceptée." ValidationMessagePosition="Above" Margin="0,0,0,10">
+                            <TagBoxCustom Width="420" HorizontalAlignment="Left" ValidationState="Success" ValidationMessage="Valeur acceptée." ValidationMessagePosition="Above" Margin="0,0,0,10">
                                 <TagBoxCustom.Tags><sys:String>C#</sys:String><sys:String>WPF</sys:String><sys:String>XAML</sys:String><sys:String>Data</sys:String></TagBoxCustom.Tags>
                             </TagBoxCustom>
-                            <TagBoxCustom Width="420" Height="90" HorizontalAlignment="Left" ValidationState="Error" ValidationMessage="Erreur orange, sans icône, texte violet." ShowValidationIcon="False" ValidationErrorBrush="DarkOrange" ValidationSuccessBrush="RoyalBlue" ValidationMessageForeground="Purple" ValidationMessageLines="2" Margin="0,0,0,10">
+                            <TagBoxCustom Width="420" HorizontalAlignment="Left" ValidationState="Error" ValidationMessage="Erreur orange, sans icône, texte violet." ShowValidationIcon="False" ValidationErrorBrush="DarkOrange" ValidationSuccessBrush="RoyalBlue" ValidationMessageForeground="Purple" ValidationMessageLines="2" Margin="0,0,0,10">
                                 <TagBoxCustom.Tags><sys:String>C#</sys:String><sys:String>WPF</sys:String><sys:String>XAML</sys:String><sys:String>Data</sys:String></TagBoxCustom.Tags>
                             </TagBoxCustom>
-                            <TagBoxCustom Width="420" Height="90" HorizontalAlignment="Left" ValidationState="Normal" ValidationMessage="Normal : espace réservé, pas de bordure spéciale.">
+                            <TagBoxCustom Width="420" HorizontalAlignment="Left" ValidationState="Normal" ValidationMessage="Normal : espace réservé, pas de bordure spéciale.">
                                 <TagBoxCustom.Tags><sys:String>C#</sys:String><sys:String>WPF</sys:String><sys:String>XAML</sys:String><sys:String>Data</sys:String></TagBoxCustom.Tags>
                             </TagBoxCustom>
                         </StackPanel>
@@ -6349,11 +6342,11 @@
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="MarkdownText" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Un échantillon complet collé tel quel : titres, gras/italique/barré, listes imbriquées (puces et numérotée), citation, bloc de code, tableau GFM avec alignements et pipe littéral, liens et code inline. La lecture MarkdownText rend la forme canonique : presque identique à l'entrée, sauf le pipe du code de cellule `a|b`, réémis `a\|b` (forme GFM). La lecture StyledText montre la même note en balises maison — sauf le tableau, dégradé en texte seul (carte suivante). HTML inline, images et liens javascript: dégradent honnêtement : HTML lu comme texte littéral, image remplacée par son texte alternatif, schéma de lien non permis = texte sans lien, jamais d'exception." Style="{StaticResource Description}" />
+                            <TextBlock Text="Un échantillon complet collé tel quel : titres, gras/italique/barré, listes imbriquées (puces et numérotée), citation, bloc de code, tableau GFM avec alignements et pipe littéral, liens et code inline. La lecture MarkdownText rend la forme canonique : presque identique à l'entrée, sauf le pipe du code de cellule `a|b`, réémis `a\|b` (forme GFM). La lecture StyledText montre la même note en balises maison — le tableau y sort en Markdown (GFM), styles des cellules en balises (carte suivante). HTML inline, images et liens javascript: dégradent honnêtement : HTML lu comme texte littéral, image remplacée par son texte alternatif, schéma de lien non permis = texte sans lien, jamais d'exception." Style="{StaticResource Description}" />
                             <RichTextBoxCustom x:Name="mdMondeReel" MarkdownText="# Critique du film&#10;&#10;Un film **excellent**, surtout la *scène finale* et le ~~générique~~.&#10;&#10;## Points forts&#10;&#10;- Acteurs solides&#10;- Photo soignée&#10;  - Lumière naturelle&#10;- Étapes&#10;  1. Premier pas&#10;  2. Deuxième pas&#10;&#10;&gt; À revoir en famille&#10;&#10;```&#10;note = 9/10&#10;```&#10;&#10;| critère | note | avis |&#10;| --- | ---: | :---: |&#10;| jeu \| scène | `9/10` | **fort** |&#10;| `a|b` | 8 | [fiche](https://exemple.com) |&#10;&#10;Voir [la fiche](https://exemple.com/film) et `code` inline." Width="400" Height="260" />
                             <TextBlock Text="MarkdownText récupéré (canonique : `a|b` devient `a\|b`)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
                             <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="220" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding MarkdownText, ElementName=mdMondeReel, Mode=OneWay}" />
-                            <TextBlock Text="StyledText récupéré (tableau dégradé en texte seul)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBlock Text="StyledText récupéré (tableau en Markdown)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
                             <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="220" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=mdMondeReel, Mode=OneWay}" />
                         </StackPanel>
                     </Border>
@@ -6372,11 +6365,11 @@
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="MarkdownText" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Un tableau GitHub (GFM) posé dans MarkdownText est rendu en vrai tableau : en-tête en gras, alignements gauche/centre/droite par colonne, gras, lien et code dans les cellules, et \| pour un pipe littéral dans une cellule (chien | loup). La lecture MarkdownText réémet le tableau canonique avec ses alignements (| --- | :---: | ---: |). La lecture StyledText montre honnêtement la dégradation D2 : StyledText n'a pas de balise tableau, le tableau y devient du texte seul (cellules séparées par des espaces, rangées par des sauts de ligne, styles des cellules perdus) — les compteurs sur Text ne changent pas. Un tableau mal formé (séparation absente, rangées incohérentes) reste du texte littéral, jamais un tableau à moitié construit. Un très grand tableau (plus de 2 000 cellules) est affiché en plusieurs morceaux de tableau collés l'un sous l'autre, grille continue, sans répéter l'en-tête : le contenu est exactement le même, mais l'affichage et le lecteur d'écran restent fluides là où un seul tableau géant les gèlerait ; la lecture MarkdownText réémet un seul tableau." Style="{StaticResource Description}" />
+                            <TextBlock Text="Un tableau GitHub (GFM) posé dans MarkdownText est rendu en vrai tableau : en-tête en gras, alignements gauche/centre/droite par colonne, gras, lien et code dans les cellules, et \| pour un pipe littéral dans une cellule (chien | loup). La lecture MarkdownText réémet le tableau canonique avec ses alignements (| --- | :---: | ---: |). La lecture StyledText sort le tableau en Markdown (GFM) avec ses alignements, styles des cellules en balises StyledText ([bold], [link=…]) ; reposer cette chaîne dans StyledText reconstruit le même tableau — les compteurs sur Text ne changent pas. Un tableau mal formé (séparation absente, rangées incohérentes) reste du texte littéral, jamais un tableau à moitié construit. Un très grand tableau (plus de 2 000 cellules) est affiché en plusieurs morceaux de tableau collés l'un sous l'autre, grille continue, sans répéter l'en-tête : le contenu est exactement le même, mais l'affichage et le lecteur d'écran restent fluides là où un seul tableau géant les gèlerait ; la lecture MarkdownText réémet un seul tableau." Style="{StaticResource Description}" />
                             <RichTextBoxCustom x:Name="mdTableau" MarkdownText="| nom | prix | note |&#10;|:---|:---:|---:|&#10;| **chat** | 10 | [site](https://exemple.com) |&#10;| chien \| loup | `code` | 9 |" Width="400" Height="160" />
                             <TextBlock Text="MarkdownText récupéré (canonique, alignements inclus)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
                             <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="140" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding MarkdownText, ElementName=mdTableau, Mode=OneWay}" />
-                            <TextBlock Text="StyledText récupéré (dégradation D2 : texte seul)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <TextBlock Text="StyledText récupéré (tableau en Markdown)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
                             <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="140" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="{Binding StyledText, ElementName=mdTableau, Mode=OneWay}" />
                         </StackPanel>
                     </Border>

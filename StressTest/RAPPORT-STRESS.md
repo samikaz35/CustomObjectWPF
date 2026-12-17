@@ -1,3 +1,8 @@
+## État v0.1.85 (2026-12-17, rapport v0.1.84)
+
+Lots 1-2 fonctionnement : crash generateur ToggleSwitch non-fini, molette relais champs fermes + page SearchBox, NumericUpDown negatif exemple, RichTextBox taille police toolbar + StyledText styles paragraphe + tableau GFM, TagBox editable/hauteur, TextBox IsValid separe message + RTL supprime, Button IsLoading IsEnabled jamais force.
+CI en attente du journal.
+
 ## État v0.1.84 — verdict CI 356 (2026-12-16)
 
 CI 356 (push 284, v0.1.84) : Crash 0, Gel 0, Lent 0,

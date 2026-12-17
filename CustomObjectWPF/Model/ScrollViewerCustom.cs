@@ -1030,6 +1030,28 @@ public class ScrollViewerCustom : Controls.ScrollViewer
                 // page en plus de la sélection.
                 if (comboNatif.IsKeyboardFocusWithin) return;
             }
+            // Suggestions SearchBox/AutoComplete (rapport
+            // v0.1.84 : page SearchBox impossible à défiler,
+            // AutoComplete liste fermée bloquée malgré
+            // WheelScrollEnabled) : liste fermée + molette
+            // activée, on continue la remontée — ce viewer
+            // défile, comme sur le reste de la page. Liste
+            // ouverte (molette sur le champ, pas sur la liste
+            // en Popup) ou molette désactivée : avaler, le
+            // natif/opt-out consomme et la page ne défile pas
+            // à la place.
+            if (source is SearchBoxCustom recherche
+                && (recherche.IsDropDownOpen || !recherche.WheelScrollEnabled))
+            {
+                e.Handled = true;
+                return;
+            }
+            if (source is AutoCompleteBoxCustom autoComplete
+                && (autoComplete.IsDropDownOpen || !autoComplete.WheelScrollEnabled))
+            {
+                e.Handled = true;
+                return;
+            }
             if (source is ListBoxCustom liste)
             {
                 // La liste défile elle-même (son handler, via
@@ -1098,6 +1120,26 @@ public class ScrollViewerCustom : Controls.ScrollViewer
                 // (Shift compris), on le laisse faire (son
                 // handler / le natif).
                 if (WheelScrollHelper.PeutDefilerSens(scroll, e)) return;
+                // Hôte de texte interne mono-ligne sans étendue
+                // dans l'axe (PART_ContentHost d'un champ :
+                // PasswordBox/Reveal, SearchBox, AutoComplete,
+                // champ de valeur du NumericUpDown...) : la
+                // remontée le rencontre AVANT le contrôle.
+                // L'avaler ici comme un viewer plain au bout
+                // marquait l'événement traité en tunnel avant le
+                // relais du champ / le pas du NumericUpDown /
+                // la sélection du ComboBox focusé — molette
+                // bloquée sur les champs, incrément seulement
+                // sur les boutons +/- (rapport v0.1.84). On
+                // continue la remontée : les branches contrôle
+                // ci-dessus arbitrent, sinon ce viewer défile.
+                // Texte multiligne avec étendue : arbitrage
+                // ordinaire ci-dessous (avaler au bout, VAL-65).
+                if (WheelScrollHelper.HoteTexteSansExtentSens(scroll, e))
+                {
+                    // remonter vers le contrôle puis ce viewer
+                }
+                else
                 // Plain natif au bout : son OnMouseWheel natif
                 // consomme en bulle sans condition d'étendue —
                 // avaler au lieu de défiler ce viewer (le natif
@@ -1111,7 +1153,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
                 // défilant). VAL-65 A n'est pas touché : au
                 // niveau liste, SourceDansDefilableInterne avale
                 // toujours pour un viewer interne faux au bout
-                // (Common.cs inchangé).
+                // (même arbitrage hôte-texte des deux côtés).
                 if (scroll is not ScrollViewerCustom
                     && WheelScrollHelper.PeutConsommerSens(scroll, e))
                 {

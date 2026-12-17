@@ -170,34 +170,112 @@ public static class WheelScrollHelper
     }
 
     /// <summary>
-    /// Relaie la molette au premier ScrollViewer ancêtre
-    /// (rapport Samuel 2026-12-16 : molette bloquée sur
-    /// PasswordBox/PasswordReveal, AutoComplete liste fermée).
-    /// Cause : le ScrollViewer interne du champ (mono-ligne,
-    /// rien à défiler) consomme MouseWheel en bulle avant
-    /// l'ancêtre qui défile la page. L'appelant intercepte en
-    /// Preview (tunnel, avant le champ interne) et relaie ici :
-    /// l'événement MouseWheel est relevé sur l'ancêtre, qui
-    /// défile comme si la molette était sur la page. Aucun
-    /// ancêtre ScrollViewer : rien n'est marqué traité, la
-    /// bulle normale continue. Retourne vrai si relayé.
+    /// Relaie la molette au premier ScrollViewer ancêtre capable
+    /// de défiler dans le sens voulu (rapport Samuel 2026-12-16 :
+    /// molette bloquée sur PasswordBox/PasswordReveal,
+    /// AutoComplete liste fermée ; toujours bloquée au rapport
+    /// v0.1.84 du 2026-12-17, SearchBox incluse). Cause : le
+    /// ScrollViewer interne du champ (mono-ligne, rien à
+    /// défiler) consomme MouseWheel en bulle avant l'ancêtre qui
+    /// défile la page. L'appelant intercepte en Preview (tunnel,
+    /// avant le champ interne) et relaie ici : l'événement
+    /// MouseWheel est relevé sur l'ancêtre, qui défile comme si
+    /// la molette était sur la page. Un ancêtre déjà au bout
+    /// dans ce sens est sauté au profit du suivant capable
+    /// (relais aux bouts, VAL-64) ; si aucun ne peut défiler, le
+    /// premier ancêtre reçoit quand même le relais (son natif
+    /// consomme, comme avant). Aucun ancêtre ScrollViewer : rien
+    /// n'est marqué traité, la bulle normale continue. Retourne
+    /// vrai si relayé. Note : quand l'ancêtre est un
+    /// ScrollViewerCustom, son handler tunnel a déjà défilé et
+    /// marqué l'événement avant l'appelant — ce relais ne sert
+    /// alors qu'aux ancêtres plain (ou imbriqués dans une liste).
     /// </summary>
     internal static bool RelayerMoletteAncetre(UIElement element, MouseWheelEventArgs e)
     {
+        ScrollViewer? premier = null;
+        ScrollViewer? capable = null;
         DependencyObject? courant = VisualTreeHelper.GetParent(element)
             ?? LogicalTreeHelper.GetParent(element);
-        while (courant != null && courant is not ScrollViewer)
-            courant = VisualTreeHelper.GetParent(courant)
-                ?? LogicalTreeHelper.GetParent(courant);
-        if (courant is not ScrollViewer ancetre) return false;
+        int pasRemontee = 0;
+        while (courant != null && ++pasRemontee <= 10_000)
+        {
+            if (courant is ScrollViewer ancetre)
+            {
+                premier ??= ancetre;
+                if (PeutDefilerSens(ancetre, e)) { capable = ancetre; break; }
+            }
+            courant = courant is Visual || courant is Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(courant)
+                : LogicalTreeHelper.GetParent(courant);
+        }
+        ScrollViewer? cible = capable ?? premier;
+        if (cible == null) return false;
         var relais = new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
         {
             RoutedEvent = UIElement.MouseWheelEvent,
             Source = element
         };
-        ancetre.RaiseEvent(relais);
+        cible.RaiseEvent(relais);
         e.Handled = true;
         return true;
+    }
+
+    /// <summary>
+    /// Le viewer est-il l'hôte de texte interne d'un champ
+    /// (PART_ContentHost du template d'un TextBoxBase ou d'un
+    /// PasswordBox, plain natif) ? C'est le ScrollViewer que la
+    /// souris survole réellement sur un champ mono-ligne
+    /// (PasswordBox/Reveal, SearchBox, AutoComplete, champ de
+    /// valeur du NumericUpDown, TextBox interne des autres
+    /// contrôles) : la remontée depuis la source le rencontre
+    /// AVANT le contrôle lui-même. Le traiter comme un viewer
+    /// plain ordinaire (« faux-natif » qui avale au bout,
+    /// VAL-65) marquait l'événement traité en tunnel avant que
+    /// le relais du contrôle (ou le pas du NumericUpDown, ou la
+    /// sélection du ComboBox focusé) ne parte : molette bloquée
+    /// sur les champs, incrément seulement sur les boutons +/-
+    /// (rapport v0.1.84). Un ScrollViewerCustom n'est jamais un
+    /// hôte de texte ; un viewer plain posé par le consommateur
+    /// non plus (nom + parent de template font foi).
+    /// </summary>
+    internal static bool EstHoteTexteInterne(ScrollViewer scroll)
+    {
+        return scroll is not ScrollViewerCustom
+            && scroll.Name == "PART_ContentHost"
+            && (scroll.TemplatedParent is TextBoxBase
+                || scroll.TemplatedParent is Controls.PasswordBox);
+    }
+
+    /// <summary>
+    /// Un hôte de texte sans étendue défilable dans l'axe de la
+    /// molette ne doit pas avaler l'événement (fonction pure,
+    /// extraite pour les tests console) : molette verticale et
+    /// ScrollableHeight nul (champ mono-ligne, même avec un
+    /// texte long qui déborde en horizontal), ou Shift+molette
+    /// et ScrollableWidth nul. Avec une étendue dans l'axe
+    /// (texte multiligne), l'arbitrage ordinaire s'applique :
+    /// défiler si possible, avaler au bout (parité native,
+    /// VAL-65). Étendue non finie : faux, on n'invente pas un
+    /// relais sur des bornes illisibles.
+    /// </summary>
+    internal static bool HoteTexteSansExtentSens(bool estHoteTexte, double scrollableHeight, double scrollableWidth, bool shift)
+    {
+        if (!estHoteTexte) return false;
+        double extent = shift ? scrollableWidth : scrollableHeight;
+        return double.IsFinite(extent) && extent <= 0;
+    }
+
+    /// <summary>
+    /// Même test, lu sur un viewer vivant et l'événement
+    /// (Shift lu au clavier, comme PeutDefilerSens).
+    /// </summary>
+    internal static bool HoteTexteSansExtentSens(ScrollViewer scroll, MouseWheelEventArgs e)
+    {
+        if (scroll == null || e == null) return false;
+        return HoteTexteSansExtentSens(
+            EstHoteTexteInterne(scroll), scroll.ScrollableHeight, scroll.ScrollableWidth,
+            (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift);
     }
 
     /// <summary>
@@ -391,10 +469,40 @@ public static class WheelScrollHelper
             {
                 if (comboNatif.IsKeyboardFocusWithin) return true;
             }
+            // Suggestions SearchBox/AutoComplete (rapport v0.1.84) :
+            // liste fermée + molette activée, le champ relaie à
+            // l'ancêtre défilable — on continue la remontée, c'est
+            // l'appelant (liste, page) qui défile. Liste ouverte
+            // (molette sur le champ) ou molette désactivée : le
+            // natif/opt-out consomme, l'appelant ne défile pas à
+            // la place (avale).
+            if (source is SearchBoxCustom recherche)
+            {
+                if (recherche.IsDropDownOpen || !recherche.WheelScrollEnabled)
+                {
+                    avale = true;
+                    return true;
+                }
+            }
+            if (source is AutoCompleteBoxCustom autoComplete)
+            {
+                if (autoComplete.IsDropDownOpen || !autoComplete.WheelScrollEnabled)
+                {
+                    avale = true;
+                    return true;
+                }
+            }
             if (source is ScrollViewer scroll && scroll != propreScroll)
             {
                 bool fauxNatif = scroll is not ScrollViewerCustom viewer || !viewer.WheelScrollEnabled;
                 if (PeutDefilerSens(scroll, e)) return true;
+                // Hôte de texte mono-ligne sans étendue dans l'axe :
+                // ne pas avaler — continuer vers le contrôle
+                // (NumericUpDown, ComboBox focusé, relais du champ)
+                // puis vers l'appelant. C'est LE maillon qui
+                // bloquait la molette sur les champs (v0.1.84).
+                if (HoteTexteSansExtentSens(scroll, e)) { /* remonter */ }
+                else
                 if (fauxNatif && PeutConsommerSens(scroll, e))
                 {
                     // Au bout mais contenu défilable : le natif

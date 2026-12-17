@@ -218,13 +218,13 @@ public class RichTextBoxCustom : Control
     /// littéral) ; [size=] ramené dans 1–512 ; liens http,
     /// https et mailto seulement (un autre schéma perd le lien,
     /// le texte reste) ; l'entrée est tronquée à
-    /// MaxPasteTextChars avant lecture. Pertes documentées :
-    /// police/taille/gras/italique/décorations portés par un
-    /// paragraphe entier (hors titre et citation) deviennent
-    /// des défauts ; un tableau se lit en texte seul (cellules
-    /// séparées par des espaces, rangées par des sauts de
-    /// ligne) ; les objets embarqués (images) se lisent en
-    /// texte seul ; [code] impose police et fond de code.
+    /// MaxPasteTextChars avant lecture. Un tableau se lit en
+    /// Markdown (GFM) dans le StyledText, styles des cellules
+    /// en balises, et se relit comme tableau ; les styles
+    /// posés sur un paragraphe entier (taille, police,
+    /// couleur, gras…) se récupèrent en balises. Pertes
+    /// documentées : les objets embarqués (images) se lisent
+    /// en texte seul ; [code] impose police et fond de code.
     /// null est ramené à "" (coercition, comme Text).
     /// </summary>
     public static readonly DependencyProperty StyledTextProperty =
@@ -2719,10 +2719,10 @@ public class RichTextBoxCustom : Control
         StyledDocument modele = StyledTextParser.Parse(tronquee);
         string canoniqueModele = StyledTextSerializer.Serialize(modele);
         // Même canonique ET même modèle (push 234, jumeau
-        // STY-08) : la sérialisation StyledText dégrade les
-        // tableaux en texte seul (D2), donc un document
-        // tableau et sa dégradation partagent la même
-        // chaîne ; le court-circuit exige aussi des modèles
+        // STY-08) : des documents différents peuvent partager
+        // la même chaîne canonique (pertes de sérialisation,
+        // anciennes chaînes tableau dégradées) ; le
+        // court-circuit exige aussi des modèles
         // égaux, normalisés symétriquement (push 235,
         // STY-10 : ModelesEgauxNormalises).
         // Porte chaîne canonique (push 236, STY-11) : la
@@ -13434,6 +13434,8 @@ public class RichTextBoxCustom : Control
             _comboPolice.SelectionChanged += ComboPolice_SelectionChanged;
             _comboPolice.DropDownOpened += Combo_DropDownOpened;
             _comboPolice.DropDownClosed += Combo_DropDownClosed;
+            _comboPolice.PreviewMouseLeftButtonDown += Combo_CapturePlage;
+            _comboPolice.GotKeyboardFocus += Combo_CapturePlage;
         }
 
         // Taille : liste + saisie libre (IsEditable déclaré en XAML).
@@ -13444,6 +13446,9 @@ public class RichTextBoxCustom : Control
             _comboTaille.LostFocus += ComboTaille_LostFocus;
             _comboTaille.DropDownOpened += Combo_DropDownOpened;
             _comboTaille.DropDownClosed += Combo_DropDownClosed;
+            _comboTaille.PreviewMouseLeftButtonDown += Combo_CapturePlage;
+            _comboTaille.GotKeyboardFocus += Combo_CapturePlage;
+            _comboTaille.PreviewKeyDown += ComboTaille_PreviewKeyDown;
             // Champ éditable borné : une taille de police tient en 10
             // caractères ; le collage y est filtré par MaxLength en plus
             // du plafond Pasting.
@@ -13593,6 +13598,8 @@ public class RichTextBoxCustom : Control
             _comboPolice.SelectionChanged -= ComboPolice_SelectionChanged;
             _comboPolice.DropDownOpened -= Combo_DropDownOpened;
             _comboPolice.DropDownClosed -= Combo_DropDownClosed;
+            _comboPolice.PreviewMouseLeftButtonDown -= Combo_CapturePlage;
+            _comboPolice.GotKeyboardFocus -= Combo_CapturePlage;
         }
         if (_comboTaille != null)
         {
@@ -13600,6 +13607,9 @@ public class RichTextBoxCustom : Control
             _comboTaille.LostFocus -= ComboTaille_LostFocus;
             _comboTaille.DropDownOpened -= Combo_DropDownOpened;
             _comboTaille.DropDownClosed -= Combo_DropDownClosed;
+            _comboTaille.PreviewMouseLeftButtonDown -= Combo_CapturePlage;
+            _comboTaille.GotKeyboardFocus -= Combo_CapturePlage;
+            _comboTaille.PreviewKeyDown -= ComboTaille_PreviewKeyDown;
         }
         if (_btnGras != null) _btnGras.Click -= BtnGras_Click;
         if (_btnItalique != null) _btnItalique.Click -= BtnItalique_Click;
@@ -14915,13 +14925,27 @@ public class RichTextBoxCustom : Control
         RefreshBarreOutils();
     }
 
+    // Choix police/taille en attente d'application (rapport
+    // v0.1.84 : « la taille de police ne s'effectue pas »,
+    // toujours). Appliquer + refocaliser l'éditeur DANS
+    // SelectionChanged, pendant que la combo éditable termine
+    // son commit (fermeture de la liste, pose du Text), laissait
+    // la combo reprendre la main et ré-émettre l'ancienne
+    // valeur — l'application était défaite aussitôt. Le choix
+    // est donc noté ici et appliqué après la fermeture, sur la
+    // plage capturée ; la garde même-valeur évite le doublon
+    // quand LostFocus a déjà appliqué la saisie.
+    private FontFamily? _policeComboEnAttente;
+    private double? _tailleComboEnAttente;
+    private bool _applicationComboPlanifiee;
+
     private void ComboPolice_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_majBarre || _comboPolice == null) return;
         if (_comboPolice.SelectedItem is FontFamily police)
         {
-            RestaurerPlageCombo();
-            AppliquerProprieteCaractere(TextElement.FontFamilyProperty, police);
+            _policeComboEnAttente = police;
+            PlanifierApplicationCombo();
         }
     }
 
@@ -14930,9 +14954,86 @@ public class RichTextBoxCustom : Control
         if (_majBarre || _comboTaille == null) return;
         if (_comboTaille.SelectedItem is double taille)
         {
-            RestaurerPlageCombo();
-            AppliquerProprieteCaractere(TextElement.FontSizeProperty, taille);
+            _tailleComboEnAttente = taille;
+            PlanifierApplicationCombo();
         }
+    }
+
+    private void PlanifierApplicationCombo()
+    {
+        if (_applicationComboPlanifiee) return;
+        _applicationComboPlanifiee = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(AppliquerComboEnAttente));
+    }
+
+    private void AppliquerComboEnAttente()
+    {
+        _applicationComboPlanifiee = false;
+        // Liste encore ouverte (flèches dans la liste) : le
+        // choix continue d'évoluer, DropDownClosed replanifiera.
+        if ((_comboPolice?.IsDropDownOpen ?? false)
+            || (_comboTaille?.IsDropDownOpen ?? false))
+            return;
+        if (_innerBox == null || IsReadOnly)
+        {
+            _policeComboEnAttente = null;
+            _tailleComboEnAttente = null;
+            return;
+        }
+        FontFamily? police = _policeComboEnAttente;
+        double? taille = _tailleComboEnAttente;
+        _policeComboEnAttente = null;
+        _tailleComboEnAttente = null;
+        if (police == null && taille == null) return;
+        RestaurerPlageCombo();
+        bool applique = false;
+        if (police != null
+            && !string.Equals(
+                (_innerBox.Selection.GetPropertyValue(TextElement.FontFamilyProperty) as FontFamily)?.Source,
+                police.Source, StringComparison.OrdinalIgnoreCase))
+        {
+            PoserProprieteSelection(TextElement.FontFamilyProperty, police);
+            applique = true;
+        }
+        if (taille.HasValue
+            && !(_innerBox.Selection.GetPropertyValue(TextElement.FontSizeProperty)
+                is double actuelleTaille && actuelleTaille == taille.Value))
+        {
+            PoserProprieteSelection(TextElement.FontSizeProperty, taille.Value);
+            applique = true;
+        }
+        _innerBox.Focus();
+        if (applique) RefreshBarreOutils();
+    }
+
+    // Entrée dans la combo taille éditable : la saisie
+    // s'applique tout de suite à la plage capturée (avant, seul
+    // LostFocus appliquait — cliquer l'éditeur réduisait la
+    // sélection d'abord et la taille partait sur un curseur).
+    private void ComboTaille_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Return || _comboTaille == null || _innerBox == null) return;
+        if (!EssayerLireTailleSaisie(out double taille)) return;
+        e.Handled = true;
+        _tailleComboEnAttente = null;
+        RestaurerPlageCombo();
+        if (!(_innerBox.Selection.GetPropertyValue(TextElement.FontSizeProperty)
+                is double actuelle && actuelle == taille))
+            PoserProprieteSelection(TextElement.FontSizeProperty, taille);
+        _innerBox.Focus();
+        RefreshBarreOutils();
+    }
+
+    private bool EssayerLireTailleSaisie(out double taille)
+    {
+        taille = 0;
+        string saisie = _comboTaille?.Text ?? string.Empty;
+        if (!double.TryParse(saisie, NumberStyles.Float,
+                CultureInfo.CurrentCulture, out taille)
+            && !double.TryParse(saisie, NumberStyles.Float,
+                CultureInfo.InvariantCulture, out taille))
+            return false;
+        return taille >= 6 && taille <= 200;
     }
 
     private void ComboTaille_LostFocus(object sender, RoutedEventArgs e)
@@ -14943,16 +15044,15 @@ public class RichTextBoxCustom : Control
         // refocalisation de l'éditeur sur ce chemin (le focus part
         // ailleurs) et garde même-valeur.
         if (_majBarre || _comboTaille == null || _innerBox == null) return;
-        string saisie = _comboTaille.Text ?? string.Empty;
-        if (!double.TryParse(saisie, NumberStyles.Float,
-                CultureInfo.CurrentCulture, out double taille)
-            && !double.TryParse(saisie, NumberStyles.Float,
-                CultureInfo.InvariantCulture, out taille))
-            return;
-        if (taille < 6 || taille > 200) return;
+        if (!EssayerLireTailleSaisie(out double taille)) return;
+        // Plage capturée restaurée AVANT de comparer/appliquer :
+        // le clic de sortie a pu réduire la sélection, et la
+        // taille tapée partait sur un curseur seul.
+        RestaurerPlageCombo();
         if (_innerBox.Selection.GetPropertyValue(TextElement.FontSizeProperty)
                 is double actuelle && actuelle == taille)
             return;
+        _tailleComboEnAttente = null;
         AppliquerProprieteCaractere(TextElement.FontSizeProperty, taille, refocaliser: false);
     }
 
@@ -15100,13 +15200,18 @@ public class RichTextBoxCustom : Control
             // Police / taille de la sélection (posées seulement si
             // elles changent : poser SelectedItem/Text à chaque
             // frappe relançait la machinerie des combos).
-            if (_comboPolice != null)
+            // Combo en cours d'usage (liste ouverte ou focus
+            // clavier) : ne pas ré-écrire sa valeur, le refresh
+            // luttait contre le choix/saisie de l'utilisateur.
+            if (_comboPolice != null && !_comboPolice.IsDropDownOpen
+                && !_comboPolice.IsKeyboardFocusWithin)
             {
                 FontFamily? police = sel.GetPropertyValue(TextElement.FontFamilyProperty) as FontFamily;
                 if (!Equals(_comboPolice.SelectedItem, police))
                     _comboPolice.SelectedItem = police;
             }
-            if (_comboTaille != null)
+            if (_comboTaille != null && !_comboTaille.IsDropDownOpen
+                && !_comboTaille.IsKeyboardFocusWithin)
             {
                 object taille = sel.GetPropertyValue(TextElement.FontSizeProperty);
                 string texteTaille = taille is double tt
@@ -15696,7 +15801,13 @@ public class RichTextBoxCustom : Control
     private TextPointer? _plageComboDebut;
     private TextPointer? _plageComboFin;
 
-    private void Combo_DropDownOpened(object? sender, EventArgs e)
+    // Capture au plus tôt (clic sur la combo, arrivée du focus
+    // clavier, ouverture de la liste) : à DropDownOpened seul,
+    // le clic/focus avait déjà pu réduire la sélection.
+    private void Combo_CapturePlage(object sender, RoutedEventArgs e)
+        => CapturerPlageCombo();
+
+    private void CapturerPlageCombo()
     {
         if (_innerBox != null && !_innerBox.Selection.IsEmpty)
         {
@@ -15705,9 +15816,16 @@ public class RichTextBoxCustom : Control
         }
         else
         {
+            // Curseur seul : aucune plage à restaurer, le choix
+            // arme le format de frappe à la position courante.
             _plageComboDebut = null;
             _plageComboFin = null;
         }
+    }
+
+    private void Combo_DropDownOpened(object? sender, EventArgs e)
+    {
+        CapturerPlageCombo();
         if (sender is Controls.ComboBox combo) AttacherMoletteListeDeroulante(combo);
     }
 
@@ -15729,7 +15847,13 @@ public class RichTextBoxCustom : Control
     // maintenant (fenêtre toujours inactive, plus aucune
     // liste interne ouverte).
     private void Combo_DropDownClosed(object? sender, EventArgs e)
-        => PlanifierFermetureSiInactive();
+    {
+        // Choix fait dans la liste : appliquer maintenant que le
+        // commit de la combo est terminé.
+        if (_policeComboEnAttente != null || _tailleComboEnAttente != null)
+            PlanifierApplicationCombo();
+        PlanifierFermetureSiInactive();
+    }
 
     private void AttacherMoletteListeDeroulante(Controls.ComboBox combo)
     {

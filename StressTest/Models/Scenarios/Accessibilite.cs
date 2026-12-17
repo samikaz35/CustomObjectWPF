@@ -1547,7 +1547,7 @@ public sealed class UiaBoutonsEtBascules : ScenarioBase
     public override string Controle => "ButtonCustom, CheckBoxCustom, RadioButtonCustom, ToggleSwitchCustom";
     public override string Description =>
         "Invoke/Toggle/SelectionItem par GetPattern (chemin client) : Invoke désactivé lève ElementNotEnabled, " +
-        "Invoke pendant IsLoading lève ElementNotEnabled au lieu de réussir en silence, Toggle 3 états cycle " +
+        "IsLoading ne force jamais IsEnabled (vrai sauf pose utilisateur) et Invoke pendant le chargement ne lève aucun Click, Toggle 3 états cycle " +
         "true→null→false, Radio sans motif Toggle (parité base, SelectionItem est le contrat), Select radio " +
         "désactivé lève ElementNotEnabled, marqueur d'accès retiré du nom.";
 
@@ -1568,9 +1568,11 @@ public sealed class UiaBoutonsEtBascules : ScenarioBase
 
         bouton.IsLoading = true;
         await ctx.PomperAsync();
-        ctx.Verifier(!peerBouton.IsEnabled(), "Button IsLoading : IsEnabled UIA devrait être faux");
-        UiaAide.ExigerLeve<ElementNotEnabledException>(() => invoke.Invoke(),
-            "Button IsLoading : Invoke doit lever ElementNotEnabled");
+        ctx.Verifier(bouton.IsEnabled, "Button IsLoading : IsEnabled ne doit jamais être forcé (rapport v0.1.84)");
+        ctx.Verifier(peerBouton.IsEnabled(), "Button IsLoading : IsEnabled UIA suit IsEnabled, jamais forcé");
+        invoke.Invoke();
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(1, clics, "Button IsLoading : Invoke ne doit lever aucun Click pendant le chargement");
         bouton.IsLoading = false;
         bouton.IsEnabled = false;
         await ctx.PomperAsync();
