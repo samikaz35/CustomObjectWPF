@@ -2525,7 +2525,14 @@ public sealed class StyConversionsCroisees : ScenarioBase
             Exiger(rtb.Text.Contains("x|y"), $"cellule {casNom} : Text <{rtb.Text}>");
             Exiger(StyAide.RunContenant(StyAide.Runs(rtb.Document), "x|y")?.Police == "Consolas",
                 $"cellule {casNom} : code x|y sans police code");
-            Exiger(rtb.StyledText.Contains("x|y"), $"cellule {casNom} : StyledText <{rtb.StyledText}>");
+            // Contrat tableau GFM dans StyledText (rapport
+            // v0.1.84, CI 358) : le pipe du code de cellule
+            // s'échappe en \| dans la forme GFM — l'ancienne
+            // attente Contains("x|y") visait la dégradation
+            // texte seul. Forme exacte exigée (plus forte) :
+            // le code et son pipe survivent, échappés.
+            Exiger(rtb.StyledText == "| a |\n| --- |\n| [code]x\\|y[/code] |",
+                $"cellule {casNom} : StyledText GFM <{rtb.StyledText}>");
         }
         string degrade = await StyAide.AllerRetourMarkdownAsync(ctx, rtb,
             "| a |\n| --- |\n| ``x`y|z`` |", fautes, "cellule code accent+pipe");
@@ -3506,8 +3513,17 @@ public sealed class StyTableaux : ScenarioBase
                    && droiteDoc?.TextAlignment == TextAlignment.Right,
                 "tableau MarkdownText : alignements perdus dans le document");
         }
-        Exiger(rtb.StyledText == "nom prix note\nchat 10 site\nchien | loup code 9",
-            $"tableau MarkdownText : dégradation StyledText <{rtb.StyledText}>");
+        // Même tableau en GFM dans StyledText (contrat rapport
+        // v0.1.84 ; CI 358 : cette assertion était restée sur
+        // l'ancienne dégradation texte seul alors que le reste
+        // du scénario exigeait déjà le GFM — intention
+        // préservée, forme exacte caractère pour caractère,
+        // styles des cellules en balises, pipe échappé).
+        Exiger(rtb.StyledText ==
+            "| nom | prix | note |\n| --- | :---: | ---: |\n" +
+            "| [bold]chat[/bold] | 10 | [link=https://exemple.com]site[/link] |\n" +
+            "| chien \\| loup | [code]code[/code] | 9 |",
+            $"tableau MarkdownText : StyledText GFM <{rtb.StyledText}>");
         Exiger(rtb.WordCount == 11, $"tableau MarkdownText : WordCount {rtb.WordCount}, attendu 11");
 
         // Mal formé par MarkdownText : aucun tableau, texte littéral.
@@ -3535,8 +3551,9 @@ public sealed class StyCanonique : ScenarioBase
         "Deux documents visuellement identiques construits différemment (runs " +
         "adjacents de même style, ordres de pose différents, valeurs égales au " +
         "défaut posées explicitement) donnent la même chaîne StyledText et la " +
-        "même chaîne MarkdownText : runs fusionnés, ordre fixe, défauts non " +
-        "émis, listes renumérotées, titres en #.";
+        "même chaîne MarkdownText : runs fusionnés, ordre fixe, style local " +
+        "du paragraphe entier récupéré en balises [size] (rapport v0.1.84), " +
+        "défauts Markdown non émis, listes renumérotées, titres en #.";
 
     // Plafond : constructions courtes ; coût dominant = sérialisations
     // répétées ; 2 000 ms.
@@ -3574,7 +3591,16 @@ public sealed class StyCanonique : ScenarioBase
         Exiger(ordre1 == "[font=Arial][color=#FF0000][bold]mot[/bold][/color][/font]",
             $"ordre fixe : canonique <{ordre1}>");
 
-        // Défauts non émis : valeurs égales au défaut du paragraphe.
+        // Style local du paragraphe entier (FontSize=20 posé sur
+        // le Paragraph, comme la barre d'outils sur tout le
+        // paragraphe) : récupéré en [size=20] sur les runs qui
+        // le portent, le run à 10 garde son [size=10] (contrat
+        // rapport v0.1.84 « StyledText ne récupère pas les
+        // styles » ; CI 358 : l'ancienne attente « défauts non
+        // émis » perdait ce 20 à la repose). Canonique exacte +
+        // repose stable exigées ci-dessous ; la moitié
+        // Markdown, elle, n'émet toujours aucun marqueur de
+        // taille (perte documentée, vérifiée plus bas).
         ctx.Etape("défauts non émis");
         var docDefauts = new FlowDocument();
         var pDefauts = new Paragraph { FontSize = 20 };
@@ -3588,8 +3614,17 @@ public sealed class StyCanonique : ScenarioBase
         docDefauts.Blocks.Add(pDefauts);
         rtb.Document = docDefauts;
         await ctx.PomperAsync();
-        Exiger(rtb.StyledText == "normal gros[size=10] petit[/size][bold] gras-span[/bold][color=#FF0000] rouge[/color]",
+        const string defautsCanonique =
+            "[size=20]normal gros[/size][size=10] petit[/size]" +
+            "[size=20][bold] gras-span[/bold][color=#FF0000] rouge[/color][/size]";
+        Exiger(rtb.StyledText == defautsCanonique,
             $"défauts : <{rtb.StyledText}>");
+        // Repose de la canonique : point fixe (le 20 récupéré
+        // ne se perd ni ne se dédouble).
+        rtb.StyledText = defautsCanonique;
+        await ctx.PomperAsync();
+        Exiger(rtb.StyledText == defautsCanonique,
+            $"défauts repose : <{rtb.StyledText}>, attendu point fixe <{defautsCanonique}>");
 
         // Tailles : format invariant sans zéros inutiles.
         Exiger(await StyAide.AllerRetourAsync(ctx, rtb, "[size=14.50]mot[/size]", fautes, "taille 14.50")

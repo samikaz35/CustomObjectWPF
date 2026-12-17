@@ -39,7 +39,8 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:CheckBoxCustom}">
-                    <Grid x:Name="PART_RootGrid">
+                    <!-- Lot 4 : fond Transparent = hit-test stable sur toute la surface ; sans lui, IsMouseOver tombait dans les zones vides (entre case et texte) et BorderHover flashait. -->
+                    <Grid x:Name="PART_RootGrid" Background="Transparent">
                         <StackPanel x:Name="PART_ContentPanel" Orientation="Horizontal" VerticalAlignment="Center">
                             <Border x:Name="PART_CheckBoxBorder"
                                     Width="{TemplateBinding BoxSize}" Height="{TemplateBinding BoxSize}"

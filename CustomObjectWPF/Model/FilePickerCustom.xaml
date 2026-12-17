@@ -64,7 +64,8 @@
 
     <local:RightOnlyCornerRadiusConverter x:Key="RightOnlyCornerRadius"/>
 
-    <SolidColorBrush x:Key="FilePickerButtonHoverFallback" Color="#FFE0E0E0"/>
+    <!-- Lot 4 : survol beaucoup moins sombre (avant #FFE0E0E0, « super sombre »). -->
+    <SolidColorBrush x:Key="FilePickerButtonHoverFallback" Color="#FFF2F2F2"/>
 
     <Style TargetType="{x:Type local:FilePickerCustom}">
         <Setter Property="Template">
@@ -170,7 +171,7 @@
                                        FontSize="{TemplateBinding FontSize}"/>
                             <Button x:Name="PART_BrowseButton" Grid.Column="1"
                                     MinWidth="90"
-                                    VerticalAlignment="Stretch" Margin="8,0,0,0" Cursor="Hand"
+                                    VerticalAlignment="Stretch" Margin="8,1,1,1" Cursor="Hand"
                                     Template="{StaticResource FilePickerBrowseButtonTemplate}">
                                 <Button.Foreground>
                                     <MultiBinding Converter="{StaticResource FirstNonNullBrush}">

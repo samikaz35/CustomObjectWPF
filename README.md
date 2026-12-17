@@ -85,7 +85,7 @@ Each control has its own useful properties (rounded corners, neon, help text, ic
 | `PasswordRevealCustom` | Password + eye to reveal the text. |
 | `SearchBoxCustom` | Search bar: clickable magnifier, X to clear, Watermark, events. |
 | `NumericUpDownCustom` | Number with +/− buttons, wheel, arrows and display format. |
-| `ComboBoxCustom` | Dropdown list with Placeholder, readable selection and customizable scrollbar. |
+| `ComboBoxCustom` | Dropdown list with Watermark, readable selection and customizable scrollbar. |
 | `RadioButtonCustom` | Radio button: circle + label, one choice per `GroupName`. |
 | `ProgressBarCustom` | Progress bar with colored fill and optional percentage. |
 | `CircularProgressBarCustom` | Progress ring: circular track + arc + percentage in the center. |
@@ -245,7 +245,7 @@ The library assumes everything is on a **white theme, with WPF's default colors*
 
 - **White background + black text by default on the first 12 controls** (button, checkbox, switch, card, slider, list, fields, search, number, dropdown). No control inherits a light color unreadable on a white background.
 - **Black** text by default on fields (white background), gray border `#FFABADB3`, base size 200 × 32.
-- The Watermark is gray, the Placeholder is gray, the cards' title is black.
+- The Watermark is gray, the cards' title is black.
 - The selection in lists is **cyan + black text** (readable), never the system's light blue on a white background.
 - The ComboBox dropdown **follows the field when scrolling** (a Popup doesn't do that on its own: the library repositions it).
 - The hover veils of the small buttons (eye, X, +/−, ComboBox field) are **gray**, not white: on a white field, a white veil was invisible.
@@ -468,7 +468,7 @@ A button. It stays “held” even if the mouse slides off the button afterwards
 | `PressedBackground` | `Brush` | `null` (= `Background`) | The background when clicked. |
 | `Icon` | `ImageSource` | `null` (no icon) | An image to the left of the text. |
 | `IconWidth` | `double` | `20` | The icon size, width and height (square). |
-| `IconSpacing` | `double` | `8` | The spacing between the icon and the text. The icon+text group stays centered in the button. |
+| `IconSpacing` | `double` | `5` | The spacing between the icon and the text. The icon+text group stays centered in the button. |
 | `IconPosition` | `IconPosition` | `Left` | The icon position: `Left` (left of the text) or `Right` (right of the text). The icon is at `IconSpacing` from the text, the text stays centered. |
 | `IconColor` | `Brush` | `null` (original icon) | The icon color (tint). It only works if the icon is **monochrome** (one color, like the black magnifier): a color image shows as-is, with no tint. |
 | `Padding` | `Thickness` | `12,4,12,4` | The space between the button's edge and its content (new in v54 — before, `Padding` was silently ignored). The text stays centered in the remaining area, the icon offset is added on top. |
@@ -874,11 +874,11 @@ A dropdown list. The list is a `Popup` (a floating window): it follows the field
 | `SelectedValue` | `object` | `null` | The chosen item's value, extracted by `SelectedValuePath` (e.g. a category `Id`), TwoWay by default (new in v56). Reading: the path's value on `SelectedItem` (the item itself if the path is empty, `null` if nothing is chosen). Writing: the first item whose path value equals the set value becomes the choice; no match (or `null`) clears the selection. The comparison is a strict `Equals`: an `int` id does not match the string `"3"` — bind an `int` to an `int`. |
 | `SelectedValuePath` | `string` | `""` (the item itself) | The property path that gives `SelectedValue` for each item (new in v56): simple (`"Id"`), dotted (`"Genre.Id"`) or with an indexer (`"Extra[note]"`) — public properties and `string`/`int` indexers, null-safe (a missing link gives `null`, no crash). Changing the path recomputes `SelectedValue` without changing the selection. |
 | `DisplayMemberPath` | `string` | `null` | The property to show when the choices are objects (e.g.: `"Nom"`). |
-| `Placeholder` | `string` | `"Choose..."` | The text when nothing is chosen. `Watermark` is a synced alias (same value, both names work). |
-| `PlaceholderColor` | `Brush` | Gray `#FF808080` | The Placeholder color. `WatermarkColor` is a synced alias. |
+| `Watermark` | `string` | `"Choose..."` | The text when nothing is chosen. `Placeholder` is a synced alias (same value, both names work). |
+| `WatermarkColor` | `Brush` | Gray `#FF808080` | The Watermark color. `PlaceholderColor` is a synced alias. |
 | `MaxDropDownHeight` | `double` | `200` | The list's max height (it scrolls beyond). |
 | `IsDropDownOpen` | `bool` | `False` | Opens/closes the list (bindable, in code). |
-| `IsEditable` | `bool` | `False` | The field is editable: you can type in it to filter the list (the text filters the choices, case-insensitive). The `Placeholder` shows in gray in the field while it's empty (watermark) — the field is empty when nothing is chosen, the `Placeholder` is never written there as text. The arrow always unrolls the full list. |
+| `IsEditable` | `bool` | `False` | The field is editable: you can type in it to filter the list (the text filters the choices, case-insensitive). The `Watermark` shows in gray in the field while it's empty (watermark) — the field is empty when nothing is chosen, the `Watermark` is never written there as text. The arrow always unrolls the full list. |
 | `Text` | `string` | `""` | The field's text (new in v58, TwoWay by default): the selected item's display text, or what the user typed in editable mode. Setting it updates the field; typing updates it. |
 | `SelectedItemBackground` | `Brush` | Cyan `#FF00D1FF` | The chosen item's background in the list. |
 | `SelectedItemForeground` | `Brush` | Black | The chosen item's text in the list. |
@@ -892,8 +892,8 @@ A dropdown list. The list is a `Popup` (a floating window): it follows the field
 | `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](#the-badge)). |
 
 ```xml
-<custom:ComboBoxCustom ItemsSource="{Binding Categories}" SelectedItem="{Binding CategorieChoisie}" DisplayMemberPath="Nom" Placeholder="Choose a category..." />
-<custom:ComboBoxCustom x:Name="combo" Placeholder="Choose..." IsDropDownOpen="True" />
+<custom:ComboBoxCustom ItemsSource="{Binding Categories}" SelectedItem="{Binding CategorieChoisie}" DisplayMemberPath="Nom" Watermark="Choose a category..." />
+<custom:ComboBoxCustom x:Name="combo" Watermark="Choose..." IsDropDownOpen="True" />
 <custom:ComboBoxCustom ItemsSource="{Binding Genres}" DisplayMemberPath="Nom" SelectedValuePath="Id" SelectedValue="{Binding GenreId}" />
 ```
 
@@ -1180,7 +1180,7 @@ A field showing a file path + a “Browse…” button opening the Windows dialo
 | `HoverBackground` | `Brush` | `null` (= Background) | The field's background when the mouse is over it. |
 | `HoverBorderBrush` | `Brush` | `null` (= BorderBrush) | The field's border when the mouse is over it. |
 | `ButtonBackground` | `Brush` | light gray `#FFF0F0F0` | The “Browse…” button's background. |
-| `ButtonHoverBackground` | `Brush` | `null` (= gray `#FFE0E0E0`) | The button's background when the mouse is over it. |
+| `ButtonHoverBackground` | `Brush` | `null` (= gray `#FFF2F2F2`) | The button's background when the mouse is over it. |
 | `ButtonForeground` | `Brush` | `null` (= Foreground) | The button's text color. |
 | `Neon` | `bool` | `False` | Glow around the field (on the border, the text stays sharp). |
 | `NeonColor` | `Color` | `Cyan` | The glow color. |
@@ -1239,7 +1239,7 @@ A color picker. The field shows the selected color — a preview (rectangle) and
 | `DropdownBorderBrush` | `Brush` | `null` (= gray `#FFABADB3`) | The dropdown border color. |
 | `DropdownBorderThickness` | `Thickness` | `1` | The dropdown border thickness. |
 | `DropdownCornerRadius` | `CornerRadius?` | `null` (= the field's `CornerRadius`) | The dropdown's rounded corners. |
-| `PresetSwatchSize` | `double` | `15` | The preset color swatches' size, in px (minimum 8). |
+| `PresetSwatchSize` | `double` | `40` | The preset color swatches' size, in px (minimum 8). |
 | `PresetSwatchSpacing` | `double` | `2` | The spacing between the preset color swatches, in px (minimum 0). |
 | `PresetSwatchCornerRadius` | `CornerRadius` | `4` | The preset color swatches' rounded corners. |
 | `PresetSwatchBorderBrush` | `Brush` | `null` (= gray `#FFABADB3`) | The preset color swatches' border color. |

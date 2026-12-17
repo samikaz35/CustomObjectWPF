@@ -1,3 +1,8 @@
+## État v0.1.86 (2026-12-17, rapport v0.1.84)
+
+Lots 3-5 : ComboBox doublons supprimes + Watermark uniformise alias garde, PasswordReveal IsValid exemple restaure, recherche sans doublons, ColorPicker sliders visibles + PresetSwatchSize 40, cosmetique 1px/hover/tailles, exemples separes, code cartes, ordre liste, ValidationState propriete partagee.
+CI en attente du journal.
+
 ## État v0.1.85 (2026-12-17, rapport v0.1.84)
 
 Lots 1-2 fonctionnement : crash generateur ToggleSwitch non-fini, molette relais champs fermes + page SearchBox, NumericUpDown negatif exemple, RichTextBox taille police toolbar + StyledText styles paragraphe + tableau GFM, TagBox editable/hauteur, TextBox IsValid separe message + RTL supprime, Button IsLoading IsEnabled jamais force.

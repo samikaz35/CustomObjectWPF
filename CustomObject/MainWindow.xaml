@@ -179,7 +179,7 @@
                 <!-- Sélecteur de thème (v49) : les thèmes viennent de ThemeManager
                      (Clair, Sombre, Vert) — le thème complet de l'app passe par
                      là, plus par les ressources Vitrine* (supprimées). -->
-                <ComboBoxCustom Grid.Row="4" x:Name="themeCombo" Height="38" FontSize="14" Margin="0,10,0,10" Placeholder="Thème..." Background="{DynamicResource ThemeSurface}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" />
+                <ComboBoxCustom Grid.Row="4" x:Name="themeCombo" Height="38" FontSize="14" Margin="0,10,0,10" Watermark="Thème..." Background="{DynamicResource ThemeSurface}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" />
                 <!-- Autocomplétion de la recherche (v37) : Popup simple en
                      XAML/code-behind. La v37 ajoute ItemsSource + suggestions au
                      SearchBoxCustom (autre worker) : le coordinateur pourra
@@ -204,25 +204,19 @@
                 <!-- ===== Accueil ===== -->
                 <StackPanel x:Name="page_Home">
                     <TextBlock Text="Tous les contrôles" Style="{StaticResource TitrePage}" />
-                    <TextBlock Text="31 contrôles custom + 2 systèmes (ThemeManager et Data) + les propriétés partagées (Neon, CornerRadius, BadgeText, BorderBrush, Watermark, Hover, ScrollBarThumbBrush) + 1 Generator, prêts à copier dans ton projet. Clique une carte pour voir les exemples — chaque exemple montre une propriété et ce qu'elle fait." Style="{StaticResource DescriptionPage}" />
+                    <TextBlock Text="31 contrôles custom + 2 systèmes (ThemeManager et Data) + les propriétés partagées (Neon, CornerRadius, BadgeText, BorderBrush, Watermark, Hover, ScrollBarThumbBrush, ValidationState) + 1 Generator, prêts à copier dans ton projet. Clique une carte pour voir les exemples — chaque exemple montre une propriété et ce qu'elle fait." Style="{StaticResource DescriptionPage}" />
                                         <TextBlock Text="Contrôles" Style="{StaticResource TitreSectionAccueil}" />
                     <UniformGrid Columns="2">
+<Border Style="{StaticResource CarteAccueil}" Tag="AutoCompleteBoxCustom" MouseLeftButtonUp="HomeCard_Click">
+                            <StackPanel>
+                                <TextBlock Text="AutoCompleteBoxCustom" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Un champ qui propose des suggestions pendant qu'on tape." Style="{StaticResource DescriptionCarteAccueil}" />
+                            </StackPanel>
+                        </Border>
 <Border Style="{StaticResource CarteAccueil}" Tag="ButtonCustom" MouseLeftButtonUp="HomeCard_Click">
                             <StackPanel>
                                 <TextBlock Text="ButtonCustom" Style="{StaticResource TitreCarteAccueil}" />
                                 <TextBlock Text="Bouton avec coins arrondis, survol, néon." Style="{StaticResource DescriptionCarteAccueil}" />
-                            </StackPanel>
-                        </Border>
-<Border Style="{StaticResource CarteAccueil}" Tag="CheckBoxCustom" MouseLeftButtonUp="HomeCard_Click">
-                            <StackPanel>
-                                <TextBlock Text="CheckBoxCustom" Style="{StaticResource TitreCarteAccueil}" />
-                                <TextBlock Text="Case à cocher stylée, coche colorée, néon." Style="{StaticResource DescriptionCarteAccueil}" />
-                            </StackPanel>
-                        </Border>
-<Border Style="{StaticResource CarteAccueil}" Tag="ToggleSwitchCustom" MouseLeftButtonUp="HomeCard_Click">
-                            <StackPanel>
-                                <TextBlock Text="ToggleSwitchCustom" Style="{StaticResource TitreCarteAccueil}" />
-                                <TextBlock Text="Interrupteur on/off avec couleurs perso." Style="{StaticResource DescriptionCarteAccueil}" />
                             </StackPanel>
                         </Border>
 <Border Style="{StaticResource CarteAccueil}" Tag="CardCustom" MouseLeftButtonUp="HomeCard_Click">
@@ -231,10 +225,52 @@
                                 <TextBlock Text="Carte avec titre, contenu et néon." Style="{StaticResource DescriptionCarteAccueil}" />
                             </StackPanel>
                         </Border>
-<Border Style="{StaticResource CarteAccueil}" Tag="SliderCustom" MouseLeftButtonUp="HomeCard_Click">
+<Border Style="{StaticResource CarteAccueil}" Tag="CheckBoxCustom" MouseLeftButtonUp="HomeCard_Click">
                             <StackPanel>
-                                <TextBlock Text="SliderCustom" Style="{StaticResource TitreCarteAccueil}" />
-                                <TextBlock Text="Curseur avec piste et pastille colorées." Style="{StaticResource DescriptionCarteAccueil}" />
+                                <TextBlock Text="CheckBoxCustom" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Case à cocher stylée, coche colorée, néon." Style="{StaticResource DescriptionCarteAccueil}" />
+                            </StackPanel>
+                        </Border>
+<Border Style="{StaticResource CarteAccueil}" Tag="CircularProgressBarCustom" MouseLeftButtonUp="HomeCard_Click">
+                            <StackPanel>
+                                <TextBlock Text="CircularProgressBarCustom" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Anneau de progression, avec pourcentage au centre." Style="{StaticResource DescriptionCarteAccueil}" />
+                            </StackPanel>
+                        </Border>
+<Border Style="{StaticResource CarteAccueil}" Tag="ColorPickerCustom" MouseLeftButtonUp="HomeCard_Click">
+                            <StackPanel>
+                                <TextBlock Text="ColorPickerCustom" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Sélecteur de couleur, palette + curseurs." Style="{StaticResource DescriptionCarteAccueil}" />
+                            </StackPanel>
+                        </Border>
+<Border Style="{StaticResource CarteAccueil}" Tag="ComboBoxCustom" MouseLeftButtonUp="HomeCard_Click">
+                            <StackPanel>
+                                <TextBlock Text="ComboBoxCustom" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Liste déroulante avec Watermark." Style="{StaticResource DescriptionCarteAccueil}" />
+                            </StackPanel>
+                        </Border>
+<Border Style="{StaticResource CarteAccueil}" Tag="DatePickerCustom" MouseLeftButtonUp="HomeCard_Click">
+                            <StackPanel>
+                                <TextBlock Text="DatePickerCustom" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Champ de date + calendrier." Style="{StaticResource DescriptionCarteAccueil}" />
+                            </StackPanel>
+                        </Border>
+<Border Style="{StaticResource CarteAccueil}" Tag="DividerCustom" MouseLeftButtonUp="HomeCard_Click">
+                            <StackPanel>
+                                <TextBlock Text="DividerCustom" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Séparateur stylé : trait plein, tirets ou pointillés, avec texte « ou » au milieu si besoin." Style="{StaticResource DescriptionCarteAccueil}" />
+                            </StackPanel>
+                        </Border>
+<Border Style="{StaticResource CarteAccueil}" Tag="ExpanderCustom" MouseLeftButtonUp="HomeCard_Click">
+                            <StackPanel>
+                                <TextBlock Text="ExpanderCustom" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Section repliable : clique pour déplier." Style="{StaticResource DescriptionCarteAccueil}" />
+                            </StackPanel>
+                        </Border>
+<Border Style="{StaticResource CarteAccueil}" Tag="FilePickerCustom" MouseLeftButtonUp="HomeCard_Click">
+                            <StackPanel>
+                                <TextBlock Text="FilePickerCustom" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Choisir un fichier : champ + bouton « Parcourir… », boîte de dialogue Windows, filtre, mode Ouvrir / Enregistrer." Style="{StaticResource DescriptionCarteAccueil}" />
                             </StackPanel>
                         </Border>
 <Border Style="{StaticResource CarteAccueil}" Tag="ListBoxCustom" MouseLeftButtonUp="HomeCard_Click">
@@ -243,10 +279,16 @@
                                 <TextBlock Text="Liste avec sélection stylée, même des cartes." Style="{StaticResource DescriptionCarteAccueil}" />
                             </StackPanel>
                         </Border>
-<Border Style="{StaticResource CarteAccueil}" Tag="TextBoxCustom" MouseLeftButtonUp="HomeCard_Click">
+<Border Style="{StaticResource CarteAccueil}" Tag="NumericUpDownCustom" MouseLeftButtonUp="HomeCard_Click">
                             <StackPanel>
-                                <TextBlock Text="TextBoxCustom" Style="{StaticResource TitreCarteAccueil}" />
-                                <TextBlock Text="Champ texte avec Watermark et néon." Style="{StaticResource DescriptionCarteAccueil}" />
+                                <TextBlock Text="NumericUpDownCustom" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Nombre avec boutons +/− et molette." Style="{StaticResource DescriptionCarteAccueil}" />
+                            </StackPanel>
+                        </Border>
+<Border Style="{StaticResource CarteAccueil}" Tag="PaginationCustom" MouseLeftButtonUp="HomeCard_Click">
+                            <StackPanel>
+                                <TextBlock Text="PaginationCustom" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Navigation de pages : numéros + Précédent / Suivant." Style="{StaticResource DescriptionCarteAccueil}" />
                             </StackPanel>
                         </Border>
 <Border Style="{StaticResource CarteAccueil}" Tag="PasswordBoxCustom" MouseLeftButtonUp="HomeCard_Click">
@@ -261,22 +303,10 @@
                                 <TextBlock Text="Mot de passe + œil pour révéler." Style="{StaticResource DescriptionCarteAccueil}" />
                             </StackPanel>
                         </Border>
-<Border Style="{StaticResource CarteAccueil}" Tag="SearchBoxCustom" MouseLeftButtonUp="HomeCard_Click">
+<Border Style="{StaticResource CarteAccueil}" Tag="ProgressBarCustom" MouseLeftButtonUp="HomeCard_Click">
                             <StackPanel>
-                                <TextBlock Text="SearchBoxCustom" Style="{StaticResource TitreCarteAccueil}" />
-                                <TextBlock Text="Recherche avec loupe, X et Watermark." Style="{StaticResource DescriptionCarteAccueil}" />
-                            </StackPanel>
-                        </Border>
-<Border Style="{StaticResource CarteAccueil}" Tag="NumericUpDownCustom" MouseLeftButtonUp="HomeCard_Click">
-                            <StackPanel>
-                                <TextBlock Text="NumericUpDownCustom" Style="{StaticResource TitreCarteAccueil}" />
-                                <TextBlock Text="Nombre avec boutons +/− et molette." Style="{StaticResource DescriptionCarteAccueil}" />
-                            </StackPanel>
-                        </Border>
-<Border Style="{StaticResource CarteAccueil}" Tag="ComboBoxCustom" MouseLeftButtonUp="HomeCard_Click">
-                            <StackPanel>
-                                <TextBlock Text="ComboBoxCustom" Style="{StaticResource TitreCarteAccueil}" />
-                                <TextBlock Text="Liste déroulante avec Placeholder." Style="{StaticResource DescriptionCarteAccueil}" />
+                                <TextBlock Text="ProgressBarCustom" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Barre de progression, avec pourcentage." Style="{StaticResource DescriptionCarteAccueil}" />
                             </StackPanel>
                         </Border>
 <Border Style="{StaticResource CarteAccueil}" Tag="RadioButtonCustom" MouseLeftButtonUp="HomeCard_Click">
@@ -285,34 +315,10 @@
                                 <TextBlock Text="Bouton radio : un seul choix dans un groupe." Style="{StaticResource DescriptionCarteAccueil}" />
                             </StackPanel>
                         </Border>
-<Border Style="{StaticResource CarteAccueil}" Tag="ProgressBarCustom" MouseLeftButtonUp="HomeCard_Click">
+<Border Style="{StaticResource CarteAccueil}" Tag="RangeSliderCustom" MouseLeftButtonUp="HomeCard_Click">
                             <StackPanel>
-                                <TextBlock Text="ProgressBarCustom" Style="{StaticResource TitreCarteAccueil}" />
-                                <TextBlock Text="Barre de progression, avec pourcentage." Style="{StaticResource DescriptionCarteAccueil}" />
-                            </StackPanel>
-                        </Border>
-<Border Style="{StaticResource CarteAccueil}" Tag="CircularProgressBarCustom" MouseLeftButtonUp="HomeCard_Click">
-                            <StackPanel>
-                                <TextBlock Text="CircularProgressBarCustom" Style="{StaticResource TitreCarteAccueil}" />
-                                <TextBlock Text="Anneau de progression, avec pourcentage au centre." Style="{StaticResource DescriptionCarteAccueil}" />
-                            </StackPanel>
-                        </Border>
-<Border Style="{StaticResource CarteAccueil}" Tag="DatePickerCustom" MouseLeftButtonUp="HomeCard_Click">
-                            <StackPanel>
-                                <TextBlock Text="DatePickerCustom" Style="{StaticResource TitreCarteAccueil}" />
-                                <TextBlock Text="Champ de date + calendrier." Style="{StaticResource DescriptionCarteAccueil}" />
-                            </StackPanel>
-                        </Border>
-<Border Style="{StaticResource CarteAccueil}" Tag="TabControlCustom" MouseLeftButtonUp="HomeCard_Click">
-                            <StackPanel>
-                                <TextBlock Text="TabControlCustom" Style="{StaticResource TitreCarteAccueil}" />
-                                <TextBlock Text="Onglets : une barre + une zone de contenu." Style="{StaticResource DescriptionCarteAccueil}" />
-                            </StackPanel>
-                        </Border>
-<Border Style="{StaticResource CarteAccueil}" Tag="ExpanderCustom" MouseLeftButtonUp="HomeCard_Click">
-                            <StackPanel>
-                                <TextBlock Text="ExpanderCustom" Style="{StaticResource TitreCarteAccueil}" />
-                                <TextBlock Text="Section repliable : clique pour déplier." Style="{StaticResource DescriptionCarteAccueil}" />
+                                <TextBlock Text="RangeSliderCustom" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Curseur à deux pastilles : choisir une plage (prix, âge)." Style="{StaticResource DescriptionCarteAccueil}" />
                             </StackPanel>
                         </Border>
 <Border Style="{StaticResource CarteAccueil}" Tag="RatingCustom" MouseLeftButtonUp="HomeCard_Click">
@@ -321,46 +327,10 @@
                                 <TextBlock Text="Note par étoiles, cliquable." Style="{StaticResource DescriptionCarteAccueil}" />
                             </StackPanel>
                         </Border>
-<Border Style="{StaticResource CarteAccueil}" Tag="FilePickerCustom" MouseLeftButtonUp="HomeCard_Click">
+<Border Style="{StaticResource CarteAccueil}" Tag="RichTextBoxCustom" MouseLeftButtonUp="HomeCard_Click">
                             <StackPanel>
-                                <TextBlock Text="FilePickerCustom" Style="{StaticResource TitreCarteAccueil}" />
-                                <TextBlock Text="Choisir un fichier : champ + bouton « Parcourir… », boîte de dialogue Windows, filtre, mode Ouvrir / Enregistrer." Style="{StaticResource DescriptionCarteAccueil}" />
-                            </StackPanel>
-                        </Border>
-<Border Style="{StaticResource CarteAccueil}" Tag="ColorPickerCustom" MouseLeftButtonUp="HomeCard_Click">
-                            <StackPanel>
-                                <TextBlock Text="ColorPickerCustom" Style="{StaticResource TitreCarteAccueil}" />
-                                <TextBlock Text="Sélecteur de couleur, palette + curseurs." Style="{StaticResource DescriptionCarteAccueil}" />
-                            </StackPanel>
-                        </Border>
-<Border Style="{StaticResource CarteAccueil}" Tag="TimePickerCustom" MouseLeftButtonUp="HomeCard_Click">
-                            <StackPanel>
-                                <TextBlock Text="TimePickerCustom" Style="{StaticResource TitreCarteAccueil}" />
-                                <TextBlock Text="Champ d'heure + sélecteur avec flèches." Style="{StaticResource DescriptionCarteAccueil}" />
-                            </StackPanel>
-                        </Border>
-<Border Style="{StaticResource CarteAccueil}" Tag="TagBoxCustom" MouseLeftButtonUp="HomeCard_Click">
-                            <StackPanel>
-                                <TextBlock Text="TagBoxCustom" Style="{StaticResource TitreCarteAccueil}" />
-                                <TextBlock Text="Champ de tags : tape un mot, Entrée, ça devient une pastille avec un X." Style="{StaticResource DescriptionCarteAccueil}" />
-                            </StackPanel>
-                        </Border>
-<Border Style="{StaticResource CarteAccueil}" Tag="ToastCustom" MouseLeftButtonUp="HomeCard_Click">
-                            <StackPanel>
-                                <TextBlock Text="ToastCustom" Style="{StaticResource TitreCarteAccueil}" />
-                                <TextBlock Text="Petit message dans un coin : titre + texte, reste jusqu'au X ou disparaît après un temps, barre qui se vide, clic pour fermer." Style="{StaticResource DescriptionCarteAccueil}" />
-                            </StackPanel>
-                        </Border>
-<Border Style="{StaticResource CarteAccueil}" Tag="AutoCompleteBoxCustom" MouseLeftButtonUp="HomeCard_Click">
-                            <StackPanel>
-                                <TextBlock Text="AutoCompleteBoxCustom" Style="{StaticResource TitreCarteAccueil}" />
-                                <TextBlock Text="Un champ qui propose des suggestions pendant qu'on tape." Style="{StaticResource DescriptionCarteAccueil}" />
-                            </StackPanel>
-                        </Border>
-<Border Style="{StaticResource CarteAccueil}" Tag="SegmentedControlCustom" MouseLeftButtonUp="HomeCard_Click">
-                            <StackPanel>
-                                <TextBlock Text="SegmentedControlCustom" Style="{StaticResource TitreCarteAccueil}" />
-                                <TextBlock Text="Boutons collés, un seul actif : filtres Jour / Semaine / Mois, choix de vue, taille S / M / L." Style="{StaticResource DescriptionCarteAccueil}" />
+                                <TextBlock Text="RichTextBoxCustom" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Champ de texte riche : barre d'outils façon Word, lecture Markdown, recherche, zoom et compte de mots." Style="{StaticResource DescriptionCarteAccueil}" />
                             </StackPanel>
                         </Border>
 <Border Style="{StaticResource CarteAccueil}" Tag="ScrollViewerCustom" MouseLeftButtonUp="HomeCard_Click">
@@ -369,28 +339,58 @@
                                 <TextBlock Text="Zone de défilement : scrollbar full customisable." Style="{StaticResource DescriptionCarteAccueil}" />
                             </StackPanel>
                         </Border>
-<Border Style="{StaticResource CarteAccueil}" Tag="RangeSliderCustom" MouseLeftButtonUp="HomeCard_Click">
+<Border Style="{StaticResource CarteAccueil}" Tag="SearchBoxCustom" MouseLeftButtonUp="HomeCard_Click">
                             <StackPanel>
-                                <TextBlock Text="RangeSliderCustom" Style="{StaticResource TitreCarteAccueil}" />
-                                <TextBlock Text="Curseur à deux pastilles : choisir une plage (prix, âge)." Style="{StaticResource DescriptionCarteAccueil}" />
+                                <TextBlock Text="SearchBoxCustom" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Recherche avec loupe, X et Watermark." Style="{StaticResource DescriptionCarteAccueil}" />
                             </StackPanel>
                         </Border>
-<Border Style="{StaticResource CarteAccueil}" Tag="PaginationCustom" MouseLeftButtonUp="HomeCard_Click">
+<Border Style="{StaticResource CarteAccueil}" Tag="SegmentedControlCustom" MouseLeftButtonUp="HomeCard_Click">
                             <StackPanel>
-                                <TextBlock Text="PaginationCustom" Style="{StaticResource TitreCarteAccueil}" />
-                                <TextBlock Text="Navigation de pages : numéros + Précédent / Suivant." Style="{StaticResource DescriptionCarteAccueil}" />
+                                <TextBlock Text="SegmentedControlCustom" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Boutons collés, un seul actif : filtres Jour / Semaine / Mois, choix de vue, taille S / M / L." Style="{StaticResource DescriptionCarteAccueil}" />
                             </StackPanel>
                         </Border>
-<Border Style="{StaticResource CarteAccueil}" Tag="DividerCustom" MouseLeftButtonUp="HomeCard_Click">
+<Border Style="{StaticResource CarteAccueil}" Tag="SliderCustom" MouseLeftButtonUp="HomeCard_Click">
                             <StackPanel>
-                                <TextBlock Text="DividerCustom" Style="{StaticResource TitreCarteAccueil}" />
-                                <TextBlock Text="Séparateur stylé : trait plein, tirets ou pointillés, avec texte « ou » au milieu si besoin." Style="{StaticResource DescriptionCarteAccueil}" />
+                                <TextBlock Text="SliderCustom" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Curseur avec piste et pastille colorées." Style="{StaticResource DescriptionCarteAccueil}" />
                             </StackPanel>
                         </Border>
-                        <Border Style="{StaticResource CarteAccueil}" Tag="RichTextBoxCustom" MouseLeftButtonUp="HomeCard_Click">
+<Border Style="{StaticResource CarteAccueil}" Tag="TabControlCustom" MouseLeftButtonUp="HomeCard_Click">
                             <StackPanel>
-                                <TextBlock Text="RichTextBoxCustom" Style="{StaticResource TitreCarteAccueil}" />
-                                <TextBlock Text="Champ de texte riche : barre d'outils façon Word, lecture Markdown, recherche, zoom et compte de mots." Style="{StaticResource DescriptionCarteAccueil}" />
+                                <TextBlock Text="TabControlCustom" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Onglets : une barre + une zone de contenu." Style="{StaticResource DescriptionCarteAccueil}" />
+                            </StackPanel>
+                        </Border>
+<Border Style="{StaticResource CarteAccueil}" Tag="TagBoxCustom" MouseLeftButtonUp="HomeCard_Click">
+                            <StackPanel>
+                                <TextBlock Text="TagBoxCustom" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Champ de tags : tape un mot, Entrée, ça devient une pastille avec un X." Style="{StaticResource DescriptionCarteAccueil}" />
+                            </StackPanel>
+                        </Border>
+<Border Style="{StaticResource CarteAccueil}" Tag="TextBoxCustom" MouseLeftButtonUp="HomeCard_Click">
+                            <StackPanel>
+                                <TextBlock Text="TextBoxCustom" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Champ texte avec Watermark et néon." Style="{StaticResource DescriptionCarteAccueil}" />
+                            </StackPanel>
+                        </Border>
+<Border Style="{StaticResource CarteAccueil}" Tag="TimePickerCustom" MouseLeftButtonUp="HomeCard_Click">
+                            <StackPanel>
+                                <TextBlock Text="TimePickerCustom" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Champ d'heure + sélecteur avec flèches." Style="{StaticResource DescriptionCarteAccueil}" />
+                            </StackPanel>
+                        </Border>
+<Border Style="{StaticResource CarteAccueil}" Tag="ToastCustom" MouseLeftButtonUp="HomeCard_Click">
+                            <StackPanel>
+                                <TextBlock Text="ToastCustom" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Petit message dans un coin : titre + texte, reste jusqu'au X ou disparaît après un temps, barre qui se vide, clic pour fermer." Style="{StaticResource DescriptionCarteAccueil}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CarteAccueil}" Tag="ToggleSwitchCustom" MouseLeftButtonUp="HomeCard_Click">
+                            <StackPanel>
+                                <TextBlock Text="ToggleSwitchCustom" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Interrupteur on/off avec couleurs perso." Style="{StaticResource DescriptionCarteAccueil}" />
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource CarteAccueil}" Tag="MessageBoxCustom" MouseLeftButtonUp="HomeCard_Click">
@@ -459,6 +459,12 @@
                                 <TextBlock Text="Pastille, piste et flèches des barres de défilement : les mêmes réglages partout." Style="{StaticResource DescriptionCarteAccueil}" />
                             </StackPanel>
                         </Border>
+<Border Style="{StaticResource CarteAccueil}" Tag="ValidationState" MouseLeftButtonUp="HomeCard_Click">
+                            <StackPanel>
+                                <TextBlock Text="ValidationState" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Le verdict de ton application sur un champ : Normal, Error ou Success, message sans saut de layout." Style="{StaticResource DescriptionCarteAccueil}" />
+                            </StackPanel>
+                        </Border>
                     </UniformGrid>
                     <TextBlock Text="Generator" Style="{StaticResource TitreSectionAccueil}" />
                     <UniformGrid Columns="2">
@@ -521,7 +527,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="IconSpacing" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="L'espacement entre l'icône et le texte. Ici, 28 : bien aéré. Défaut : 16. Sans Icon posé, ce réglage ne change rien." Style="{StaticResource Description}" />
+                            <TextBlock Text="L'espacement entre l'icône et le texte. Ici, 28 : bien aéré. Défaut : 5. Sans Icon posé, ce réglage ne change rien." Style="{StaticResource Description}" />
                             <ButtonCustom x:Name="btnIconDemo3" Content="Espacé" Width="220" Height="42" FontSize="16" IconSpacing="28" />
                         </StackPanel>
                     </Border>
@@ -598,7 +604,7 @@
                                         <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / CornerRadius / HoverBackground / Neon / NeonColor / NeonRadius" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, HoverBackground, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, HoverBackground, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
                             <ButtonCustom Content="Exemple" Width="320" Height="42" FontSize="16" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" CornerRadius="16" HoverBackground="#FFBBDEFB" Neon="True" NeonColor="Cyan" NeonRadius="18" />
                         </StackPanel>
                     </Border>
@@ -672,10 +678,18 @@
                             <CheckBoxCustom Content="Survole la case" FontSize="16" IsChecked="True" BorderHover="Red" />
                         </StackPanel>
                     </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="HoverBackground" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le fond de la case quand la souris passe dessus. Null (défaut) = Background, donc aucun changement au survol. Ici, Background bleu pâle et HoverBackground orange : survole les cases, le fond devient orange, coché ou non. BorderHover, lui, ne change que la bordure." Style="{StaticResource Description}" />
+                            <CheckBoxCustom Content="Survole-moi (cochée)" FontSize="16" IsChecked="True" Background="#FFE3F2FD" HoverBackground="Orange" />
+                            <CheckBoxCustom Content="Survole-moi (décochée)" FontSize="16" Background="#FFE3F2FD" HoverBackground="Orange" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
                                         <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / CornerRadius / Neon / NeonColor / NeonRadius" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
                             <CheckBoxCustom Content="Exemple" IsChecked="True" FontSize="16" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" CornerRadius="16" Neon="True" NeonColor="Cyan" NeonRadius="18" />
                         </StackPanel>
                     </Border>
@@ -783,7 +797,7 @@
                                         <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / Neon / NeonColor / NeonRadius" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
                             <ToggleSwitchCustom IsChecked="True" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" Neon="True" NeonColor="Cyan" NeonRadius="18" />
                         </StackPanel>
                     </Border>
@@ -861,6 +875,9 @@
                                     <ButtonCustom Content="Supprimer" Width="120" Height="36" FontSize="14" PressedBackground="DarkRed" />
                                 </StackPanel>
                             </CardCustom>
+                            <TextBlock Text="XAML" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,12,0,4" />
+                            <TextBox x:Name="code_CardContent" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" />
+                            <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_CardContent" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -884,7 +901,7 @@
                                         <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / CornerRadius / Neon / NeonColor / NeonRadius" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
                             <CardCustom Title="Exemple" Width="320" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" CornerRadius="16" Neon="True" NeonColor="Cyan" NeonRadius="18">
                                 <TextBlock Text="Contenu de la carte." TextWrapping="Wrap" />
                             </CardCustom>
@@ -1057,7 +1074,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / Neon / NeonColor / NeonRadius" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
                             <SliderCustom Minimum="0" Maximum="100" Value="40" Width="320" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" Neon="True" NeonColor="Cyan" NeonRadius="18" />
                         </StackPanel>
                     </Border>
@@ -1282,7 +1299,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / CornerRadius / ScrollBarArrowBackground / ScrollBarArrowForeground / ScrollBarArrowHoverBackground / ScrollBarCornerRadius / ScrollBarHoverBrush / ScrollBarOpacity / ScrollBarPressedBrush / ScrollBarThumbBrush / ScrollBarTrackBrush / ScrollBarTrackCornerRadius / ScrollBarWidth / ShowArrowButtons" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, ScrollBarArrowBackground, ScrollBarArrowForeground, ScrollBarArrowHoverBackground, ScrollBarCornerRadius, ScrollBarHoverBrush, ScrollBarOpacity, ScrollBarPressedBrush, ScrollBarThumbBrush, ScrollBarTrackBrush, ScrollBarTrackCornerRadius, ScrollBarWidth, ShowArrowButtons. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, ScrollBarArrowBackground, ScrollBarArrowForeground, ScrollBarArrowHoverBackground, ScrollBarCornerRadius, ScrollBarHoverBrush, ScrollBarOpacity, ScrollBarPressedBrush, ScrollBarThumbBrush, ScrollBarTrackBrush, ScrollBarTrackCornerRadius, ScrollBarWidth, ShowArrowButtons. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
                             <ListBoxCustom Width="320" Height="120" FontSize="14" SelectedIndex="1" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" CornerRadius="16" ScrollBarArrowBackground="#FFFFF9C4" ScrollBarArrowForeground="DarkBlue" ScrollBarArrowHoverBackground="Orange" ScrollBarCornerRadius="7" ScrollBarHoverBrush="Orange" ScrollBarOpacity="1" ScrollBarPressedBrush="DarkRed" ScrollBarThumbBrush="DarkBlue" ScrollBarTrackBrush="#FFE0E0E0" ScrollBarTrackCornerRadius="7" ScrollBarWidth="14" ShowArrowButtons="True">
                                 <ListBoxItem Content="Élément 1" /><ListBoxItem Content="Élément 2" /><ListBoxItem Content="Élément 3" /><ListBoxItem Content="Élément 4" /><ListBoxItem Content="Élément 5" /><ListBoxItem Content="Élément 6" /><ListBoxItem Content="Élément 7" /><ListBoxItem Content="Élément 8" /><ListBoxItem Content="Élément 9" />
                             </ListBoxCustom>
@@ -1512,7 +1529,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / CornerRadius / EffectiveValidationState / FocusedBorderBrush / Neon / NeonColor / NeonRadius / WatermarkColor" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, EffectiveValidationState, FocusedBorderBrush, Neon, NeonColor, NeonRadius, WatermarkColor. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset. Propriétés propres à ce contrôle dans ce groupe : EffectiveValidationState." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, EffectiveValidationState, FocusedBorderBrush, Neon, NeonColor, NeonRadius, WatermarkColor. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset. Propriétés propres à ce contrôle dans ce groupe : EffectiveValidationState." Style="{StaticResource Description}" />
                             <TextBoxCustom Text="Exemple" Width="320" Height="42" FontSize="16" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" CornerRadius="16" FocusedBorderBrush="DarkBlue" Neon="True" NeonColor="Cyan" NeonRadius="18" WatermarkColor="#FF616161" />
                         </StackPanel>
                     </Border>
@@ -1634,7 +1651,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / CornerRadius / FocusedBorderBrush / IsValid / Neon / NeonColor / NeonRadius / Watermark / WatermarkColor" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, FocusedBorderBrush, IsValid, Neon, NeonColor, NeonRadius, Watermark, WatermarkColor. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset. Propriétés propres à ce contrôle dans ce groupe : IsValid." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, FocusedBorderBrush, IsValid, Neon, NeonColor, NeonRadius, Watermark, WatermarkColor. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset. Propriétés propres à ce contrôle dans ce groupe : IsValid." Style="{StaticResource Description}" />
                             <PasswordBoxCustom Width="320" Height="42" FontSize="16" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" CornerRadius="16" FocusedBorderBrush="DarkBlue" Neon="True" NeonColor="Cyan" NeonRadius="18" Watermark="Exemple..." WatermarkColor="#FF616161" />
                         </StackPanel>
                     </Border>
@@ -1653,6 +1670,41 @@
                             <Button Content="Lire Password / SecurePassword" Width="300" Height="36" HorizontalAlignment="Left" Margin="0,10,0,0" Click="BtnLireMotDePasse_Click" Tag="pwd" />
                             <Button Content="Clear()" Width="160" Height="36" HorizontalAlignment="Left" Margin="0,10,0,0" Click="BtnEffacerMotDePasse_Click" Tag="pwd" />
                             <TextBlock x:Name="txtPwdExemple" Text="Tape un mot de passe : PasswordChanged compte les frappes." FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap" Margin="0,10,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="CustomRegex" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ton propre regex, tout seul : il décide IsValid, indépendamment de tout le reste (ce contrôle n'a pas de force). Ici, au moins 8 caractères, une majuscule et un chiffre. Tape : le verdict sous le champ suit chaque frappe. Le message de validation partagé affiche l'erreur sans jamais montrer le mot de passe." Style="{StaticResource Description}" />
+                            <PasswordBoxCustom x:Name="pwdCustomRegexDemo" CustomRegex="^(?=.*[A-Z])(?=.*[0-9]).{8,}$" Watermark="8 caractères, 1 majuscule, 1 chiffre" Width="320" MinHeight="42" FontSize="16" PasswordChanged="PwdCustomRegexDemo_PasswordChanged" />
+                            <TextBlock x:Name="txtCustomRegexDemo" Text="Tape un mot de passe : IsValid suit le regex." FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap" Margin="0,10,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Password" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le mot de passe en clair, en lecture/écriture, en code seulement : Password n'est pas bindable (comme le PasswordBox natif). Pose-le en code ou lis-le quand tu en as besoin, réagis à PasswordChanged pour suivre la frappe. Ici, on n'affiche que sa longueur, jamais le mot de passe lui-même." Style="{StaticResource Description}" />
+                            <PasswordBoxCustom x:Name="pwdPasswordDemo" Watermark="Mot de passe..." Width="320" Height="42" FontSize="16" />
+                            <Button Content="Lire Password (longueur)" Width="260" Height="36" HorizontalAlignment="Left" Margin="0,10,0,0" Click="BtnPwdPasswordDemo_Click" />
+                            <TextBlock x:Name="txtPasswordDemo" Text="Tape un mot de passe, puis clique Lire." FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap" Margin="0,10,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="RegexError" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Pourquoi ton regex ne roule pas. Ici, CustomRegex est mal formé (parenthèse jamais fermée) : le contrôle ne l'exécute pas, IsRegexValid est faux et RegexError dit la raison. Un regex valide donne RegexError = null. Clique pour lire les deux valeurs." Style="{StaticResource Description}" />
+                            <PasswordBoxCustom x:Name="pwdRegexErrorDemo" CustomRegex="([A-Z" Watermark="Regex mal formé posé exprès" Width="320" MinHeight="42" FontSize="16" />
+                            <Button Content="Lire RegexError" Width="200" Height="36" HorizontalAlignment="Left" Margin="0,10,0,0" Click="BtnPwdRegexErrorDemo_Click" />
+                            <TextBlock x:Name="txtRegexErrorDemo" Text="Clique Lire RegexError." FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap" Margin="0,10,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="SecurePassword" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="La même valeur que Password, mais en SecureString, en lecture seule : pour les API qui exigent un SecureString au lieu d'une chaîne en clair. Chaque lecture donne une copie. Ici, on n'affiche que sa longueur." Style="{StaticResource Description}" />
+                            <PasswordBoxCustom x:Name="pwdSecureDemo" Watermark="Mot de passe..." Width="320" Height="42" FontSize="16" />
+                            <Button Content="Lire SecurePassword (longueur)" Width="300" Height="36" HorizontalAlignment="Left" Margin="0,10,0,0" Click="BtnPwdSecureDemo_Click" />
+                            <TextBlock x:Name="txtSecureDemo" Text="Tape un mot de passe, puis clique Lire." FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap" Margin="0,10,0,0" />
                         </StackPanel>
                     </Border>
 <Border Style="{StaticResource CarteExemple}">
@@ -1793,6 +1845,14 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="IsValid" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le verdict du contrôle lui-même, en lecture seule : vrai quand le mot de passe respecte le CustomRegex posé (ici : 10 caractères ou plus, au moins une majuscule et un chiffre), faux sinon. Un champ vide vaut vrai (« format correct ou vide », pas « champ rempli »). Ici, le mot de passe posé (« abc ») ne respecte pas le regex : IsValid vaut False en dessous, en direct. Tape un mot de passe qui respecte la règle (ex. : Motdepasse1) et regarde la valeur passer à True. On lit IsValid en code ou par Binding, on ne le pose pas en XAML." Style="{StaticResource Description}" />
+                            <PasswordRevealCustom x:Name="pwdRevealIsValidDemo" Password="abc" CustomRegex="(?=.*[A-Z])(?=.*\d).{10,}" Width="320" Height="42" FontSize="16" />
+                            <TextBlock Text="{Binding IsValid, ElementName=pwdRevealIsValidDemo, StringFormat='IsValid = {0}'}" Margin="0,8,0,0" FontWeight="Bold" Foreground="#FF00D1FF" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="ValidationState / ValidationMessage / EffectiveValidationState / ValidationMessagePosition / ValidationMessageLines / ValidationErrorBrush / ValidationSuccessBrush / ValidationMessageForeground / ShowValidationIcon" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La famille Validation* au complet, sur ce contrôle. ValidationState = le verdict de ton application (Normal, Error, Success ; null = fonctionnalité éteinte, aucun espace réservé). ValidationMessage = le texte affiché. EffectiveValidationState = l'état réellement affiché, en lecture seule : une erreur interne du contrôle (masque, regex) gagne sur ton ValidationState. ValidationMessagePosition = Below (défaut) ou Above. ValidationMessageLines = nombre de lignes réservées au message. ValidationErrorBrush / ValidationSuccessBrush = les pinceaux de bordure et d'icône, ValidationMessageForeground = la couleur du texte, ShowValidationIcon = afficher ou non le glyphe. Aucun câblage automatique au thème : lier {DynamicResource ThemeError} reste ton choix. Ci-dessous : Error en dessous, Success au-dessus, Error sans icône avec pinceaux maison, Normal armé (espace réservé, aucun saut de layout)." Style="{StaticResource Description}" />
                             <PasswordRevealCustom Width="320" MinHeight="42" FontSize="16" ValidationState="Error" ValidationMessage="Valeur refusée par ton application." Margin="0,0,0,10" />
@@ -1804,7 +1864,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / CornerRadius / FocusedBorderBrush / IsValid / Neon / NeonColor / NeonRadius / Watermark / WatermarkColor" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, FocusedBorderBrush, IsValid, Neon, NeonColor, NeonRadius, Watermark, WatermarkColor. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset. Propriétés propres à ce contrôle dans ce groupe : IsValid." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, FocusedBorderBrush, IsValid, Neon, NeonColor, NeonRadius, Watermark, WatermarkColor. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset. Propriétés propres à ce contrôle dans ce groupe : IsValid." Style="{StaticResource Description}" />
                             <PasswordRevealCustom Width="320" Height="42" FontSize="16" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" CornerRadius="16" FocusedBorderBrush="DarkBlue" Neon="True" NeonColor="Cyan" NeonRadius="18" Watermark="Exemple..." WatermarkColor="#FF616161" />
                         </StackPanel>
                     </Border>
@@ -1823,6 +1883,14 @@
                             <Button Content="Lire Password / SecurePassword" Width="300" Height="36" HorizontalAlignment="Left" Margin="0,10,0,0" Click="BtnLireMotDePasse_Click" Tag="reveal" />
                             <Button Content="IsPasswordRevealed = !IsPasswordRevealed" Width="160" Height="36" HorizontalAlignment="Left" Margin="0,10,0,0" Click="BtnBasculerMotDePasse_Click" />
                             <TextBlock x:Name="txtPwdRevealExemple" Text="Tape un mot de passe, puis bascule avec l'œil ou Toggle()." FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap" Margin="0,10,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Strength" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="La force calculée, lisible en code à tout moment : Weak, Medium, Good ou Strong (longueur + types de caractères). Ici, MinimumStrength = Good et la barre est affichée, mais Strength se lit même barre cachée. Tape : Strength et IsStrongEnough suivent chaque frappe." Style="{StaticResource Description}" />
+                            <PasswordRevealCustom x:Name="pwdStrengthDemo" MinimumStrength="Good" ShowPasswordStrength="True" Watermark="Mot de passe..." Width="320" Height="42" FontSize="16" PasswordChanged="PwdStrengthDemo_PasswordChanged" />
+                            <TextBlock x:Name="txtStrengthDemo" Text="Tape un mot de passe : Strength suit." FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap" Margin="0,10,0,0" />
                         </StackPanel>
                     </Border>
 <Border Style="{StaticResource CarteExemple}">
@@ -2148,7 +2216,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / CornerRadius / FocusedBorderBrush / Neon / NeonColor / NeonRadius / ScrollBarArrowBackground / ScrollBarArrowForeground / ScrollBarArrowHoverBackground / ScrollBarCornerRadius / ScrollBarHoverBrush / ScrollBarOpacity / ScrollBarPressedBrush / ScrollBarThumbBrush / ScrollBarTrackBrush / ScrollBarTrackCornerRadius / ScrollBarWidth / ShowArrowButtons / Watermark / WatermarkColor" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, FocusedBorderBrush, Neon, NeonColor, NeonRadius, ScrollBarArrowBackground, ScrollBarArrowForeground, ScrollBarArrowHoverBackground, ScrollBarCornerRadius, ScrollBarHoverBrush, ScrollBarOpacity, ScrollBarPressedBrush, ScrollBarThumbBrush, ScrollBarTrackBrush, ScrollBarTrackCornerRadius, ScrollBarWidth, ShowArrowButtons, Watermark, WatermarkColor. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, FocusedBorderBrush, Neon, NeonColor, NeonRadius, ScrollBarArrowBackground, ScrollBarArrowForeground, ScrollBarArrowHoverBackground, ScrollBarCornerRadius, ScrollBarHoverBrush, ScrollBarOpacity, ScrollBarPressedBrush, ScrollBarThumbBrush, ScrollBarTrackBrush, ScrollBarTrackCornerRadius, ScrollBarWidth, ShowArrowButtons, Watermark, WatermarkColor. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
                             <SearchBoxCustom Width="320" Height="42" FontSize="16" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" CornerRadius="16" FocusedBorderBrush="DarkBlue" Neon="True" NeonColor="Cyan" NeonRadius="18" ScrollBarArrowBackground="#FFFFF9C4" ScrollBarArrowForeground="DarkBlue" ScrollBarArrowHoverBackground="Orange" ScrollBarCornerRadius="7" ScrollBarHoverBrush="Orange" ScrollBarOpacity="1" ScrollBarPressedBrush="DarkRed" ScrollBarThumbBrush="DarkBlue" ScrollBarTrackBrush="#FFE0E0E0" ScrollBarTrackCornerRadius="7" ScrollBarWidth="14" ShowArrowButtons="True" Watermark="Exemple..." WatermarkColor="#FF616161" />
                         </StackPanel>
                     </Border>
@@ -2308,7 +2376,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / CornerRadius / FocusedBorderBrush / Neon / NeonColor / NeonRadius" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, FocusedBorderBrush, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, FocusedBorderBrush, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
                             <NumericUpDownCustom Value="42" Width="320" Height="42" FontSize="16" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" CornerRadius="16" FocusedBorderBrush="DarkBlue" Neon="True" NeonColor="Cyan" NeonRadius="18" />
                         </StackPanel>
                     </Border>
@@ -2408,36 +2476,36 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="IsEditable" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Le champ devient éditable : tape pour filtrer la liste (contient le texte tapé, insensible à la casse — ex. : tape « co » pour ne garder que « Code »). Taper ouvre la liste filtrée ; Entrée choisit le premier élément visible, Échap annule la frappe. Le Placeholder (« Tape pour filtrer... ») s'affiche en gris dans le champ tant qu'il est vide, comme un watermark. La flèche à droite déroule la liste complète (le filtre de frappe est retiré à la fermeture) ; si Text a été posé en code liste fermée, l'ouverture applique le filtre de ce texte." Style="{StaticResource Description}" />
-                            <ComboBoxCustom x:Name="comboDemo12" IsEditable="True" Placeholder="Tape pour filtrer..." Width="320" Height="42" FontSize="16" />
+                            <TextBlock Text="Le champ devient éditable : tape pour filtrer la liste (contient le texte tapé, insensible à la casse — ex. : tape « co » pour ne garder que « Code »). Taper ouvre la liste filtrée ; Entrée choisit le premier élément visible, Échap annule la frappe. Le Watermark (« Tape pour filtrer... ») s'affiche en gris dans le champ tant qu'il est vide. La flèche à droite déroule la liste complète (le filtre de frappe est retiré à la fermeture) ; si Text a été posé en code liste fermée, l'ouverture applique le filtre de ce texte." Style="{StaticResource Description}" />
+                            <ComboBoxCustom x:Name="comboDemo12" IsEditable="True" Watermark="Tape pour filtrer..." Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Placeholder" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Watermark" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Texte affiché quand rien n'est choisi. Ici, « Choisir une catégorie... »." Style="{StaticResource Description}" />
-                            <ComboBoxCustom x:Name="comboDemo2" Placeholder="Choisir une catégorie..." Width="320" Height="42" FontSize="16" />
+                            <ComboBoxCustom x:Name="comboDemo2" Watermark="Choisir une catégorie..." Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="PlaceholderColor" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Change la couleur du texte Placeholder. Ici, rouge." Style="{StaticResource Description}" />
-                            <ComboBoxCustom x:Name="comboDemo5" Placeholder="Choisir..." PlaceholderColor="Red" Width="320" Height="42" FontSize="16" />
+                            <TextBlock Text="WatermarkColor" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Change la couleur du texte Watermark. Ici, rouge." Style="{StaticResource Description}" />
+                            <ComboBoxCustom x:Name="comboDemo5" Watermark="Choisir..." WatermarkColor="Red" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="DisplayMemberPath" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Quand la liste contient des objets (pas juste du texte), dit quelle propriété afficher. Ici, des objets Categorie, on affiche leur Nom." Style="{StaticResource Description}" />
-                            <ComboBoxCustom x:Name="comboDemo3" DisplayMemberPath="Nom" Placeholder="Choisir une catégorie..." Width="320" Height="42" FontSize="16" />
+                            <ComboBoxCustom x:Name="comboDemo3" DisplayMemberPath="Nom" Watermark="Choisir une catégorie..." Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="MaxDropDownHeight" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Hauteur maximum de la liste déroulante (en px). Ici, 100 : la liste est courte et on défile dedans. Essaie : clique, la liste a 12 choix mais n'affiche que 100 px de haut." Style="{StaticResource Description}" />
-                            <ComboBoxCustom x:Name="comboDemo6" MaxDropDownHeight="100" Placeholder="Choisir un document..." Width="320" Height="42" FontSize="16" />
+                            <ComboBoxCustom x:Name="comboDemo6" MaxDropDownHeight="100" Watermark="Choisir un document..." Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
 
@@ -2511,14 +2579,6 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="SelectedItemBackground / SelectedItemForeground" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Deux éléments identiques dans la liste : la sélection par index vise la bonne occurrence. Ici, le deuxième « Notes » est choisi : ouvre la liste, le surlignage est sur le deuxième, et la vue défile jusqu'à lui." Style="{StaticResource Description}" />
-                            <ComboBoxCustom x:Name="comboDoublonsDemo" Width="320" Height="42" FontSize="16" />
-                            <Button Content="Ouvrir la liste" Tag="comboDoublonsDemo" Click="OuvrirListe_Click" Width="160" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
                             <TextBlock Text="WheelScrollEnabled" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Comme le ComboBox WPF : quand la liste est fermée et que le contrôle a le focus clavier, la molette change le choix — molette bas = suivant, molette haut = précédent, borné aux extrémités sans rebouclage, et la page derrière ne défile pas. Sans focus, la molette défile la page comme avant. Essaie : clique dans le champ (ou Tab jusqu'à lui), puis roule la molette sans ouvrir la liste ; clique ensuite ailleurs dans la page et roule encore : c'est la page qui défile." Style="{StaticResource Description}" />
                             <ComboBoxCustom x:Name="comboDemo17" SelectedItem="Images" Width="320" Height="42" FontSize="16" />
@@ -2528,14 +2588,14 @@
                         <StackPanel>
                             <TextBlock Text="WheelScrollEnabled" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="L'arbitrage molette maison de la liste déroulée : vrai par défaut, la molette défile la liste ouverte en tunnel (lignes par cran, Shift+molette horizontal). Ici, faux : la liste ouverte défile par le natif WPF (bulle seule, molette verticale seulement) et consomme l'événement aux bouts. Le changement de choix à la molette fermé + focusé (carte précédente) reste actif dans les deux cas : c'est le comportement natif, pas notre arbitrage. Essaie : ouvre la liste (12 documents, 100 px de haut) et roule la molette." Style="{StaticResource Description}" />
-                            <ComboBoxCustom x:Name="comboDemo18" MaxDropDownHeight="100" WheelScrollEnabled="False" Placeholder="Choisir un document..." Width="320" Height="42" FontSize="16" />
+                            <ComboBoxCustom x:Name="comboDemo18" MaxDropDownHeight="100" WheelScrollEnabled="False" Watermark="Choisir un document..." Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ExposeItemsToAutomationWhenClosed" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Pour les très grosses listes : les choix sont-ils exposés aux lecteurs d'écran (accessibilité UIA) quand la liste est fermée ? Vrai par défaut : oui, fermée comme ouverte, on peut naviguer sans ouvrir. Ici, faux, avec 2 000 documents : liste fermée, aucun choix n'est exposé (un lecteur d'écran ne relit pas les 2 000 choix à chaque changement — sur 100 000 choix, c'était ~11 secondes par changement) ; dès que tu ouvres la liste, tous les choix sont exposés comme d'habitude, et la sélection, le clavier et la valeur annoncée ne changent pas. Essaie : le bouton bascule la propriété à chaud et affiche le nombre d'enfants UIA du contrôle, liste fermée (0 item quand c'est faux, 2 000 quand c'est vrai) ; ouvre ensuite la liste dans les deux cas, tout est là. En résumé : ExposeItemsToAutomationWhenClosed ne change rien à l'écran ni au clavier, seulement ce qu'un lecteur d'écran voit quand la liste est fermée." Style="{StaticResource Description}" />
-                            <ComboBoxCustom x:Name="comboExpositionDemo" ExposeItemsToAutomationWhenClosed="False" Placeholder="Choisir un document (2 000)..." Width="320" Height="42" FontSize="16" />
+                            <ComboBoxCustom x:Name="comboExpositionDemo" ExposeItemsToAutomationWhenClosed="False" Watermark="Choisir un document (2 000)..." Width="320" Height="42" FontSize="16" />
                             <Button Content="Basculer ExposeItemsToAutomationWhenClosed" Click="ComboExpositionDemo_Click" Width="340" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
                             <TextBlock x:Name="txtExpositionDemo" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,0" />
                         </StackPanel>
@@ -2544,7 +2604,7 @@
                         <StackPanel>
                             <TextBlock Text="PasteRefused (événement)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Un collage refusé EN ENTIER par un plafond de la librairie lève PasteRefused : plafond global de texte dépassé (e.Reason = GlobalLimit) ou contenu illisible (FormatRefused). En mode éditable, c'est le champ d'édition qui reçoit le collage, l'événement part du ComboBox (il remonte : un ancêtre peut aussi l'observer). Rien n'est collé. Essaie : clique « Préparer un collage géant » (10 000 001 caractères), clique dans le champ, puis Ctrl+V — le journal montre la raison, la taille tentée et le plafond." Style="{StaticResource Description}" />
-                            <ComboBoxCustom x:Name="comboRefusDemo" IsEditable="True" Placeholder="Colle ici (Ctrl+V)..." Width="320" Height="42" FontSize="16" PasteRefused="ComboRefusDemo_PasteRefused" />
+                            <ComboBoxCustom x:Name="comboRefusDemo" IsEditable="True" Watermark="Colle ici (Ctrl+V)..." Width="320" Height="42" FontSize="16" PasteRefused="ComboRefusDemo_PasteRefused" />
                             <Button Content="Préparer un collage géant" Click="PreparerCollageGeant_Click" Width="220" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
                             <TextBlock x:Name="txtRefusCombo" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,0" />
                         </StackPanel>
@@ -2562,24 +2622,24 @@
                         <StackPanel>
                             <TextBlock Text="ValidationState / ValidationMessage / EffectiveValidationState / ValidationMessagePosition / ValidationMessageLines / ValidationErrorBrush / ValidationSuccessBrush / ValidationMessageForeground / ShowValidationIcon" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La famille Validation* au complet, sur ce contrôle. ValidationState = le verdict de ton application (Normal, Error, Success ; null = fonctionnalité éteinte, aucun espace réservé). ValidationMessage = le texte affiché. EffectiveValidationState = l'état réellement affiché, en lecture seule : une erreur interne du contrôle (masque, regex) gagne sur ton ValidationState. ValidationMessagePosition = Below (défaut) ou Above. ValidationMessageLines = nombre de lignes réservées au message. ValidationErrorBrush / ValidationSuccessBrush = les pinceaux de bordure et d'icône, ValidationMessageForeground = la couleur du texte, ShowValidationIcon = afficher ou non le glyphe. Aucun câblage automatique au thème : lier {DynamicResource ThemeError} reste ton choix. Ci-dessous : Error en dessous, Success au-dessus, Error sans icône avec pinceaux maison, Normal armé (espace réservé, aucun saut de layout)." Style="{StaticResource Description}" />
-                            <ComboBoxCustom Placeholder="Choisir..." Width="320" MinHeight="42" FontSize="16" ValidationState="Error" ValidationMessage="Valeur refusée par ton application." Margin="0,0,0,10" />
-                            <ComboBoxCustom Placeholder="Choisir..." Width="320" MinHeight="42" FontSize="16" ValidationState="Success" ValidationMessage="Valeur acceptée." ValidationMessagePosition="Above" Margin="0,0,0,10" />
-                            <ComboBoxCustom Placeholder="Choisir..." Width="320" MinHeight="42" FontSize="16" ValidationState="Error" ValidationMessage="Erreur orange, sans icône, texte violet." ShowValidationIcon="False" ValidationErrorBrush="DarkOrange" ValidationSuccessBrush="RoyalBlue" ValidationMessageForeground="Purple" ValidationMessageLines="2" Margin="0,0,0,10" />
-                            <ComboBoxCustom Placeholder="Choisir..." Width="320" MinHeight="42" FontSize="16" ValidationState="Normal" ValidationMessage="Normal : espace réservé, pas de bordure spéciale." />
+                            <ComboBoxCustom Watermark="Choisir..." Width="320" MinHeight="42" FontSize="16" ValidationState="Error" ValidationMessage="Valeur refusée par ton application." Margin="0,0,0,10" />
+                            <ComboBoxCustom Watermark="Choisir..." Width="320" MinHeight="42" FontSize="16" ValidationState="Success" ValidationMessage="Valeur acceptée." ValidationMessagePosition="Above" Margin="0,0,0,10" />
+                            <ComboBoxCustom Watermark="Choisir..." Width="320" MinHeight="42" FontSize="16" ValidationState="Error" ValidationMessage="Erreur orange, sans icône, texte violet." ShowValidationIcon="False" ValidationErrorBrush="DarkOrange" ValidationSuccessBrush="RoyalBlue" ValidationMessageForeground="Purple" ValidationMessageLines="2" Margin="0,0,0,10" />
+                            <ComboBoxCustom Watermark="Choisir..." Width="320" MinHeight="42" FontSize="16" ValidationState="Normal" ValidationMessage="Normal : espace réservé, pas de bordure spéciale." />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / CornerRadius / FocusedBorderBrush / Neon / NeonColor / NeonRadius / ScrollBarArrowBackground / ScrollBarArrowForeground / ScrollBarArrowHoverBackground / ScrollBarCornerRadius / ScrollBarHoverBrush / ScrollBarOpacity / ScrollBarPressedBrush / ScrollBarThumbBrush / ScrollBarTrackBrush / ScrollBarTrackCornerRadius / ScrollBarWidth / ShowArrowButtons" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, FocusedBorderBrush, Neon, NeonColor, NeonRadius, ScrollBarArrowBackground, ScrollBarArrowForeground, ScrollBarArrowHoverBackground, ScrollBarCornerRadius, ScrollBarHoverBrush, ScrollBarOpacity, ScrollBarPressedBrush, ScrollBarThumbBrush, ScrollBarTrackBrush, ScrollBarTrackCornerRadius, ScrollBarWidth, ShowArrowButtons. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
-                            <ComboBoxCustom Placeholder="Choisir..." Width="320" Height="42" FontSize="16" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" CornerRadius="16" FocusedBorderBrush="DarkBlue" Neon="True" NeonColor="Cyan" NeonRadius="18" ScrollBarArrowBackground="#FFFFF9C4" ScrollBarArrowForeground="DarkBlue" ScrollBarArrowHoverBackground="Orange" ScrollBarCornerRadius="7" ScrollBarHoverBrush="Orange" ScrollBarOpacity="1" ScrollBarPressedBrush="DarkRed" ScrollBarThumbBrush="DarkBlue" ScrollBarTrackBrush="#FFE0E0E0" ScrollBarTrackCornerRadius="7" ScrollBarWidth="14" ShowArrowButtons="True" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, FocusedBorderBrush, Neon, NeonColor, NeonRadius, ScrollBarArrowBackground, ScrollBarArrowForeground, ScrollBarArrowHoverBackground, ScrollBarCornerRadius, ScrollBarHoverBrush, ScrollBarOpacity, ScrollBarPressedBrush, ScrollBarThumbBrush, ScrollBarTrackBrush, ScrollBarTrackCornerRadius, ScrollBarWidth, ShowArrowButtons. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
+                            <ComboBoxCustom Watermark="Choisir..." Width="320" Height="42" FontSize="16" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" CornerRadius="16" FocusedBorderBrush="DarkBlue" Neon="True" NeonColor="Cyan" NeonRadius="18" ScrollBarArrowBackground="#FFFFF9C4" ScrollBarArrowForeground="DarkBlue" ScrollBarArrowHoverBackground="Orange" ScrollBarCornerRadius="7" ScrollBarHoverBrush="Orange" ScrollBarOpacity="1" ScrollBarPressedBrush="DarkRed" ScrollBarThumbBrush="DarkBlue" ScrollBarTrackBrush="#FFE0E0E0" ScrollBarTrackCornerRadius="7" ScrollBarWidth="14" ShowArrowButtons="True" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="DropDownOpened (événement) / DropDownClosed (événement) / SelectionChanged (événement)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="DropDownOpened / DropDownClosed partent quand la liste s'ouvre et se ferme. SelectionChanged part quand le choix change (clic, clavier, code) : lis SelectedItem / SelectedIndex dans le handler. Ouvre la liste, choisis, referme : le journal montre l'ordre." Style="{StaticResource Description}" />
-                            <ComboBoxCustom x:Name="comboEvenementsDemo" Placeholder="Choisir un document..." Width="320" Height="42" FontSize="16" DropDownOpened="ComboEvenementsDemo_DropDownOpened" DropDownClosed="ComboEvenementsDemo_DropDownClosed" SelectionChanged="ComboEvenementsDemo_SelectionChanged" />
+                            <ComboBoxCustom x:Name="comboEvenementsDemo" Watermark="Choisir un document..." Width="320" Height="42" FontSize="16" DropDownOpened="ComboEvenementsDemo_DropDownOpened" DropDownClosed="ComboEvenementsDemo_DropDownClosed" SelectionChanged="ComboEvenementsDemo_SelectionChanged" />
                             <TextBlock x:Name="txtComboEvenements" Text="Ouvre la liste et choisis." FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap" Margin="0,10,0,0" />
                         </StackPanel>
                     </Border>
@@ -2676,7 +2736,7 @@
                                         <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / Neon / NeonColor / NeonRadius" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
                             <RadioButtonCustom Content="Exemple" IsChecked="True" FontSize="16" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" Neon="True" NeonColor="Cyan" NeonRadius="18" />
                         </StackPanel>
                     </Border>
@@ -2780,7 +2840,7 @@
                                         <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / CornerRadius / Neon / NeonColor / NeonRadius" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
                             <ProgressBarCustom Value="65" Maximum="100" ShowPercentage="True" Width="320" Height="28" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" CornerRadius="16" Neon="True" NeonColor="Cyan" NeonRadius="18" />
                         </StackPanel>
                     </Border>
@@ -2856,6 +2916,25 @@
                             <CircularProgressBarCustom Value="30" Maximum="50" />
                         </StackPanel>
                     </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Minimum / Maximum" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Les deux bornes ensemble, réglables en direct : trois NumericUpDownCustom pilotent Minimum, Value et Maximum de l'anneau par Binding. Départ : 100 entre 50 et 150 = 50 %. Monte Maximum à 250 et l'arc retombe à 25 % ; descends Minimum à 0 et il monte à 67 %. Garde Minimum plus petit que Maximum : sinon il n'y a plus d'intervalle à remplir." Style="{StaticResource Description}" />
+                            <CircularProgressBarCustom x:Name="anneauBornesDemo" Value="{Binding ElementName=numCircValue, Path=Value}" Minimum="{Binding ElementName=numCircMinimum, Path=Value}" Maximum="{Binding ElementName=numCircMaximum, Path=Value}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <TextBlock Text="Minimum" Width="80" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource ThemeForeground}" />
+                                <NumericUpDownCustom x:Name="numCircMinimum" Width="140" Height="38" Minimum="-100" Maximum="500" Value="50" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <TextBlock Text="Value" Width="80" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource ThemeForeground}" />
+                                <NumericUpDownCustom x:Name="numCircValue" Width="140" Height="38" Minimum="-100" Maximum="500" Value="100" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <TextBlock Text="Maximum" Width="80" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource ThemeForeground}" />
+                                <NumericUpDownCustom x:Name="numCircMaximum" Width="140" Height="38" Minimum="-100" Maximum="500" Value="150" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="FillBrush / TrackBrush" Style="{StaticResource TitrePropriete}" />
@@ -2907,7 +2986,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / Neon / NeonColor / NeonRadius" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
                             <CircularProgressBarCustom Value="65" Maximum="100" ShowPercentage="True" Width="140" Height="140" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" Neon="True" NeonColor="Cyan" NeonRadius="18" />
                         </StackPanel>
                     </Border>
@@ -3074,7 +3153,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / CornerRadius / FocusedBorderBrush / Neon / NeonColor / NeonRadius / Watermark / WatermarkColor" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, FocusedBorderBrush, Neon, NeonColor, NeonRadius, Watermark, WatermarkColor. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, FocusedBorderBrush, Neon, NeonColor, NeonRadius, Watermark, WatermarkColor. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
                             <DatePickerCustom Width="320" Height="42" FontSize="16" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" CornerRadius="16" FocusedBorderBrush="DarkBlue" Neon="True" NeonColor="Cyan" NeonRadius="18" Watermark="Exemple..." WatermarkColor="#FF616161" />
                         </StackPanel>
                     </Border>
@@ -3421,7 +3500,7 @@
                                         <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Neon / NeonColor / NeonRadius" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
                             <TabControlCustom Width="420" Height="160" Neon="True" NeonColor="Cyan" NeonRadius="18">
                                 <TabItem Header="Un"><TextBlock Text="Premier onglet." Margin="10" /></TabItem><TabItem Header="Deux"><TextBlock Text="Deuxième onglet." Margin="10" /></TabItem>
                             </TabControlCustom>
@@ -3609,7 +3688,7 @@
                                         <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / CornerRadius / Header / Neon / NeonColor / NeonRadius" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, Header, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset. Propriétés propres à ce contrôle dans ce groupe : Header." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, Header, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset. Propriétés propres à ce contrôle dans ce groupe : Header." Style="{StaticResource Description}" />
                             <ExpanderCustom Header="Exemple" IsExpanded="True" Width="420" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" CornerRadius="16" Neon="True" NeonColor="Cyan" NeonRadius="18">
                                 <TextBlock Text="Contenu déplié." Margin="8" />
                             </ExpanderCustom>
@@ -3752,7 +3831,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / Neon / NeonColor / NeonRadius" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
                             <RatingCustom Value="3" Maximum="5" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" Neon="True" NeonColor="Cyan" NeonRadius="18" />
                         </StackPanel>
                     </Border>
@@ -3908,7 +3987,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / ButtonHoverBackground / CornerRadius / FocusedBorderBrush / HoverBackground / HoverBorderBrush / IsFileDragOver / Neon / NeonColor / NeonRadius / Watermark / WatermarkColor" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, ButtonHoverBackground, CornerRadius, FocusedBorderBrush, HoverBackground, HoverBorderBrush, IsFileDragOver, Neon, NeonColor, NeonRadius, Watermark, WatermarkColor. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset. Propriétés propres à ce contrôle dans ce groupe : IsFileDragOver." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, ButtonHoverBackground, CornerRadius, FocusedBorderBrush, HoverBackground, HoverBorderBrush, IsFileDragOver, Neon, NeonColor, NeonRadius, Watermark, WatermarkColor. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset. Propriétés propres à ce contrôle dans ce groupe : IsFileDragOver." Style="{StaticResource Description}" />
                             <FilePickerCustom Width="420" Height="42" FontSize="16" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" ButtonHoverBackground="#FFFFE0B2" CornerRadius="16" FocusedBorderBrush="DarkBlue" HoverBackground="#FFBBDEFB" HoverBorderBrush="Green" Neon="True" NeonColor="Cyan" NeonRadius="18" Watermark="Exemple..." WatermarkColor="#FF616161" AllowDrop="True" />
                         </StackPanel>
                     </Border>
@@ -3948,6 +4027,9 @@
                             <FilePickerCustom Filter="Images|*.png;*.jpg;*.jpeg" DialogTitle="Choisir une image" Width="420" Height="42" FontSize="16" Margin="0,0,0,10" />
                             <TextBlock Text="Filter=&quot;Texte|*.txt;*.md|Tous les fichiers|*.*&quot;" Style="{StaticResource Description}" Margin="0,0,0,4" />
                             <FilePickerCustom Filter="Texte|*.txt;*.md|Tous les fichiers|*.*" Width="420" Height="42" FontSize="16" />
+                            <TextBlock Text="XAML" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,12,0,4" />
+                            <TextBox x:Name="code_FilePickerFilter" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" />
+                            <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_FilePickerFilter" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -3958,6 +4040,14 @@
                             <Button Content="Simuler un dépôt .exe" Width="240" Height="36" HorizontalAlignment="Left" Margin="0,10,0,0" Click="BtnSimulerDepot_Click" Tag="exe" />
                             <Button Content="Simuler un dépôt PDF" Width="240" Height="36" HorizontalAlignment="Left" Margin="0,10,0,0" Click="BtnSimulerDepot_Click" Tag="pdf" />
                             <TextBlock x:Name="txtPickerLectures" Text="Glisse un fichier ici, choisis-en un, ou simule un dépôt." FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap" Margin="0,10,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="IsFileDragOver" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Vrai pendant qu'un fichier survole le champ, faux sinon : lecture seule, pour ton propre retour visuel. Glisse un fichier depuis l'Explorateur sur le champ sans le lâcher : le journal montre IsFileDragOver passer à vrai, puis l'événement qui suit le lâcher (FilesDropped, avec e.FilePaths / e.TotalCount / e.WasTruncated) ou le choix par le dialogue (FilePicked, avec e.FilePath). SelectedFilePathChanged part dans les deux cas, quand le chemin change." Style="{StaticResource Description}" />
+                            <FilePickerCustom x:Name="pickerDragDemo" AllowDrop="True" Width="420" Height="42" FontSize="16" FilesDropped="PickerDragDemo_FilesDropped" FilePicked="PickerDragDemo_FilePicked" SelectedFilePathChanged="PickerDragDemo_SelectedFilePathChanged" DragEnter="PickerDragDemo_Drag" DragOver="PickerDragDemo_Drag" DragLeave="PickerDragDemo_Drag" />
+                            <TextBlock x:Name="txtDragDemo" Text="Glisse un fichier sur le champ, lâche-le, ou choisis-en un avec Parcourir." FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap" Margin="0,10,0,0" />
                         </StackPanel>
                     </Border>
 <Border Style="{StaticResource CarteExemple}">
@@ -4027,6 +4117,14 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="SelectedColor" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Les curseurs R / V / B de la Popup : clique le champ (ou le bouton ci-dessous) pour ouvrir la palette, puis regarde SOUS les pastilles de couleurs — trois curseurs horizontaux, un par canal (R = rouge, V = vert, B = bleu), chacun avec sa valeur de 0 à 255 à droite. Bouge un curseur : SelectedColor suit en direct, le champ Hex aussi. C'est l'ajustement fin, quand aucune pastille ne donne exactement la couleur voulue." Style="{StaticResource Description}" />
+                            <ColorPickerCustom x:Name="colorDemoCurseurs" SelectedColor="Red" Width="320" Height="42" FontSize="16" />
+                            <Button Content="Ouvrir la palette (curseurs R / V / B)" Tag="colorDemoCurseurs" Click="OuvrirListe_Click" Width="320" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="SelectedColor" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Ouvre la palette : à droite du champ Hex, il y a un bouton « Copier ». Un clic copie le code Hex de la couleur choisie (#RRGGBB) dans le presse-papiers, et le bouton affiche « Copié ! » pendant un instant." Style="{StaticResource Description}" />
                             <ColorPickerCustom SelectedColor="Red" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
@@ -4062,7 +4160,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="PresetSwatchSize" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Taille des cases de couleurs prédéfinies. Par défaut 24 (minimum 8)." Style="{StaticResource Description}" />
+                            <TextBlock Text="Taille des cases de couleurs prédéfinies. Par défaut 40 (minimum 8)." Style="{StaticResource Description}" />
                             <ColorPickerCustom Width="320" Height="42" FontSize="16" PresetSwatchSize="32" />
                         </StackPanel>
                     </Border>
@@ -4150,7 +4248,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / CornerRadius / FocusedBorderBrush / HexWatermark / HexWatermarkColor / Neon / NeonColor / NeonRadius" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, FocusedBorderBrush, HexWatermark, HexWatermarkColor, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, FocusedBorderBrush, HexWatermark, HexWatermarkColor, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
                             <ColorPickerCustom SelectedColor="#FF42A227" Width="320" Height="42" FontSize="16" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" CornerRadius="16" FocusedBorderBrush="DarkBlue" HexWatermark="#RRGGBB" HexWatermarkColor="#FF616161" Neon="True" NeonColor="Cyan" NeonRadius="18" />
                         </StackPanel>
                     </Border>
@@ -4328,7 +4426,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / CornerRadius / FocusedBorderBrush / HoverBackground / HoverBorderBrush / Neon / NeonColor / NeonRadius / Watermark / WatermarkColor" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, FocusedBorderBrush, HoverBackground, HoverBorderBrush, Neon, NeonColor, NeonRadius, Watermark, WatermarkColor. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, FocusedBorderBrush, HoverBackground, HoverBorderBrush, Neon, NeonColor, NeonRadius, Watermark, WatermarkColor. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
                             <TimePickerCustom Width="320" Height="42" FontSize="16" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" CornerRadius="16" FocusedBorderBrush="DarkBlue" HoverBackground="#FFBBDEFB" HoverBorderBrush="Green" Neon="True" NeonColor="Cyan" NeonRadius="18" Watermark="Exemple..." WatermarkColor="#FF616161" />
                         </StackPanel>
                     </Border>
@@ -4596,7 +4694,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / CornerRadius / FocusedBorderBrush / Neon / NeonColor / NeonRadius / ScrollBarArrowBackground / ScrollBarArrowForeground / ScrollBarArrowHoverBackground / ScrollBarCornerRadius / ScrollBarHoverBrush / ScrollBarOpacity / ScrollBarPressedBrush / ScrollBarThumbBrush / ScrollBarTrackBrush / ScrollBarTrackCornerRadius / ScrollBarWidth / ShowArrowButtons / Watermark / WatermarkColor" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, FocusedBorderBrush, Neon, NeonColor, NeonRadius, ScrollBarArrowBackground, ScrollBarArrowForeground, ScrollBarArrowHoverBackground, ScrollBarCornerRadius, ScrollBarHoverBrush, ScrollBarOpacity, ScrollBarPressedBrush, ScrollBarThumbBrush, ScrollBarTrackBrush, ScrollBarTrackCornerRadius, ScrollBarWidth, ShowArrowButtons, Watermark, WatermarkColor. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, FocusedBorderBrush, Neon, NeonColor, NeonRadius, ScrollBarArrowBackground, ScrollBarArrowForeground, ScrollBarArrowHoverBackground, ScrollBarCornerRadius, ScrollBarHoverBrush, ScrollBarOpacity, ScrollBarPressedBrush, ScrollBarThumbBrush, ScrollBarTrackBrush, ScrollBarTrackCornerRadius, ScrollBarWidth, ShowArrowButtons, Watermark, WatermarkColor. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
                             <TagBoxCustom Width="420" Height="90" HorizontalAlignment="Left" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" CornerRadius="16" FocusedBorderBrush="DarkBlue" Neon="True" NeonColor="Cyan" NeonRadius="18" ScrollBarArrowBackground="#FFFFF9C4" ScrollBarArrowForeground="DarkBlue" ScrollBarArrowHoverBackground="Orange" ScrollBarCornerRadius="7" ScrollBarHoverBrush="Orange" ScrollBarOpacity="1" ScrollBarPressedBrush="DarkRed" ScrollBarThumbBrush="DarkBlue" ScrollBarTrackBrush="#FFE0E0E0" ScrollBarTrackCornerRadius="7" ScrollBarWidth="14" ShowArrowButtons="True" Watermark="Exemple..." WatermarkColor="#FF616161">
                                 <TagBoxCustom.Tags><sys:String>C#</sys:String><sys:String>WPF</sys:String><sys:String>XAML</sys:String><sys:String>Data</sys:String></TagBoxCustom.Tags>
                             </TagBoxCustom>
@@ -4707,6 +4805,9 @@
                                     <Button Content="Afficher le toast" Width="160" Height="36" HorizontalAlignment="Left" VerticalAlignment="Bottom" Click="BtnToastSpawn_Click" Tag="toastDemoHost" />
                                 </Grid>
                             </Border>
+                            <TextBlock Text="XAML" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,12,0,4" />
+                            <TextBox x:Name="code_ToastHost" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" />
+                            <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_ToastHost" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -4822,7 +4923,7 @@
                                         <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / CornerRadius / Neon / NeonColor / NeonRadius" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
                             <ToastCustom Title="Exemple" Message="Message du toast." Width="320" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" CornerRadius="16" Neon="True" NeonColor="Cyan" NeonRadius="18" />
                         </StackPanel>
                     </Border>
@@ -5106,7 +5207,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / CornerRadius / FocusedBorderBrush / Neon / NeonColor / NeonRadius / ScrollBarArrowBackground / ScrollBarArrowForeground / ScrollBarArrowHoverBackground / ScrollBarCornerRadius / ScrollBarHoverBrush / ScrollBarOpacity / ScrollBarPressedBrush / ScrollBarThumbBrush / ScrollBarTrackBrush / ScrollBarTrackCornerRadius / ScrollBarWidth / ShowArrowButtons / Watermark / WatermarkColor" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, FocusedBorderBrush, Neon, NeonColor, NeonRadius, ScrollBarArrowBackground, ScrollBarArrowForeground, ScrollBarArrowHoverBackground, ScrollBarCornerRadius, ScrollBarHoverBrush, ScrollBarOpacity, ScrollBarPressedBrush, ScrollBarThumbBrush, ScrollBarTrackBrush, ScrollBarTrackCornerRadius, ScrollBarWidth, ShowArrowButtons, Watermark, WatermarkColor. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, FocusedBorderBrush, Neon, NeonColor, NeonRadius, ScrollBarArrowBackground, ScrollBarArrowForeground, ScrollBarArrowHoverBackground, ScrollBarCornerRadius, ScrollBarHoverBrush, ScrollBarOpacity, ScrollBarPressedBrush, ScrollBarThumbBrush, ScrollBarTrackBrush, ScrollBarTrackCornerRadius, ScrollBarWidth, ShowArrowButtons, Watermark, WatermarkColor. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
                             <AutoCompleteBoxCustom Width="320" Height="42" FontSize="16" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" CornerRadius="16" FocusedBorderBrush="DarkBlue" Neon="True" NeonColor="Cyan" NeonRadius="18" ScrollBarArrowBackground="#FFFFF9C4" ScrollBarArrowForeground="DarkBlue" ScrollBarArrowHoverBackground="Orange" ScrollBarCornerRadius="7" ScrollBarHoverBrush="Orange" ScrollBarOpacity="1" ScrollBarPressedBrush="DarkRed" ScrollBarThumbBrush="DarkBlue" ScrollBarTrackBrush="#FFE0E0E0" ScrollBarTrackCornerRadius="7" ScrollBarWidth="14" ShowArrowButtons="True" Watermark="Exemple..." WatermarkColor="#FF616161" />
                         </StackPanel>
                     </Border>
@@ -5395,7 +5496,7 @@
                                         <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / CornerRadius / HoverBackground / Neon / NeonColor / NeonRadius" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, HoverBackground, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, HoverBackground, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
                             <SegmentedControlCustom SelectedIndex="1" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" CornerRadius="16" HoverBackground="#FFBBDEFB" Neon="True" NeonColor="Cyan" NeonRadius="18">
                                 <SegmentedItem Text="Jour" /><SegmentedItem Text="Semaine" /><SegmentedItem Text="Mois" />
                             </SegmentedControlCustom>
@@ -5536,7 +5637,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ScrollBarArrowBackground / ScrollBarArrowForeground / ScrollBarArrowHoverBackground / ScrollBarCornerRadius / ScrollBarHoverBrush / ScrollBarOpacity / ScrollBarPressedBrush / ScrollBarThumbBrush / ScrollBarTrackBrush / ScrollBarTrackCornerRadius / ScrollBarWidth / ShowArrowButtons" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : ScrollBarArrowBackground, ScrollBarArrowForeground, ScrollBarArrowHoverBackground, ScrollBarCornerRadius, ScrollBarHoverBrush, ScrollBarOpacity, ScrollBarPressedBrush, ScrollBarThumbBrush, ScrollBarTrackBrush, ScrollBarTrackCornerRadius, ScrollBarWidth, ShowArrowButtons. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : ScrollBarArrowBackground, ScrollBarArrowForeground, ScrollBarArrowHoverBackground, ScrollBarCornerRadius, ScrollBarHoverBrush, ScrollBarOpacity, ScrollBarPressedBrush, ScrollBarThumbBrush, ScrollBarTrackBrush, ScrollBarTrackCornerRadius, ScrollBarWidth, ShowArrowButtons. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
                             <ScrollViewerCustom Width="320" Height="140" ScrollBarArrowBackground="#FFFFF9C4" ScrollBarArrowForeground="DarkBlue" ScrollBarArrowHoverBackground="Orange" ScrollBarCornerRadius="7" ScrollBarHoverBrush="Orange" ScrollBarOpacity="1" ScrollBarPressedBrush="DarkRed" ScrollBarThumbBrush="DarkBlue" ScrollBarTrackBrush="#FFE0E0E0" ScrollBarTrackCornerRadius="7" ScrollBarWidth="14" ShowArrowButtons="True">
                                 <StackPanel><TextBlock Text="Ligne 1" Margin="8,4" /><TextBlock Text="Ligne 2" Margin="8,4" /><TextBlock Text="Ligne 3" Margin="8,4" /><TextBlock Text="Ligne 4" Margin="8,4" /><TextBlock Text="Ligne 5" Margin="8,4" /><TextBlock Text="Ligne 6" Margin="8,4" /><TextBlock Text="Ligne 7" Margin="8,4" /><TextBlock Text="Ligne 8" Margin="8,4" /><TextBlock Text="Ligne 9" Margin="8,4" /><TextBlock Text="Ligne 10" Margin="8,4" /><TextBlock Text="Ligne 11" Margin="8,4" /><TextBlock Text="Ligne 12" Margin="8,4" /><TextBlock Text="Ligne 13" Margin="8,4" /><TextBlock Text="Ligne 14" Margin="8,4" /><TextBlock Text="Ligne 15" Margin="8,4" /></StackPanel>
                             </ScrollViewerCustom>
@@ -5716,7 +5817,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / CornerRadius / Neon / NeonColor / NeonRadius" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
                             <RangeSliderCustom Minimum="0" Maximum="100" LowerValue="20" UpperValue="80" Width="320" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" CornerRadius="16" Neon="True" NeonColor="Cyan" NeonRadius="18" />
                         </StackPanel>
                     </Border>
@@ -5879,7 +5980,7 @@
                                         <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / CornerRadius / Neon / NeonColor / NeonRadius" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, Neon, NeonColor, NeonRadius. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
                             <PaginationCustom CurrentPage="2" TotalPages="10" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" CornerRadius="16" Neon="True" NeonColor="Cyan" NeonRadius="18" />
                         </StackPanel>
                     </Border>
@@ -6419,6 +6520,17 @@
                             <TextBlock x:Name="lienDocumentTexte" Margin="0,8,0,0" TextWrapping="Wrap" Text="Clique un lien." />
                         </StackPanel>
                     </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="LinkClicked (événement)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Comment créer un lien, en 3 pas. 1) Écris le lien : en Markdown, [texte visible](https://adresse) dans Text ou MarkdownText avec MarkdownPreview ; ou pose un Document avec un Hyperlink NavigateUri. Le texte brut qui ressemble à une adresse ne devient jamais un lien tout seul. 2) Branche LinkClicked en XAML ou en code. 3) Dans le handler, e.Uri = la vraie destination, e.Text = le texte visible ; sans rien faire, le navigateur s'ouvre, et e.Handled = true laisse ton app décider. Seuls http, https et mailto déclenchent l'événement, revérifiés au clic. Le code complet est sous l'exemple." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="richTextLienCree" MarkdownPreview="True" Width="400" Height="90" Text="Un lien créé en Markdown : [le site d'exemple](https://exemple.com)." LinkClicked="RichTextLienCree_LinkClicked" />
+                            <TextBlock x:Name="txtLienCree" Text="Clique le lien créé ci-dessus." FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap" Margin="0,10,0,0" />
+                            <TextBlock Text="XAML + C#" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,12,0,4" />
+                            <TextBox x:Name="code_LinkClicked" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" />
+                            <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_LinkClicked" />
+                        </StackPanel>
+                    </Border>
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="SelectedText / HasSelection" Style="{StaticResource TitrePropriete}" />
@@ -6695,7 +6807,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / CornerRadius / FocusedBorderBrush / Neon / NeonColor / NeonRadius / ScrollBarArrowBackground / ScrollBarArrowForeground / ScrollBarArrowHoverBackground / ScrollBarCornerRadius / ScrollBarHoverBrush / ScrollBarOpacity / ScrollBarPressedBrush / ScrollBarTrackCornerRadius / ShowArrowButtons / Watermark / WatermarkColor" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, FocusedBorderBrush, Neon, NeonColor, NeonRadius, ScrollBarArrowBackground, ScrollBarArrowForeground, ScrollBarArrowHoverBackground, ScrollBarCornerRadius, ScrollBarHoverBrush, ScrollBarOpacity, ScrollBarPressedBrush, ScrollBarTrackCornerRadius, ShowArrowButtons, Watermark, WatermarkColor. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, FocusedBorderBrush, Neon, NeonColor, NeonRadius, ScrollBarArrowBackground, ScrollBarArrowForeground, ScrollBarArrowHoverBackground, ScrollBarCornerRadius, ScrollBarHoverBrush, ScrollBarOpacity, ScrollBarPressedBrush, ScrollBarTrackCornerRadius, ShowArrowButtons, Watermark, WatermarkColor. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans Light, Dark, Green et Sunset." Style="{StaticResource Description}" />
                             <RichTextBoxCustom Text="Exemple de texte riche." Width="460" Height="150" ShowToolbar="False" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" CornerRadius="16" FocusedBorderBrush="DarkBlue" Neon="True" NeonColor="Cyan" NeonRadius="18" ScrollBarArrowBackground="#FFFFF9C4" ScrollBarArrowForeground="DarkBlue" ScrollBarArrowHoverBackground="Orange" ScrollBarCornerRadius="7" ScrollBarHoverBrush="Orange" ScrollBarOpacity="1" ScrollBarPressedBrush="DarkRed" ScrollBarTrackCornerRadius="7" ShowArrowButtons="True" Watermark="Exemple..." WatermarkColor="#FF616161" />
                         </StackPanel>
                     </Border>
@@ -7286,6 +7398,9 @@
                                      AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}"
                                      BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" />
                                      <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_Data" />
+                            <TextBlock Text="C#" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,12,0,4" />
+                            <TextBox x:Name="codeCS_Data" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" />
+                            <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="codeCS_Data" />
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -7578,7 +7693,7 @@
 
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Watermark / WatermarkColor / Placeholder / PlaceholderColor" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Watermark / WatermarkColor" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le contrôle choisi apparaît ici. Vide le champ pour voir le watermark : l'aperçu et le XAML généré suivent en direct." Style="{StaticResource Description}" />
                             <Border Background="#FFF2F2F2" BorderBrush="#FFBDBDBD" BorderThickness="1" CornerRadius="8" Padding="24" MinHeight="140">
                                 <ContentControl x:Name="watermarkDemo" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -8026,7 +8141,119 @@
                     </StackPanel>
 
                 <!-- ===== Générateur ===== -->
-                <StackPanel x:Name="page_Generator" Visibility="Collapsed">
+                                <!-- ===== ValidationState ===== -->
+                <StackPanel x:Name="page_ValidationState" Visibility="Collapsed">
+                    <TextBlock Text="ValidationState" Style="{StaticResource TitrePage}" />
+                    <TextBlock Text="Le verdict de ton application sur un champ, partagé par 11 contrôles : AutoCompleteBoxCustom, ComboBoxCustom, DatePickerCustom, FilePickerCustom, NumericUpDownCustom, PasswordBoxCustom, PasswordRevealCustom, SearchBoxCustom, TagBoxCustom, TextBoxCustom, TimePickerCustom. ValidationState = Normal, Error ou Success ; null (défaut) = fonctionnalité éteinte, aucun espace réservé. Dès qu'un état est posé, l'espace du message est réservé : aucun saut de layout quand l'erreur arrive. Aucun câblage automatique au thème : lier {DynamicResource ThemeError} reste ton choix. Une carte = une propriété, plus un playground comme Neon pour essayer sur chaque contrôle." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ValidationState" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Choisir un contrôle : tape le début d'un nom pour filtrer la liste, puis clique sur le contrôle à essayer. Le playground pose ValidationState et ValidationMessage dessus et génère le XAML." Style="{StaticResource Description}" />
+                            <SearchBoxCustom x:Name="validationSearch" Width="300" Height="36" HorizontalAlignment="Left" Watermark="Rechercher un contrôle..." />
+                            <ListBoxCustom x:Name="validationListe" Width="300" Height="180" Margin="0,10,0,0" HorizontalAlignment="Left" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ValidationState" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le contrôle choisi apparaît ici. Clique Normal, Error ou Success : l'aperçu et le XAML généré suivent en direct. Le message reste affiché dans les trois états parce que ValidationMessage est posé ; sans message, Normal n'affiche rien mais garde l'espace réservé." Style="{StaticResource Description}" />
+                            <Border Background="#FFF2F2F2" BorderBrush="#FFBDBDBD" BorderThickness="1" CornerRadius="8" Padding="24" MinHeight="140">
+                                <ContentControl x:Name="validationDemo" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <Button Content="Normal" Width="110" Height="36" Margin="0,0,8,0" Click="ValidationEtat_Click" Tag="Normal" />
+                                <Button Content="Error" Width="110" Height="36" Margin="0,0,8,0" Click="ValidationEtat_Click" Tag="Error" />
+                                <Button Content="Success" Width="110" Height="36" Click="ValidationEtat_Click" Tag="Success" />
+                            </StackPanel>
+                            <TextBlock Text="XAML généré" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,12,0,4" />
+                            <TextBox x:Name="validationXaml" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" />
+                            <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="validationXaml" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ValidationState" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Les trois états sur le même champ. Normal = armé, espace réservé, aucune bordure spéciale. Error = bordure et icône d'erreur. Success = bordure et icône de succès. Null, lui, éteint tout : aucun espace, comme si la propriété n'existait pas." Style="{StaticResource Description}" />
+                            <TextBoxCustom Text="Normal" Width="320" MinHeight="42" FontSize="16" ValidationState="Normal" ValidationMessage="Normal : espace réservé." Margin="0,0,0,10" />
+                            <TextBoxCustom Text="Error" Width="320" MinHeight="42" FontSize="16" ValidationState="Error" ValidationMessage="Valeur refusée par ton application." Margin="0,0,0,10" />
+                            <TextBoxCustom Text="Success" Width="320" MinHeight="42" FontSize="16" ValidationState="Success" ValidationMessage="Valeur acceptée." />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ValidationMessage" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le texte affiché avec l'état. Sans message, Error affiche le message par défaut du contrôle et Success n'affiche rien ; avec un message, c'est le tien qui paraît, dans les trois états." Style="{StaticResource Description}" />
+                            <TextBoxCustom Text="Sans message" Width="320" MinHeight="42" FontSize="16" ValidationState="Error" Margin="0,0,0,10" />
+                            <TextBoxCustom Text="Avec message" Width="320" MinHeight="42" FontSize="16" ValidationState="Error" ValidationMessage="Ton message à toi : ce champ est requis." />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="EffectiveValidationState" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="L'état réellement affiché, en lecture seule. Une erreur interne du contrôle (regex, masque, force) gagne sur ton ValidationState : ici, ton application dit Success, mais le CustomRegex refuse le mot de passe, donc EffectiveValidationState = Error : la bordure d'erreur gagne, même si le message affiché reste le tien. Lis-le en code quand tu veux le verdict final." Style="{StaticResource Description}" />
+                            <PasswordBoxCustom Password="abc" CustomRegex="^(?=.*[A-Z])(?=.*[0-9]).{8,}$" Width="320" MinHeight="42" FontSize="16" ValidationState="Success" ValidationMessage="Ton application dit Success." />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ValidationMessagePosition" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Où va le message : Below (défaut, sous le champ) ou Above (au-dessus). L'espace est réservé du côté choisi dès que l'état est posé." Style="{StaticResource Description}" />
+                            <TextBoxCustom Text="Below" Width="320" MinHeight="42" FontSize="16" ValidationState="Error" ValidationMessage="Message en dessous (Below)." ValidationMessagePosition="Below" Margin="0,0,0,10" />
+                            <TextBoxCustom Text="Above" Width="320" MinHeight="42" FontSize="16" ValidationState="Error" ValidationMessage="Message au-dessus (Above)." ValidationMessagePosition="Above" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ValidationMessageLines" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le nombre de lignes réservées au message. Ici, 1 ligne contre 3 lignes : le second champ réserve trois fois la hauteur, donc un long message y tient sans pousser le reste de la page." Style="{StaticResource Description}" />
+                            <TextBoxCustom Text="1 ligne" Width="320" MinHeight="42" FontSize="16" ValidationState="Error" ValidationMessage="Une ligne réservée." ValidationMessageLines="1" Margin="0,0,0,10" />
+                            <TextBoxCustom Text="3 lignes" Width="320" MinHeight="42" FontSize="16" ValidationState="Error" ValidationMessage="Trois lignes réservées : le message peut être long sans faire sauter la mise en page." ValidationMessageLines="3" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ValidationErrorBrush" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le pinceau de la bordure et de l'icône quand l'état effectif est Error. Ici, DarkOrange au lieu du rouge par défaut. Aucun câblage automatique au thème : pour suivre le thème, lie-le toi-même, par exemple ValidationErrorBrush={DynamicResource ThemeError}." Style="{StaticResource Description}" />
+                            <TextBoxCustom Text="Erreur orange" Width="320" MinHeight="42" FontSize="16" ValidationState="Error" ValidationMessage="Bordure et icône orange." ValidationErrorBrush="DarkOrange" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ValidationSuccessBrush" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le pinceau de la bordure et de l'icône quand l'état effectif est Success. Ici, RoyalBlue au lieu du vert par défaut." Style="{StaticResource Description}" />
+                            <TextBoxCustom Text="Succès bleu" Width="320" MinHeight="42" FontSize="16" ValidationState="Success" ValidationMessage="Bordure et icône bleues." ValidationSuccessBrush="RoyalBlue" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ValidationMessageForeground" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="La couleur du texte du message, indépendante des pinceaux de bordure. Ici, violet sur une erreur." Style="{StaticResource Description}" />
+                            <TextBoxCustom Text="Message violet" Width="320" MinHeight="42" FontSize="16" ValidationState="Error" ValidationMessage="Le texte du message est violet." ValidationMessageForeground="Purple" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ShowValidationIcon" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Afficher ou non le glyphe à côté du message (⚠ pour Error, ✓ pour Success). Vrai par défaut ; ici, le second champ le cache, la bordure et le message restent." Style="{StaticResource Description}" />
+                            <TextBoxCustom Text="Avec icône" Width="320" MinHeight="42" FontSize="16" ValidationState="Error" ValidationMessage="Icône affichée." ShowValidationIcon="True" Margin="0,0,0,10" />
+                            <TextBoxCustom Text="Sans icône" Width="320" MinHeight="42" FontSize="16" ValidationState="Error" ValidationMessage="Icône cachée." ShowValidationIcon="False" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Code à copier-coller" Style="{StaticResource TitreSectionAccueil}" />
+                            <TextBlock Text="Poser ValidationState en XAML et en C#, sur n'importe lequel des 11 contrôles." Style="{StaticResource Description}" />
+                            <TextBlock Text="XAML" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,12,0,4" />
+                            <TextBox x:Name="code_ValidationState" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" />
+                            <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_ValidationState" />
+                            <TextBlock Text="C#" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,12,0,4" />
+                            <TextBox x:Name="codeCS_ValidationState" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" />
+                            <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="codeCS_ValidationState" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+<StackPanel x:Name="page_Generator" Visibility="Collapsed">
                     <TextBlock Text="Generator" Style="{StaticResource TitrePage}" />
                     <TextBlock Text="Choisis un contrôle, règle toutes ses propriétés, récupère le XAML et le C# — seulement ce que tu as changé par rapport au contrôle de base. Le témoin (le même contrôle sans réglage) peut être caché avec le bouton « Cacher le témoin »." Style="{StaticResource DescriptionPage}" />
                     <Border Style="{StaticResource CarteExemple}">
@@ -8041,23 +8268,21 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Aperçu" Style="{StaticResource TitreSectionAccueil}" />
-                            <TextBlock Text="La version modifiée est au-dessus, le témoin en dessous : le même contrôle, avec le même contenu, sans aucun réglage changé. Les deux scènes sont claires et fixes pour que les défauts blancs/noirs des contrôles restent lisibles dans tous les thèmes. Interagis avec la version modifiée (clique une page, glisse un curseur, tape un texte) : les éditeurs et le code généré suivent. Le XAML généré ne liste que les différences." Style="{StaticResource Description}" />
+                            <TextBlock Text="La version modifiée est au-dessus, le témoin en dessous : le même contrôle, avec le même contenu, sans aucun réglage changé. Les deux scènes suivent le fond du thème actif (ThemeBackground). Interagis avec la version modifiée (clique une page, glisse un curseur, tape un texte) : les éditeurs et le code généré suivent. Le XAML généré ne liste que les différences." Style="{StaticResource Description}" />
                             <TextBlock x:Name="genApercuNom" Text="ButtonCustom" Style="{StaticResource Description}" />
                             <Button x:Name="btnGenTemoin" Content="Cacher le témoin" Width="180" Height="34" HorizontalAlignment="Left" Margin="0,4,0,0" Click="BtnGenTemoin_Click" />
-                            <!-- v58 : scène claire fixe (fond clair du thème
-                                 Light) pour que les contrôles aux défauts
-                                 clairs restent lisibles dans tous les
-                                 thèmes, et aperçu en deux lignes pleine
-                                 largeur. Les contrôles gardent leurs
-                                 défauts (RA5.7). -->
+                            <!-- Lot 4 : scènes sur le fond du thème actif
+                                 (ThemeBackground), aperçu en deux lignes
+                                 pleine largeur. Les contrôles gardent
+                                 leurs défauts (RA5.7). -->
                             <StackPanel Margin="0,8,0,0">
                                 <TextBlock Text="Modifié" FontWeight="Bold" FontSize="14" Margin="0,0,0,8" />
-                                <Border Background="#FFF2F2F2" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="8" Padding="12" Height="200">
+                                <Border Background="{DynamicResource ThemeBackground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="8" Padding="12" Height="200">
                                     <ContentControl x:Name="genApercu" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
                                 </Border>
                                 <StackPanel x:Name="genTemoinZone">
                                 <TextBlock Text="Témoin — contrôle non modifié" FontWeight="Bold" FontSize="14" Margin="0,12,0,8" />
-                                <Border Background="#FFF2F2F2" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="8" Padding="12" Height="200">
+                                <Border Background="{DynamicResource ThemeBackground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="8" Padding="12" Height="200">
                                     <ContentControl x:Name="genTemoinApercu" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
                                 </Border>
                                 </StackPanel>

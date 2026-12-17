@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.1.85
+// VERSION : 0.1.86
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -1197,6 +1197,7 @@
 //        librairie prouvé, contrat inchangé, aucun
 //        classement sans le mot de Samuel.
 //   v0.1.85 — Lots 1-2 fonctionnement : crash generateur ToggleSwitch non-fini, molette relais champs fermes + page SearchBox, NumericUpDown negatif exemple, RichTextBox taille police toolbar + StyledText styles paragraphe + tableau GFM, TagBox editable/hauteur, TextBox IsValid separe message + RTL supprime, Button IsLoading IsEnabled jamais force.
+//   v0.1.86 — Lots 3-5 : ComboBox doublons supprimes + Watermark uniformise alias garde, PasswordReveal IsValid exemple restaure, recherche sans doublons, ColorPicker sliders visibles + PresetSwatchSize 40, cosmetique 1px/hover/tailles, exemples separes, code cartes, ordre liste, ValidationState propriete partagee.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -1209,6 +1210,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.1.85";
+    public const string Version = "0.1.86";
 }
 

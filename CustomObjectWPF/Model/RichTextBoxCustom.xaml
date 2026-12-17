@@ -435,7 +435,8 @@
                                 CornerRadius="{TemplateBinding CornerRadius}" />
 
                         <!-- Barre d'outils (ligne 0) -->
-                        <Border x:Name="PART_ToolbarBorder" Grid.Row="0"
+                        <!-- Lot 4 : rentrée de 1 px (haut/gauche/droite) — le fond ToolbarBackground couvrait la bordure du champ et dépassait de 2 px en largeur. -->
+                        <Border x:Name="PART_ToolbarBorder" Grid.Row="0" Margin="1,1,1,0"
                                 Background="{TemplateBinding ToolbarBackground}"
                                 CornerRadius="{Binding CornerRadius, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource TopCornerRadius}}"
                                 BorderThickness="0,0,0,1" BorderBrush="#FFE0E0E0">

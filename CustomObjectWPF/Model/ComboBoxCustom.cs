@@ -408,7 +408,7 @@ public class ComboBoxCustom : Control
                 (Color)ColorConverter.ConvertFromString("#FF808080")), OnPlaceholderColorAliasChanged, FreezableHelper.CoercerPour(() => PlaceholderColorProperty)));
 
     /// <summary>
-    /// Alias Watermark de Placeholder (rapport Samuel
+    /// Watermark, le nom principal (rapport Samuel
     /// 2026-12-16 : uniformiser sur Watermark, le nom des
     /// autres champs). Même valeur, synchronisée dans les
     /// deux sens ; Placeholder reste supporté (aucune casse).
@@ -421,7 +421,7 @@ public class ComboBoxCustom : Control
             typeof(ComboBoxCustom),
             new PropertyMetadata("Choisir...", OnWatermarkAliasChanged, CoercePlaceholder));
 
-    /// <summary>Alias WatermarkColor de PlaceholderColor (même valeur, synchronisée).</summary>
+    /// <summary>WatermarkColor, le nom principal (même valeur que PlaceholderColor, synchronisée).</summary>
     public static readonly DependencyProperty WatermarkColorProperty =
         DependencyProperty.Register(
             nameof(WatermarkColor),
@@ -1274,27 +1274,27 @@ public class ComboBoxCustom : Control
         set => SetValue(PlaceholderProperty, value);
     }
 
-    /// <summary>Couleur du Placeholder.</summary>
+    /// <summary>Alias de WatermarkColor (gardé, synchronisé).</summary>
     [Category("Apparence")]
-    [Description("Couleur du Placeholder.")]
+    [Description("Alias de WatermarkColor.")]
     public Brush PlaceholderColor
     {
         get => (Brush)GetValue(PlaceholderColorProperty);
         set => SetValue(PlaceholderColorProperty, value);
     }
 
-    /// <summary>Alias Watermark de Placeholder (même valeur).</summary>
+    /// <summary>Texte affiché quand rien n'est choisi (Placeholder : alias synchronisé, gardé).</summary>
     [Category("Texte")]
-    [Description("Alias Watermark de Placeholder : texte affiché quand rien n'est choisi.")]
+    [Description("Texte affiché quand rien n'est choisi.")]
     public string Watermark
     {
         get => (string)GetValue(WatermarkProperty);
         set => SetValue(WatermarkProperty, value);
     }
 
-    /// <summary>Alias WatermarkColor de PlaceholderColor (même valeur).</summary>
+    /// <summary>Couleur du Watermark (PlaceholderColor : alias synchronisé, gardé).</summary>
     [Category("Apparence")]
-    [Description("Alias WatermarkColor de PlaceholderColor.")]
+    [Description("Couleur du Watermark.")]
     public Brush WatermarkColor
     {
         get => (Brush)GetValue(WatermarkColorProperty);
@@ -1852,10 +1852,11 @@ public class ComboBoxCustom : Control
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         SetCurrentValue(MinWidthProperty, 200.0);
         SetCurrentValue(MinHeightProperty, 32.0);
-        // Padding gauche 10 : même retrait texte/bordure que
-        // TextBoxCustom (Padding 8 + inset natif du TextBox),
-        // rapport Samuel 2026-12-16.
-        SetCurrentValue(PaddingProperty, new Thickness(10, 2, 8, 2));
+        // Padding gauche 8 : même retrait texte/bordure que
+        // TextBoxCustom côte à côte (lot 4, rapport v0.1.84 —
+        // le 10 précédent décalait le texte de 2 px de plus
+        // que le TextBox voisin).
+        SetCurrentValue(PaddingProperty, new Thickness(8, 2, 8, 2));
         SetCurrentValue(VerticalContentAlignmentProperty, VerticalAlignment.Center);
         // Texte noir par défaut : le fond du champ est blanc par défaut,
         // donc le texte (et le curseur, et les points du mot de passe)
@@ -4896,8 +4897,11 @@ public class ComboBoxCustom : Control
         if (_editBox == null || _displayText == null) return;
         // MargeFinie (fuzz équipe 4) : Padding fini énorme
         // (1e308) débordait Measure via ces marges dérivées.
+        // -2 à gauche : inset natif du TextBox interne, pour
+        // que le texte éditable parte au même x que le texte
+        // affiché (et que le TextBoxCustom voisin).
         _editBox.Margin = new Thickness(
-            BornesSecurite.MargeFinie(Padding.Left), BornesSecurite.MargeFinie(Padding.Top),
+            Math.Max(0, BornesSecurite.MargeFinie(Padding.Left) - 2), BornesSecurite.MargeFinie(Padding.Top),
             BornesSecurite.MargeFinie(Padding.Right) + 22, BornesSecurite.MargeFinie(Padding.Bottom));
         if (_editWatermark != null)
             _editWatermark.Margin = new Thickness(

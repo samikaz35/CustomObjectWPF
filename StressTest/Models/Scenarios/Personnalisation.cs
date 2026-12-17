@@ -2027,7 +2027,7 @@ public sealed class Perso14ButtonTransformChipLoading : ScenarioBase
         bouton.IconWidth = double.NaN;
         ctx.VerifierEgal(20.0, bouton.IconWidth, "Button : IconWidth NaN coercé au défaut 20 (B7)");
         bouton.IconSpacing = double.PositiveInfinity;
-        ctx.VerifierEgal(16.0, bouton.IconSpacing, "Button : IconSpacing infini coercé au défaut 16 (B7)");
+        ctx.VerifierEgal(5.0, bouton.IconSpacing, "Button : IconSpacing infini coercé au défaut 5 (B7, lot 4)");
         bouton.CornerRadius = new CornerRadius(double.NaN, -3, 8, 8);
         ctx.VerifierEgal(0.0, bouton.CornerRadius.TopLeft, "Button : CornerRadius NaN coercé à 0 (X3)");
         ctx.VerifierEgal(0.0, bouton.CornerRadius.TopRight, "Button : CornerRadius négatif coercé à 0 (X3)");

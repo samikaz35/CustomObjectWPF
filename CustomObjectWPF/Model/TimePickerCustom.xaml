@@ -164,10 +164,11 @@
                                  ClockIconColor, sinon Foreground. Son
                                  template (coins, survol) est posé en code
                                  (voir l'en-tête). -->
+                            <!-- Lot 4 : survol pleine hauteur à droite (avant : petit carré gris 28x28 au milieu). Marges négatives = rentré de 1 px dans la bordure, Padding par défaut 8,2,8,2. -->
                             <Button x:Name="PART_ClockButton" Grid.Column="1"
-                                    Width="28" Height="28" Focusable="False"
-                                    HorizontalAlignment="Right" VerticalAlignment="Center"
-                                    Margin="0,0,4,0">
+                                    Width="36" Focusable="False"
+                                    HorizontalAlignment="Right" VerticalAlignment="Stretch"
+                                    Margin="0,-1,-7,-1">
                                 <Canvas Width="16" Height="16">
                                     <!-- Le cadran (cercle 14x14, bordure fine, fond transparent). -->
                                     <Ellipse Width="14" Height="14" Canvas.Left="1" Canvas.Top="1"

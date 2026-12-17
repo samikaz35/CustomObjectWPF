@@ -360,21 +360,21 @@ public class ButtonCustom : Controls.Button
 
     /// <summary>
     /// Espacement (en px) entre l'icône et le texte. Le texte reste
-    /// centré dans le bouton (la rangée est décalée en code). Défaut : 16.
+    /// centré dans le bouton (le groupe icône + texte est centré). Défaut : 5.
     /// </summary>
     public static readonly DependencyProperty IconSpacingProperty =
         DependencyProperty.Register(
             nameof(IconSpacing),
             typeof(double),
             typeof(ButtonCustom),
-            new PropertyMetadata(8.0, OnIconLayoutChanged, CoerceIconSpacing));
+            new PropertyMetadata(5.0, OnIconLayoutChanged, CoerceIconSpacing));
 
-    // B7 : IconSpacing non fini retombe sur le défaut 8, fini
+    // B7 : IconSpacing non fini retombe sur le défaut 5, fini
     // borné à [0, 256].
     private static object CoerceIconSpacing(DependencyObject d, object baseValue)
     {
-        double v = baseValue is double valeur ? valeur : 16.0;
-        return double.IsFinite(v) ? Math.Clamp(v, 0, 256) : 16.0;
+        double v = baseValue is double valeur ? valeur : 5.0;
+        return double.IsFinite(v) ? Math.Clamp(v, 0, 256) : 5.0;
     }
 
     /// <summary>
@@ -910,47 +910,50 @@ public class ButtonCustom : Controls.Button
             || !ReferenceEquals(_iconImage.Parent, _contentPanel)
             || _contentPanel.ColumnDefinitions.Count < 2)
         {
+            _contentPanel.HorizontalAlignment = HorizontalAlignment.Stretch;
             _contentPanel.Margin = baseMarge;
             return;
         }
         // IconWidth/IconSpacing sont coercées (B7) : finies
         // et bornées, plus de garde NaN à refaire ici.
         double spacing = IconSpacing;
-        double iconWidth = IconWidth;
-        // Centrage du texte (comportement d'avant, conservé) :
-        // la rangée est décalée de la moitié de la place de
-        // l'icône, du côté opposé, pour que le TEXTE reste
-        // centré dans le bouton. Le décalage ne vaut que
-        // pour l'alignement centré (défaut du Button) : avec
-        // HorizontalContentAlignment Left/Right, l'alignement
-        // demandé prime et le décalage disparaît (B6).
         // Plus de décalage de centrage du texte seul : il
         // poussait l'icône hors de la bordure (marge négative,
-        // rapport Samuel 2026-12-16). Le groupe icône+texte
-        // se centre comme un tout, comme les boutons natifs.
-        double decalage = 0;
+        // rapport Samuel 2026-12-16).
+        // Lot 4 (rapport v0.1.84) : alignement centré = le
+        // GROUPE icône + texte se centre comme un tout, icône à
+        // IconSpacing (défaut ~5 px) du texte. Avant, la colonne
+        // texte en * centrait le texte dans l'espace restant et
+        // l'icône restait collée au bord : l'écart réel dépassait
+        // largement IconSpacing. Deux colonnes Auto + panneau
+        // centré donnent l'écart demandé. Left/Right/Stretch :
+        // panneau étiré, colonne texte en * (alignement demandé
+        // honoré, B6).
+        bool centre = HorizontalContentAlignment == HorizontalAlignment.Center;
+        _contentPanel.HorizontalAlignment = centre
+            ? HorizontalAlignment.Center
+            : HorizontalAlignment.Stretch;
         if (IconPosition == IconPosition.Right)
         {
             Controls.Grid.SetColumn(_contentPresenter, 0);
             Controls.Grid.SetColumn(_iconImage, 1);
-            _contentPanel.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);
+            _contentPanel.ColumnDefinitions[0].Width = centre
+                ? GridLength.Auto
+                : new GridLength(1, GridUnitType.Star);
             _contentPanel.ColumnDefinitions[1].Width = GridLength.Auto;
             _iconImage.Margin = new Thickness(spacing, 0, 0, 0);
-            _contentPanel.Margin = new Thickness(
-                baseMarge.Left + decalage, baseMarge.Top,
-                baseMarge.Right - decalage, baseMarge.Bottom);
         }
         else
         {
             Controls.Grid.SetColumn(_iconImage, 0);
             Controls.Grid.SetColumn(_contentPresenter, 1);
             _contentPanel.ColumnDefinitions[0].Width = GridLength.Auto;
-            _contentPanel.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star);
+            _contentPanel.ColumnDefinitions[1].Width = centre
+                ? GridLength.Auto
+                : new GridLength(1, GridUnitType.Star);
             _iconImage.Margin = new Thickness(0, 0, spacing, 0);
-            _contentPanel.Margin = new Thickness(
-                baseMarge.Left - decalage, baseMarge.Top,
-                baseMarge.Right + decalage, baseMarge.Bottom);
         }
+        _contentPanel.Margin = baseMarge;
     }
 
     // Padding est héritée de Control (pas de callback possible à la

@@ -1075,6 +1075,9 @@ public class CircularProgressBarCustom : Control
         {
             RepeatBehavior = RepeatBehavior.Forever
         };
+        // Lot 4 : rotation fluide — cadence explicite 60 ips
+        // (le défaut WPF peut retomber plus bas et saccader).
+        Timeline.SetDesiredFrameRate(anim, 60);
         rotate.BeginAnimation(RotateTransform.AngleProperty, anim);
         _spinRotate = rotate;
         _spinActif = true;
@@ -1216,16 +1219,32 @@ public class CircularProgressBarCustom : Control
 
         double epaisseur = RingThickness; // coercée finie [0,1024]
         double taille = Math.Min(ActualWidth, ActualHeight);
+        // Lot 4 (rapport v0.1.84) : cercle bleu (arc) et cercle
+        // vide (piste) EXACTEMENT de la même taille — même
+        // diamètre de centre de trait, même épaisseur posée en
+        // code des deux côtés — et rentrés de 1 px : avant, le
+        // bord extérieur touchait le bord du contrôle et
+        // l'anticrénelage le rognait, l'arc paraissait plus
+        // petit que la piste.
+        double diametre = Math.Max(0, taille - epaisseur - 2);
         if (_trackEllipse != null && double.IsFinite(taille) && taille > 0)
         {
-            // Piste rentrée de l'épaisseur : à Width = taille,
-            // le trait centré sur le bord était rogné de moitié
-            // hors du contrôle (anneau pâle/invisible).
-            double diametrePiste = Math.Max(0, taille - epaisseur);
-            _trackEllipse.Width = diametrePiste;
-            _trackEllipse.Height = diametrePiste;
+            _trackEllipse.Width = diametre;
+            _trackEllipse.Height = diametre;
+            _trackEllipse.StrokeThickness = epaisseur;
         }
-        double rayon = (taille - epaisseur) / 2;
+        if (_fillPath != null && double.IsFinite(ActualWidth) && double.IsFinite(ActualHeight)
+            && ActualWidth > 0 && ActualHeight > 0)
+        {
+            // Taille pleine explicite : l'origine de rotation
+            // (0.5, 0.5) est le centre du contrôle, donc le
+            // centre de l'anneau — rotation IsIndeterminate
+            // sans orbite/saccade.
+            _fillPath.Width = ActualWidth;
+            _fillPath.Height = ActualHeight;
+            _fillPath.StrokeThickness = epaisseur;
+        }
+        double rayon = diametre / 2;
         _centreAnneauX = ActualWidth / 2;
         _centreAnneauY = ActualHeight / 2;
 

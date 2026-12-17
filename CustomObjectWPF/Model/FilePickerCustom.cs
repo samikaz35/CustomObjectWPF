@@ -579,7 +579,7 @@ public class FilePickerCustom : Control
 
     /// <summary>
     /// Fond du bouton « Parcourir… » quand la souris est dessus.
-    /// null (défaut) = gris un peu plus foncé #FFE0E0E0 (le survol
+    /// null (défaut) = gris très clair #FFF2F2F2 (le survol
     /// reste visible même sans rien définir).
     /// Mets Transparent pour enlever le survol du bouton.
     /// </summary>
@@ -1857,7 +1857,10 @@ public class FilePickerCustom : Control
             _browseButton.SetValue(Controls.Grid.ColumnProperty, 1);
             _browseButton.SetValue(Controls.Grid.ColumnSpanProperty, 1);
             _browseButton.HorizontalAlignment = WPF.HorizontalAlignment.Right;
-            _browseButton.Margin = new Thickness(8, 0, 0, 0);
+            // Lot 4 : bouton rentré de 1 px (haut/bas/droite),
+            // centré dans le champ — avant il couvrait la
+            // bordure et paraissait 1-2 px trop gros.
+            _browseButton.Margin = new Thickness(8, 1, 1, 1);
         }
         else
         {

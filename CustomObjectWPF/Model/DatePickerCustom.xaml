@@ -107,6 +107,7 @@
                             <Setter Property="Background" Value="Transparent"/>
                             <Setter Property="BorderBrush" Value="Transparent"/>
                             <Setter Property="BorderThickness" Value="0"/>
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                         </Style>
 
                         <!-- Boutons mois/année (vue année) : même traitement. -->
@@ -114,10 +115,15 @@
                             <Setter Property="Background" Value="Transparent"/>
                             <Setter Property="BorderBrush" Value="Transparent"/>
                             <Setter Property="BorderThickness" Value="0"/>
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                         </Style>
 
                         <Style x:Key="DatePickerCalendarItemStyle" TargetType="CalendarItem">
                             <Setter Property="Background" Value="Transparent"/>
+                            <!-- Lot 4 : bordures blanches au milieu du calendrier — aucun trait natif ne doit paraître sur le fond du popup. -->
+                            <Setter Property="BorderBrush" Value="Transparent"/>
+                            <Setter Property="BorderThickness" Value="0"/>
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                         </Style>
 
                         <ControlTemplate x:Key="DatePickerCalendarButtonTemplate" TargetType="Button">
@@ -175,7 +181,7 @@
                                  frappe et le collage, pas les poses de
                                  SyncText. -->
                             <TextBox x:Name="PART_DateTextBox" Grid.Column="0"
-                                     Background="Transparent" BorderThickness="0" Padding="0"
+                                     Background="Transparent" BorderThickness="0" BorderBrush="Transparent" Padding="0"
                                      MaxLength="64" FocusVisualStyle="{x:Null}"
                                      KeyboardNavigation.IsTabStop="False"
                                      VerticalAlignment="Center" VerticalContentAlignment="Center"
@@ -288,7 +294,7 @@
                                      Fond transparent : seul le Border
                                      arrondi peint CalendarBackground, le
                                      Calendar carré ne dépasse plus. -->
-                                <Calendar x:Name="PART_Calendar" BorderThickness="0" Background="Transparent"
+                                <Calendar x:Name="PART_Calendar" BorderThickness="0" BorderBrush="Transparent" Background="Transparent" FocusVisualStyle="{x:Null}"
                                           CalendarDayButtonStyle="{StaticResource DatePickerCalendarDayButtonStyle}"
                                           CalendarButtonStyle="{StaticResource DatePickerCalendarButtonStyle}"
                                           CalendarItemStyle="{StaticResource DatePickerCalendarItemStyle}"

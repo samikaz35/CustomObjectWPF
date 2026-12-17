@@ -90,6 +90,25 @@ public static class TestsStyledTextTableau
             markdown, "MarkdownText du même modèle : GFM canonique");
     }
 
+    // CI 358 / STY-17 : la canonique des spans [size] issue
+    // d'un style local de paragraphe entier (20, avec un run
+    // à 10 et gras/couleur sous le 20) est un point fixe
+    // parse -> serialize, caractère pour caractère.
+    public static void Test_StyledText_SizeSpansCanoniquePointFixe()
+    {
+        const string canonique =
+            "[size=20]normal gros[/size][size=10] petit[/size]" +
+            "[size=20][bold] gras-span[/bold][color=#FF0000] rouge[/color][/size]";
+        StyledDocument relu = StyledTextParser.Parse(canonique);
+        Cadre.VerifierEgal(canonique, StyledTextSerializer.Serialize(relu),
+            "spans [size] canoniques : point fixe");
+        // Moitié Markdown : aucun marqueur de taille/couleur
+        // (perte documentée), gras conservé.
+        Cadre.VerifierEgal("normal gros petit **gras-span** rouge",
+            MarkdownSerializer.Serialize(relu),
+            "spans [size] en Markdown : défauts non émis");
+    }
+
     public static void Test_StyledText_PipeSansSeparatriceResteTexte()
     {
         StyledDocument doc = StyledTextParser.Parse("| pas | un tableau |");

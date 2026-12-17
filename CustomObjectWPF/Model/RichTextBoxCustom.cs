@@ -14932,12 +14932,20 @@ public class RichTextBoxCustom : Control
     // son commit (fermeture de la liste, pose du Text), laissait
     // la combo reprendre la main et ré-émettre l'ancienne
     // valeur — l'application était défaite aussitôt. Le choix
-    // est donc noté ici et appliqué après la fermeture, sur la
+    // est donc noté ici et appliqué en différé (Loaded), sur la
     // plage capturée ; la garde même-valeur évite le doublon
-    // quand LostFocus a déjà appliqué la saisie.
+    // quand LostFocus a déjà appliqué la saisie. Correctif
+    // CI 358 (TXT-27) : la police (combo NON éditable, aucun
+    // commit de Text à protéger) s'applique même liste encore
+    // ouverte — choix dans le débordement hamburger, flèches
+    // dans la liste — sans refocaliser l'éditeur, ce qui
+    // fermerait la liste ; le retour de focus attend la
+    // fermeture. Seule la taille (combo éditable) attend la
+    // fermeture de sa liste, le temps que son commit finisse.
     private FontFamily? _policeComboEnAttente;
     private double? _tailleComboEnAttente;
     private bool _applicationComboPlanifiee;
+    private bool _refocaliserApresFermetureCombo;
 
     private void ComboPolice_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -14969,21 +14977,29 @@ public class RichTextBoxCustom : Control
     private void AppliquerComboEnAttente()
     {
         _applicationComboPlanifiee = false;
-        // Liste encore ouverte (flèches dans la liste) : le
-        // choix continue d'évoluer, DropDownClosed replanifiera.
-        if ((_comboPolice?.IsDropDownOpen ?? false)
-            || (_comboTaille?.IsDropDownOpen ?? false))
-            return;
         if (_innerBox == null || IsReadOnly)
         {
             _policeComboEnAttente = null;
             _tailleComboEnAttente = null;
             return;
         }
+        bool listePoliceOuverte = _comboPolice?.IsDropDownOpen ?? false;
+        bool listeTailleOuverte = _comboTaille?.IsDropDownOpen ?? false;
         FontFamily? police = _policeComboEnAttente;
-        double? taille = _tailleComboEnAttente;
         _policeComboEnAttente = null;
-        _tailleComboEnAttente = null;
+        // Taille éditable, liste encore ouverte : le choix
+        // continue d'évoluer et le commit du Text n'est pas
+        // fini — la taille reste en attente, DropDownClosed
+        // replanifiera. La police, elle, part tout de suite
+        // (TXT-27 : avant, le bail « une liste est ouverte »
+        // retenait aussi la police et le choix fait dans le
+        // débordement ne s'appliquait qu'à la fermeture).
+        double? taille = null;
+        if (!listeTailleOuverte)
+        {
+            taille = _tailleComboEnAttente;
+            _tailleComboEnAttente = null;
+        }
         if (police == null && taille == null) return;
         RestaurerPlageCombo();
         bool applique = false;
@@ -15002,7 +15018,19 @@ public class RichTextBoxCustom : Control
             PoserProprieteSelection(TextElement.FontSizeProperty, taille.Value);
             applique = true;
         }
-        _innerBox.Focus();
+        if (listePoliceOuverte || listeTailleOuverte)
+        {
+            // Liste encore ouverte : appliquer sans voler le
+            // focus (Focus() fermerait la liste et le
+            // débordement). Le retour à l'éditeur se fera à la
+            // fermeture, si le focus est toujours dans la combo.
+            if (applique) _refocaliserApresFermetureCombo = true;
+        }
+        else
+        {
+            _refocaliserApresFermetureCombo = false;
+            _innerBox.Focus();
+        }
         if (applique) RefreshBarreOutils();
     }
 
@@ -15852,6 +15880,22 @@ public class RichTextBoxCustom : Control
         // commit de la combo est terminé.
         if (_policeComboEnAttente != null || _tailleComboEnAttente != null)
             PlanifierApplicationCombo();
+        else if (_refocaliserApresFermetureCombo)
+        {
+            // Police déjà appliquée liste ouverte (TXT-27) :
+            // rendre le focus à l'éditeur, mais seulement s'il
+            // est toujours dans une combo au moment différé —
+            // un clic extérieur qui a fermé la liste a déjà
+            // posé le focus sur sa cible, on ne le lui vole pas.
+            _refocaliserApresFermetureCombo = false;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                if (_innerBox == null || IsReadOnly || ListeInterneOuverte()) return;
+                if ((_comboPolice?.IsKeyboardFocusWithin ?? false)
+                    || (_comboTaille?.IsKeyboardFocusWithin ?? false))
+                    _innerBox.Focus();
+            }));
+        }
         PlanifierFermetureSiInactive();
     }
 

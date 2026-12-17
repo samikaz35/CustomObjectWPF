@@ -1,0 +1,4 @@
+Updates v0.1.86 — 2026-12-17
+
+Lots 3-5 : ComboBox doublons supprimes + Watermark uniformise alias garde, PasswordReveal IsValid exemple restaure, recherche sans doublons, ColorPicker sliders visibles + PresetSwatchSize 40, cosmetique 1px/hover/tailles, exemples separes, code cartes, ordre liste, ValidationState propriete partagee.
+Correctif CI 358 (438/442, Anomalie 4) : TXT-27 police appliquee liste ouverte sans voler le focus (taille editable attend toujours la fermeture) ; STY-08/STY-15 attentes tableau GFM StyledText exactes ([code]x\|y[/code], styles cellules) ; STY-17 style local paragraphe recupere en spans [size] canoniques, repose point fixe, Markdown sans marqueur taille. Aucun contrat nouveau : tableau GFM + styles paragraphe = rapport v0.1.84.

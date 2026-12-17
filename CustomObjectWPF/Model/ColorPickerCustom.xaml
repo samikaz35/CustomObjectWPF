@@ -378,7 +378,14 @@
                                     </Button>
                                     <!-- Les trois curseurs R / V / B, chacun avec sa valeur
                                          0-255 (valeurs posées en code, RefreshFromColor ;
-                                         lettres reposées en code selon la langue). -->
+                                         lettres reposées en code selon la langue).
+                                         MinWidth/Height explicites (rapport v0.1.84,
+                                         « introuvable ») : la colonne * du Grid est
+                                         mesurée en largeur infinie dans le
+                                         StackPanel/ScrollViewer, le Slider natif
+                                         retombait à sa largeur désirée et les
+                                         curseurs étaient écrasés sous la palette.
+                                         Lettres colorées par canal pour les repérer. -->
                                     <Grid Margin="0,2,0,2">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="16"/>
@@ -386,14 +393,15 @@
                                             <ColumnDefinition Width="32"/>
                                         </Grid.ColumnDefinitions>
                                         <TextBlock x:Name="PART_LabelR" Grid.Column="0" Text="R"
-                                                   VerticalAlignment="Center"
-                                                   Foreground="{TemplateBinding Foreground}"/>
+                                                   VerticalAlignment="Center" FontWeight="Bold"
+                                                   Foreground="#FFC62828"/>
                                         <Slider x:Name="PART_SliderR" Grid.Column="1" VerticalAlignment="Center"
+                                                MinWidth="200" Height="30"
                                                 Minimum="0" Maximum="255" SmallChange="1" LargeChange="10" IsMoveToPointEnabled="True"
                                                 Foreground="{TemplateBinding Foreground}"/>
                                         <TextBlock x:Name="PART_ValueR" Grid.Column="2" Text="0"
                                                    TextAlignment="Right" VerticalAlignment="Center"
-                                                   Margin="6,0,0,0"
+                                                   Margin="6,0,0,0" FontWeight="Bold"
                                                    Foreground="{TemplateBinding Foreground}"/>
                                     </Grid>
                                     <Grid Margin="0,2,0,2">
@@ -403,14 +411,15 @@
                                             <ColumnDefinition Width="32"/>
                                         </Grid.ColumnDefinitions>
                                         <TextBlock x:Name="PART_LabelV" Grid.Column="0" Text="G"
-                                                   VerticalAlignment="Center"
-                                                   Foreground="{TemplateBinding Foreground}"/>
+                                                   VerticalAlignment="Center" FontWeight="Bold"
+                                                   Foreground="#FF2E7D32"/>
                                         <Slider x:Name="PART_SliderV" Grid.Column="1" VerticalAlignment="Center"
+                                                MinWidth="200" Height="30"
                                                 Minimum="0" Maximum="255" SmallChange="1" LargeChange="10" IsMoveToPointEnabled="True"
                                                 Foreground="{TemplateBinding Foreground}"/>
                                         <TextBlock x:Name="PART_ValueV" Grid.Column="2" Text="0"
                                                    TextAlignment="Right" VerticalAlignment="Center"
-                                                   Margin="6,0,0,0"
+                                                   Margin="6,0,0,0" FontWeight="Bold"
                                                    Foreground="{TemplateBinding Foreground}"/>
                                     </Grid>
                                     <Grid Margin="0,2,0,2">
@@ -420,14 +429,15 @@
                                             <ColumnDefinition Width="32"/>
                                         </Grid.ColumnDefinitions>
                                         <TextBlock x:Name="PART_LabelB" Grid.Column="0" Text="B"
-                                                   VerticalAlignment="Center"
-                                                   Foreground="{TemplateBinding Foreground}"/>
+                                                   VerticalAlignment="Center" FontWeight="Bold"
+                                                   Foreground="#FF1565C0"/>
                                         <Slider x:Name="PART_SliderB" Grid.Column="1" VerticalAlignment="Center"
+                                                MinWidth="200" Height="30"
                                                 Minimum="0" Maximum="255" SmallChange="1" LargeChange="10" IsMoveToPointEnabled="True"
                                                 Foreground="{TemplateBinding Foreground}"/>
                                         <TextBlock x:Name="PART_ValueB" Grid.Column="2" Text="0"
                                                    TextAlignment="Right" VerticalAlignment="Center"
-                                                   Margin="6,0,0,0"
+                                                   Margin="6,0,0,0" FontWeight="Bold"
                                                    Foreground="{TemplateBinding Foreground}"/>
                                     </Grid>
                                     <!-- Champ Hex : le TextBox par-dessus son watermark
