@@ -3244,6 +3244,11 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
         // « Library v51 — ... ».
         private void ActualiserTampons()
         {
+            // Titre de fenêtre dynamique (2026-12-17) : posé depuis
+            // LibraryVersion.Version comme la sidebar, jamais codé en dur
+            // dans le XAML (il restait en arrière à chaque version).
+            Title = string.Format("Vitrine CustomObjectWPF — v{0}",
+                LibraryVersion.Version);
             if (txtVersionSidebar != null)
                 txtVersionSidebar.Text = string.Format("v{0} — {1} contrôles",
                     LibraryVersion.Version, _navControles.Length);
