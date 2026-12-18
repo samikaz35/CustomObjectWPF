@@ -1898,6 +1898,14 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
         EventHandler surRenduSpin = (_, _) =>
             echantillonsSpin.Add((System.Diagnostics.Stopwatch.GetTimestamp(), rotationSpin!.Angle));
         CompositionTarget.Rendering += surRenduSpin;
+        // Fenêtre d'observation exclue de la durée jugée :
+        // attendre 2 s pour échantillonner n'est pas une
+        // lenteur du contrôle (au CI 366, TPL-04 Lent
+        // 2 107 ms pour un plafond de 2 000, dont 2 000 ms
+        // d'attente voulue et ~107 ms de travail). Même
+        // mécanisme que les témoins journal-seul ; les
+        // assertions de fluidité restent jugées.
+        var chronoEchantillonSpin = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             await ctx.AttendreAsync(2000);
@@ -1906,6 +1914,9 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
         {
             CompositionTarget.Rendering -= surRenduSpin;
             anneau.LayoutUpdated -= surLayoutSpin;
+            chronoEchantillonSpin.Stop();
+            ctx.ExclureTempsJournalSeul(chronoEchantillonSpin.ElapsedMilliseconds,
+                "TPL-04 echantillonnage fluidite IsIndeterminate (fenetre d'observation 2 s)");
         }
         var deltasSpin = new List<double>();
         int pasDistinctsSpin = 0;
