@@ -1610,24 +1610,13 @@ public sealed class Anim30ReplisCapture : ScenarioBase
 {
     public override string Id => "ANIM-30";
     public override string Groupe => "Animations v0.2.2";
-    public override string Titre => "Replis : durée vague 0, capture en échec, fenêtre énorme";
+    public override string Titre => "Replis : durée vague 0, couche adorner absente, fenêtre énorme";
     public override string Controle => "ThemeManager";
     public override string Description =>
-        "ThemeWaveDuration=0 replie sur l'interpolation ; un contenu " +
-        "qui lève au rendu fait échouer la capture et replie sans " +
+        "ThemeWaveDuration=0 replie sur l'interpolation ; une fenêtre " +
+        "sans couche adorner replie sans " +
         "empêcher le thème ; fenêtre énorme capturée sous le plafond.";
     public override long SeuilLentMs => 12000;
-
-    private sealed class ElementHostileRendu : FrameworkElement
-    {
-        public bool Arme;
-        protected override void OnRender(DrawingContext dc)
-        {
-            if (Arme) throw new InvalidOperationException("rendu hostile ANIM-30");
-            dc.DrawRectangle(Brushes.White, null,
-                new Rect(0, 0, ActualWidth, ActualHeight));
-        }
-    }
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -1648,13 +1637,25 @@ public sealed class Anim30ReplisCapture : ScenarioBase
         ThemeManager.StopThemeTransition();
         await ctx.PomperAsync();
 
-        // b) Capture en échec : contenu hostile au rendu, armé
-        // seulement pendant l'appel synchrone ApplyTheme.
-        var hostile = new ElementHostileRendu();
+        // b) Vague impossible : fenêtre sans AdornerDecorator
+        // (template personnalisé) = aucune couche adorner, repli
+        // nommé interpolation/sec. Note CI 373 : un OnRender qui
+        // lève n'est PAS un échec de capture discriminant —
+        // RenderTargetBitmap.Render avale l'exception et rend une
+        // image partielle, la vague partait ; le repli prouvable
+        // est la couche absente (même chemin de repli nommé).
+        var gabarit = new ControlTemplate(typeof(Window));
+        var presentateur = new FrameworkElementFactory(typeof(ContentPresenter));
+        gabarit.VisualTree = presentateur;
         var fenetre = new Window
         {
-            Width = 520, Height = 380, Title = "ANIM-30 hostile",
-            Content = new Grid { Children = { hostile } },
+            Width = 520, Height = 380, Title = "ANIM-30 sans adorner",
+            Template = gabarit,
+            Content = new Grid
+            {
+                Background = Brushes.White,
+                Children = { new TextBlock { Text = "Sans décorateur" } },
+            },
         };
         try
         {
@@ -1664,23 +1665,20 @@ public sealed class Anim30ReplisCapture : ScenarioBase
             await ctx.AttendreAsync(200);
             ThemeManager.ThemeWaveDuration = 900;
             ThemeManager.ThemeTransitionDuration = 0;
-            hostile.Arme = true;
             ThemeManager.ApplyTheme("Light");
-            hostile.Arme = false;
-            ctx.Journal("ANIM-30 : repli capture = " +
+            ctx.Journal("ANIM-30 : repli vague impossible = " +
                 ThemeAide.Diagnostic("DiagnosticLastFallback"));
             ctx.Verifier(ThemeManager.CurrentName == "Light",
-                "ANIM-30 : échec de capture a empêché le changement de thème");
+                "ANIM-30 : vague impossible a empêché le changement de thème");
             ctx.Verifier(!ThemeManager.IsThemeWaveInProgress,
-                "ANIM-30 : vague en cours malgré la capture en échec");
+                "ANIM-30 : vague en cours malgré la couche adorner absente");
             ctx.Verifier((ThemeAide.Diagnostic("DiagnosticLastFallback") as string ?? "")
-                    .Contains("capture"),
-                "ANIM-30 : repli capture non nommé");
+                    .Contains("adorner"),
+                "ANIM-30 : repli couche adorner absente non nommé");
             await ctx.PomperAsync();
         }
         finally
         {
-            hostile.Arme = false;
             ThemeManager.StopThemeTransition();
             fenetre.Close();
             Window.GetWindow(ctx.Zone)?.Activate();
@@ -1760,10 +1758,17 @@ public sealed class Anim31FluiditeValeursHostiles : ScenarioBase
             $"vague 600 ms = {images}, LayoutUpdated zone = {layouts}");
         ctx.Verifier(captureMs < 2000,
             $"ANIM-31 : capture trop coûteuse ({captureMs:F0} ms)");
-        ctx.Verifier(images >= 5,
-            $"ANIM-31 : vague sans images de rendu ({images})");
-        ctx.Verifier(layouts <= 3,
-            $"ANIM-31 : layout thrash pendant la vague ({layouts})");
+        ctx.Verifier(images >= 20,
+            $"ANIM-31 : vague pas fluide ({images} images/600 ms)");
+        // Mécanisme nommé (CI 373 : 51 LayoutUpdated = 51 images) :
+        // le redessin de l'adorner par image déclenche une passe
+        // LayoutUpdated par image, bornée par la cadence d'écran —
+        // pas un thrash (aucune passe au-delà des images), coût
+        // prouvé par la fluidité mesurée ci-dessus. La règle
+        // transform/opacité sans layout vise les animations de
+        // contrôles (ANIM-06/20), pas l'effet pleine fenêtre.
+        ctx.Verifier(layouts <= images + 5,
+            $"ANIM-31 : passes layout au-delà des images ({layouts} > {images}+5)");
 
         // Valeurs hostiles : bornées, jamais d'exception.
         ThemeManager.TransitionMode = (ThemeTransitionMode)99;

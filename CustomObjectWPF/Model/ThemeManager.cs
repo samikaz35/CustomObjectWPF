@@ -1324,7 +1324,10 @@ public static class ThemeManager
     //   dictionnaire de thème, leur Color animée (aucune vague
     //   d'invalidation de ressources par image, HORM-08 préservé) ;
     //   à la fin les pinceaux exacts du thème sont réinstallés.
-    // - Vague : capture bitmap de l'ancien affichage posée en
+    // - Vague : redessin adorner par image (une passe LayoutUpdated
+    //   par image pendant ~500 ms, bornée par la cadence d'écran,
+    //   mesurée ANIM-31 : 51 images/600 ms au CI 373) ; capture
+    //   bitmap de l'ancien affichage posée en
     //   adorner non cliquable par-dessus le nouveau thème installé
     //   dessous, masque circulaire ondulé qui grandit, anneaux
     //   secondaires, couche retirée à la fin. Fenêtre active
@@ -1338,7 +1341,8 @@ public static class ThemeManager
     {
         public int Jeton;
         public Theme Theme = null!;
-        public Storyboard? Storyboard;
+        public List<SolidColorBrush>? PinceauxAnimes;
+        public System.Windows.Threading.DispatcherTimer? Minuteur;
         public VagueAdorner? Adorner;
         public AdornerLayer? Couche;
         public FrameworkElement? Racine;
@@ -1475,7 +1479,8 @@ public static class ThemeManager
     {
         Dictionary<string, Color?> affichees = CouleursAffichees();
         var dictionnaire = new ResourceDictionary();
-        var storyboard = new Storyboard();
+        var pinceauxAnimes = new List<SolidColorBrush>();
+        var animations = new List<(SolidColorBrush Pinceau, ColorAnimation Animation)>();
         int animees = 0;
         foreach (string cle in ClesTheme)
         {
@@ -1494,10 +1499,8 @@ public static class ThemeManager
                 {
                     EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
                 };
-                Storyboard.SetTarget(animation, temporaire);
-                Storyboard.SetTargetProperty(animation,
-                    new PropertyPath(SolidColorBrush.ColorProperty));
-                storyboard.Children.Add(animation);
+                animations.Add((temporaire, animation));
+                pinceauxAnimes.Add(temporaire);
                 animees++;
             }
             else
@@ -1520,15 +1523,29 @@ public static class ThemeManager
         {
             Jeton = ++_jetonTransition,
             Theme = theme,
-            Storyboard = storyboard,
+            PinceauxAnimes = pinceauxAnimes,
         };
         _transition = transition;
-        storyboard.Completed += (_, _) =>
+        // BeginAnimation par pinceau, pas Storyboard.Begin() sans
+        // élément contenant : prouvé au CI 373 (ANIM-22, fond resté
+        // blanc en vol) — un Storyboard sans racine d'horloge
+        // n'avance pas sur des Freezables hors arbre visuel.
+        // BeginAnimation branche l'horloge du pinceau lui-même.
+        foreach ((SolidColorBrush pinceau, ColorAnimation animation) in animations)
+            pinceau.BeginAnimation(SolidColorBrush.ColorProperty, animation,
+                HandoffBehavior.SnapshotAndReplace);
+        var minuteur = new System.Windows.Threading.DispatcherTimer
         {
+            Interval = TimeSpan.FromMilliseconds(dureeMs + 30),
+        };
+        transition.Minuteur = minuteur;
+        minuteur.Tick += (_, _) =>
+        {
+            minuteur.Stop();
             if (_transition?.Jeton == transition.Jeton)
                 TerminerTransition(finaliser: true);
         };
-        storyboard.Begin();
+        minuteur.Start();
     }
 
     // Vague goutte d'eau : capture AVANT installation (ancien
@@ -1711,8 +1728,15 @@ public static class ThemeManager
                 try { transition.Couche.Remove(transition.Adorner); }
                 catch (InvalidOperationException) { }
             }
-            try { transition.Storyboard?.Stop(); }
-            catch (InvalidOperationException) { }
+            transition.Minuteur?.Stop();
+            if (transition.PinceauxAnimes != null)
+            {
+                foreach (SolidColorBrush pinceau in transition.PinceauxAnimes)
+                {
+                    try { pinceau.BeginAnimation(SolidColorBrush.ColorProperty, null); }
+                    catch (InvalidOperationException) { }
+                }
+            }
         }
         // État final exact : pinceaux du thème courant réinstallés
         // (no-op par équivalence si déjà exacts, cas de la vague).
