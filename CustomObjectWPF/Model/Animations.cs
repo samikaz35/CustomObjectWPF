@@ -1,5 +1,5 @@
 // CustomObjectWPF — Animations (moteur partagé, v0.2.0 vague 1 +
-// v0.2.1 vague 2 : généralisation à tous les contrôles)
+// v0.2.0 vague 2 : généralisation à tous les contrôles)
 //
 // Design (fiche animations 0.2.0, décisions Samuel 2026-12-13) :
 // un seul moteur, un vocabulaire commun, des propriétés attachées
@@ -120,14 +120,14 @@ public static class AnimationManager
     /// ElasticExpand / TiltShine (v0.2.0) et RadioRing /
     /// StarCascade / ToastBounce / TabSlide / PopupUnfold /
     /// LiquidWave / CometTrail / PillSlide / PagePop / TagPop /
-    /// SearchFocus / ThumbGrow / FieldFocus (v0.2.1).
+    /// SearchFocus / ThumbGrow / FieldFocus (v0.2.0).
     /// </summary>
     public static IReadOnlyList<string> Catalogue => Animations.Names;
 
     /// <summary>
     /// Branche le moteur sur un élément qui n'est pas un contrôle
     /// de la librairie (pour qu'EnableDefaults s'y applique). Tous
-    /// les contrôles Custom se branchent tout seuls (v0.2.1) ;
+    /// les contrôles Custom se branchent tout seuls (v0.2.0) ;
     /// poser une propriété attachée
     /// branche aussi automatiquement. Sans effet visuel tant que
     /// les animations sont éteintes.
@@ -403,7 +403,7 @@ public static class Animations
             expander.Expanded += (_, _) => EtatChange(element);
             expander.Collapsed += (_, _) => EtatChange(element);
         }
-        // Vague 2 (v0.2.1) : changements d'état des autres contrôles.
+        // Vague 2 (v0.2.0) : changements d'état des autres contrôles.
         // Chaque crochet ne fait que demander le moment StateChanged
         // au moteur : éteint / None / désactivé / réduit = rien.
         switch (element)
@@ -514,7 +514,7 @@ public static class Animations
         return DefautPour(element, cle);
     }
 
-    // Défauts EnableDefaults par contrôle (v0.2.1 : tous les
+    // Défauts EnableDefaults par contrôle (v0.2.0 : tous les
     // contrôles). null = aucun défaut sensé pour ce moment (ex.
     // Press sur une barre de progression) : rien ne bouge.
     private static string? DefautPour(FrameworkElement element, string cle) => element switch
@@ -1183,7 +1183,7 @@ public static class Animations
 
 
     // -----------------------------------------------------------------
-    // Signatures vague 2 (v0.2.1) — transform/opacité/adorner
+    // Signatures vague 2 (v0.2.0) — transform/opacité/adorner
     // seulement, aucun layout, repli Pop si le template est étranger.
     // -----------------------------------------------------------------
     private static List<FrameworkElement> Enfants(FrameworkElement? panneau)

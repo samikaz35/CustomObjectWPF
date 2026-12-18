@@ -7156,7 +7156,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="TransitionMode (nouveau v0.2.2)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="TransitionMode (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le mode de transition au changement de thème, opt-in. Défaut None = changement sec exact, comme avant. Interpolation = les 10 pinceaux glissent d'une couleur à l'autre. Wave = goutte d'eau : un cercle grandit, l'intérieur montre le nouveau thème, l'extérieur encore l'ancien. Choisis un mode, puis bascule un des 9 thèmes : l'effet joue sur toute la fenêtre. Reduced motion Windows force le sec." Style="{StaticResource Description}" />
                             <WrapPanel Margin="0,8,0,0">
                                 <Button Content="None (sec)" Width="130" Height="36" Margin="0,0,8,8" Click="TransitionModeDemo_Click" Tag="None" />
@@ -7179,7 +7179,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ThemeTransitionDuration (nouveau v0.2.2)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ThemeTransitionDuration (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Durée de l'interpolation des pinceaux, en millisecondes. Défaut 0 = sec exact (mode None) ; poser une durée seule active l'interpolation. En mode Interpolation, 0 = 250 ms par défaut. Interromps en re-cliquant pendant le glissement : ça repart de la couleur affichée, sans saut. Un dégradé personnalisé change sec pendant que les couleurs unies glissent." Style="{StaticResource Description}" />
                             <WrapPanel Margin="0,8,0,0">
                                 <Button Content="0 ms (sec)" Width="120" Height="36" Margin="0,0,8,8" Click="TransitionDureeDemo_Click" Tag="0" />
@@ -7190,7 +7190,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ThemeWaveDuration (nouveau v0.2.2)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ThemeWaveDuration (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Durée de la vague goutte d'eau, en millisecondes. Défaut 500, plage visée 400 à 600. Chaque bouton lance la vague depuis le centre à la durée choisie, vers l'autre thème (Dark / Light). 0 = pas de vague, repli interpolation ou sec." Style="{StaticResource Description}" />
                             <WrapPanel Margin="0,8,0,0">
                                 <Button Content="400 ms" Width="120" Height="36" Margin="0,0,8,8" Click="VagueDureeDemo_Click" Tag="400" />
@@ -7201,7 +7201,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ThemeWaveOrigin (nouveau v0.2.2)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ThemeWaveOrigin (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="D'où part la vague, au choix de l'utilisateur. Center (défaut) = centre de la fenêtre. ClickPoint = le point fourni à ApplyTheme(nom, point), typiquement le bouton cliqué : le bouton de droite lance la vague depuis lui-même. Les deux options sont offertes, rien n'est imposé." Style="{StaticResource Description}" />
                             <WrapPanel Margin="0,8,0,0">
                                 <Button Content="Vague depuis le centre" Width="220" Height="40" Margin="0,0,8,8" Click="VagueOrigineCentre_Click" />
@@ -7211,7 +7211,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ThemeWaveDistortion (nouveau v0.2.2)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ThemeWaveDistortion (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Force de l'ondulation du bord de la vague et de ses anneaux secondaires. Subtle (défaut pour l'instant, écart ~4 px) contre Strong (~19 px, bien visible). La distorsion est géométrique : le bord ondule, l'image de l'ancien thème n'est pas déformée pixel par pixel (pas un shader). Compare les deux à l'œil et dis lequel doit être le défaut." Style="{StaticResource Description}" />
                             <WrapPanel Margin="0,8,0,0">
                                 <Button Content="Subtle (défaut actuel)" Width="210" Height="40" Margin="0,0,8,8" Click="VagueDistorsionDemo_Click" Tag="Subtle" />
@@ -7221,7 +7221,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="StopThemeTransition (nouveau v0.2.2)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="StopThemeTransition (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Termine la transition en cours tout de suite et installe l'état final exact. Le premier bouton lance une vague lente (2000 ms) : pendant l'effet, le nouveau thème est déjà le vrai état dessous, les clics traversent la couche, et redimensionner la fenêtre annule la vague proprement. IsThemeTransitionInProgress / IsThemeWaveInProgress disent si un effet joue." Style="{StaticResource Description}" />
                             <WrapPanel Margin="0,8,0,0">
                                 <Button Content="Vague lente 2000 ms" Width="200" Height="40" Margin="0,0,8,8" Click="VagueLente_Click" />
@@ -8374,7 +8374,7 @@
 
                 <StackPanel x:Name="page_Animations" Visibility="Collapsed">
                     <TextBlock Text="Animations" Style="{StaticResource TitrePage}" />
-                    <TextBlock Text="Nouveau v0.2.0, généralisé v0.2.1 à tous les contrôles, vague ThemeManager v0.2.2 (cartes en bas de page) — un seul moteur d'animation partagé, un vocabulaire commun, des propriétés attachées par moment disponibles partout. Défaut : tout éteint, comportement actuel exact. On n'impose rien : tu choisis l'animation, le moment, la durée et l'intensité. Opacité et transformations seulement (aucun recalcul de mise en page), interruption propre depuis la position actuelle, réglage Windows « réduire les animations » respecté, jamais d'animation sur un contrôle désactivé." Style="{StaticResource DescriptionPage}" />
+                    <TextBlock Text="Nouveau v0.2.0, généralisé v0.2.0 à tous les contrôles, vague ThemeManager v0.2.0 (cartes en bas de page) — un seul moteur d'animation partagé, un vocabulaire commun, des propriétés attachées par moment disponibles partout. Défaut : tout éteint, comportement actuel exact. On n'impose rien : tu choisis l'animation, le moment, la durée et l'intensité. Opacité et transformations seulement (aucun recalcul de mise en page), interruption propre depuis la position actuelle, réglage Windows « réduire les animations » respecté, jamais d'animation sur un contrôle désactivé." Style="{StaticResource DescriptionPage}" />
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="EnableDefaults (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
@@ -8501,7 +8501,7 @@
 
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="RadioRing (nouveau v0.2.1)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="RadioRing (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Signature RadioButtonCustom : le point grandit avec dépassement et un anneau s'éloigne de la pastille. Clique un choix, puis l'autre." Style="{StaticResource Description}" />
                             <RadioButtonCustom Content="Choix A" GroupName="animRadio" custom:Animations.AnimationEnabled="True" />
                             <RadioButtonCustom Content="Choix B" GroupName="animRadio" Margin="0,10,0,0" custom:Animations.AnimationEnabled="True" />
@@ -8509,22 +8509,22 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="StarCascade (nouveau v0.2.1)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="StarCascade (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Signature RatingCustom : les étoiles pop une par une en cascade avec un éclat. Clique une étoile pour changer la note." Style="{StaticResource Description}" />
                             <RatingCustom Maximum="5" Value="2" HorizontalAlignment="Left" custom:Animations.AnimationEnabled="True" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ToastBounce (nouveau v0.2.1)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ToastBounce (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Signature ToastCustom : entrée rebond + titre qui pop, sans toucher ZIndex ni les clics. Le bouton ouvre le toast." Style="{StaticResource Description}" />
-                            <ToastCustom x:Name="animToastDemo" Title="Enregistré" Message="Entrée rebond v0.2.1." Duration="4" Width="340" HorizontalAlignment="Left" custom:Animations.AnimationEnabled="True" />
+                            <ToastCustom x:Name="animToastDemo" Title="Enregistré" Message="Entrée rebond v0.2.0." Duration="4" Width="340" HorizontalAlignment="Left" custom:Animations.AnimationEnabled="True" />
                             <Button Content="Ouvrir le toast" Width="170" Height="36" Margin="0,12,0,0" HorizontalAlignment="Left" Click="AnimToast_Click" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="TabSlide (nouveau v0.2.1)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="TabSlide (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Signature TabControlCustom : le contenu glisse latéralement dans le sens du changement, l'en-tête actif pop. Change d'onglet dans les deux sens." Style="{StaticResource Description}" />
                             <TabControlCustom Width="460" Height="170" HorizontalAlignment="Left" custom:Animations.AnimationEnabled="True">
                                 <TabItem Header="Un"><TextBlock Text="Page 1" Margin="12" /></TabItem>
@@ -8535,7 +8535,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="PopupUnfold (nouveau v0.2.1)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="PopupUnfold (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Signature des popups (ComboBoxCustom, DatePickerCustom, TimePickerCustom, ColorPickerCustom, AutoCompleteBoxCustom) : dépliage depuis le bouton, échelle + fondu, aucun recalcul de mise en page. Ouvre chaque liste." Style="{StaticResource Description}" />
                             <ComboBoxCustom x:Name="animComboDemo" Width="320" Height="42" FontSize="16" HorizontalAlignment="Left" custom:Animations.AnimationEnabled="True" />
                             <DatePickerCustom Width="320" Height="42" FontSize="16" Margin="0,10,0,0" HorizontalAlignment="Left" custom:Animations.AnimationEnabled="True" />
@@ -8546,7 +8546,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="LiquidWave (nouveau v0.2.1)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="LiquidWave (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Signature ProgressBarCustom : rayures défilantes dans le remplissage + tête liquide qui pulse au bout, quand la valeur change et que les animations sont actives. Le bouton fait avancer la barre." Style="{StaticResource Description}" />
                             <ProgressBarCustom x:Name="animBarreDemo" Width="420" Height="24" Minimum="0" Maximum="100" Value="35" HorizontalAlignment="Left" custom:Animations.AnimationEnabled="True" />
                             <Button Content="Avancer" Width="140" Height="36" Margin="0,12,0,0" HorizontalAlignment="Left" Click="AnimBarre_Click" />
@@ -8554,7 +8554,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="CometTrail (nouveau v0.2.1)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="CometTrail (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Signature CircularProgressBarCustom : tête lumineuse + traînée sur l'arc quand la valeur change. Alignement de l'anneau intouché, aucun plafond d'images. Le bouton fait avancer l'anneau." Style="{StaticResource Description}" />
                             <CircularProgressBarCustom x:Name="animAnneauDemo" Width="140" Height="140" Minimum="0" Maximum="100" Value="35" HorizontalAlignment="Left" custom:Animations.AnimationEnabled="True" />
                             <Button Content="Avancer" Width="140" Height="36" Margin="0,12,0,0" HorizontalAlignment="Left" Click="AnimAnneau_Click" />
@@ -8562,35 +8562,35 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="PillSlide (nouveau v0.2.1)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="PillSlide (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Signature SegmentedControlCustom : la pastille sélectionnée glisse depuis l'ancien segment et s'étire, puis se reforme. Change de segment." Style="{StaticResource Description}" />
                             <SegmentedControlCustom x:Name="animSegmenteDemo" Width="420" HorizontalAlignment="Left" custom:Animations.AnimationEnabled="True" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="PagePop (nouveau v0.2.1)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="PagePop (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Signature PaginationCustom : le numéro actif pop, les autres glissent en cascade dans le sens du changement. Change de page." Style="{StaticResource Description}" />
                             <PaginationCustom TotalPages="10" CurrentPage="3" HorizontalAlignment="Left" custom:Animations.AnimationEnabled="True" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="TagPop (nouveau v0.2.1)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="TagPop (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Signature TagBoxCustom : l'étiquette qui entre pop, les restantes se resserrent quand une étiquette sort. Ajoute une étiquette (Entrée), puis retire-la." Style="{StaticResource Description}" />
                             <TagBoxCustom Width="460" HorizontalAlignment="Left" custom:Animations.AnimationEnabled="True" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="SearchFocus (nouveau v0.2.1)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="SearchFocus (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Signature SearchBoxCustom : la loupe pivote et la barre s'élargit au focus — transformation seulement, la mise en page ne bouge pas. Clique dans le champ, puis ailleurs." Style="{StaticResource Description}" />
                             <SearchBoxCustom Width="340" Height="42" FontSize="16" HorizontalAlignment="Left" Watermark="Rechercher..." custom:Animations.AnimationEnabled="True" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ThumbGrow (nouveau v0.2.1)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ThumbGrow (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Signature SliderCustom et RangeSliderCustom : le pouce grossit au survol et pendant le glisser. Survole et glisse les deux curseurs." Style="{StaticResource Description}" />
                             <SliderCustom Width="420" Minimum="0" Maximum="100" Value="40" HorizontalAlignment="Left" custom:Animations.AnimationEnabled="True" />
                             <RangeSliderCustom Width="420" Margin="0,16,0,0" HorizontalAlignment="Left" custom:Animations.AnimationEnabled="True" />
@@ -8598,7 +8598,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="FieldFocus (nouveau v0.2.1)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="FieldFocus (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Signature des champs (TextBoxCustom, PasswordBoxCustom, PasswordRevealCustom, NumericUpDownCustom, FilePickerCustom) : bordure focus en fondu + ligne qui se dessine sous le champ. Clique dans chaque champ." Style="{StaticResource Description}" />
                             <TextBoxCustom Text="TextBoxCustom" Width="340" MinHeight="42" FontSize="16" HorizontalAlignment="Left" custom:Animations.AnimationEnabled="True" />
                             <PasswordBoxCustom Width="340" MinHeight="42" FontSize="16" Margin="0,10,0,0" HorizontalAlignment="Left" custom:Animations.AnimationEnabled="True" />
@@ -8637,7 +8637,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="TransitionMode (nouveau v0.2.2)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="TransitionMode (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La vague 3 des animations vit dans ThemeManager (page Thèmes pour le détail) : transition de thème opt-in, interpolation des pinceaux ou vague goutte d'eau depuis le centre ou le point de clic, bord ondulé et anneaux secondaires. Défaut None = sec exact. Essaie ici : vague centre, vague depuis le bouton, distorsion forte contre subtile." Style="{StaticResource Description}" />
                             <WrapPanel Margin="0,8,0,0">
                                 <Button Content="Vague depuis le centre" Width="220" Height="40" Margin="0,0,8,8" Click="VagueOrigineCentre_Click" />
@@ -8649,7 +8649,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ThemeTransitionDuration (nouveau v0.2.2)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ThemeTransitionDuration (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="L'autre transition de thème : les 10 pinceaux glissent d'une couleur à l'autre (250 ms par défaut en mode Interpolation, 0 = sec). Re-clique pendant le glissement pour voir l'interruption repartir de la couleur affichée. Détail complet page Thèmes." Style="{StaticResource Description}" />
                             <WrapPanel Margin="0,8,0,0">
                                 <Button Content="Interpolation 250 ms" Width="200" Height="40" Margin="0,0,8,8" Click="TransitionDureeDemo_Click" Tag="250" />

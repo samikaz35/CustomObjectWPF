@@ -845,7 +845,7 @@ public class PasswordBoxCustom : Control
     /// <summary>PasswordBoxCustom().</summary>
     public PasswordBoxCustom()
     {
-        // Animations v0.2.1 (vague 2) : branchement du moteur
+        // Animations v0.2.0 (vague 2) : branchement du moteur
         // partagé — aucun effet visuel tant que les animations
         // sont éteintes (défaut) ou non demandées sur ce contrôle.
         AnimationManager.Attach(this);

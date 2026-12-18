@@ -1165,7 +1165,7 @@ public class TimePickerCustom : Control
     /// <summary>TimePickerCustom().</summary>
     public TimePickerCustom()
     {
-        // Animations v0.2.1 (vague 2) : branchement du moteur
+        // Animations v0.2.0 (vague 2) : branchement du moteur
         // partagé — aucun effet visuel tant que les animations
         // sont éteintes (défaut) ou non demandées sur ce contrôle.
         AnimationManager.Attach(this);
@@ -1228,7 +1228,7 @@ public class TimePickerCustom : Control
     // couverts, sans doublon.
     private static void OnIsDropDownOpenChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        // Animations v0.2.1 : signature d'état (muette éteinte).
+        // Animations v0.2.0 : signature d'état (muette éteinte).
         Animations.SurOuvertureInterne(d as FrameworkElement, e.NewValue is true);
         if (d is TimePickerCustom c)
         {

@@ -40,7 +40,7 @@ internal static class AnimAide
             AnimationManager.EnableDefaults = false;
             AnimationManager.IntensityLevel = AnimationIntensityLevel.Normal;
             AnimationManager.ForceReducedMotion = false;
-            // Transitions de thème (v0.2.2) : sec exact au départ,
+            // Transitions de thème (v0.2.0) : sec exact au départ,
             // aucun effet hérité du scénario précédent.
             ThemeManager.StopThemeTransition();
             ThemeManager.TransitionMode = ThemeTransitionMode.None;
@@ -610,7 +610,7 @@ public sealed class Anim12ValeursHostiles : ScenarioBase
 
 
 // =====================================================================
-// Vague 2 (v0.2.1) — généralisation : signatures des autres
+// Vague 2 (v0.2.0) — généralisation : signatures des autres
 // contrôles, éteint identique famille complète, exception/réduit,
 // interruption/désactivé/fluidité. Même contrat que la vague 1.
 // =====================================================================
@@ -618,7 +618,7 @@ public sealed class Anim12ValeursHostiles : ScenarioBase
 public sealed class Anim13RadioRating : ScenarioBase
 {
     public override string Id => "ANIM-13";
-    public override string Groupe => "Animations v0.2.1";
+    public override string Groupe => "Animations v0.2.0";
     public override string Titre => "Signatures RadioRing et StarCascade";
     public override string Controle => "RadioButton/Rating";
     public override string Description =>
@@ -661,7 +661,7 @@ public sealed class Anim13RadioRating : ScenarioBase
 public sealed class Anim14ToastOnglets : ScenarioBase
 {
     public override string Id => "ANIM-14";
-    public override string Groupe => "Animations v0.2.1";
+    public override string Groupe => "Animations v0.2.0";
     public override string Titre => "Signatures ToastBounce et TabSlide (sens du changement)";
     public override string Controle => "Toast/TabControl";
     public override string Description =>
@@ -711,7 +711,7 @@ public sealed class Anim14ToastOnglets : ScenarioBase
 public sealed class Anim15Popups : ScenarioBase
 {
     public override string Id => "ANIM-15";
-    public override string Groupe => "Animations v0.2.1";
+    public override string Groupe => "Animations v0.2.0";
     public override string Titre => "PopupUnfold : ComboBox, DatePicker, TimePicker, ColorPicker, AutoComplete";
     public override string Controle => "ComboBox/DatePicker/TimePicker/ColorPicker/AutoComplete";
     public override string Description =>
@@ -763,7 +763,7 @@ public sealed class Anim15Popups : ScenarioBase
 public sealed class Anim16Progressions : ScenarioBase
 {
     public override string Id => "ANIM-16";
-    public override string Groupe => "Animations v0.2.1";
+    public override string Groupe => "Animations v0.2.0";
     public override string Titre => "LiquidWave et CometTrail, indéterminé intact";
     public override string Controle => "ProgressBar/CircularProgressBar";
     public override string Description =>
@@ -812,7 +812,7 @@ public sealed class Anim16Progressions : ScenarioBase
 public sealed class Anim17SegmentPageEtiquette : ScenarioBase
 {
     public override string Id => "ANIM-17";
-    public override string Groupe => "Animations v0.2.1";
+    public override string Groupe => "Animations v0.2.0";
     public override string Titre => "PillSlide, PagePop et TagPop (entrée/sortie)";
     public override string Controle => "SegmentedControl/Pagination/TagBox";
     public override string Description =>
@@ -871,7 +871,7 @@ public sealed class Anim17SegmentPageEtiquette : ScenarioBase
 public sealed class Anim18RecherchePoucesChamps : ScenarioBase
 {
     public override string Id => "ANIM-18";
-    public override string Groupe => "Animations v0.2.1";
+    public override string Groupe => "Animations v0.2.0";
     public override string Titre => "SearchFocus, ThumbGrow et FieldFocus des champs";
     public override string Controle => "SearchBox/Slider/RangeSlider/TextBox/PasswordBox/NumericUpDown/FilePicker";
     public override string Description =>
@@ -931,7 +931,7 @@ public sealed class Anim18RecherchePoucesChamps : ScenarioBase
 public sealed class Anim19EteintFamille : ScenarioBase
 {
     public override string Id => "ANIM-19";
-    public override string Groupe => "Animations v0.2.1";
+    public override string Groupe => "Animations v0.2.0";
     public override string Titre => "Éteint identique famille vague 2, exception et réduit gagnent";
     public override string Controle => "Radio/Rating/Tab/Segmented/Pagination/TagBox/Progress/ListBox/Divider";
     public override string Description =>
@@ -1019,7 +1019,7 @@ public sealed class Anim19EteintFamille : ScenarioBase
 public sealed class Anim20InterruptionFluidite : ScenarioBase
 {
     public override string Id => "ANIM-20";
-    public override string Groupe => "Animations v0.2.1";
+    public override string Groupe => "Animations v0.2.0";
     public override string Titre => "Interruption, désactivation en vol, 50 contrôles mixtes fluides";
     public override string Controle => "Famille vague 2";
     public override string Description =>
@@ -1101,7 +1101,7 @@ public sealed class Anim20InterruptionFluidite : ScenarioBase
 
 
 // =====================================================================
-// Vague 3 (v0.2.2) — ThemeManager : interpolation opt-in des
+// Vague 3 (v0.2.0) — ThemeManager : interpolation opt-in des
 // pinceaux et vague goutte d'eau. Contrat : sec exact par défaut,
 // veto = aucune animation, reduced motion = sec, état réel =
 // nouveau thème pendant l'effet, replis nommés, couche retirée.
@@ -1146,7 +1146,7 @@ internal static class ThemeAide
 public sealed class Anim21SecExactDefaut : ScenarioBase
 {
     public override string Id => "ANIM-21";
-    public override string Groupe => "Animations v0.2.2";
+    public override string Groupe => "Animations v0.2.0";
     public override string Titre => "Transition éteinte (défaut) = changement sec exact";
     public override string Controle => "ThemeManager";
     public override string Description =>
@@ -1182,7 +1182,7 @@ public sealed class Anim21SecExactDefaut : ScenarioBase
 public sealed class Anim22Interpolation : ScenarioBase
 {
     public override string Id => "ANIM-22";
-    public override string Groupe => "Animations v0.2.2";
+    public override string Groupe => "Animations v0.2.0";
     public override string Titre => "Interpolation des pinceaux, dégradé personnalisé sec";
     public override string Controle => "ThemeManager";
     public override string Description =>
@@ -1243,7 +1243,7 @@ public sealed class Anim22Interpolation : ScenarioBase
 public sealed class Anim23InterruptionInterpolation : ScenarioBase
 {
     public override string Id => "ANIM-23";
-    public override string Groupe => "Animations v0.2.2";
+    public override string Groupe => "Animations v0.2.0";
     public override string Titre => "Interruption interpolation depuis la couleur affichée";
     public override string Controle => "ThemeManager";
     public override string Description =>
@@ -1284,7 +1284,7 @@ public sealed class Anim23InterruptionInterpolation : ScenarioBase
 public sealed class Anim24VetoSansAnimation : ScenarioBase
 {
     public override string Id => "ANIM-24";
-    public override string Groupe => "Animations v0.2.2";
+    public override string Groupe => "Animations v0.2.0";
     public override string Titre => "Veto ThemeChanging = aucune animation, rien ne change";
     public override string Controle => "ThemeManager";
     public override string Description =>
@@ -1326,7 +1326,7 @@ public sealed class Anim24VetoSansAnimation : ScenarioBase
 public sealed class Anim25ReducedMotionTheme : ScenarioBase
 {
     public override string Id => "ANIM-25";
-    public override string Groupe => "Animations v0.2.2";
+    public override string Groupe => "Animations v0.2.0";
     public override string Titre => "Reduced motion : vague et interpolation forcées sec";
     public override string Controle => "ThemeManager + AnimationManager";
     public override string Description =>
@@ -1366,7 +1366,7 @@ public sealed class Anim25ReducedMotionTheme : ScenarioBase
 public sealed class Anim26VagueCentre : ScenarioBase
 {
     public override string Id => "ANIM-26";
-    public override string Groupe => "Animations v0.2.2";
+    public override string Groupe => "Animations v0.2.0";
     public override string Titre => "Vague goutte d'eau depuis le centre, rayon croissant";
     public override string Controle => "ThemeManager";
     public override string Description =>
@@ -1433,7 +1433,7 @@ public sealed class Anim26VagueCentre : ScenarioBase
 public sealed class Anim27VaguePointClic : ScenarioBase
 {
     public override string Id => "ANIM-27";
-    public override string Groupe => "Animations v0.2.2";
+    public override string Groupe => "Animations v0.2.0";
     public override string Titre => "Vague depuis le point de clic fourni";
     public override string Controle => "ThemeManager";
     public override string Description =>
@@ -1487,7 +1487,7 @@ public sealed class Anim27VaguePointClic : ScenarioBase
 public sealed class Anim28DistorsionAnneaux : ScenarioBase
 {
     public override string Id => "ANIM-28";
-    public override string Groupe => "Animations v0.2.2";
+    public override string Groupe => "Animations v0.2.0";
     public override string Titre => "Distorsion forte vs subtile mesurée, anneaux présents";
     public override string Controle => "ThemeManager.ThemeWaveDistortion";
     public override string Description =>
@@ -1535,7 +1535,7 @@ public sealed class Anim28DistorsionAnneaux : ScenarioBase
 public sealed class Anim29RedimensionnementMultiFenetre : ScenarioBase
 {
     public override string Id => "ANIM-29";
-    public override string Groupe => "Animations v0.2.2";
+    public override string Groupe => "Animations v0.2.0";
     public override string Titre => "Redimensionnement annule la vague, autre fenêtre sec";
     public override string Controle => "ThemeManager";
     public override string Description =>
@@ -1609,7 +1609,7 @@ public sealed class Anim29RedimensionnementMultiFenetre : ScenarioBase
 public sealed class Anim30ReplisCapture : ScenarioBase
 {
     public override string Id => "ANIM-30";
-    public override string Groupe => "Animations v0.2.2";
+    public override string Groupe => "Animations v0.2.0";
     public override string Titre => "Replis : durée vague 0, couche adorner absente, fenêtre énorme";
     public override string Controle => "ThemeManager";
     public override string Description =>
@@ -1726,7 +1726,7 @@ public sealed class Anim30ReplisCapture : ScenarioBase
 public sealed class Anim31FluiditeValeursHostiles : ScenarioBase
 {
     public override string Id => "ANIM-31";
-    public override string Groupe => "Animations v0.2.2";
+    public override string Groupe => "Animations v0.2.0";
     public override string Titre => "Fluidité/coût de la vague, valeurs hostiles bornées";
     public override string Controle => "ThemeManager";
     public override string Description =>

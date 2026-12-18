@@ -7,3 +7,21 @@ Signatures : Button onde du point de clic + enfoncement elastique, CheckBox croc
 AnimationRegistry niveau 2 (ton animation nommee comme une prefaite), delegue libre niveau 3 contenu si hostile, reduced motion Windows respecte, aucun layout.
 Vitrine : page Animations, 16 cartes jouables (nouveau v0.2.0). StressTest : ANIM-01..12, denominateur 454.
 CI en attente du journal (vs CI 367 : 441/442).
+
+
+=== Vague 2 (dev, toujours v0.2.0, aucun incrément — règle Samuel 2026-12-18 15:30) ===
+Updates v0.2.0 — 2026-12-18, animations vague 2 generalisation
+
+Signatures marquantes sur tous les controles (toujours opt-in, eteint par defaut = comportement actuel exact) : RadioButton point + anneau, Rating etoiles en cascade, Toast entree rebond, TabControl contenu qui glisse dans le sens du changement, popups (ComboBox/DatePicker/TimePicker/ColorPicker/AutoComplete) deplies depuis le bouton, ProgressBar rayures defilantes + tete liquide, CircularProgressBar tete comete + trainee, SegmentedControl pastille qui glisse et s'etire, Pagination numero actif pop, TagBox etiquettes pop, SearchBox loupe qui pivote + barre qui s'elargit, Slider/RangeSlider pouces qui grossissent, champs bordure focus fondu + ligne dessinee. ListBox/ScrollViewer/Divider/RichTextBox : defauts generiques senses seulement.
+Catalogue 36 noms (19 generiques + 17 signatures), defauts EnableDefaults par controle, exception par controle gagne, 3 niveaux Subtil/Normal/Marquant, reduced motion respecte.
+Vitrine : page Animations +13 cartes jouables (nouveau v0.2.0). StressTest : ANIM-13..20, denominateur 462.
+Vague 3 ThemeManager non lancee.
+CI en attente du journal (vs CI 370 : 452/454).
+
+
+=== Vague 3 (dev, toujours v0.2.0, aucun incrément — règle Samuel 2026-12-18 15:30) ===
+Updates v0.2.0 — 2026-12-18, animations vague 3 ThemeManager
+
+Transition de theme opt-in (defaut sec exact, rien impose) : TransitionMode None/Interpolation/Wave. Interpolation des 10 pinceaux (ThemeTransitionDuration, 0 = sec, 250 ms defaut, interruption depuis la couleur affichee, degrade personnalise sec documente). Vague goutte d'eau : cercle qui grandit, interieur nouveau theme, exterieur ancien, bord ondule + anneaux secondaires, origine centre ou point de clic au choix (ThemeWaveOrigin, ApplyTheme(nom, point)), distorsion Subtle (defaut actuel) ou Strong a comparer a l'oeil (ThemeWaveDistortion), duree 500 ms defaut (ThemeWaveDuration). Capture plafonnee, couche non cliquable, nouveau theme deja installe dessous, replis nommes (capture, redimensionnement, reduced motion, veto) vers interpolation ou sec.
+Vitrine : page Themes +6 cartes jouables (9 themes, centre/clic, forte/subtile, durees), page Animations +2 cartes (nouveau v0.2.0). StressTest : ANIM-21..31, denominateur 473.
+CI en attente du journal (vs CI 372 : 461/462).

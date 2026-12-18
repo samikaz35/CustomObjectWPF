@@ -1,5 +1,0 @@
-Updates v0.2.2 — 2026-12-18, animations vague 3 ThemeManager
-
-Transition de theme opt-in (defaut sec exact, rien impose) : TransitionMode None/Interpolation/Wave. Interpolation des 10 pinceaux (ThemeTransitionDuration, 0 = sec, 250 ms defaut, interruption depuis la couleur affichee, degrade personnalise sec documente). Vague goutte d'eau : cercle qui grandit, interieur nouveau theme, exterieur ancien, bord ondule + anneaux secondaires, origine centre ou point de clic au choix (ThemeWaveOrigin, ApplyTheme(nom, point)), distorsion Subtle (defaut actuel) ou Strong a comparer a l'oeil (ThemeWaveDistortion), duree 500 ms defaut (ThemeWaveDuration). Capture plafonnee, couche non cliquable, nouveau theme deja installe dessous, replis nommes (capture, redimensionnement, reduced motion, veto) vers interpolation ou sec.
-Vitrine : page Themes +6 cartes jouables (9 themes, centre/clic, forte/subtile, durees), page Animations +2 cartes (nouveau v0.2.2). StressTest : ANIM-21..31, denominateur 473.
-CI en attente du journal (vs CI 372 : 461/462).

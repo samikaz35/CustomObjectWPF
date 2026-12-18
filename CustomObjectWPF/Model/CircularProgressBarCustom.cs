@@ -121,7 +121,7 @@ public class CircularProgressBarCustom : Control
 
     private static void OnValueChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        // Animations v0.2.1 : signature d'état (muette éteinte).
+        // Animations v0.2.0 : signature d'état (muette éteinte).
         Animations.SurValeurInterne(d as FrameworkElement);
         if (d is CircularProgressBarCustom control)
         {
@@ -788,7 +788,7 @@ public class CircularProgressBarCustom : Control
     /// <summary>CircularProgressBarCustom().</summary>
     public CircularProgressBarCustom()
     {
-        // Animations v0.2.1 (vague 2) : branchement du moteur
+        // Animations v0.2.0 (vague 2) : branchement du moteur
         // partagé — aucun effet visuel tant que les animations
         // sont éteintes (défaut) ou non demandées sur ce contrôle.
         AnimationManager.Attach(this);

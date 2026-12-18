@@ -1,10 +1,10 @@
-## État v0.2.2 (2026-12-18)
+## État v0.2.0 (2026-12-18)
 
 Animations vague 3 ThemeManager : transition de thème opt-in (interpolation des pinceaux, vague goutte d'eau centre/point de clic, distorsion Subtle/Strong à comparer à l'œil dans la vitrine pages Thèmes et Animations). Défaut sec exact, rien imposé. MesFilms reste sur le package v58, aucune nouvelle API branchée avant le package final (règle 20.1).
 
-## État v0.2.1 (2026-12-18)
+## État v0.2.0 (2026-12-18)
 
-Animations vague 2 : signatures sur tous les contrôles (moteur opt-in, éteint par défaut, exception par contrôle gagne). Page vitrine Animations : 13 cartes signatures v0.2.1 jouables. MesFilms reste sur le package v58, aucune nouvelle API branchée avant le package final (règle 20.1). Vague 3 ThemeManager non lancée.
+Animations vague 2 : signatures sur tous les contrôles (moteur opt-in, éteint par défaut, exception par contrôle gagne). Page vitrine Animations : 13 cartes signatures v0.2.0 jouables. MesFilms reste sur le package v58, aucune nouvelle API branchée avant le package final (règle 20.1). Vague 3 ThemeManager non lancée.
 
 ## État v0.2.0 (2026-12-18)
 

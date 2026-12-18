@@ -1222,7 +1222,7 @@
 //        Pourquoi : fiche design 2026-12-13 (5 décisions Samuel),
 //        pilote borné avant extension vagues 2-3 (catalogue
 //        complet, vague ThemeManager) — rien imposé par défaut.
-//   v0.2.1 — animations vague 2 (généralisation, GO Samuel
+//   v0.2.0 — animations vague 2 (généralisation, GO Samuel
 //        2026-12-18) : signatures marquantes sur tous les autres
 //        contrôles — RadioRing (point + anneau), StarCascade
 //        (étoiles cascade + éclat), ToastBounce (entrée rebond +
@@ -1246,7 +1246,7 @@
 //        Pourquoi : catalogue marquant complet approuvé par
 //        Samuel, livré par vagues ; vague 3 ThemeManager
 //        (goutte d'eau) séparée, non lancée.
-//   v0.2.2 — animations vague 3 ThemeManager (GO Samuel
+//   v0.2.0 — animations vague 3 ThemeManager (GO Samuel
 //        2026-12-18, brainstorm goutte d'eau) : transition de
 //        thème opt-in — TransitionMode None (défaut, sec exact) /
 //        Interpolation / Wave ; ThemeTransitionDuration (0 = sec,
@@ -1268,6 +1268,11 @@
 //        Pourquoi : fiche design sections 6-7 + décisions Samuel
 //        (origine au choix, distorsion forte ET subtile à tester,
 //        anneaux oui) ; rien imposé par défaut.
+//   RÈGLE VERSION (Samuel, 2026-12-18 15:30) : les vagues dev
+//        animations restent v0.2.0 tant que la v0.2.0 n'est pas
+//        stable et testée par Samuel — aucun incrément 0.2.1/
+//        0.2.2 pendant le dev. Libellés remis à 0.2.0 partout,
+//        historique Git non réécrit.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -1280,6 +1285,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.2.2";
+    public const string Version = "0.2.0";
 }
 

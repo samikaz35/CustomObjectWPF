@@ -1128,7 +1128,7 @@ public class ColorPickerCustom : Control
     /// <summary>ColorPickerCustom().</summary>
     public ColorPickerCustom()
     {
-        // Animations v0.2.1 (vague 2) : branchement du moteur
+        // Animations v0.2.0 (vague 2) : branchement du moteur
         // partagé — aucun effet visuel tant que les animations
         // sont éteintes (défaut) ou non demandées sur ce contrôle.
         AnimationManager.Attach(this);
@@ -1266,7 +1266,7 @@ public class ColorPickerCustom : Control
     // qui referme le Popup) sont couverts.
     private static void OnIsDropDownOpenChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        // Animations v0.2.1 : signature d'état (muette éteinte).
+        // Animations v0.2.0 : signature d'état (muette éteinte).
         Animations.SurOuvertureInterne(d as FrameworkElement, e.NewValue is true);
         if (d is not ColorPickerCustom picker) return;
         picker.LeverChangementExpansionUIA((bool)e.OldValue, (bool)e.NewValue);

@@ -185,7 +185,7 @@ public class ThemeChangingEventArgs : CancelEventArgs
 
 
 /// <summary>
-/// Mode de transition au changement de thème (nouveau v0.2.2,
+/// Mode de transition au changement de thème (nouveau v0.2.0,
 /// vague 3 animations). Défaut <c>None</c> = changement sec,
 /// comportement actuel exact : rien n'est imposé. <c>Interpolation</c>
 /// glisse les 10 pinceaux d'une couleur à l'autre (voir
@@ -208,7 +208,7 @@ public enum ThemeTransitionMode
 }
 
 /// <summary>
-/// Origine de la vague goutte d'eau (nouveau v0.2.2) quand aucun
+/// Origine de la vague goutte d'eau (nouveau v0.2.0) quand aucun
 /// point explicite n'est fourni à ApplyTheme(nom, point).
 /// <c>Center</c> (défaut) = centre de la fenêtre active.
 /// <c>ClickPoint</c> = le point fourni par l'appelant (typiquement
@@ -224,7 +224,7 @@ public enum ThemeWaveOrigin
 }
 
 /// <summary>
-/// Force de l'ondulation du bord de la vague (nouveau v0.2.2).
+/// Force de l'ondulation du bord de la vague (nouveau v0.2.0).
 /// La distorsion est géométrique : le bord du cercle qui révèle
 /// le nouveau thème ondule (rayon modulé en sinusoïde) et les
 /// anneaux secondaires suivent la même ondulation — ce n'est pas
@@ -582,7 +582,7 @@ public static class ThemeManager
         global::CustomObjectWPF.Model.ThemeWaveDistortion.Subtle;
 
     /// <summary>
-    /// Mode de transition au changement de thème (nouveau v0.2.2,
+    /// Mode de transition au changement de thème (nouveau v0.2.0,
     /// opt-in). Défaut <c>None</c> : changement sec, comportement
     /// actuel exact, aucune capture, aucun adorner. Poser
     /// <c>Interpolation</c> ou <c>Wave</c> active l'effet sur les
@@ -600,7 +600,7 @@ public static class ThemeManager
 
     /// <summary>
     /// Durée de l'interpolation des pinceaux, en millisecondes
-    /// (nouveau v0.2.2). Défaut 0 = sec exact quand TransitionMode
+    /// (nouveau v0.2.0). Défaut 0 = sec exact quand TransitionMode
     /// vaut None ; poser une durée &gt; 0 seule (mode None) active
     /// l'interpolation à cette durée. En mode Interpolation,
     /// 0 = défaut 250 ms. Bornée à [16, 5000] ms ; NaN, infini ou
@@ -616,7 +616,7 @@ public static class ThemeManager
 
     /// <summary>
     /// Durée de la vague goutte d'eau, en millisecondes (nouveau
-    /// v0.2.2). Défaut 500 ms (plage visée 400-600), bornée à
+    /// v0.2.0). Défaut 500 ms (plage visée 400-600), bornée à
     /// [50, 3000]. 0 = pas de vague : repli sur l'interpolation si
     /// ThemeTransitionDuration &gt; 0, sinon sec. NaN, infini ou
     /// négatif retombent sur le défaut 500.
@@ -624,7 +624,7 @@ public static class ThemeManager
     public static double ThemeWaveDuration { get; set; } = 500;
 
     /// <summary>
-    /// Origine de la vague sans point explicite (nouveau v0.2.2).
+    /// Origine de la vague sans point explicite (nouveau v0.2.0).
     /// Défaut Center. ClickPoint demande le point à l'appelant :
     /// ApplyTheme(nom, point), point en coordonnées du contenu de
     /// la fenêtre active (ex. bouton.TranslatePoint(centre,
@@ -639,7 +639,7 @@ public static class ThemeManager
     }
 
     /// <summary>
-    /// Force de l'ondulation du bord de la vague (nouveau v0.2.2).
+    /// Force de l'ondulation du bord de la vague (nouveau v0.2.0).
     /// Défaut Subtle (écart géométrique ~4 px) ; Strong ~19 px,
     /// anneaux secondaires plus marqués. Les deux sont à comparer
     /// à l'œil dans la vitrine avant de figer le défaut. Valeur
@@ -652,15 +652,15 @@ public static class ThemeManager
             ? value : global::CustomObjectWPF.Model.ThemeWaveDistortion.Subtle;
     }
 
-    /// <summary>Vrai pendant une transition de thème animée (interpolation ou vague), nouveau v0.2.2.</summary>
+    /// <summary>Vrai pendant une transition de thème animée (interpolation ou vague), nouveau v0.2.0.</summary>
     public static bool IsThemeTransitionInProgress => _transition != null;
 
-    /// <summary>Vrai pendant la vague goutte d'eau seulement, nouveau v0.2.2.</summary>
+    /// <summary>Vrai pendant la vague goutte d'eau seulement, nouveau v0.2.0.</summary>
     public static bool IsThemeWaveInProgress => _transition?.Adorner != null;
 
     /// <summary>
     /// Termine immédiatement la transition en cours et installe
-    /// l'état final exact du thème courant (nouveau v0.2.2).
+    /// l'état final exact du thème courant (nouveau v0.2.0).
     /// Sans transition en cours : réinstalle les ressources du
     /// thème courant (no-op si déjà exactes). Appelable depuis
     /// n'importe quel thread (renvoi synchrone, voir
@@ -829,7 +829,7 @@ public static class ThemeManager
 
     /// <summary>
     /// Comme ApplyTheme(string), avec l'origine de la vague
-    /// goutte d'eau au point fourni (nouveau v0.2.2) : point en
+    /// goutte d'eau au point fourni (nouveau v0.2.0) : point en
     /// coordonnées du contenu de la fenêtre active, typiquement
     /// le centre du bouton cliqué converti par TranslatePoint.
     /// Le point explicite gagne sur ThemeWaveOrigin ; hors mode
@@ -880,7 +880,7 @@ public static class ThemeManager
 
     /// <summary>
     /// Comme ApplyTheme(Theme), avec l'origine de la vague au
-    /// point fourni (nouveau v0.2.2, voir ApplyTheme(string,
+    /// point fourni (nouveau v0.2.0, voir ApplyTheme(string,
     /// Point)).
     /// </summary>
     public static void ApplyTheme(Theme theme, Point waveOrigin)
@@ -1224,8 +1224,16 @@ public static class ThemeManager
             }
         }
 
-        // Repose du même thème : rien à invalider.
-        if (enPlace && !ombre && DictionnairesEquivalents(_dictionnaireTheme!, candidat))
+        // Repose du même thème : rien à invalider. SAUF dictionnaire
+        // préconstruit (interpolation v0.2.0) : ses pinceaux
+        // temporaires démarrent aux couleurs affichées, donc
+        // « équivalents » à l'installé par couleur — le raccourci
+        // les jetait et l'interpolation animait des pinceaux hors
+        // ressources (fond resté blanc, CI 373/375/376 ANIM-22 ;
+        // les horloges WPF n'étaient pas le mécanisme). Forcer
+        // l'installation du préconstruit.
+        if (candidatPreconstruit == null
+            && enPlace && !ombre && DictionnairesEquivalents(_dictionnaireTheme!, candidat))
             return;
 
         // BeginInit imbriqué : le consommateur peut déjà être dans
@@ -1314,7 +1322,7 @@ public static class ThemeManager
         transformation == null || transformation.Value.IsIdentity;
 
     // =================================================================
-    // Transitions de thème animées (v0.2.2, vague 3) — opt-in.
+    // Transitions de thème animées (v0.2.0, vague 3) — opt-in.
     // Deux effets, un seul état réel : le nouveau thème est installé
     // pour vrai dès le départ (Current + ressources), l'effet ne fait
     // que révéler. Interruption, redimensionnement ou échec de
@@ -1520,14 +1528,12 @@ public static class ThemeManager
             PinceauxAnimes = pinceauxAnimes,
         };
         _transition = transition;
-        // Interpolation manuelle par minuteur, pas d'horloge
-        // d'animation WPF : prouvé aux CI 373 ET 375 (ANIM-22,
-        // fond resté blanc en vol) — ni Storyboard.Begin() sans
-        // élément contenant ni BeginAnimation sur le pinceau
-        // n'avancent pour un Freezable qui ne vit que dans le
-        // dictionnaire de ressources, hors arbre visuel. Le
-        // minuteur pose Color directement : déterministe,
-        // mesurable, interruption depuis la couleur affichée.
+        // Interpolation manuelle par minuteur posant Color
+        // directement : déterministe, mesurable, interruption
+        // depuis la couleur affichée. (Le fond blanc des CI
+        // 373/375/376 venait du raccourci d'équivalence qui
+        // jetait le dictionnaire temporaire, voir
+        // InstallerDictionnaireTheme.)
         var chrono = Stopwatch.StartNew();
         var minuteur = new System.Windows.Threading.DispatcherTimer
         {
