@@ -96,6 +96,10 @@ public class PasswordRevealCustom : Control
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(PasswordRevealCustom),
             new FrameworkPropertyMetadata(typeof(PasswordRevealCustom)));
+        // Espace Expander (Samuel 2026-12-18) : Height =
+        // taille du champ, l'espace ValidationState + force s'ajoute
+        // en dessous, champ jamais écrasé.
+        ValidationHelper.BrancherEspaceExpander(typeof(PasswordRevealCustom));
         // Transfert inter-thread des Freezables hérités (FUZZ-01) :
         // Background/BorderBrush/Foreground/OpacityMask/Effect/
         // RenderTransform/Clip coercés comme les DP librairie.
@@ -927,9 +931,12 @@ public class PasswordRevealCustom : Control
     /// alloué immédiatement et ne change plus de hauteur
     /// entre Normal, Error et Success. La librairie ne
     /// produit jamais ce verdict : les règles (« champ
-    /// requis », « pas de négatifs ») restent à l'app ; elle
-    /// combine seulement ce verdict avec ses règles internes
-    /// opt-in existantes dans EffectiveValidationState.
+    /// requis », « pas de négatifs ») restent à l'app.
+    /// IsValid (CustomRegex) n'y est pas lié (rapport Samuel
+    /// v0.1.87) : c'est le verdict seul, sans message, sans
+    /// espace réservé et sans bordure imposés — l'app qui
+    /// veut afficher l'erreur pose elle-même ValidationState
+    /// et ValidationMessage à partir d'IsValid.
     /// </summary>
     public static readonly DependencyProperty ValidationStateProperty =
         DependencyProperty.Register(
@@ -940,9 +947,9 @@ public class PasswordRevealCustom : Control
 
     /// <summary>
     /// Message affiché dans la rangée réservée quand l'état
-    /// effectif est Error ou Success. null ou vide (défaut) =
-    /// bordure seule (sauf message interne du masque/regex en
-    /// Error). Un message plus long que ValidationMessageLines
+    /// effectif est Error ou Success (en Normal seulement si
+    /// ShowNormalValidationMessage est vrai). null ou vide
+    /// (défaut) = bordure seule. Un message plus long que ValidationMessageLines
     /// lignes est tronqué « … » : la hauteur ne grandit
     /// jamais. L'affichage est borné à 1 000 caractères
     /// (la propriété, elle, n'est jamais modifiée).
@@ -955,10 +962,9 @@ public class PasswordRevealCustom : Control
             new PropertyMetadata(null, OnValidationPropertyChanged));
 
     /// <summary>
-    /// État réellement rendu : verdict de l'app combiné aux
-    /// règles internes existantes (Error interne gagne sur
-    /// Success de l'app ; un Succès ne vient jamais d'une
-    /// règle interne seule). null = validation éteinte.
+    /// État réellement rendu : le verdict de l'app seul
+    /// (IsValid / CustomRegex n'y participent pas). null =
+    /// validation éteinte.
     /// Lecture seule : l'app le lit (ex. bouton « Envoyer »
     /// actif seulement si aucun champ n'est en Error).
     /// </summary>
@@ -1044,6 +1050,21 @@ public class PasswordRevealCustom : Control
             typeof(bool),
             typeof(PasswordRevealCustom),
             new PropertyMetadata(true, OnValidationPropertyChanged));
+
+    /// <summary>
+    /// Affiche ValidationMessage aussi en état Normal. Faux
+    /// par défaut (rapport Samuel v0.1.87) : en Normal, aucun
+    /// message ne s'affiche — la rangée reste réservée
+    /// (Hidden, aucun saut de layout entre Normal, Error et
+    /// Success), seul le texte est masqué. Vrai = l'app qui
+    /// veut un message en Normal l'affiche, sans glyphe.
+    /// </summary>
+    public static readonly DependencyProperty ShowNormalValidationMessageProperty =
+        DependencyProperty.Register(
+            nameof(ShowNormalValidationMessage),
+            typeof(bool),
+            typeof(PasswordRevealCustom),
+            new PropertyMetadata(false, OnValidationPropertyChanged));
 
     // Badge (pastille sur un coin, comme le Neon) : les 6 DPs sont
     // declares ici, le rendu est factorise dans BadgeHelper (Common.cs).
@@ -1482,9 +1503,9 @@ public class PasswordRevealCustom : Control
         set => SetValue(ValidationMessageProperty, value);
     }
 
-    /// <summary>État effectif rendu (app + règles internes). Lecture seule.</summary>
+    /// <summary>État effectif rendu (verdict de l'app seul). Lecture seule.</summary>
     [Category("Validation")]
-    [Description("État réellement rendu : verdict de l'app combiné aux règles internes. Lecture seule.")]
+    [Description("État réellement rendu : le verdict de l'app seul, IsValid n'y est pas lié. Lecture seule.")]
     public ValidationState? EffectiveValidationState
         => (ValidationState?)GetValue(EffectiveValidationStateProperty);
 
@@ -1540,6 +1561,15 @@ public class PasswordRevealCustom : Control
     {
         get => (bool)GetValue(ShowValidationIconProperty);
         set => SetValue(ShowValidationIconProperty, value);
+    }
+
+    /// <summary>Affiche ValidationMessage aussi en état Normal (faux par défaut : aucun message en Normal, rangée réservée gardée).</summary>
+    [Category("Validation")]
+    [Description("Affiche ValidationMessage aussi en état Normal. Faux par défaut : aucun message en Normal, la rangée réservée reste allouée.")]
+    public bool ShowNormalValidationMessage
+    {
+        get => (bool)GetValue(ShowNormalValidationMessageProperty);
+        set => SetValue(ShowNormalValidationMessageProperty, value);
     }
 
     /// <summary>NeonRadius.</summary>
@@ -1643,6 +1673,10 @@ public class PasswordRevealCustom : Control
     /// <summary>
     /// Affiche l'indicateur de force sous le champ (4 segments).
     /// Faux par défaut (il faut l'activer explicitement, comme le Néon).
+    /// Logique Expander (Samuel 2026-12-18) : true = espace
+    /// alloué en dessous, taille du champ jamais touchée
+    /// (Height posé = taille du champ, total = Height + 12) ;
+    /// false = aucun espace.
     /// Les 4 règles (v45, 4 regex, voir ComputeStrength) : on compte
     /// les types de caractères présents — minuscule Unicode (\p{Ll}),
     /// majuscule Unicode (\p{Lu}), chiffre Unicode (\p{Nd}), spécial
@@ -1769,8 +1803,10 @@ public class PasswordRevealCustom : Control
     // Plafond de l'œil : l'image de l'œil ne doit jamais forcer
     // le champ à grandir. Sa hauteur est plafonnée à la hauteur
     // du champ moins ce qui l'entoure : bordure (haut + bas) +
-    // Padding vertical + ses propres marges verticales (2 + 2) +
-    // la barre de force (12 px) quand elle est affichée. Ex. :
+    // Padding vertical + ses propres marges verticales (1 + 3) +
+    // la barre de force (12 px) quand elle est affichée sous le
+    // champ (rapport v0.1.87 : elle s'ajoute à la hauteur
+    // totale, le champ garde sa taille normale). Ex. :
     // champ de 42 px, EyeWidth = 60 → œil plafonné à 32 px (au
     // lieu de 34 px, qui faisait passer le champ à ~52 px) ;
     // champ de 32 px → 22 px. Sans ce plafond, la ligne du champ
@@ -1786,8 +1822,10 @@ public class PasswordRevealCustom : Control
         double hauteur = ActualHeight > 0 ? ActualHeight : MinHeight;
         double reserve = BorderThickness.Top + BorderThickness.Bottom
             + Padding.Top + Padding.Bottom + 4.0;
-        if (_strengthBar != null && _strengthBar.Visibility == Visibility.Visible)
-            reserve += 12.0;
+        // ActualHeight = champ + espaces Expander (force +
+        // validation) : les retirer pour plafonner l'œil
+        // sur la seule hauteur du champ.
+        reserve += ValidationHelper.EspaceSupplementaire(this);
         _eyeImage.MaxHeight = Math.Max(0, hauteur - reserve);
     }
 
@@ -1801,6 +1839,12 @@ public class PasswordRevealCustom : Control
     // la couleur du niveau (rouge / orange / jaune-vert / vert).
     private void RefreshStrength()
     {
+        // Espace Expander force (Samuel 2026-12-18) : true =
+        // ouvert, 12 px alloués en dessous (barre 6 + marge
+        // 6), taille du champ jamais touchée ; false =
+        // fermé, aucun espace. Posé avant le garde template
+        // pour que Height suive même sans partie.
+        ValidationHelper.PoserEspaceForce(this, ShowPasswordStrength ? 12.0 : 0);
         Strength = ComputeStrength(SecurePasswordHelper.ExtrairePrefixe(_motDePasseSecurise, LongueurMaxBalayageForce));
         IsStrongEnough = Strength >= MinimumStrength;
         if (_strengthBar == null) return;
@@ -2240,13 +2284,11 @@ public class PasswordRevealCustom : Control
             }
         }
     
-        // Rendu de la validité (v61) : jusqu'ici IsValid était
-        // calculé mais invisible. Le message interne alimente
-        // l'état effectif partagé (bordure + rangée réservée +
-        // HelpText) ; il ne contient jamais le mot de passe.
-        _messageValidationInterne = IsValid ? string.Empty
-            : _customRegexInvalid ? (RegexError ?? "Masque invalide") : "Format invalide";
-        RefreshValidation();
+        // IsValid est le verdict seul (rapport Samuel
+        // v0.1.87) : il ne pilote ni ValidationState, ni
+        // message, ni espace réservé, ni bordure. L'app lit
+        // IsValid et pose elle-même ValidationState /
+        // ValidationMessage si elle veut un affichage.
 }
 
     private static void OnIsPasswordRevealedChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -2565,6 +2607,17 @@ public class PasswordRevealCustom : Control
     private void RefreshEyeImage()
     {
         if (_eyeImage == null) return;
+
+        // Rapport v0.1.87 (Samuel) : « Déplace l'œil ouvert
+        // de 1px vers la droite, pas le fermer ». Marge
+        // gauche +1 / droite -1 dans l'état révélé
+        // seulement : la boîte garde la même largeur
+        // (total horizontal inchangé), l'image centrée
+        // se déplace d'exactement 1 px à droite, sans
+        // changer de taille ; l'œil fermé ne bouge pas.
+        _eyeImage.Margin = IsPasswordRevealed
+            ? new Thickness(5, 1, 3, 3)
+            : new Thickness(4, 1, 4, 3);
 
         ImageSource current = IsPasswordRevealed ? RevealImage : HideImage;
         if (current == null)
@@ -2896,13 +2949,6 @@ public class PasswordRevealCustom : Control
     // HelpText fonctionnent quand même).
     private Controls.TextBlock? _validationText;
 
-    // Message interne du CustomRegex, recalculé par
-    // ValidateCustomRegex : RegexError si le pattern est mal
-    // formé, « Format invalide » si le mot de passe ne matche
-    // pas (même libellé que TextBoxCustom), vide si valide.
-    // Ne contient jamais le mot de passe.
-    private string _messageValidationInterne = string.Empty;
-
     // Message de validation effectif servi en HelpText UIA
     // (borné, sans glyphe), recalculé par RefreshValidation.
     // Le peer le rend quand l'app n'a pas posé d'aide
@@ -2948,10 +2994,14 @@ public class PasswordRevealCustom : Control
     {
         var (effectif, messageAffiche, messageUia, espaceArme) = ValidationHelper.Calculer(
             ValidationState, ValidationMessage,
-            regleInterneActive: !string.IsNullOrEmpty(CustomRegex),
-            regleInterneInvalide: !IsValid,
-            messageInterne: _messageValidationInterne,
-            afficherMessageInterne: true);
+            // IsValid découplé (rapport Samuel v0.1.87) :
+            // aucune règle interne ne s'invite dans le
+            // mécanisme partagé sur les Password.
+            regleInterneActive: false,
+            regleInterneInvalide: false,
+            messageInterne: null,
+            afficherMessageInterne: false,
+            afficherMessageNormal: ShowNormalValidationMessage);
         ValidationState? ancienEffectif = EffectiveValidationState;
         string ancienUia = _messageValidationUia;
         if (ancienEffectif != effectif) SetValue(EffectiveValidationStatePropertyKey, effectif);

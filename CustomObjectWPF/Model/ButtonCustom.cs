@@ -1149,28 +1149,19 @@ public class ButtonCustom : Controls.Button
 
     // Pas de clic pendant le chargement : le bouton est
     // « occupé », mais IsEnabled n'est jamais forcé (rapport
-    // Samuel v0.1.84) — ces gardes sont donc le seul blocage :
-    // souris et clavier (Espace/Entrée) avalés en tunnel,
-    // OnClick sans Click. Un IsEnabled=false posé par
+    // Samuel v0.1.84) et le retour visuel pressé doit se
+    // ressentir (rapport v0.1.87 : « il a perdu son animation
+    // de click »). Mécanisme : l'ancien garde en tunnel
+    // (OnPreviewMouseLeftButtonDown / OnPreviewKeyDown avec
+    // e.Handled = true) empêchait ButtonBase de poser
+    // IsPressed et le handler d'échelle de démarrer — aucun
+    // PressedBackground, aucune échelle 0.97. Le blocage
+    // vit donc uniquement ici, dans OnClick (RA7.3) : la
+    // souris et le clavier pressent visuellement comme un
+    // bouton activé normal (capture, focus, IsPressed),
+    // mais au relâché OnClick retourne sans lever Click ni
+    // exécuter Command. Un IsEnabled=false posé par
     // l'utilisateur reste évidemment respecté par le natif.
-    /// <summary>OnPreviewMouseLeftButtonDown(MouseButtonEventArgs).</summary>
-    protected override void OnPreviewMouseLeftButtonDown(MouseButtonEventArgs e)
-    {
-        if (IsLoading) { e.Handled = true; return; }
-        base.OnPreviewMouseLeftButtonDown(e);
-    }
-
-    /// <summary>OnPreviewKeyDown(KeyEventArgs).</summary>
-    protected override void OnPreviewKeyDown(KeyEventArgs e)
-    {
-        if (IsLoading && (e.Key == Key.Space || e.Key == Key.Enter))
-        {
-            e.Handled = true;
-            return;
-        }
-        base.OnPreviewKeyDown(e);
-    }
-
     /// <summary>OnClick().</summary>
     protected override void OnClick()
     {
@@ -1256,9 +1247,11 @@ public class ButtonCustom : Controls.Button
 
     private void ButtonCustom_Down(object sender, MouseButtonEventArgs e)
     {
-        // B14 : un clic déjà traité, un bouton désactivé ou
-        // en chargement ne démarre pas l'état pressé.
-        if (!IsEnabled || IsLoading || e.Handled) return;
+        // B14 : un clic déjà traité ou un bouton désactivé ne
+        // démarre pas l'état pressé. IsLoading, lui, presse
+        // visuellement (échelle + PressedBackground, rapport
+        // Samuel v0.1.87) : seul OnClick ignore l'activation.
+        if (!IsEnabled || e.Handled) return;
         // Le bouton reste « tenu » même si la souris glisse
         // hors du bouton ensuite (voir IsPressedHeld).
         SetValue(IsPressedHeldPropertyKey, true);

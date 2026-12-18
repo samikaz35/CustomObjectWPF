@@ -173,7 +173,7 @@ namespace Vitrine
             Ajouter("Watermark", "Watermark", "WatermarkColor");
             Ajouter("Hover", "HoverBackground", "HoverBorderBrush", "ButtonHoverBackground", "ItemHoverBackground", "BorderHover", "HeaderHoverBackground", "HoverBrush", "ShowButtonsOnHover", "RevealOnHover", "PresetSwatchHoverBorderBrush", "SuggestionHoverBackground", "ToolbarButtonHoverBackground", "ScrollBarHoverBrush");
             Ajouter("Scrollbar", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
-            Ajouter("ValidationState", "ValidationState", "ValidationMessage", "EffectiveValidationState", "ValidationMessagePosition", "ValidationMessageLines", "ValidationErrorBrush", "ValidationSuccessBrush", "ValidationMessageForeground", "ShowValidationIcon");
+            Ajouter("ValidationState", "ValidationState", "ValidationMessage", "EffectiveValidationState", "ValidationMessagePosition", "ValidationMessageLines", "ValidationErrorBrush", "ValidationSuccessBrush", "ValidationMessageForeground", "ShowValidationIcon", "ShowNormalValidationMessage");
             Ajouter("Generator", "XAML", "C#", "Properties", "Editor");
             // Exemples ajoutés au lot rapport 2026-12-16 : trouvables
             // par la recherche comme les autres cartes.
@@ -207,7 +207,7 @@ namespace Vitrine
                 {
                     "ValidationState", "ValidationMessage", "EffectiveValidationState",
                     "ValidationMessagePosition", "ValidationMessageLines", "ValidationErrorBrush",
-                    "ValidationSuccessBrush", "ValidationMessageForeground", "ShowValidationIcon"
+                    "ValidationSuccessBrush", "ValidationMessageForeground", "ShowValidationIcon", "ShowNormalValidationMessage"
                 })
                     if (dejaVus.Add((controleValidation, proprieteValidation)))
                         index.Add(new EntreeRecherche(controleValidation, proprieteValidation));
@@ -726,12 +726,19 @@ separateur.CornerRadius = new CornerRadius(14); // pastille de texte";
                       ScrollBarWidth=""12"" ScrollBarCornerRadius=""6"" ScrollBarOpacity=""1"" ShowArrowButtons=""False""
                       ScrollBarTrackCornerRadius=""6"" ScrollBarArrowBackground=""Transparent"" ScrollBarArrowHoverBackground=""#FFA8A8A8"" ScrollBarArrowForeground=""#FFC8C8C8"" WheelScrollEnabled=""True"" PasteRefused=""MonTexte_PasteRefused"" LinkClicked=""MonTexte_LinkClicked""
                       StyledText=""[bold]Vu[/bold] le [color=#FF0000]10 décembre[/color]"" />";
-                    code_LinkClicked.Text = @"<!-- 1) Créer le lien en Markdown : [texte](adresse) -->
+                    code_LinkClicked.Text = @"<!-- 1) CRÉER LE LIEN, façon A : MarkdownText.
+     Syntaxe du lien : [texte visible](adresse).
+     Seuls http, https et mailto deviennent de vrais liens. -->
+<RichTextBoxCustom x:Name=""monTexte""
+                   MarkdownText=""Visite [le site d'exemple](https://exemple.com) ou écris à [l'équipe](mailto:equipe@exemple.com).""
+                   LinkClicked=""MonTexte_LinkClicked"" />
+
+<!-- Façon B : Text + MarkdownPreview (aperçu Markdown). -->
 <RichTextBoxCustom MarkdownPreview=""True""
                    Text=""Visite [le site d'exemple](https://exemple.com).""
                    LinkClicked=""MonTexte_LinkClicked"" />
 
-<!-- Ou dans un Document posé toi-même : -->
+<!-- Façon C : un Document posé toi-même, avec un Hyperlink. -->
 <RichTextBoxCustom LinkClicked=""MonTexte_LinkClicked"">
     <RichTextBoxCustom.Document>
         <FlowDocument>
@@ -742,12 +749,20 @@ separateur.CornerRadius = new CornerRadius(14); // pastille de texte";
     </RichTextBoxCustom.Document>
 </RichTextBoxCustom>
 
-// 2) Réagir au clic (C#) : e.Uri = vraie destination,
-//    e.Text = texte visible. Sans e.Handled, le
-//    navigateur s'ouvre tout seul.
+// 1 bis) CRÉER LE LIEN EN C# (même syntaxe Markdown) :
+var monTexte = new RichTextBoxCustom();
+monTexte.MarkdownText = ""Visite [le site d'exemple](https://exemple.com)."";
+
+// 2) BRANCHER LinkClicked EN C# (au lieu du XAML) :
+monTexte.LinkClicked += MonTexte_LinkClicked;
+// ou en lambda : monTexte.LinkClicked += (s, e) => { e.Handled = true; Router(e.Uri); };
+
+// 3) RÉAGIR AU CLIC : e.Uri = vraie destination,
+//    e.Text = texte visible du lien.
+//    Sans e.Handled, le navigateur s'ouvre tout seul.
 private void MonTexte_LinkClicked(object sender, LinkClickedEventArgs e)
 {
-    // e.Handled = true; // ton app décide, rien ne s'ouvre
+    // e.Handled = true; // ton app décide, rien ne s'ouvre tout seul
     AfficherLien(e.Uri, e.Text);
 }";
                     codeCS_RichTextBoxCustom.Text = @"var monTexte = new RichTextBoxCustom();
@@ -816,7 +831,7 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                     code_Watermark.Text = "// Le watermark en XAML :\n<TextBoxCustom Watermark=\"Écris ici...\" WatermarkColor=\"Gray\" />\n// Le watermark en C# :\nmonChamp.Watermark = \"Écris ici...\";\nmonChamp.WatermarkColor = Brushes.Gray;\n// ColorPickerCustom : le texte d'aide du champ Hex :\n<ColorPickerCustom HexWatermark=\"#RRGGBB\" HexWatermarkColor=\"Gray\" />\n";
                     break;
                 case "ValidationState":
-                    code_ValidationState.Text = "<TextBoxCustom Text=\"Courriel\" Width=\"320\" MinHeight=\"42\" FontSize=\"16\"\n               ValidationState=\"Error\" ValidationMessage=\"Ce champ est requis.\"\n               ValidationMessagePosition=\"Below\" ValidationMessageLines=\"1\"\n               ValidationErrorBrush=\"DarkOrange\" ValidationSuccessBrush=\"RoyalBlue\"\n               ValidationMessageForeground=\"Purple\" ShowValidationIcon=\"True\" />\n<!-- ValidationState null (défaut) = éteint, aucun espace réservé. -->";
+                    code_ValidationState.Text = "<TextBoxCustom Text=\"Courriel\" Width=\"320\" MinHeight=\"42\" FontSize=\"16\"\n               ValidationState=\"Error\" ValidationMessage=\"Ce champ est requis.\"\n               ValidationMessagePosition=\"Below\" ValidationMessageLines=\"1\"\n               ValidationErrorBrush=\"DarkOrange\" ValidationSuccessBrush=\"RoyalBlue\"\n               ValidationMessageForeground=\"Purple\" ShowValidationIcon=\"True\"\n               ShowNormalValidationMessage=\"False\" />\n<!-- ValidationState null (défaut) = éteint, aucun espace réservé.\n     Normal : aucun message par défaut (ShowNormalValidationMessage=True pour l'afficher). -->";
                     codeCS_ValidationState.Text = "monChamp.ValidationState = ValidationState.Error;\nmonChamp.ValidationMessage = \"Ce champ est requis.\";\nmonChamp.ValidationState = ValidationState.Success;\nmonChamp.ValidationState = null; // éteint : plus aucun espace\n// Le verdict final, erreur interne comprise (lecture seule) :\nValidationState? effectif = monChamp.EffectiveValidationState;\n// Suivre le thème, si TU le veux (aucun câblage automatique) :\nmonChamp.SetResourceReference(TextBoxCustom.ValidationErrorBrushProperty, \"ThemeError\");";
                     break;
                 case "Generator":
@@ -4697,23 +4712,6 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 : "Regex valide, mais le mot de passe ne le respecte pas (IsValid = faux).";
         }
 
-        // CustomRegex sur le PasswordBox : même
-        // validateur que sur le PasswordReveal — IsRegexValid dit si
-        // le regex est légit, IsValid si le mot de passe le respecte.
-        private void VerifierRegexBox_Click(object sender, RoutedEventArgs e)
-        {
-            if (passeBoxRegex == null || txtRegexBoxResultat == null) return;
-            if (!passeBoxRegex.IsRegexValid)
-            {
-                txtRegexBoxResultat.Text = "Regex invalide : " + (passeBoxRegex.RegexError ?? "?")
-                    + " — corrige ton regex, il n'a pas été exécuté.";
-                return;
-            }
-            txtRegexBoxResultat.Text = passeBoxRegex.IsValid
-                ? "Regex valide, et le mot de passe le respecte (IsValid = vrai)."
-                : "Regex valide, mais le mot de passe ne le respecte pas (IsValid = faux).";
-        }
-
         // Thèmes : le bouton porte le nom du thème
         // dans son Tag. On l'applique, et la zone de démo (qui utilise
         // les pinceaux Theme* en DynamicResource) suit toute seule.
@@ -5503,9 +5501,7 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             {
                 if (txtPwdExemple == null || pwdExempleDemo == null) return;
                 txtPwdExemple.Text = string.Format(
-                    "Password.Length = {0} · SecurePassword.Length = {1} · IsValid = {2} · RegexError = {3}",
-                    pwdExempleDemo.Password.Length,
-                    pwdExempleDemo.SecurePassword.Length,
+                    "IsValid = {0} · RegexError = {1}",
                     pwdExempleDemo.IsValid,
                     pwdExempleDemo.RegexError ?? "(aucune)");
             }
@@ -5592,6 +5588,27 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             txtPasswordDemo.Text = string.Format(
                 "Password.Length = {0} (le mot de passe lui-même n'est jamais affiché)",
                 pwdPasswordDemo.Password.Length);
+        }
+
+        private void BtnPwdPasswordPoserDemo_Click(object sender, RoutedEventArgs e)
+        {
+            if (txtPasswordDemo == null || pwdPasswordDemo == null) return;
+            // Pose en code (valeur fictive de démo) : Password
+            // s'écrit en code, il n'est pas bindable.
+            pwdPasswordDemo.Password = "Exemple123";
+            txtPasswordDemo.Text = string.Format(
+                "Password posé en code : Password.Length = {0} (le mot de passe lui-même n'est jamais affiché)",
+                pwdPasswordDemo.Password.Length);
+        }
+
+        private void BtnPwdIsRegexValidDemo_Click(object sender, RoutedEventArgs e)
+        {
+            if (txtIsRegexValidDemo == null || pwdIsRegexValidDemo == null
+                || pwdIsRegexInvalidDemo == null) return;
+            txtIsRegexValidDemo.Text = string.Format(
+                "Regex valide : IsRegexValid = {0} · Regex mal formé : IsRegexValid = {1}",
+                pwdIsRegexValidDemo.IsRegexValid,
+                pwdIsRegexInvalidDemo.IsRegexValid);
         }
 
         private void BtnPwdRegexErrorDemo_Click(object sender, RoutedEventArgs e)

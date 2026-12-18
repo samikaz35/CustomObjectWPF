@@ -648,3 +648,9 @@ dans chaque en-tête `.g.cs`. Limites connues :
   (même sémantique Contains pour string). **ColorPicker** : Color →
   uint ARGB. **Langue** : XmlLanguage → étiquette. **SilentUpdate**
   et **Segmenter** : verbatim (déjà purs).
+
+## v0.1.89 — logique Expander ValidationState/Strength + anneau (2026-12-18)
+VALSTATE-01 etendu : 11 controles a Height=42, champ 42 constant null/Normal/Error/retour null, total = 42 + reserve seulement arme ; PasswordReveal ShowPasswordStrength false 42 / true 54 / +validation / referme 42. TPL-04 Circular multi-tailles (120, 121, 201x120, 64, 24, 180 ; epaisseurs 3 a 20 ; indetermine) : exterieurs piste/arc et origines identiques au centieme. Denominateur inchange 442. CI en attente vs CI 362 (441/442, Lent 1).
+
+## v0.1.88 — rapport v0.1.87 (2026-12-18)
+VALSTATE-06 au nouveau contrat : Normal sans message par defaut, ShowNormalValidationMessage opt-in, PasswordBox CustomRegex seul effectif null sans reserve. TPL-04 geometrie Circular : bornes arc = Width piste - epaisseur, centrees. Console TestsValidation alignee. CI en attente vs CI 361 (439/442, Lent 3).

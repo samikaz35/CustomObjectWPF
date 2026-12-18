@@ -1693,22 +1693,22 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
         ctx.Verifier(pisteAnneau != null && arc != null && pctAnneau != null, "Circular : une partie PART_ est introuvable");
         ctx.Verifier(arc!.Data != null, "Circular Value=25 : arc absent");
         ctx.VerifierEgal("25 %", pctAnneau!.Text, "Circular : texte du pourcentage");
-        // Contrat géométrie (rapport Samuel 2026-12-16,
-        // journal 355, puis lot 4 rapport v0.1.84,
-        // CI 359) : piste ET arc rentrés de RingThickness
-        // (défaut 8) + 1 px de chaque côté — à diamètre
-        // = taille, le trait centré sur le bord était
-        // rogné de moitié (anneau pâle/invisible), et à
-        // bord extérieur affleurant (112 + 8 = 120)
-        // l'anticrénelage rognait le bord, l'arc
-        // paraissait plus petit que la piste. Nouveau
-        // contrat exact : même diamètre de centre de
-        // trait des deux côtés (120 - 8 - 2 = 110),
-        // même épaisseur, bord extérieur à 118, soit
-        // 1 px de jeu de chaque côté. Intention
-        // préservée : piste carrée posée en code, trait
-        // entier dans le contrôle, arc = piste.
-        ctx.VerifierEgal(120.0 - anneau.RingThickness - 2, pisteAnneau!.Width, "Circular : piste carrée rentrée de RingThickness + 1 px de chaque côté (RefreshRing)");
+        // Contrat géométrie (rapport v0.1.87, Samuel :
+        // « le cercle bleu n'est pas de la même taille
+        // que le cercle vide, et n'est pas l'un
+        // par-dessus l'autre ») : Width/Height d'une
+        // Ellipse INCLUENT le trait (géométrie =
+        // Width - StrokeThickness), le Path de l'arc
+        // centre son trait sur sa géométrie. Même
+        // « diamètre » posé des deux côtés = arc plus
+        // grand de l'épaisseur (8 px). Contrat exact :
+        // diamètre EXTÉRIEUR commun 120 - 2 = 118
+        // (1 px de jeu de chaque côté), centre de trait
+        // 118 - 8 = 110, intérieur 102, même centre.
+        // Intention préservée : piste carrée posée en
+        // code, trait entier dans le contrôle, arc =
+        // piste, superposés.
+        ctx.VerifierEgal(120.0 - 2, pisteAnneau!.Width, "Circular : piste carrée, diamètre extérieur rentré de 1 px de chaque côté (RefreshRing)");
         ctx.VerifierEgal(pisteAnneau.Width, pisteAnneau.Height, "Circular : piste carrée (largeur = hauteur)");
         ctx.VerifierEgal(pisteAnneau.StrokeThickness, arc.StrokeThickness, "Circular : épaisseur arc = épaisseur piste");
 
@@ -1720,10 +1720,16 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
         ctx.Verifier(arc.Data != null, "Circular Value=100 : arc plein absent");
         // Arc plein = même diamètre de centre de trait
         // que la piste (110) : bornes de la géométrie
-        // (sans le trait) égales à la taille de la piste.
-        ctx.Verifier(Math.Abs(arc.Data!.Bounds.Width - pisteAnneau.Width) < 0.001
-            && Math.Abs(arc.Data.Bounds.Height - pisteAnneau.Height) < 0.001,
-            $"Circular Value=100 : diamètre arc {arc.Data.Bounds.Width:0.###}x{arc.Data.Bounds.Height:0.###}, attendu = piste {pisteAnneau.Width:0.###}");
+        // (sans le trait) = Width de la piste moins
+        // l'épaisseur, centrées dans le contrôle
+        // (origine 5,5) comme la piste centrée — les
+        // deux cercles sont superposés, extérieur 118
+        // et intérieur 102 des deux côtés.
+        ctx.Verifier(Math.Abs(arc.Data!.Bounds.Width - (pisteAnneau.Width - anneau.RingThickness)) < 0.001
+            && Math.Abs(arc.Data.Bounds.Height - (pisteAnneau.Height - anneau.RingThickness)) < 0.001
+            && Math.Abs(arc.Data.Bounds.X - (120.0 - arc.Data.Bounds.Width) / 2) < 0.001
+            && Math.Abs(arc.Data.Bounds.Y - (120.0 - arc.Data.Bounds.Height) / 2) < 0.001,
+            $"Circular Value=100 : arc {arc.Data.Bounds.Width:0.###}x{arc.Data.Bounds.Height:0.###} en ({arc.Data.Bounds.X:0.###},{arc.Data.Bounds.Y:0.###}), attendu centre de trait = piste {pisteAnneau.Width:0.###} - épaisseur {anneau.RingThickness:0.###}, centré");
 
         anneau.IsIndeterminate = true;
         await ctx.PomperAsync();
@@ -1790,6 +1796,75 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
         ctx.Verifier(!rotationAnimee.HasAnimatedProperties,
             "Circular : horloge orpheline après échange de RenderTransform pendant le spin");
         arc.RenderTransform = null;
+
+        // Alignement piste/arc revérifié (Samuel
+        // 2026-12-18 : pas aligné dans les deux dernières
+        // mises à jour) : diamètres extérieurs et centres
+        // identiques au pixel près, tailles variées,
+        // impaires et non carrées, épaisseurs variées,
+        // déterminé plein et indéterminé. Extérieur arc =
+        // bornes géométrie + trait (centré sur le chemin) ;
+        // extérieur piste = ellipse arrangée (Width inclut
+        // le trait). Échec sur l'ancien écart : arc plus
+        // grand de l'épaisseur, ou ellipse décalée d'un
+        // demi-pixel par l'arrondi de layout.
+        anneau.Value = 100;
+        foreach ((double largeur, double hauteur, double epaisseur) in new[]
+            { (120.0, 120.0, 8.0), (121.0, 121.0, 8.0), (201.0, 120.0, 12.0),
+              (64.0, 64.0, 4.0), (24.0, 24.0, 3.0), (180.0, 180.0, 20.0) })
+        {
+            anneau.Width = largeur;
+            anneau.Height = hauteur;
+            anneau.RingThickness = epaisseur;
+            await ctx.PomperAsync();
+            anneau.UpdateLayout();
+            double exterieur = Math.Min(largeur, hauteur) - 2;
+            Point originePiste = pisteAnneau.TranslatePoint(new Point(0, 0), anneau);
+            Rect bornesArc = arc.Data!.Bounds;
+            double arcExterieurX = bornesArc.X - epaisseur / 2;
+            double arcExterieurY = bornesArc.Y - epaisseur / 2;
+            double arcExterieurD = bornesArc.Width + epaisseur;
+            ctx.Journal($"TPL-04 Circular {largeur:0}x{hauteur:0} ép.{epaisseur:0} : piste ext. {pisteAnneau.ActualWidth:0.###} en ({originePiste.X:0.###},{originePiste.Y:0.###}), arc ext. {arcExterieurD:0.###} en ({arcExterieurX:0.###},{arcExterieurY:0.###})");
+            ctx.Verifier(Math.Abs(pisteAnneau.ActualWidth - exterieur) < 0.01
+                && Math.Abs(pisteAnneau.ActualHeight - exterieur) < 0.01
+                && Math.Abs(arcExterieurD - exterieur) < 0.01
+                && Math.Abs(bornesArc.Height + epaisseur - exterieur) < 0.01
+                && Math.Abs(originePiste.X - arcExterieurX) < 0.01
+                && Math.Abs(originePiste.Y - arcExterieurY) < 0.01
+                && Math.Abs(pisteAnneau.StrokeThickness - epaisseur) < 0.01
+                && Math.Abs(arc.StrokeThickness - epaisseur) < 0.01,
+                $"Circular {largeur:0}x{hauteur:0} ép.{epaisseur:0} : piste/arc pas superposés (piste {pisteAnneau.ActualWidth:0.###} en {originePiste.X:0.###},{originePiste.Y:0.###} ; arc ext. {arcExterieurD:0.###} en {arcExterieurX:0.###},{arcExterieurY:0.###} ; attendu extérieur {exterieur:0.###} même origine)");
+        }
+        // Indéterminé : quart d'arc, centre déduit des
+        // bornes = centre du contrôle = centre piste.
+        anneau.Width = 201;
+        anneau.Height = 120;
+        anneau.RingThickness = 12;
+        anneau.IsIndeterminate = true;
+        await ctx.PomperAsync();
+        anneau.UpdateLayout();
+        // Bornes WPF d'un arc partiel = boîte lâche, pas
+        // discriminante : on lit les points exacts de la
+        // géométrie (départ haut, arrivée droite, rayon).
+        var figureIndet = (arc.Data as PathGeometry)?.Figures.FirstOrDefault();
+        var segmentIndet = figureIndet?.Segments.OfType<ArcSegment>().FirstOrDefault();
+        double rayonIndet = (Math.Min(201.0, 120.0) - 2 - 12) / 2;
+        ctx.Journal($"TPL-04 Circular indéterminé 201x120 ép.12 : départ ({figureIndet?.StartPoint.X:0.###},{figureIndet?.StartPoint.Y:0.###}), arrivée ({segmentIndet?.Point.X:0.###},{segmentIndet?.Point.Y:0.###}), rayon {segmentIndet?.Size.Width:0.###}, centre attendu (100.5,60)");
+        ctx.Verifier(figureIndet != null && segmentIndet != null
+            && Math.Abs(figureIndet.StartPoint.X - 100.5) < 0.01
+            && Math.Abs(figureIndet.StartPoint.Y - (60 - rayonIndet)) < 0.01
+            && Math.Abs(segmentIndet.Point.X - (100.5 + rayonIndet)) < 0.01
+            && Math.Abs(segmentIndet.Point.Y - 60) < 0.01
+            && Math.Abs(segmentIndet.Size.Width - rayonIndet) < 0.01
+            && Math.Abs(segmentIndet.Size.Height - rayonIndet) < 0.01,
+            "Circular indéterminé : centre/rayon arc différent de la piste");
+        anneau.IsIndeterminate = false;
+        anneau.Width = 120;
+        anneau.Height = 120;
+        anneau.RingThickness = 8;
+        anneau.Value = 25;
+        await ctx.PomperAsync();
+        anneau.UpdateLayout();
 
         anneau.Neon = true;
         await ctx.PomperAsync();

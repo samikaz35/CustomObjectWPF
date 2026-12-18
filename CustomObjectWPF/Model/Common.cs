@@ -2871,21 +2871,25 @@ public static class BadgeHelper
 /// bordure et message de succès. La librairie ne produit
 /// jamais ce verdict elle-même (aucune règle imposée : « pas
 /// de négatifs », « champ requis » restent des décisions de
-/// l'app) ; elle l'affiche, et elle le combine avec ses deux
-/// règles internes opt-in existantes (InputMask sur
-/// TextBoxCustom, CustomRegex sur les Password) dans
-/// EffectiveValidationState. Sur les contrôles, la propriété
+/// l'app) ; elle l'affiche, et elle le combine avec la règle
+/// interne opt-in existante (InputMask sur TextBoxCustom)
+/// dans EffectiveValidationState. Le CustomRegex des
+/// Password ne s'y lie pas : IsValid y est le verdict seul,
+/// sans message ni espace imposés (rapport Samuel v0.1.87). Sur les contrôles, la propriété
 /// ValidationState est nullable : null (défaut) = validation
 /// éteinte, aucun espace réservé, aucune bordure spéciale ;
 /// dès qu'un état non null est posé (Normal compris),
-/// l'espace du message est alloué immédiatement et sa
-/// hauteur ne change plus entre Normal, Error et Success :
+/// l'espace du message est alloué immédiatement en
+/// dessous, logique Expander (Samuel 2026-12-18) : la
+/// taille du champ n'est jamais touchée, Height posé =
+/// taille du champ et l'espace s'ajoute en dessous ;
+/// hauteur constante entre Normal, Error et Success,
 /// aucun saut de layout (contrainte Samuel 2026-12-11).
 /// </summary>
 public enum ValidationState
 {
     /// <summary>Normal.</summary>
-    Normal,   // Aucune bordure spéciale ; message de l'app affiché s'il est posé, sans glyphe (espace réservé si l'état est posé)
+    Normal,   // Aucune bordure spéciale, aucun message par défaut (ShowNormalValidationMessage=True pour l'afficher, sans glyphe ; espace réservé si l'état est posé)
     /// <summary>Error.</summary>
     Error,    // Bordure + message d'erreur
     /// <summary>Success.</summary>
@@ -3158,6 +3162,10 @@ internal sealed class ValidationTextBlock : Controls.TextBlock
             ValidationHelper.HauteurLigne(this), LignesReserve);
         if (Math.Abs(MinHeight - reserve) > 0.01) MinHeight = reserve;
         if (Math.Abs(MaxHeight - reserve) > 0.01) MaxHeight = reserve;
+        // Police changée : l'espace Expander (Height du champ
+        // + réserve en dessous) suit la nouvelle réserve.
+        if (TemplatedParent is Controls.Control hote)
+            ValidationHelper.PoserEspaceValidation(hote, reserve + 2);
     }
 
     protected override AutomationPeer OnCreateAutomationPeer()
@@ -3182,13 +3190,17 @@ internal sealed class ValidationTextAutomationPeer : TextBlockAutomationPeer
 /// déclarées sur chaque contrôle (syntaxe XAML naturelle) ;
 /// le corps n'est écrit qu'ici.
 ///
-/// Contrat d'espace (Samuel 2026-12-11) : ValidationState
-/// null = éteint, aucun espace ; état non null = espace
-/// alloué immédiatement, hauteur constante ensuite (rangée
+/// Contrat d'espace Expander (Samuel 2026-12-11,
+/// précisé 2026-12-18) : ValidationState null = expander
+/// fermé, aucun espace ; état non null = expander
+/// ouvert, espace alloué immédiatement EN DESSOUS sans
+/// toucher à la taille du champ (Height posé = taille
+/// du champ, total = Height + espace par coercition),
+/// hauteur constante ensuite (rangée
 /// de ValidationMessageLines lignes, troncature « … »
 /// au-delà, jamais de croissance). Une règle interne active
-/// (InputMask / CustomRegex non vide) alloue aussi l'espace
-/// dès le départ : c'est le correctif du saut historique de
+/// (InputMask non vide, ErrorMessage posé) alloue aussi
+/// l'espace dès le départ : c'est le correctif du saut historique de
 /// TextBoxCustom (Collapsed → Visible faisait grandir le
 /// champ à la première erreur).
 ///
@@ -3224,6 +3236,98 @@ public static class ValidationHelper
     /// null.
     /// </summary>
     public static Brush DefaultSuccessBrush => VertValidation;
+
+    // =====================================================
+    // Espace Expander (Samuel 2026-12-18) : « dès que
+    // ValidationState est autre que null, il alloue de
+    // l'espace sans toucher à la taille du contrôleur,
+    // une technologie à la ExpanderCustom, expander
+    // ouvert, avec le message qui spawn si besoin » ;
+    // même logique pour ShowPasswordStrength (true =
+    // ouvert). Mécanisme : Height posé par l'app = taille
+    // du CHAMP, jamais écrasée. L'espace alloué en
+    // dessous (réserve du message + marge, barre de
+    // force 12 px) s'ajoute par coercition de Height et
+    // de MaxHeight : hauteur totale = Height + espace,
+    // rangée du champ intacte au pixel. ValidationState
+    // null / ShowPasswordStrength false = expander
+    // fermé, espace 0, Height relu = valeur posée.
+    // Sans Height posé, le total grandissait déjà tout
+    // seul (rangées Auto) : inchangé. La valeur locale
+    // de l'app n'est jamais réécrite (coercition
+    // seulement) ; GetValue(Height) relit le total
+    // expander ouvert, c'est le contrat nommé.
+    // =====================================================
+    internal static readonly DependencyProperty EspaceValidationProperty =
+        DependencyProperty.RegisterAttached(
+            "EspaceValidation", typeof(double), typeof(ValidationHelper),
+            new PropertyMetadata(0.0));
+
+    internal static readonly DependencyProperty EspaceForceProperty =
+        DependencyProperty.RegisterAttached(
+            "EspaceForce", typeof(double), typeof(ValidationHelper),
+            new PropertyMetadata(0.0));
+
+    internal static double EspaceSupplementaire(DependencyObject hote)
+    {
+        double validation = hote.GetValue(EspaceValidationProperty) is double v
+            && double.IsFinite(v) && v > 0 ? v : 0;
+        double force = hote.GetValue(EspaceForceProperty) is double f
+            && double.IsFinite(f) && f > 0 ? f : 0;
+        return Math.Min(validation + force, 2000.0);
+    }
+
+    // Coercition Height / MaxHeight des 11 contrôles
+    // ValidationState (+ force PasswordReveal) : valeur
+    // finie posée + espace Expander ; NaN (Auto) et
+    // infini (MaxHeight par défaut) inchangés. Jamais de
+    // levée : une valeur hostile ressort telle quelle.
+    internal static object CoercerHauteurExpander(DependencyObject d, object baseValue)
+    {
+        if (baseValue is double hauteur && double.IsFinite(hauteur) && hauteur > 0)
+        {
+            double espace = EspaceSupplementaire(d);
+            if (espace > 0) return hauteur + espace;
+        }
+        return baseValue;
+    }
+
+    internal static void PoserEspaceValidation(Controls.Control hote, double espace)
+        => PoserEspace(hote, EspaceValidationProperty, espace);
+
+    internal static void PoserEspaceForce(Controls.Control hote, double espace)
+        => PoserEspace(hote, EspaceForceProperty, espace);
+
+    private static void PoserEspace(Controls.Control hote, DependencyProperty propriete, double espace)
+    {
+        double borne = double.IsFinite(espace) && espace > 0
+            ? Math.Min(espace, 2000.0) : 0;
+        double actuel = hote.GetValue(propriete) is double a ? a : 0;
+        if (Math.Abs(actuel - borne) <= 0.01) return;
+        hote.SetValue(propriete, borne);
+        hote.CoerceValue(FrameworkElement.HeightProperty);
+        hote.CoerceValue(FrameworkElement.MaxHeightProperty);
+        hote.InvalidateMeasure();
+    }
+
+    // À appeler dans le constructeur statique de chaque
+    // contrôle couvert : Height = taille du champ,
+    // l'espace Expander s'ajoute en dessous.
+    internal static void BrancherEspaceExpander(Type typeControle)
+    {
+        FrameworkElement.HeightProperty.OverrideMetadata(
+            typeControle,
+            new FrameworkPropertyMetadata(
+                double.NaN,
+                FrameworkPropertyMetadataOptions.AffectsMeasure,
+                null, CoercerHauteurExpander));
+        FrameworkElement.MaxHeightProperty.OverrideMetadata(
+            typeControle,
+            new FrameworkPropertyMetadata(
+                double.PositiveInfinity,
+                FrameworkPropertyMetadataOptions.AffectsMeasure,
+                null, CoercerHauteurExpander));
+    }
 
     // Plafonds d'affichage (données hostiles) : le message
     // affiché est borné à 1 000 caractères + « … » (Text lu
@@ -3307,14 +3411,15 @@ public static class ValidationHelper
     /// TextBoxCustom : la bordure reste, la rangée non).
     /// MessageAffiche : le message de l'app s'il est non
     /// vide, sinon le message interne en Error (si affiché),
-    /// sinon rien (bordure seule). En Normal posé par l'app,
-    /// son message s'affiche dans la réserve, sans glyphe et
-    /// en pinceau neutre (contrat journal 292, VALSTATE-06 :
-    /// l'app qui pose Normal + message veut le montrer —
-    /// imposer le moins possible ; sans message, rangée
-    /// Hidden). Un Normal venu de la seule règle interne
-    /// n'affiche pas un message d'app périmé : il faut
-    /// l'état Normal explicite de l'app.
+    /// sinon rien (bordure seule). En Normal, aucun message
+    /// par défaut (rapport Samuel v0.1.87 : « pas de message
+    /// de validation en état normal, par défaut ») : la
+    /// réserve reste allouée (rangée Hidden, aucun saut),
+    /// mais le message ne s'affiche que si l'app pose
+    /// ShowNormalValidationMessage=True — alors sans glyphe
+    /// et en pinceau neutre. Un Normal venu de la seule
+    /// règle interne n'affiche jamais un message d'app
+    /// périmé : il faut l'état Normal explicite de l'app.
     /// MessageUia : même choix en Error/Success, mais le
     /// message interne y reste servi même quand son
     /// affichage visuel est masqué (comportement historique
@@ -3324,7 +3429,8 @@ public static class ValidationHelper
     /// </summary>
     internal static (ValidationState? Effectif, string? MessageAffiche, string? MessageUia, bool EspaceArme) Calculer(
         ValidationState? etatApp, string? messageApp,
-        bool regleInterneActive, bool regleInterneInvalide, string? messageInterne, bool afficherMessageInterne)
+        bool regleInterneActive, bool regleInterneInvalide, string? messageInterne, bool afficherMessageInterne,
+        bool afficherMessageNormal = false)
     {
         if (etatApp == null && !regleInterneActive)
             return (null, null, null, false);
@@ -3349,7 +3455,8 @@ public static class ValidationHelper
             ValidationState.Error => !string.IsNullOrEmpty(messageApp) ? messageApp
                 : (afficherMessageInterne && !string.IsNullOrEmpty(messageInterne)) ? messageInterne : null,
             ValidationState.Success => string.IsNullOrEmpty(messageApp) ? null : messageApp,
-            ValidationState.Normal => etatApp == ValidationState.Normal
+            ValidationState.Normal => afficherMessageNormal
+                && etatApp == ValidationState.Normal
                 && !string.IsNullOrEmpty(messageApp) ? messageApp : null,
             _ => null
         };
@@ -3476,8 +3583,10 @@ public static class ValidationHelper
     /// rangée réservée (MinHeight constant, Hidden sans
     /// message, Collapsed si éteint), texte borné avec
     /// glyphe, pinceau, position Above/Below quand le parent
-    /// est la grille à 3 rangées des templates de la
-    /// librairie (un template consommateur garde sa propre
+    /// est la grille des templates de la librairie (3 rangées
+    /// message / champ / message, 4 pour PasswordRevealCustom
+    /// qui ajoute la barre de force sous le champ ; un
+    /// template consommateur garde sa propre
     /// géométrie : seuls le texte, la visibilité, le plafond
     /// de lignes et le MinHeight sont posés). pinceauMessage
     /// null = le bloc hérite du Foreground du champ (message
@@ -3492,17 +3601,25 @@ public static class ValidationHelper
         ValidationState? effectif, string? messageAffiche, bool espaceArme,
         ValidationMessagePosition position, int lignes, Brush? pinceauMessage, bool icone)
     {
-        if (bloc == null) return;
-        RenvoiUI.Executer(bloc,
+        RenvoiUI.Executer(hote,
             () => UpdateValidationCore(bloc, hote, effectif, messageAffiche, espaceArme, position, lignes, pinceauMessage, icone),
             "ValidationHelper.UpdateValidation");
     }
 
     private static void UpdateValidationCore(
-        Controls.TextBlock bloc, Controls.Control hote,
+        Controls.TextBlock? bloc, Controls.Control hote,
         ValidationState? effectif, string? messageAffiche, bool espaceArme,
         ValidationMessagePosition position, int lignes, Brush? pinceauMessage, bool icone)
     {
+        // Espace Expander d'abord, même sans partie message
+        // (template consommateur) : armé = réserve + marge
+        // en dessous du champ, éteint = 0, Height du champ
+        // jamais touchée.
+        PoserEspaceValidation(hote,
+            espaceArme && effectif != null
+                ? HauteurReservePure(HauteurLigne(hote), BornerLignes(lignes)) + 2
+                : 0);
+        if (bloc == null) return;
         // Éteint : hauteur zéro, visuel historique inchangé.
         // Court-circuit (journal 291, PERF-09) : validation
         // éteinte et bloc déjà replié vide = rien à poser.
@@ -3583,14 +3700,17 @@ public static class ValidationHelper
         }
 
         // Position : la grille racine des templates de la
-        // librairie a 3 rangées (message / champ / message) ;
-        // le bloc se range en 0 (Above) ou 2 (Below), marge
-        // du côté du champ. Tout autre parent : le template
-        // consommateur garde sa géométrie.
-        if (bloc.Parent is Controls.Grid grille && grille.RowDefinitions.Count == 3)
+        // librairie a 3 rangées (message / champ / message),
+        // 4 pour PasswordRevealCustom (message / champ /
+        // force / message, rapport v0.1.87) ; le bloc se
+        // range en 0 (Above) ou en dernière rangée (Below),
+        // marge du côté du champ. Tout autre parent : le
+        // template consommateur garde sa géométrie.
+        if (bloc.Parent is Controls.Grid grille
+            && (grille.RowDefinitions.Count == 3 || grille.RowDefinitions.Count == 4))
         {
             bool auDessus = position == ValidationMessagePosition.Above;
-            Controls.Grid.SetRow(bloc, auDessus ? 0 : 2);
+            Controls.Grid.SetRow(bloc, auDessus ? 0 : grille.RowDefinitions.Count - 1);
             bloc.Margin = auDessus ? new Thickness(8, 0, 8, 2) : new Thickness(8, 2, 8, 0);
         }
     }

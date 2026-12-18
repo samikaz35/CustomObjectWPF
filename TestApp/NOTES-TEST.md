@@ -1021,3 +1021,9 @@ scénarios du StressTest et ses tests console, pas ici.
   dans ce chemin. Taper du Markdown (titres, listes, liens,
   code) : l'aperçu public suit la frappe et doit montrer le
   même rendu que l'aperçu intégré du RichTextBox.
+
+## v0.1.89 — logique Expander (2026-12-18)
+A retester : champ Height=42, ValidationState null -> Normal -> Error -> null : champ toujours 42, espace seulement arme ; ShowPasswordStrength true/false meme logique (+12 dessous) ; CircularProgressBar arc/piste superposes tailles variees et indetermine.
+
+## v0.1.88 — rapport v0.1.87 (2026-12-18)
+A retester : ValidationState Normal sans message, IsLoading presse visuel, FilePicker hover, Circular superpose, PresetSwatchSize 32, ComboBox aligne TextBox, oeil +1px, strength dessous, exemples separes FilePicker/PasswordBox, IsRegexValid, LinkClicked.

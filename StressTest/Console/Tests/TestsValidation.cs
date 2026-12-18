@@ -42,13 +42,18 @@ public static class TestsValidation
         Cadre.Verifier(succes.Effectif == ValidationState.Success && succes.MessageAffiche == null,
             "Success sans message : bordure seule attendue");
 
-        // En Normal posé par l'app, son message s'affiche
-        // dans la réserve (contrat journal 292, VALSTATE-06 :
-        // imposer le moins possible), mais le HelpText reste
-        // réservé Error/Success (VALSTATE-05).
+        // En Normal, aucun message par défaut (rapport
+        // Samuel v0.1.87) : la réserve reste armée, le texte
+        // est masqué. L'opt-in ShowNormalValidationMessage
+        // (afficherMessageNormal) l'affiche, mais le HelpText
+        // reste réservé Error/Success (VALSTATE-05).
         var normalMsg = ValidationExtrait.Calculer(ValidationState.Normal, "Visible", false, false, null, true);
-        Cadre.Verifier(normalMsg.MessageAffiche == "Visible" && normalMsg.MessageUia == null,
-            "Normal + message app : affiché attendu, UIA vide attendu");
+        Cadre.Verifier(normalMsg.MessageAffiche == null && normalMsg.MessageUia == null && normalMsg.EspaceArme,
+            "Normal + message app, défaut : aucun affichage, réserve armée attendus");
+        var normalOptIn = ValidationExtrait.Calculer(ValidationState.Normal, "Visible", false, false, null, true,
+            afficherMessageNormal: true);
+        Cadre.Verifier(normalOptIn.MessageAffiche == "Visible" && normalOptIn.MessageUia == null,
+            "Normal + opt-in : message affiché attendu, UIA vide attendu");
 
         // Un Normal venu de la seule règle interne n'affiche
         // pas un message d'app périmé (état app null).
@@ -180,8 +185,8 @@ public static class TestsValidation
             else
                 Cadre.Verifier(r.Effectif == ValidationState.Normal, cas + " : Normal attendu (aucun Success interne)");
             if (r.Effectif == ValidationState.Normal)
-                Cadre.Verifier(r.MessageAffiche == (app == ValidationState.Normal ? "M" : null),
-                    cas + " : Normal affiche le message seulement si l'app a posé Normal");
+                Cadre.Verifier(r.MessageAffiche == null,
+                    cas + " : Normal sans message par défaut (opt-in requis)");
             if (r.Effectif == ValidationState.Normal)
                 Cadre.Verifier(r.MessageUia == null, cas + " : Normal sans HelpText attendu");
         }

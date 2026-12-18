@@ -1,0 +1,6 @@
+Log v0.1.89 — 2026-12-18, logique Expander demandee par Samuel
+
+ValidationState : null = expander ferme, aucun espace ; non null = expander ouvert, espace alloue en dessous (ou au-dessus si ValidationMessagePosition=Above) sans toucher a la taille du champ, message qui spawn si besoin (Normal sans message par defaut, ShowNormalValidationMessage opt-in conserves) ; retour null retire l'espace ; aucun saut a etat non-null constant. Mecanisme : Height pose = taille du champ, espace ajoute par coercition Height/MaxHeight (total = Height + espace), famille complete des 11 controles ValidationState.
+ShowPasswordStrength (PasswordRevealCustom, seule porteuse) : false = aucun espace, true = 12 px alloues en dessous, champ jamais touche ; exemples vitrine Height 54 -> 42.
+CircularProgressBar : piste/arc reverifies au complet (diametres exterieurs, epaisseurs, caps, centre, rayon, tailles variees, indetermine) ; arrondi de layout desactive sur piste et arc (decalage demi-pixel aux tailles impaires/non carrees) ; TPL-04 multi-tailles preuve chiffree.
+Scenarios : VALSTATE-01 Height fixe famille complete + force, TPL-04 anneau multi-tailles, denominateur 442 inchange. Template rapport reset complet puis recoloration auditee (comptes dans le compte rendu). CI en attente vs CI 362 (441/442, Lent 1). Animations 0.2.0 toujours NO-GO.

@@ -81,6 +81,10 @@ public class NumericUpDownCustom : Control
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(NumericUpDownCustom),
             new FrameworkPropertyMetadata(typeof(NumericUpDownCustom)));
+        // Espace Expander (Samuel 2026-12-18) : Height =
+        // taille du champ, l'espace ValidationState s'ajoute
+        // en dessous, champ jamais écrasé.
+        ValidationHelper.BrancherEspaceExpander(typeof(NumericUpDownCustom));
         // Transfert inter-thread des Freezables hérités (FUZZ-01) :
         // Background/BorderBrush/Foreground/OpacityMask/Effect/
         // RenderTransform/Clip coercés comme les DP librairie.
@@ -588,6 +592,21 @@ public class NumericUpDownCustom : Control
             typeof(NumericUpDownCustom),
             new PropertyMetadata(true, OnValidationPropertyChanged));
 
+    /// <summary>
+    /// Affiche ValidationMessage aussi en état Normal. Faux
+    /// par défaut (rapport Samuel v0.1.87) : en Normal, aucun
+    /// message ne s'affiche — la rangée reste réservée
+    /// (Hidden, aucun saut de layout entre Normal, Error et
+    /// Success), seul le texte est masqué. Vrai = l'app qui
+    /// veut un message en Normal l'affiche, sans glyphe.
+    /// </summary>
+    public static readonly DependencyProperty ShowNormalValidationMessageProperty =
+        DependencyProperty.Register(
+            nameof(ShowNormalValidationMessage),
+            typeof(bool),
+            typeof(NumericUpDownCustom),
+            new PropertyMetadata(false, OnValidationPropertyChanged));
+
     // Badge (pastille sur un coin, comme le Neon) : les 6 DPs sont
     // declares ici, le rendu est factorise dans BadgeHelper (Common.cs).
     /// <summary>Identifie la propriété de dépendance BadgeText.</summary>
@@ -897,6 +916,15 @@ public class NumericUpDownCustom : Control
     {
         get => (bool)GetValue(ShowValidationIconProperty);
         set => SetValue(ShowValidationIconProperty, value);
+    }
+
+    /// <summary>Affiche ValidationMessage aussi en état Normal (faux par défaut : aucun message en Normal, rangée réservée gardée).</summary>
+    [Category("Validation")]
+    [Description("Affiche ValidationMessage aussi en état Normal. Faux par défaut : aucun message en Normal, la rangée réservée reste allouée.")]
+    public bool ShowNormalValidationMessage
+    {
+        get => (bool)GetValue(ShowNormalValidationMessageProperty);
+        set => SetValue(ShowNormalValidationMessageProperty, value);
     }
 
     /// <summary>NeonRadius.</summary>
@@ -1442,7 +1470,8 @@ public class NumericUpDownCustom : Control
             regleInterneActive: false,
             regleInterneInvalide: false,
             messageInterne: null,
-            afficherMessageInterne: true);
+            afficherMessageInterne: true,
+            afficherMessageNormal: ShowNormalValidationMessage);
         ValidationState? ancienEffectif = EffectiveValidationState;
         string ancienUia = _messageValidationUia;
         if (ancienEffectif != effectif) SetValue(EffectiveValidationStatePropertyKey, effectif);

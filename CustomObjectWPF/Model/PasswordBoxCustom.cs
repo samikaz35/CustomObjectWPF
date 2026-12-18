@@ -61,6 +61,10 @@ public class PasswordBoxCustom : Control
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(PasswordBoxCustom),
             new FrameworkPropertyMetadata(typeof(PasswordBoxCustom)));
+        // Espace Expander (Samuel 2026-12-18) : Height =
+        // taille du champ, l'espace ValidationState s'ajoute
+        // en dessous, champ jamais écrasé.
+        ValidationHelper.BrancherEspaceExpander(typeof(PasswordBoxCustom));
         // Transfert inter-thread des Freezables hérités (FUZZ-01) :
         // Background/BorderBrush/Foreground/OpacityMask/Effect/
         // RenderTransform/Clip coercés comme les DP librairie.
@@ -244,9 +248,12 @@ public class PasswordBoxCustom : Control
     /// alloué immédiatement et ne change plus de hauteur
     /// entre Normal, Error et Success. La librairie ne
     /// produit jamais ce verdict : les règles (« champ
-    /// requis », « pas de négatifs ») restent à l'app ; elle
-    /// combine seulement ce verdict avec ses règles internes
-    /// opt-in existantes dans EffectiveValidationState.
+    /// requis », « pas de négatifs ») restent à l'app.
+    /// IsValid (CustomRegex) n'y est pas lié (rapport Samuel
+    /// v0.1.87) : c'est le verdict seul, sans message, sans
+    /// espace réservé et sans bordure imposés — l'app qui
+    /// veut afficher l'erreur pose elle-même ValidationState
+    /// et ValidationMessage à partir d'IsValid.
     /// </summary>
     public static readonly DependencyProperty ValidationStateProperty =
         DependencyProperty.Register(
@@ -257,9 +264,9 @@ public class PasswordBoxCustom : Control
 
     /// <summary>
     /// Message affiché dans la rangée réservée quand l'état
-    /// effectif est Error ou Success. null ou vide (défaut) =
-    /// bordure seule (sauf message interne du masque/regex en
-    /// Error). Un message plus long que ValidationMessageLines
+    /// effectif est Error ou Success (en Normal seulement si
+    /// ShowNormalValidationMessage est vrai). null ou vide
+    /// (défaut) = bordure seule. Un message plus long que ValidationMessageLines
     /// lignes est tronqué « … » : la hauteur ne grandit
     /// jamais. L'affichage est borné à 1 000 caractères
     /// (la propriété, elle, n'est jamais modifiée).
@@ -272,10 +279,9 @@ public class PasswordBoxCustom : Control
             new PropertyMetadata(null, OnValidationPropertyChanged));
 
     /// <summary>
-    /// État réellement rendu : verdict de l'app combiné aux
-    /// règles internes existantes (Error interne gagne sur
-    /// Success de l'app ; un Succès ne vient jamais d'une
-    /// règle interne seule). null = validation éteinte.
+    /// État réellement rendu : le verdict de l'app seul
+    /// (IsValid / CustomRegex n'y participent pas). null =
+    /// validation éteinte.
     /// Lecture seule : l'app le lit (ex. bouton « Envoyer »
     /// actif seulement si aucun champ n'est en Error).
     /// </summary>
@@ -361,6 +367,21 @@ public class PasswordBoxCustom : Control
             typeof(bool),
             typeof(PasswordBoxCustom),
             new PropertyMetadata(true, OnValidationPropertyChanged));
+
+    /// <summary>
+    /// Affiche ValidationMessage aussi en état Normal. Faux
+    /// par défaut (rapport Samuel v0.1.87) : en Normal, aucun
+    /// message ne s'affiche — la rangée reste réservée
+    /// (Hidden, aucun saut de layout entre Normal, Error et
+    /// Success), seul le texte est masqué. Vrai = l'app qui
+    /// veut un message en Normal l'affiche, sans glyphe.
+    /// </summary>
+    public static readonly DependencyProperty ShowNormalValidationMessageProperty =
+        DependencyProperty.Register(
+            nameof(ShowNormalValidationMessage),
+            typeof(bool),
+            typeof(PasswordBoxCustom),
+            new PropertyMetadata(false, OnValidationPropertyChanged));
 
     // Badge (pastille sur un coin, comme le Neon) : les 6 DPs sont
     // declares ici, le rendu est factorise dans BadgeHelper (Common.cs).
@@ -720,9 +741,9 @@ public class PasswordBoxCustom : Control
         set => SetValue(ValidationMessageProperty, value);
     }
 
-    /// <summary>État effectif rendu (app + règles internes). Lecture seule.</summary>
+    /// <summary>État effectif rendu (verdict de l'app seul). Lecture seule.</summary>
     [Category("Validation")]
-    [Description("État réellement rendu : verdict de l'app combiné aux règles internes. Lecture seule.")]
+    [Description("État réellement rendu : le verdict de l'app seul, IsValid n'y est pas lié. Lecture seule.")]
     public ValidationState? EffectiveValidationState
         => (ValidationState?)GetValue(EffectiveValidationStateProperty);
 
@@ -778,6 +799,15 @@ public class PasswordBoxCustom : Control
     {
         get => (bool)GetValue(ShowValidationIconProperty);
         set => SetValue(ShowValidationIconProperty, value);
+    }
+
+    /// <summary>Affiche ValidationMessage aussi en état Normal (faux par défaut : aucun message en Normal, rangée réservée gardée).</summary>
+    [Category("Validation")]
+    [Description("Affiche ValidationMessage aussi en état Normal. Faux par défaut : aucun message en Normal, la rangée réservée reste allouée.")]
+    public bool ShowNormalValidationMessage
+    {
+        get => (bool)GetValue(ShowNormalValidationMessageProperty);
+        set => SetValue(ShowNormalValidationMessageProperty, value);
     }
 
     /// <summary>NeonRadius.</summary>
@@ -1226,13 +1256,11 @@ public class PasswordBoxCustom : Control
             }
         }
     
-        // Rendu de la validité (v61) : jusqu'ici IsValid était
-        // calculé mais invisible. Le message interne alimente
-        // l'état effectif partagé (bordure + rangée réservée +
-        // HelpText) ; il ne contient jamais le mot de passe.
-        _messageValidationInterne = IsValid ? string.Empty
-            : _customRegexInvalid ? (RegexError ?? "Masque invalide") : "Format invalide";
-        RefreshValidation();
+        // IsValid est le verdict seul (rapport Samuel
+        // v0.1.87) : il ne pilote ni ValidationState, ni
+        // message, ni espace réservé, ni bordure. L'app lit
+        // IsValid et pose elle-même ValidationState /
+        // ValidationMessage si elle veut un affichage.
 }
 
     private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -1431,13 +1459,6 @@ public class PasswordBoxCustom : Control
     // HelpText fonctionnent quand même).
     private Controls.TextBlock? _validationText;
 
-    // Message interne du CustomRegex, recalculé par
-    // ValidateCustomRegex : RegexError si le pattern est mal
-    // formé, « Format invalide » si le mot de passe ne matche
-    // pas (même libellé que TextBoxCustom), vide si valide.
-    // Ne contient jamais le mot de passe.
-    private string _messageValidationInterne = string.Empty;
-
     // Message de validation effectif servi en HelpText UIA
     // (borné, sans glyphe), recalculé par RefreshValidation.
     // Le peer le rend quand l'app n'a pas posé d'aide
@@ -1483,10 +1504,14 @@ public class PasswordBoxCustom : Control
     {
         var (effectif, messageAffiche, messageUia, espaceArme) = ValidationHelper.Calculer(
             ValidationState, ValidationMessage,
-            regleInterneActive: !string.IsNullOrEmpty(CustomRegex),
-            regleInterneInvalide: !IsValid,
-            messageInterne: _messageValidationInterne,
-            afficherMessageInterne: true);
+            // IsValid découplé (rapport Samuel v0.1.87) :
+            // aucune règle interne ne s'invite dans le
+            // mécanisme partagé sur les Password.
+            regleInterneActive: false,
+            regleInterneInvalide: false,
+            messageInterne: null,
+            afficherMessageInterne: false,
+            afficherMessageNormal: ShowNormalValidationMessage);
         ValidationState? ancienEffectif = EffectiveValidationState;
         string ancienUia = _messageValidationUia;
         if (ancienEffectif != effectif) SetValue(EffectiveValidationStatePropertyKey, effectif);

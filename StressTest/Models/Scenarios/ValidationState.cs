@@ -24,16 +24,21 @@ namespace StressTest.Models.Scenarios;
 // exposés sans câblage automatique au thème (défauts classiques
 // gelés) ; rangée réservée de ValidationMessageLines lignes
 // (borné [1,5], troncature « … », jamais de croissance) ; état
-// effectif = verdict de l'app + règles internes existantes
-// (InputMask, CustomRegex — Error interne gagne sur Success de
-// l'app, Succès jamais produit par une règle interne seule) ;
+// effectif = verdict de l'app + règle interne TextBox
+// (InputMask — Error interne gagne sur Success de l'app,
+// Succès jamais produit par une règle interne seule) ; sur
+// les Password, IsValid / CustomRegex sont découplés de
+// ValidationState (verdict seul, aucun message, rapport
+// v0.1.87) ;
 // UIA par le HelpText du champ (aide de l'app prioritaire,
 // événement sur changement effectif seulement, TextBlock du
 // message Raw-only, ItemStatus reste au badge) ; glyphe ⚠/✓
 // dessiné hors texte (Text lu = exactement le message borné,
-// journal 292) ; Normal posé par l'app + message = message
-// visible dans la réserve, sans glyphe, HelpText réservé
-// Error/Success ; aucun vol de focus.
+// journal 292) ; Normal = aucun message par défaut
+// (réserve Hidden, rapport v0.1.87), opt-in
+// ShowNormalValidationMessage = message visible sans
+// glyphe, HelpText réservé Error/Success ; aucun vol de
+// focus.
 //
 // VALSTATE-02/03/14 manipulent des entrées hostiles : ensemble
 // hostile du runner (filet Dispatcher 0 exigé). Plafonds Lent
@@ -146,7 +151,9 @@ public sealed class ValStateAucunSaut : ScenarioBase
     public override string Description =>
         "Contrainte dure Samuel : passer Normal → Error → Success → Normal ne change ni la hauteur du champ ni la position des voisins, au pixel. " +
         "Mesuré sur un formulaire de 3 TextBoxCustom empilés (positions Y et hauteurs relevées à chaque état), puis sur chacun des 11 contrôles couverts. " +
-        "null → Normal alloue l'espace une fois (hauteur strictement plus grande), ensuite constante.";
+        "null → Normal alloue l'espace une fois (hauteur strictement plus grande), ensuite constante. " +
+        "Logique Expander à Height fixe (Samuel 2026-12-18) : Height = taille du champ, jamais écrasée, " +
+        "l'espace s'alloue en dessous (total = Height + réserve) ; même logique ShowPasswordStrength true = +12 px.";
 
     // Plafond : 11 contrôles × 5 états mesurés + formulaire ;
     // coût dominant = layout WPF complet à chaque mesure.
@@ -213,6 +220,69 @@ public sealed class ValStateAucunSaut : ScenarioBase
             ctx.Journal($"VALSTATE-01 {nom} : null={hNull:F1} → réserve {hNormal:F1} constante");
             ctx.Zone.Children.Remove(controle);
         }
+
+        // Logique Expander à Height fixe (Samuel
+        // 2026-12-18) : Height posé = taille du CHAMP.
+        // null : total = Height, champ = Height. Normal
+        // sans message : espace alloué en dessous, total
+        // plus grand, champ identique au pixel. Error avec
+        // message : même total, champ identique (aucun
+        // saut). Retour null : espace retiré. Avant ce
+        // contrat, Height fixe écrasait la rangée du champ
+        // (total figé, champ réduit de la réserve).
+        ctx.Etape("Expander Height fixe, 11 contrôles");
+        foreach ((string nom, Func<Control> fabrique) in ValStateAide.Controles)
+        {
+            ctx.Annulation.ThrowIfCancellationRequested();
+            Control controle = fabrique();
+            controle.Height = 42;
+            ctx.Zone.Children.Add(controle);
+            double totalNull = await ValStateAide.HauteurAsync(ctx, controle);
+            Border? bordure = ValStateAide.Bordure(controle);
+            ctx.Verifier(bordure != null, nom + " Expander : PART_GlowBorder introuvable");
+            double champNull = bordure!.ActualHeight;
+            ValStateAide.ExigerEgalPixel(42, totalNull, nom + " Expander null total");
+            ValStateAide.ExigerEgalPixel(42, champNull, nom + " Expander null champ");
+            ValStateAide.Poser(controle, ValidationState.Normal, null);
+            double totalNormal = await ValStateAide.HauteurAsync(ctx, controle);
+            ctx.Verifier(totalNormal > 42, $"{nom} Expander Normal : espace non alloué (total {totalNormal:F1})");
+            ValStateAide.ExigerEgalPixel(42, bordure.ActualHeight, nom + " Expander Normal champ inchangé");
+            ValStateAide.Poser(controle, ValidationState.Error, "Message de validation");
+            double totalErreur = await ValStateAide.HauteurAsync(ctx, controle);
+            ValStateAide.ExigerEgalPixel(totalNormal, totalErreur, nom + " Expander Error total constant");
+            ValStateAide.ExigerEgalPixel(42, bordure.ActualHeight, nom + " Expander Error champ inchangé");
+            ValStateAide.Poser(controle, null, null);
+            double totalRetour = await ValStateAide.HauteurAsync(ctx, controle);
+            ValStateAide.ExigerEgalPixel(42, totalRetour, nom + " Expander retour null total");
+            ValStateAide.ExigerEgalPixel(42, bordure.ActualHeight, nom + " Expander retour null champ");
+            ctx.Journal($"VALSTATE-01 {nom} Expander : champ 42 constant, total null 42 → armé {totalNormal:F1} → null 42");
+            ctx.Zone.Children.Remove(controle);
+        }
+
+        // ShowPasswordStrength, même logique Expander
+        // (Samuel 2026-12-18) : false = fermé, aucun
+        // espace ; true = ouvert, +12 px en dessous,
+        // champ identique ; cumulé avec ValidationState.
+        ctx.Etape("Expander ShowPasswordStrength");
+        var reveal = new PasswordRevealCustom { Width = 300, Height = 42, VerticalAlignment = VerticalAlignment.Top };
+        ctx.Zone.Children.Add(reveal);
+        double totalFerme = await ValStateAide.HauteurAsync(ctx, reveal);
+        Border? bordureReveal = ValStateAide.Bordure(reveal);
+        ValStateAide.ExigerEgalPixel(42, totalFerme, "Force false total");
+        reveal.ShowPasswordStrength = true;
+        double totalForce = await ValStateAide.HauteurAsync(ctx, reveal);
+        ValStateAide.ExigerEgalPixel(54, totalForce, "Force true total = champ 42 + 12");
+        ValStateAide.ExigerEgalPixel(42, bordureReveal!.ActualHeight, "Force true champ inchangé");
+        reveal.ValidationState = ValidationState.Normal;
+        double totalForceValidation = await ValStateAide.HauteurAsync(ctx, reveal);
+        ctx.Verifier(totalForceValidation > 54, $"Force + validation : espace validation non alloué (total {totalForceValidation:F1})");
+        ValStateAide.ExigerEgalPixel(42, bordureReveal.ActualHeight, "Force + validation champ inchangé");
+        reveal.ShowPasswordStrength = false;
+        reveal.ValidationState = null;
+        double totalReferme = await ValStateAide.HauteurAsync(ctx, reveal);
+        ValStateAide.ExigerEgalPixel(42, totalReferme, "Force false + null total refermé");
+        ctx.Journal($"VALSTATE-01 Force Expander : champ 42 constant, total 42 → 54 → {totalForceValidation:F1} → 42");
+        ctx.Zone.Children.Remove(reveal);
 
         // TagBox avec pastilles (rapport v0.1.84 : hauteur qui
         // gagne, ValidationMessageForeground Ko, champ pas
@@ -574,9 +644,9 @@ public sealed class ValStateUia : ScenarioBase
         ctx.Verifier(ValStateAide.HelpText(champ) == "Format refusé", "HelpText en Success : le message doit rester servi");
         champ.ValidationState = ValidationState.Normal;
         await ctx.PomperAsync();
-        // Contrat journal 292 : le message Normal de l'app
-        // s'affiche visuellement (VALSTATE-06), mais le
-        // HelpText reste réservé aux verdicts Error/Success.
+        // En Normal, aucun message par défaut (rapport
+        // v0.1.87, VALSTATE-06) et le HelpText reste réservé
+        // aux verdicts Error/Success.
         ctx.Verifier(ValStateAide.HelpText(champ) == string.Empty, $"HelpText en Normal : « {ValStateAide.HelpText(champ)} », attendu vide");
 
         // Aide de l'app prioritaire.
@@ -627,13 +697,13 @@ public sealed class ValStateArmement : ScenarioBase
 {
     public override string Id => "VALSTATE-06";
     public override string Groupe => "Validation v61";
-    public override string Titre => "ValidationState : null = aucun espace, état posé = espace immédiat, InputMask seul sans message";
+    public override string Titre => "ValidationState : null = aucun espace, état posé = espace immédiat, Normal sans message par défaut, IsValid Password découplé";
     public override string Controle => "TextBoxCustom, PasswordBoxCustom";
     public override string Description =>
         "null (défaut) : hauteur strictement égale à celle d'avant la fonction, bloc Collapsed, effectif null — même avec un ValidationMessage posé seul. " +
-        "Normal posé : réserve dès le premier layout, et le message posé par l'app s'y affiche (Visible, texte exact, sans glyphe). " +
+        "Normal posé : réserve dès le premier layout, mais aucun message affiché par défaut (rapport v0.1.87, rangée Hidden) ; ShowNormalValidationMessage=True l'affiche (Visible, texte exact, sans glyphe), hauteur constante. " +
         "InputMask actif sans ErrorMessage : aucun espace, aucun message (IsValid séparé, rapport v0.1.84) ; ErrorMessage posé arme la réserve dès le départ, hauteur constante à l'erreur. " +
-        "CustomRegex actif : même armement sur PasswordBoxCustom, rendu enfin visible.";
+        "CustomRegex actif sur PasswordBoxCustom : IsValid découplé de ValidationState, aucun espace, aucun message, effectif null ; l'app pose elle-même Error + message.";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -652,8 +722,16 @@ public sealed class ValStateArmement : ScenarioBase
         champ.ValidationState = ValidationState.Normal;
         double hNormal = await ValStateAide.HauteurAsync(ctx, champ);
         ctx.Verifier(hNormal > hEteint, $"Normal posé : réserve attendue dès la pose (éteint={hEteint:F1}, Normal={hNormal:F1})");
+        ctx.Verifier(bloc.Visibility == Visibility.Hidden && bloc.Text.Length == 0,
+            $"Normal + message posé, défaut : aucun message attendu (Hidden, réserve gardée), obtenu « {bloc.Text} » / {bloc.Visibility}");
+        // Opt-in de l'app : le message normal s'affiche, sans
+        // glyphe, hauteur inchangée.
+        champ.ShowNormalValidationMessage = true;
+        double hNormalMsg = await ValStateAide.HauteurAsync(ctx, champ);
+        ValStateAide.ExigerEgalPixel(hNormal, hNormalMsg, "Normal + ShowNormalValidationMessage : hauteur constante");
         ctx.Verifier(bloc.Visibility == Visibility.Visible && bloc.Text == "Message sans état",
-            $"Normal + message posé : message attendu Visible et exact, obtenu « {bloc.Text} » / {bloc.Visibility}");
+            $"Normal + ShowNormalValidationMessage : message attendu Visible et exact, obtenu « {bloc.Text} » / {bloc.Visibility}");
+        champ.ShowNormalValidationMessage = false;
 
         champ.ValidationState = null;
         champ.ValidationMessage = null;
@@ -685,20 +763,29 @@ public sealed class ValStateArmement : ScenarioBase
         ctx.Verifier(champ.EffectiveValidationState == ValidationState.Error, "masque invalide : effectif attendu Error");
         ctx.Verifier(bloc.Text == "Chiffres seulement", $"masque invalide : message « {bloc.Text} », attendu celui posé par l'app");
 
-        // PasswordBox : CustomRegex enfin rendu.
+        // PasswordBox : IsValid découplé de ValidationState
+        // (rapport Samuel v0.1.87) — verdict seul, aucun
+        // espace, aucun message, aucune bordure imposés.
         var pwd = new PasswordBoxCustom { Width = 300, VerticalAlignment = VerticalAlignment.Top, CustomRegex = "[0-9]+" };
         ctx.Zone.Children.Add(pwd);
         double hPwd = await ValStateAide.HauteurAsync(ctx, pwd);
-        ctx.Verifier(pwd.EffectiveValidationState == ValidationState.Normal, "CustomRegex actif, vide : effectif attendu Normal");
+        ctx.Verifier(pwd.EffectiveValidationState == null, "CustomRegex actif, vide : effectif attendu null (éteint)");
         pwd.Password = "abc";
         await ctx.PomperAsync();
-        ctx.Verifier(!pwd.IsValid && pwd.EffectiveValidationState == ValidationState.Error,
-            $"CustomRegex « abc » : IsValid={pwd.IsValid}, effectif={pwd.EffectiveValidationState}, attendu faux/Error");
+        ctx.Verifier(!pwd.IsValid && pwd.EffectiveValidationState == null,
+            $"CustomRegex « abc » : IsValid={pwd.IsValid}, effectif={pwd.EffectiveValidationState}, attendu faux/null (découplé)");
         TextBlock? blocPwd = ValStateAide.Bloc(pwd);
-        ctx.Verifier(blocPwd != null && blocPwd.Visibility == Visibility.Visible && blocPwd.Text == "Format invalide",
-            $"PasswordBox : message rendu attendu, obtenu « {blocPwd?.Text} » / {blocPwd?.Visibility}");
-        ValStateAide.ExigerEgalPixel(hPwd, await ValStateAide.HauteurAsync(ctx, pwd), "PasswordBox : hauteur constante à l'erreur");
-        ctx.Journal("VALSTATE-06 : armement nullable + règles internes prouvés");
+        ctx.Verifier(blocPwd != null && blocPwd.Visibility == Visibility.Collapsed && blocPwd.Text.Length == 0,
+            $"PasswordBox IsValid seul : aucun message attendu, obtenu « {blocPwd?.Text} » / {blocPwd?.Visibility}");
+        ValStateAide.ExigerEgalPixel(hPwd, await ValStateAide.HauteurAsync(ctx, pwd), "PasswordBox : aucune réserve à l'erreur de regex");
+        // L'app qui veut l'affichage pose elle-même le verdict.
+        pwd.ValidationState = ValidationState.Error;
+        pwd.ValidationMessage = "Chiffres seulement";
+        await ctx.PomperAsync();
+        ctx.Verifier(pwd.EffectiveValidationState == ValidationState.Error
+            && blocPwd!.Visibility == Visibility.Visible && blocPwd.Text == "Chiffres seulement",
+            $"PasswordBox verdict app : Error + message attendus, obtenu {pwd.EffectiveValidationState} / « {blocPwd?.Text} » / {blocPwd?.Visibility}");
+        ctx.Journal("VALSTATE-06 : armement nullable + Normal sans message par défaut + IsValid Password découplé prouvés");
     }
 }
 
@@ -986,42 +1073,41 @@ public sealed class ValStateHauteurFixe : ScenarioBase
 {
     public override string Id => "VALSTATE-12";
     public override string Groupe => "Validation v61";
-    public override string Titre => "ValidationState : Height fixe — le champ n'est jamais écrasé sous son MinHeight";
+    public override string Titre => "ValidationState : Height fixe — logique Expander, champ jamais touché, espace en dessous";
     public override string Controle => "TextBoxCustom";
     public override string Description =>
-        "Height=32 posé par l'app (= MinHeight par défaut) : nouveau contrat rapport Samuel 2026-12-16 (journal 355) — la rangée champ " +
-        "porte MinHeight lié, le champ garde ses 32 px et n'est jamais écrasé par le message (ancien contrat : champ compressé dans les 32 px, " +
-        "documenté et remplacé). Le message reste Visible mais rogné faute de place : la recette reste MinHeight, pas Height. Avec la place " +
-        "(Height=64), champ >= MinHeight et message dans la hauteur. Aucun crash, hauteur totale exactement celle posée.";
+        "Height=32 posé par l'app : logique Expander Samuel 2026-12-18 — Height = taille du champ, l'espace du message " +
+        "s'alloue en dessous (total = Height + réserve), champ jamais écrasé ni rogné, message entier. Remplace le contrat " +
+        "2026-12-16 (total figé à Height, message rogné faute de place) : l'intention d'origine, champ protégé, est " +
+        "préservée et renforcée. Height=64 : champ 64, total 64 + réserve. Retour null : espace retiré.";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
         var champ = new TextBoxCustom { Width = 320, Height = 32, ValidationState = ValidationState.Error, ValidationMessage = "Erreur dans 32 px" };
         ctx.Zone.Children.Add(champ);
         double h = await ValStateAide.HauteurAsync(ctx, champ);
-        ValStateAide.ExigerEgalPixel(32, h, "Height=32 : hauteur totale");
+        ctx.Verifier(h > 32, $"Height=32 Expander : espace non alloué (total {h:F1})");
         TextBlock? bloc = ValStateAide.Bloc(champ);
         ctx.Verifier(bloc != null && bloc.Visibility == Visibility.Visible, "Height=32 : message attendu Visible");
-        ctx.Verifier(bloc!.ActualHeight > 0 && bloc.ActualHeight < 32, $"Height=32 : rangée message {bloc.ActualHeight:F1} px, attendue dans les 32 px");
+        ctx.Verifier(bloc!.ActualHeight > 0 && Math.Abs(32 + 2 + bloc.ActualHeight - h) < 0.5, $"Height=32 Expander : total {h:F1} attendu champ 32 + marge 2 + message {bloc.ActualHeight:F1}");
         Border? bordure = ValStateAide.Bordure(champ);
-        // Nouveau contrat : champ protégé à son MinHeight
-        // (32), jamais écrasé — c'est le message qui est
-        // rogné quand Height ne laisse aucune place.
+        // Logique Expander : champ = Height posé (32),
+        // jamais écrasé, message entier en dessous.
         ctx.Verifier(bordure != null && Math.Abs(bordure.ActualHeight - 32) < 0.5,
-            $"Height=32 : champ protégé à MinHeight attendu, bordure {bordure?.ActualHeight:F1} px");
+            $"Height=32 Expander : champ 32 attendu, bordure {bordure?.ActualHeight:F1} px");
         champ.ValidationState = ValidationState.Normal;
-        ValStateAide.ExigerEgalPixel(32, await ValStateAide.HauteurAsync(ctx, champ), "Height=32 Normal : hauteur totale");
-        // Avec la place : l'intention d'origine tient —
-        // champ non écrasé ET message dans la hauteur.
+        ValStateAide.ExigerEgalPixel(h, await ValStateAide.HauteurAsync(ctx, champ), "Height=32 Normal : total constant, aucun saut");
         champ.Height = 64;
         champ.ValidationState = ValidationState.Error;
-        ValStateAide.ExigerEgalPixel(64, await ValStateAide.HauteurAsync(ctx, champ), "Height=64 : hauteur totale");
-        ctx.Verifier(bordure!.ActualHeight >= 32 - 0.5,
-            $"Height=64 : champ {bordure.ActualHeight:F1} px, attendu >= MinHeight 32");
+        double h64 = await ValStateAide.HauteurAsync(ctx, champ);
+        ctx.Verifier(Math.Abs(bordure!.ActualHeight - 64) < 0.5,
+            $"Height=64 Expander : champ {bordure.ActualHeight:F1} px, attendu 64");
         ctx.Verifier(bloc!.Visibility == Visibility.Visible && bloc.ActualHeight > 0
-            && bordure.ActualHeight + bloc.ActualHeight <= 64 + 0.5,
-            $"Height=64 : message {bloc.ActualHeight:F1} px + champ {bordure.ActualHeight:F1} px, attendu dans les 64 px");
-        ctx.Journal("VALSTATE-12 : Height fixe, champ jamais écrasé sous MinHeight, message rogné sans place et entier avec place");
+            && Math.Abs(64 + 2 + bloc.ActualHeight - h64) < 0.5,
+            $"Height=64 Expander : total {h64:F1} attendu champ 64 + marge 2 + message {bloc.ActualHeight:F1}");
+        champ.ValidationState = null;
+        ValStateAide.ExigerEgalPixel(64, await ValStateAide.HauteurAsync(ctx, champ), "Height=64 retour null : espace retiré");
+        ctx.Journal($"VALSTATE-12 Expander : Height 32 total {h:F1}, Height 64 total {h64:F1}, champ intact, retour null 64");
     }
 }
 

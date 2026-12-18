@@ -27,9 +27,12 @@
                                   bouton (ressource ci-dessous ;
                                   voile de survol par trigger)
            PART_DisplayText     : TextBlock du texte affiché
-                                  (texte et couleur posés en
-                                  code : Placeholder ou texte de
-                                  l'élément choisi)
+                                  (texte, couleur et marge
+                                  gauche posés en code :
+                                  Placeholder ou texte de
+                                  l'élément choisi ; marge
+                                  alignée sur TextBoxCustom,
+                                  voir RefreshMargesTexte)
            PART_EditWatermark   : TextBlock du Placeholder en
                                   mode éditable (visibilité et
                                   marge en code ; derrière le
@@ -38,8 +41,9 @@
            PART_EditBox         : TextBox de frappe du mode
                                   éditable (caché hors mode
                                   éditable ; marge en code :
-                                  Padding + 22 px pour la
-                                  flèche ; texte défilant sans
+                                  2 x Padding.Left à gauche,
+                                  Padding.Right + 22 px pour
+                                  la flèche ; texte défilant sans
                                   retour à la ligne, v58)
            PART_Popup           : Popup de la liste déroulée
                                   (PlacementTarget posé en code)
@@ -194,7 +198,7 @@
                         <!-- Champ éditable : vrai TextBox posé par-dessus le bouton, dans la
                              grille racine (pas dans le bouton) pour que le clic et le
                              clavier aillent vraiment au TextBox. Caché par défaut ; la marge
-                             (Padding + 22 px à droite pour la flèche) est posée en code.
+                             (2 x Padding.Left à gauche, Padding.Right + 22 px à droite pour la flèche) est posée en code.
                              Taille fixe : le texte défile horizontalement sans barre
                              visible. -->
                         <TextBox x:Name="PART_EditBox" Background="Transparent" BorderThickness="0" Padding="0"
