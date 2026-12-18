@@ -203,8 +203,8 @@ public static class TestsThemeManager
             Cadre.VerifierEgal(100, evenements, "100 bascules alternées = 100 ThemeChanged");
             Cadre.VerifierEgal("Light", ThemeManagerExtrait.CurrentName,
                 "rafale 100 : thème final = dernier appliqué");
-            Cadre.VerifierEgal(4, ThemeManagerExtrait.Themes.Count,
-                "rafale 100 : le registre ne gonfle pas (4 thèmes fournis)");
+            Cadre.VerifierEgal(9, ThemeManagerExtrait.Themes.Count,
+                "rafale 100 : le registre ne gonfle pas (9 thèmes fournis)");
         }
         finally
         {

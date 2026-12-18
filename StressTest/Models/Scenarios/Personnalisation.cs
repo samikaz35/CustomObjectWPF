@@ -1521,8 +1521,9 @@ public sealed class Perso12DataHelperPersonnalisation : ScenarioBase
 }
 
 // =====================================================================
-// THM-01 — Thèmes fournis (2026-12-04) : Light, Dark, Green et
-// Sunset sont inclus dans la bibliothèque, enregistrés d'office,
+// THM-01 — Thèmes fournis (2026-12-04, 5 ajoutés v0.1.87) :
+// Light, Dark, Green, Sunset, Ocean, Violet, Sakura, Crimson
+// et Neon sont inclus dans la bibliothèque, enregistrés d'office,
 // applicables par nom, non retirables ; CloneTheme donne une
 // copie indépendante.
 // =====================================================================
@@ -1530,17 +1531,17 @@ public sealed class ThmThemesFournis : ScenarioBase
 {
     public override string Id => "THM-01";
     public override string Groupe => "Personnalisation";
-    public override string Titre => "Thèmes fournis : 4 thèmes inclus, applicables, non retirables";
+    public override string Titre => "Thèmes fournis : 9 thèmes inclus, applicables, non retirables";
     public override string Controle => "ThemeManager";
     public override string Description =>
-        "Light/Dark/Green/Sunset présents au registre sans RegisterTheme ; ApplyTheme par nom met à jour " +
+        "Light/Dark/Green/Sunset/Ocean/Violet/Sakura/Crimson/Neon présents au registre sans RegisterTheme ; ApplyTheme par nom met à jour " +
         "CurrentName, la ressource ThemeBackground et lève ThemeChanged ; UnregisterTheme refuse les " +
         "thèmes fournis ; CloneTheme(\"Sunset\") modifié ne touche pas l'original. " +
         "ApplyTheme/CloneTheme depuis un thread d'arrière-plan (TPL-10) : renvoi synchrone prouvé.";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
-        string[] noms = { "Light", "Dark", "Green", "Sunset" };
+        string[] noms = { "Light", "Dark", "Green", "Sunset", "Ocean", "Violet", "Sakura", "Crimson", "Neon" };
         foreach (string nom in noms)
             ctx.Verifier(ThemeManager.Themes.ContainsKey(nom), $"Thème fourni absent du registre : {nom}");
         int changements = 0;
@@ -1558,7 +1559,7 @@ public sealed class ThmThemesFournis : ScenarioBase
                 Color obtenue = (fond as SolidColorBrush)?.Color ?? Colors.Transparent;
                 ctx.VerifierEgal(attendue, obtenue, $"ThemeBackground après ApplyTheme(\"{nom}\")");
             }
-            ctx.Verifier(changements >= 4, $"ThemeChanged levé {changements} fois, attendu >= 4");
+            ctx.Verifier(changements >= 9, $"ThemeChanged levé {changements} fois, attendu >= 9");
             foreach (string nom in noms)
                 ctx.Verifier(!ThemeManager.UnregisterTheme(nom), $"UnregisterTheme(\"{nom}\") aurait dû refuser (thème fourni)");
             // Instantané Themes (re-vérification 2026-12-06) :

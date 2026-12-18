@@ -202,7 +202,8 @@ public class ThemeChangingEventArgs : CancelEventArgs
 ///   ThemeManager.RegisterTheme("Green", monTheme);
 ///   ThemeManager.ApplyTheme("Green");
 /// var t = ThemeManager.CloneTheme("Dark"); // copie indépendante à personnaliser
-/// Quatre thèmes sont fournis : Clair, Sombre, Vert et Coucher de soleil. Les contrôles de la
+/// Neuf thèmes sont fournis : Light, Dark, Green, Sunset, Ocean,
+/// Violet, Sakura, Crimson et Neon. Les contrôles de la
 /// librairie gardent leurs propres défauts (le thème fournit les
 /// pinceaux, il ne force rien) : on les utilise en liant Background /
 /// Foreground aux ressources du thème. THREADS (TPL-10) :
@@ -325,6 +326,102 @@ public static class ThemeManager
         Warning = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFFFB74D")),
     };
 
+    /// <summary>
+    /// Thème océan fourni (v0.1.87) : sombre bleu profond —
+    /// fond #FF0B1D2A, surface #FF123044, accent cyan #FF2FA8C9.
+    /// </summary>
+    public static Theme Ocean { get; } = new Theme
+    {
+        Name = "Ocean",
+        Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF0B1D2A")),
+        Surface = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF123044")),
+        Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFE6F2F8")),
+        ForegroundSecondary = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF9FC3D8")),
+        Accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF2FA8C9")),
+        AccentForeground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF06202B")),
+        Border = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF2A5A74")),
+        Error = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFFF8A8A")),
+        Success = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF4ADE80")),
+        Warning = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFFBBF24")),
+    };
+
+    /// <summary>
+    /// Thème violet fourni (v0.1.87) : sombre violet —
+    /// fond #FF1D1430, surface #FF2B1E47, accent #FF9B6DFF.
+    /// </summary>
+    public static Theme Violet { get; } = new Theme
+    {
+        Name = "Violet",
+        Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF1D1430")),
+        Surface = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF2B1E47")),
+        Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFF0EAFE")),
+        ForegroundSecondary = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFC4B2E8")),
+        Accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF9B6DFF")),
+        AccentForeground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF1D0F38")),
+        Border = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF4B3573")),
+        Error = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFFF8FA3")),
+        Success = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF5EEAD4")),
+        Warning = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFFCD34D")),
+    };
+
+    /// <summary>
+    /// Thème sakura fourni (v0.1.87) : clair rose —
+    /// fond #FFFFF2F5, surface blanche, accent #FFC2184F.
+    /// </summary>
+    public static Theme Sakura { get; } = new Theme
+    {
+        Name = "Sakura",
+        Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFFFF2F5")),
+        Surface = Brushes.White,
+        Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF3A1F28")),
+        ForegroundSecondary = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF7A4A5A")),
+        Accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFC2184F")),
+        AccentForeground = Brushes.White,
+        Border = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFE8A9BC")),
+        Error = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFB71C1C")),
+        Success = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF1B5E20")),
+        Warning = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFBF360C")),
+    };
+
+    /// <summary>
+    /// Thème crimson fourni (v0.1.87) : sombre rouge —
+    /// fond #FF2A0E12, surface #FF42161E, accent #FFD81F3E.
+    /// </summary>
+    public static Theme Crimson { get; } = new Theme
+    {
+        Name = "Crimson",
+        Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF2A0E12")),
+        Surface = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF42161E")),
+        Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFFBE9EC")),
+        ForegroundSecondary = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFE3B3BC")),
+        Accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFD81F3E")),
+        AccentForeground = Brushes.White,
+        Border = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF6E2432")),
+        Error = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFFF9E9E")),
+        Success = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF69F0AE")),
+        Warning = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFFFD54F")),
+    };
+
+    /// <summary>
+    /// Thème néon fourni (v0.1.87) : fond noir bleuté #FF07090D,
+    /// surface #FF12161F, accent cyan #FF00E5B8, magenta
+    /// #FFFF5FA8 en accent seulement (pinceau Error).
+    /// </summary>
+    public static Theme Neon { get; } = new Theme
+    {
+        Name = "Neon",
+        Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF07090D")),
+        Surface = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF12161F")),
+        Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFEDFDF8")),
+        ForegroundSecondary = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFA8C7BE")),
+        Accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF00E5B8")),
+        AccentForeground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF00352A")),
+        Border = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF243044")),
+        Error = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFFF5FA8")),
+        Success = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF4ADE80")),
+        Warning = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFFACC15")),
+    };
+
     // Verrou du registre : sans Application (Dispatcher null),
     // RenvoiUI exécute sur le thread appelant — deux
     // RegisterTheme d'arrière-plan concurrents couraient sur le
@@ -337,6 +434,11 @@ public static class ThemeManager
         ["Dark"] = Dark,
         ["Green"] = Green,
         ["Sunset"] = Sunset,
+        ["Ocean"] = Ocean,
+        ["Violet"] = Violet,
+        ["Sakura"] = Sakura,
+        ["Crimson"] = Crimson,
+        ["Neon"] = Neon,
     };
 
     // Constructeur statique : les pinceaux des thèmes intégrés
@@ -356,6 +458,11 @@ public static class ThemeManager
         GelerPinceaux(Dark);
         GelerPinceaux(Green);
         GelerPinceaux(Sunset);
+        GelerPinceaux(Ocean);
+        GelerPinceaux(Violet);
+        GelerPinceaux(Sakura);
+        GelerPinceaux(Crimson);
+        GelerPinceaux(Neon);
     }
 
     private static void GelerPinceaux(Theme theme)
@@ -379,8 +486,8 @@ public static class ThemeManager
     }
 
     /// <summary>
-    /// Thèmes enregistrés, par nom (Clair, Sombre, Vert et
-    /// Coucher de soleil fournis). Instantané : chaque
+    /// Thèmes enregistrés, par nom (Light, Dark, Green, Sunset,
+    /// Ocean, Violet, Sakura, Crimson et Neon fournis). Instantané : chaque
     /// lecture rend une copie du registre — énumérer le
     /// dictionnaire vivant depuis un thread d'arrière-plan
     /// pendant un RegisterTheme levait « collection
@@ -441,7 +548,7 @@ public static class ThemeManager
 
     /// <summary>
     /// Retire un thème du registre. Faux si le nom n'existe pas ou si
-    /// c'est un thème fourni (les 4 thèmes fournis ne se retirent pas).
+    /// c'est un thème fourni (les 9 thèmes fournis ne se retirent pas).
     /// Retirer le thème ACTIF : le thème par défaut
     /// (Light, voir DefaultTheme) est appliqué immédiatement —
     /// Current, CurrentName et les ressources suivent, et
@@ -470,18 +577,26 @@ public static class ThemeManager
         lock (_verrouThemes) { _themes.TryGetValue(name, out theme); }
         if (theme == null) return false;
         if (ReferenceEquals(theme, Light) || ReferenceEquals(theme, Dark)
-            || ReferenceEquals(theme, Green) || ReferenceEquals(theme, Sunset)) return false;
+            || ReferenceEquals(theme, Green) || ReferenceEquals(theme, Sunset)
+            || ReferenceEquals(theme, Ocean) || ReferenceEquals(theme, Violet)
+            || ReferenceEquals(theme, Sakura) || ReferenceEquals(theme, Crimson)
+            || ReferenceEquals(theme, Neon)) return false;
         // Audit profond 2026-12-05 : la protection par référence
         // seule était contournable — RegisterTheme("Light", autre)
         // remplace l'instance, puis UnregisterTheme("Light")
-        // retirait la clé intégrée du registre. Les 4 noms
+        // retirait la clé intégrée du registre. Les 9 noms
         // intégrés sont protégés par nom (insensible à la casse) :
         // la clé reste toujours présente (le thème enregistré
         // sous ce nom peut être remplacé, jamais retiré).
         if (string.Equals(name, "Light", StringComparison.OrdinalIgnoreCase)
             || string.Equals(name, "Dark", StringComparison.OrdinalIgnoreCase)
             || string.Equals(name, "Green", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(name, "Sunset", StringComparison.OrdinalIgnoreCase)) return false;
+            || string.Equals(name, "Sunset", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "Ocean", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "Violet", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "Sakura", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "Crimson", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "Neon", StringComparison.OrdinalIgnoreCase)) return false;
         // etaitActif par référence seulement (re-vérification
         // adverse 2026-12-06) : l'ancien test incluait
         // CurrentName == name — retirer un nom éjectait un

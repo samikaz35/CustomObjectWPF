@@ -1,0 +1,8 @@
+Updates v0.1.87 — 2026-12-17, 5 nouveaux themes demandes par Samuel
+
+Ocean, Violet, Sakura, Crimson, Neon ajoutes comme themes integres (9 themes fournis : Light, Dark, Green, Sunset + les 5 nouveaux). Chaque nouveau theme pose ses 10 pinceaux Theme* explicitement ; contrastes calcules (Foreground, ForegroundSecondary, AccentForeground, Error, Success, Warning sur Background et Surface) tous >= 5,0:1. Mocha rejete (trop proche de Sunset), Slate/Arctic rejetes (pas assez uniques) ; Neon version propre : fond noir bleute #07090D, surface #12161F, accent cyan #00E5B8, magenta #FF5FA8 en accent seulement (pinceau Error).
+ThemeManager : proprietes statiques Ocean/Violet/Sakura/Crimson/Neon, registre, pinceaux geles, UnregisterTheme refuse les 9 noms integres (reference + nom, insensible a la casse).
+Vitrine : selecteur pilote par le registre (9 themes), page ThemeManager a jour (9 boutons ApplyTheme avec label nouveau v0.1.87, textes), carte accueil, index de recherche, survol navigation par theme, blocs de code a jour.
+StressTest : THM-01 etendu aux 9 themes (apply, CurrentName, ThemeBackground, ThemeChanged >= 9, unregister refuse) ; console : extraction regeneree, registre attendu 9. Rotations 4 themes des autres scenarios inchangees (portee de scenario, toujours valide).
+Template rapport vivant modifie en place : reset complet, couleurs auditees (voir compte rendu de livraison).
+CI en attente du journal (comparatif vs CI 360 : 442/442).

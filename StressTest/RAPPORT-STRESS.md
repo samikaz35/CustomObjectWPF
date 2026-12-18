@@ -1,3 +1,7 @@
+## État v0.1.87 (2026-12-17, 5 nouveaux thèmes)
+
+Ocean/Violet/Sakura/Crimson/Neon intégrés (9 thèmes fournis). THM-01 étendu aux 9 (apply/CurrentName/ThemeBackground/ThemeChanged >= 9/unregister refusé) ; console registre attendu 9, extraction régénérée. Dénominateur inchangé 442. CI en attente du journal (vs CI 360 : 442/442).
+
 ## CI 358/359 (2026-12-17)
 
 CI 358 v0.1.85 : 438/442, Anomalie 4. CI 359 v0.1.86 : 441/442, Anomalie 1 TPL-04 ancien contrat, corrige scenario arc=piste. Console 402/402.

@@ -1,3 +1,7 @@
+## État v0.1.87 (2026-12-17)
+
+5 nouveaux thèmes intégrés Ocean/Violet/Sakura/Crimson/Neon (9 fournis). MesFilms reste sur le package v58, aucune nouvelle API branchée avant le package final.
+
 ## CI 358/359 (2026-12-17)
 
 v0.1.85 438/442, v0.1.86 441/442, TPL-04 scenario au nouveau contrat. MesFilms package v58.

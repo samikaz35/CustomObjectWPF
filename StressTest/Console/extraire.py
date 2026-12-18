@@ -2824,7 +2824,7 @@ travail("LargeurFixe.g.cs", ["System"], [
 # dictionnaire fusionné et le transfert inter-thread restent
 # prouvés sous Windows (THM-01/HORM-08/THM-02).
 # ==================================================================
-travail("ThemeManager.g.cs", ["System", "System.Collections.Generic", "System.Diagnostics"], [
+travail("ThemeManager.g.cs", ["System", "System.Collections.Generic", "System.ComponentModel", "System.Diagnostics"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public class Theme\n"
               "{\n"
@@ -2851,12 +2851,21 @@ travail("ThemeManager.g.cs", ["System", "System.Collections.Generic", "System.Di
      "public class ThemeChangedEventArgs : EventArgs",
      None, None,
      "verbatim (arguments de l'événement, aucun type WPF).", 0),
+    ("methode", "ThemeManager.cs",
+     "public class ThemeChangingEventArgs : CancelEventArgs",
+     None, None,
+     "verbatim (arguments ThemeChanging, aucun type WPF).", 0),
     ("texte", "\npublic static class ThemeManagerExtrait\n{\n"
               "    public static Theme Light { get; } = new Theme { Name = \"Light\" };\n"
               "    public static Theme DefaultTheme => Light;\n"
               "    public static Theme Dark { get; } = new Theme { Name = \"Dark\", Background = \"#FF212121\", Accent = \"#FF00D1FF\" };\n"
               "    public static Theme Green { get; } = new Theme { Name = \"Green\", Background = \"#FFE3F2E3\", Accent = \"#FF42A227\" };\n"
               "    public static Theme Sunset { get; } = new Theme { Name = \"Sunset\", Background = \"#FF2E1B12\", Accent = \"#FFFF8C42\" };\n"
+              "    public static Theme Ocean { get; } = new Theme { Name = \"Ocean\", Background = \"#FF0B1D2A\", Accent = \"#FF2FA8C9\" };\n"
+              "    public static Theme Violet { get; } = new Theme { Name = \"Violet\", Background = \"#FF1D1430\", Accent = \"#FF9B6DFF\" };\n"
+              "    public static Theme Sakura { get; } = new Theme { Name = \"Sakura\", Background = \"#FFFFF2F5\", Accent = \"#FFC2184F\" };\n"
+              "    public static Theme Crimson { get; } = new Theme { Name = \"Crimson\", Background = \"#FF2A0E12\", Accent = \"#FFD81F3E\" };\n"
+              "    public static Theme Neon { get; } = new Theme { Name = \"Neon\", Background = \"#FF07090D\", Accent = \"#FF00E5B8\" };\n"
               "    public static void RegisterTheme(string name, Theme theme) => RegisterThemeCore(name, theme);\n"
               "    public static bool UnregisterTheme(string name) => UnregisterThemeCore(name);\n"
               "    public static Theme? CloneTheme(string name) => CloneThemeCore(name);\n"
@@ -2872,7 +2881,7 @@ travail("ThemeManager.g.cs", ["System", "System.Collections.Generic", "System.Di
      "verbatim (verrou du registre).", 4),
     ("methode", "ThemeManager.cs",
      "private static readonly Dictionary<string, Theme> _themes",
-     [("        [\"Sunset\"] = Sunset,\n    }", "        [\"Sunset\"] = Sunset,\n    };")],
+     [("        [\"Neon\"] = Neon,\n    }", "        [\"Neon\"] = Neon,\n    };")],
      None,
      "verbatim ; point-virgule final rajouté (l'extraction s'arrête à "
      "l'accolade fermante de l'initialiseur).", 4),
@@ -2897,6 +2906,9 @@ travail("ThemeManager.g.cs", ["System", "System.Collections.Generic", "System.Di
      None, None, "verbatim.", 4),
     ("expression", "ThemeManager.cs",
      "public static event EventHandler<ThemeChangedEventArgs>? ThemeChanged;",
+     None, None, "verbatim.", 4),
+    ("expression", "ThemeManager.cs",
+     "public static event EventHandler<ThemeChangingEventArgs>? ThemeChanging;",
      None, None, "verbatim.", 4),
     ("methode", "ThemeManager.cs",
      "private static void RegisterThemeCore(string name, Theme theme)",
@@ -2923,7 +2935,10 @@ travail("ThemeManager.g.cs", ["System", "System.Collections.Generic", "System.Di
      "private static bool _emissionEnCours;",
      None, None, "verbatim.", 4),
     ("expression", "ThemeManager.cs",
-     "private static readonly Queue<(Theme Theme, string? Nom)> _fileReentrance = new();",
+     "private static (Theme Theme, string? Nom)? _basculeEnCours;",
+     None, None, "verbatim (bascule en cours THC-04).", 4),
+    ("expression", "ThemeManager.cs",
+     "private static readonly Queue<(Theme Theme, string? Nom, bool Vetoable)> _fileReentrance = new();",
      None, None, "verbatim (file de réentrance).", 4),
     ("expression", "ThemeManager.cs",
      "private const int BorneReentrance = 100;",
@@ -2932,8 +2947,11 @@ travail("ThemeManager.g.cs", ["System", "System.Collections.Generic", "System.Di
      "private static System.Runtime.ExceptionServices.ExceptionDispatchInfo? EmettreThemeChanged(Theme? ancien, Theme theme, string? name)",
      None, None, "verbatim (émission isolée par handler).", 4),
     ("methode", "ThemeManager.cs",
-     "private static void Apply(Theme theme, string? name)",
-     [("                    InstallerRessources(courant.Theme);\n", "")],
+     "private static (bool Annule, System.Runtime.ExceptionServices.ExceptionDispatchInfo? Erreur) EmettreThemeChanging(Theme? ancien, Theme theme, string? name)",
+     None, None, "verbatim (émission isolée ThemeChanging).", 4),
+    ("methode", "ThemeManager.cs",
+     "private static bool Apply(Theme theme, string? name, bool vetoable)",
+     [("                        InstallerRessources(courant.Theme);\n", "")],
      None,
      "branche sans Application de la librairie : l'appel "
      "d'installation du dictionnaire fusionné (WPF, "

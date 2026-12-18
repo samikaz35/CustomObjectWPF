@@ -1,28 +1,33 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de ThemeManager.cs:133 le 2026-12-08 — adaptations : verbatim (arguments de l'événement, aucun type WPF).
-// Extrait de ThemeManager.cs:301 le 2026-12-08 — adaptations : verbatim (verrou du registre).
-// Extrait de ThemeManager.cs:303 le 2026-12-08 — adaptations : verbatim ; point-virgule final rajouté (l'extraction s'arrête à l'accolade fermante de l'initialiseur).
-// Extrait de ThemeManager.cs:361 le 2026-12-08 — adaptations : RenvoiUI retiré : la console n'a pas de Dispatcher, la librairie exécute alors directement (branche Dispatcher null de RenvoiUI) ; ThemesCore (bloc texte) reproduit le lambda renvoyé mot pour mot (copie du registre sous verrou).
-// Extrait de ThemeManager.cs:368 le 2026-12-08 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:371 le 2026-12-08 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:374 le 2026-12-08 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:389 le 2026-12-08 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:428 le 2026-12-08 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:505 le 2026-12-08 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:524 le 2026-12-08 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:563 le 2026-12-08 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:539 le 2026-12-08 — adaptations : verbatim (casse canonique du registre).
-// Extrait de ThemeManager.cs:615 le 2026-12-08 — adaptations : verbatim (verrou de sérialisation des Apply).
-// Extrait de ThemeManager.cs:616 le 2026-12-08 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:617 le 2026-12-08 — adaptations : verbatim (file de réentrance).
-// Extrait de ThemeManager.cs:618 le 2026-12-08 — adaptations : verbatim (borne anti ping-pong).
-// Extrait de ThemeManager.cs:698 le 2026-12-08 — adaptations : verbatim (émission isolée par handler).
-// Extrait de ThemeManager.cs:626 le 2026-12-08 — adaptations : branche sans Application de la librairie : l'appel d'installation du dictionnaire fusionné (WPF, InstallerRessources/PlanifierReessaiInstallation) est retiré, le reste (file de réentrance bornée, Current, CurrentName, émission isolée) est verbatim.
+// Extrait de ThemeManager.cs:134 le 2026-12-18 — adaptations : verbatim (arguments de l'événement, aucun type WPF).
+// Extrait de ThemeManager.cs:165 le 2026-12-18 — adaptations : verbatim (arguments ThemeChanging, aucun type WPF).
+// Extrait de ThemeManager.cs:429 le 2026-12-18 — adaptations : verbatim (verrou du registre).
+// Extrait de ThemeManager.cs:431 le 2026-12-18 — adaptations : verbatim ; point-virgule final rajouté (l'extraction s'arrête à l'accolade fermante de l'initialiseur).
+// Extrait de ThemeManager.cs:499 le 2026-12-18 — adaptations : RenvoiUI retiré : la console n'a pas de Dispatcher, la librairie exécute alors directement (branche Dispatcher null de RenvoiUI) ; ThemesCore (bloc texte) reproduit le lambda renvoyé mot pour mot (copie du registre sous verrou).
+// Extrait de ThemeManager.cs:506 le 2026-12-18 — adaptations : verbatim.
+// Extrait de ThemeManager.cs:509 le 2026-12-18 — adaptations : verbatim.
+// Extrait de ThemeManager.cs:512 le 2026-12-18 — adaptations : verbatim.
+// Extrait de ThemeManager.cs:515 le 2026-12-18 — adaptations : verbatim.
+// Extrait de ThemeManager.cs:530 le 2026-12-18 — adaptations : verbatim.
+// Extrait de ThemeManager.cs:569 le 2026-12-18 — adaptations : verbatim.
+// Extrait de ThemeManager.cs:654 le 2026-12-18 — adaptations : verbatim.
+// Extrait de ThemeManager.cs:674 le 2026-12-18 — adaptations : verbatim.
+// Extrait de ThemeManager.cs:713 le 2026-12-18 — adaptations : verbatim.
+// Extrait de ThemeManager.cs:689 le 2026-12-18 — adaptations : verbatim (casse canonique du registre).
+// Extrait de ThemeManager.cs:765 le 2026-12-18 — adaptations : verbatim (verrou de sérialisation des Apply).
+// Extrait de ThemeManager.cs:766 le 2026-12-18 — adaptations : verbatim.
+// Extrait de ThemeManager.cs:775 le 2026-12-18 — adaptations : verbatim (bascule en cours THC-04).
+// Extrait de ThemeManager.cs:776 le 2026-12-18 — adaptations : verbatim (file de réentrance).
+// Extrait de ThemeManager.cs:777 le 2026-12-18 — adaptations : verbatim (borne anti ping-pong).
+// Extrait de ThemeManager.cs:921 le 2026-12-18 — adaptations : verbatim (émission isolée par handler).
+// Extrait de ThemeManager.cs:899 le 2026-12-18 — adaptations : verbatim (émission isolée ThemeChanging).
+// Extrait de ThemeManager.cs:792 le 2026-12-18 — adaptations : branche sans Application de la librairie : l'appel d'installation du dictionnaire fusionné (WPF, InstallerRessources/PlanifierReessaiInstallation) est retiré, le reste (file de réentrance bornée, Current, CurrentName, émission isolée) est verbatim.
 
 #nullable enable
 
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 
 namespace StressConsole.Extractions;
@@ -65,6 +70,23 @@ public class ThemeChangedEventArgs : EventArgs
     /// <summary>Name.</summary>
     public string? Name { get; }
 }
+public class ThemeChangingEventArgs : CancelEventArgs
+{
+    /// <summary>ThemeChangingEventArgs(Theme?, Theme, string?).</summary>
+    public ThemeChangingEventArgs(Theme? oldTheme, Theme newTheme, string? name)
+    {
+        OldTheme = oldTheme;
+        NewTheme = newTheme;
+        Name = name;
+    }
+
+    /// <summary>Thème actif avant la bascule (null si aucun).</summary>
+    public Theme? OldTheme { get; }
+    /// <summary>Thème demandé.</summary>
+    public Theme NewTheme { get; }
+    /// <summary>Nom canonique du registre, ou le Name du thème non enregistré.</summary>
+    public string? Name { get; }
+}
 
 public static class ThemeManagerExtrait
 {
@@ -73,6 +95,11 @@ public static class ThemeManagerExtrait
     public static Theme Dark { get; } = new Theme { Name = "Dark", Background = "#FF212121", Accent = "#FF00D1FF" };
     public static Theme Green { get; } = new Theme { Name = "Green", Background = "#FFE3F2E3", Accent = "#FF42A227" };
     public static Theme Sunset { get; } = new Theme { Name = "Sunset", Background = "#FF2E1B12", Accent = "#FFFF8C42" };
+    public static Theme Ocean { get; } = new Theme { Name = "Ocean", Background = "#FF0B1D2A", Accent = "#FF2FA8C9" };
+    public static Theme Violet { get; } = new Theme { Name = "Violet", Background = "#FF1D1430", Accent = "#FF9B6DFF" };
+    public static Theme Sakura { get; } = new Theme { Name = "Sakura", Background = "#FFFFF2F5", Accent = "#FFC2184F" };
+    public static Theme Crimson { get; } = new Theme { Name = "Crimson", Background = "#FF2A0E12", Accent = "#FFD81F3E" };
+    public static Theme Neon { get; } = new Theme { Name = "Neon", Background = "#FF07090D", Accent = "#FF00E5B8" };
     public static void RegisterTheme(string name, Theme theme) => RegisterThemeCore(name, theme);
     public static bool UnregisterTheme(string name) => UnregisterThemeCore(name);
     public static Theme? CloneTheme(string name) => CloneThemeCore(name);
@@ -89,12 +116,18 @@ public static class ThemeManagerExtrait
         ["Dark"] = Dark,
         ["Green"] = Green,
         ["Sunset"] = Sunset,
+        ["Ocean"] = Ocean,
+        ["Violet"] = Violet,
+        ["Sakura"] = Sakura,
+        ["Crimson"] = Crimson,
+        ["Neon"] = Neon,
     };
     public static IReadOnlyDictionary<string, Theme> Themes
         => ThemesCore();
     public static Theme? Current { get; private set; }
     public static string? CurrentName { get; private set; }
     public static event EventHandler<ThemeChangedEventArgs>? ThemeChanged;
+    public static event EventHandler<ThemeChangingEventArgs>? ThemeChanging;
     private static void RegisterThemeCore(string name, Theme theme)
     {
         if (string.IsNullOrWhiteSpace(name))
@@ -111,7 +144,7 @@ public static class ThemeManagerExtrait
                 && string.Equals(CurrentName, name, StringComparison.OrdinalIgnoreCase);
             _themes[name] = theme;
         }
-        if (remplaceActif) Apply(theme, NomCanonique(name));
+        if (remplaceActif) Apply(theme, NomCanonique(name), vetoable: false);
     }
     private static bool UnregisterThemeCore(string name)
     {
@@ -124,18 +157,26 @@ public static class ThemeManagerExtrait
         lock (_verrouThemes) { _themes.TryGetValue(name, out theme); }
         if (theme == null) return false;
         if (ReferenceEquals(theme, Light) || ReferenceEquals(theme, Dark)
-            || ReferenceEquals(theme, Green) || ReferenceEquals(theme, Sunset)) return false;
+            || ReferenceEquals(theme, Green) || ReferenceEquals(theme, Sunset)
+            || ReferenceEquals(theme, Ocean) || ReferenceEquals(theme, Violet)
+            || ReferenceEquals(theme, Sakura) || ReferenceEquals(theme, Crimson)
+            || ReferenceEquals(theme, Neon)) return false;
         // Audit profond 2026-12-05 : la protection par référence
         // seule était contournable — RegisterTheme("Light", autre)
         // remplace l'instance, puis UnregisterTheme("Light")
-        // retirait la clé intégrée du registre. Les 4 noms
+        // retirait la clé intégrée du registre. Les 9 noms
         // intégrés sont protégés par nom (insensible à la casse) :
         // la clé reste toujours présente (le thème enregistré
         // sous ce nom peut être remplacé, jamais retiré).
         if (string.Equals(name, "Light", StringComparison.OrdinalIgnoreCase)
             || string.Equals(name, "Dark", StringComparison.OrdinalIgnoreCase)
             || string.Equals(name, "Green", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(name, "Sunset", StringComparison.OrdinalIgnoreCase)) return false;
+            || string.Equals(name, "Sunset", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "Ocean", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "Violet", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "Sakura", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "Crimson", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "Neon", StringComparison.OrdinalIgnoreCase)) return false;
         // etaitActif par référence seulement (re-vérification
         // adverse 2026-12-06) : l'ancien test incluait
         // CurrentName == name — retirer un nom éjectait un
@@ -161,7 +202,7 @@ public static class ThemeManagerExtrait
             if (autreNom != null)
                 CurrentName = autreNom;
             else
-                Apply(DefaultTheme, "Light");
+                Apply(DefaultTheme, "Light", vetoable: false);
         }
         return true;
     }
@@ -178,8 +219,9 @@ public static class ThemeManagerExtrait
         Theme? theme;
         lock (_verrouThemes) { _themes.TryGetValue(name, out theme); }
         if (theme == null) return false;
-        Apply(theme, NomCanonique(name));
-        return true;
+        // Faux aussi sur veto ThemeChanging (décision 7.3 :
+        // même signal que « nom inconnu »).
+        return Apply(theme, NomCanonique(name), vetoable: true);
     }
     private static void ApplyThemeCore(Theme theme)
     {
@@ -192,7 +234,7 @@ public static class ThemeManagerExtrait
                 if (ReferenceEquals(paire.Value, theme)) { name = paire.Key; break; }
             }
         }
-        Apply(theme, name ?? theme.Name);
+        Apply(theme, name ?? theme.Name, vetoable: true);
     }
     private static string NomCanonique(string name)
     {
@@ -208,7 +250,8 @@ public static class ThemeManagerExtrait
     }
     private static readonly object _verrouApply = new();
     private static bool _emissionEnCours;
-    private static readonly Queue<(Theme Theme, string? Nom)> _fileReentrance = new();
+    private static (Theme Theme, string? Nom)? _basculeEnCours;
+    private static readonly Queue<(Theme Theme, string? Nom, bool Vetoable)> _fileReentrance = new();
     private const int BorneReentrance = 100;
     private static System.Runtime.ExceptionServices.ExceptionDispatchInfo? EmettreThemeChanged(Theme? ancien, Theme theme, string? name)
     {
@@ -223,42 +266,89 @@ public static class ThemeManagerExtrait
         }
         return erreur;
     }
-    private static void Apply(Theme theme, string? name)
+    private static (bool Annule, System.Runtime.ExceptionServices.ExceptionDispatchInfo? Erreur) EmettreThemeChanging(Theme? ancien, Theme theme, string? name)
+    {
+        EventHandler<ThemeChangingEventArgs>? handlers = ThemeChanging;
+        if (handlers == null) return (false, null);
+        var args = new ThemeChangingEventArgs(ancien, theme, name);
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? erreur = null;
+        foreach (Delegate handler in handlers.GetInvocationList())
+        {
+            try { ((EventHandler<ThemeChangingEventArgs>)handler)(null, args); }
+            catch (Exception ex) { erreur ??= System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex); }
+        }
+        return (args.Cancel, erreur);
+    }
+    private static bool Apply(Theme theme, string? name, bool vetoable)
     {
         lock (_verrouApply)
         {
             if (_emissionEnCours)
             {
-                if (ReferenceEquals(Current, theme)
-                    && string.Equals(name, CurrentName, StringComparison.OrdinalIgnoreCase))
-                    return;
-                _fileReentrance.Enqueue((theme, name));
-                return;
+                Theme? themeEnCours = _basculeEnCours?.Theme ?? Current;
+                string? nomEnCours = _basculeEnCours?.Nom ?? CurrentName;
+                if (ReferenceEquals(themeEnCours, theme)
+                    && string.Equals(name, nomEnCours, StringComparison.OrdinalIgnoreCase))
+                    return true;
+                _fileReentrance.Enqueue((theme, name, vetoable));
+                return true;
             }
             _emissionEnCours = true;
         }
         System.Runtime.ExceptionServices.ExceptionDispatchInfo? erreurHandler = null;
+        bool resultatInitial = false;
+        bool premier = true;
         try
         {
-            (Theme Theme, string? Nom) courant = (theme, name);
+            (Theme Theme, string? Nom, bool Vetoable) courant = (theme, name, vetoable);
             int bascules = 0;
             while (true)
             {
-                Theme? ancien;
-                lock (_verrouApply)
+                lock (_verrouApply) { _basculeEnCours = (courant.Theme, courant.Nom); }
+                // ThemeChanging (nouveau v61) : avant
+                // l'installation, seulement sur les bascules
+                // vetoables (ApplyTheme publics). Veto ou
+                // handler qui lève = bascule annulée, état
+                // intact, ThemeChanged jamais levé pour cette
+                // bascule ; la file continue (chaque bascule
+                // en file reçoit son propre ThemeChanging).
+                bool veto = false;
+                if (courant.Vetoable)
                 {
-                    ancien = Current;
-                    Current = courant.Theme;
-                    CurrentName = courant.Nom;
+                    Theme? avant;
+                    lock (_verrouApply) { avant = Current; }
+                    (bool annule, System.Runtime.ExceptionServices.ExceptionDispatchInfo? erreurChanging)
+                        = EmettreThemeChanging(avant, courant.Theme, courant.Nom);
+                    if (erreurChanging != null)
+                    {
+                        // Échec fermé (décision 7.4) : avant
+                        // l'installation, annuler ne laisse
+                        // aucun état à moitié fait.
+                        erreurHandler ??= erreurChanging;
+                        annule = true;
+                    }
+                    veto = annule;
                 }
-                erreurHandler ??= EmettreThemeChanged(ancien, courant.Theme, courant.Nom);
+                if (!veto)
+                {
+                    Theme? ancien;
+                    lock (_verrouApply)
+                    {
+                        ancien = Current;
+                        Current = courant.Theme;
+                        CurrentName = courant.Nom;
+                    }
+                    erreurHandler ??= EmettreThemeChanged(ancien, courant.Theme, courant.Nom);
+                    if (premier) resultatInitial = true;
+                }
+                premier = false;
                 bascules++;
                 lock (_verrouApply)
                 {
                     bool suivant = false;
                     while (_fileReentrance.Count > 0)
                     {
-                        (Theme Theme, string? Nom) prochain = _fileReentrance.Dequeue();
+                        (Theme Theme, string? Nom, bool Vetoable) prochain = _fileReentrance.Dequeue();
                         if (ReferenceEquals(prochain.Theme, Current)
                             && string.Equals(prochain.Nom, CurrentName, StringComparison.OrdinalIgnoreCase))
                             continue;
@@ -280,9 +370,11 @@ public static class ThemeManagerExtrait
             lock (_verrouApply)
             {
                 _emissionEnCours = false;
+                _basculeEnCours = null;
                 _fileReentrance.Clear();
             }
         }
         erreurHandler?.Throw();
+        return resultatInitial;
     }
 }
