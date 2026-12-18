@@ -20,41 +20,58 @@ namespace StressTest.Services;
 internal static class ZonesTouchees
 {
     /// <summary>
-    /// Push visé par la déclaration ci-dessous : lot 276
-    /// (v0.1.78), vitrine complétée + coquille dropdown
-    /// (aucun mécanisme librairie touché) ; zones
-    /// resserrées aux preuves des nouveautés montrées
-    /// (STY-15 grand tableau, UIA-21 exposition).
+    /// Push visé par la déclaration ci-dessous : aligné sur
+    /// MarqueurPush.PushCourant (282) pour que la section ne
+    /// soit pas journalisée « périmée » au démarrage. Le
+    /// numéro de push n'a pas été incrémenté par les lots
+    /// depuis le push 284 (2026-12-16) : renuméroter
+    /// l'historique n'est pas le rôle de ce lot, le marqueur
+    /// reste tel quel et l'écart est signalé à Samuel.
     /// </summary>
-    internal const int PushVise = 279;
+    internal const int PushVise = 282;
 
     /// <summary>
-    /// Zones du lot 273 : id: seulement, resserrées aux
-    /// 4 pas-OK du partiel 2026-12-14 12 h 06 (MAX-04,
-    /// SEC-39, STY-15, VAL-57) + UIA-20 touché
-    /// (5 déclarations). Union avec les pas-OK de
-    /// l'historique (les mêmes 4) et les signes
-    /// existants : composition prédite ~7 scénarios
-    /// (5 zones + signes MAX-09/STY-06 au partiel
-    /// 12 h 06), durée dominée par MAX-04/STY-15/SEC-39.
-    /// Lot 274 pièce B (exposition ComboBox opt-in,
-    /// décision Samuel 2026-12-14) : + id:UIA-21 (nouveau
-    /// scénario de preuve, dénominateur 440 -> 441) ;
-    /// id:SEC-39 gardé (jugé sur le défaut inchangé).
-    /// PushVise à poser au push du lot 274 par le
-    /// coordinateur (version/push hors pièce B).
+    /// Zones du 2026-12-18 (v0.1.88 -> v0.2.0, demande
+    /// Samuel avant son run local) : tout ce qui a été
+    /// demandé et touché aujourd'hui, resserré aux preuves.
+    /// famille:ANIM = moteur + signatures 31 contrôles +
+    /// vague ThemeManager (ANIM-01..31, nouveaux v0.2.0) ;
+    /// famille:VALSTATE = contrat Expander v0.1.89
+    /// (VALSTATE-01 famille Height fixe +
+    /// ShowPasswordStrength, VALSTATE-06 Normal sans
+    /// message v0.1.88, VALSTATE-12 Height fixe) ;
+    /// id:TPL-04 = Circular alignement v0.1.89 + fluidité
+    /// IsIndeterminate v0.1.90 ; id:PERF-12 = Circular
+    /// indéterminées x75 (adjacent fluidité) ;
+    /// id:THM-01 = thèmes/ThemeManager (adjacent vague) ;
+    /// pas-OK récents : id:PERF-09 (Lent CI 380, segment
+    /// texte), id:MAX-09 (Anomalie CI 367, collage 500k),
+    /// id:DAT-05 et id:STY-02 (Lent CI 365) ; connus
+    /// locaux : id:MAX-04 et id:VAL-57 (Lent/Anomalie
+    /// locaux documentés, décision Samuel en attente —
+    /// inclus nommés : s'ils ressortent Lent chez lui, le
+    /// verdict « essentiels OK » est inatteignable par eux
+    /// seuls, ce sont des connus, pas une régression du
+    /// lot). 11 déclarations, 55 scénarios par les zones
+    /// seules ; l'union ajoute les pas-OK et signes de
+    /// l'historique local de Samuel. Le reste v0.1.88
+    /// (visuel/exemples) est couvert par le rapport
+    /// visuel, déjà validé au rapport v0.1.89 sauf le
+    /// laggy IsIndeterminate (TPL-04 ci-dessus).
     /// </summary>
     internal static readonly IReadOnlyList<string> Declarations = new[]
     {
-        "controle:ComboBoxCustom",
-        "controle:ListBoxCustom",
-        "controle:AutoCompleteBoxCustom",
-        "controle:SearchBoxCustom",
-        "controle:TabControlCustom",
-        "controle:SegmentedControlCustom",
-        "controle:DatePickerCustom",
-        "controle:TimePickerCustom",
-        "controle:ColorPickerCustom",
+        "famille:ANIM",
+        "famille:VALSTATE",
+        "id:TPL-04",
+        "id:PERF-12",
+        "id:THM-01",
+        "id:PERF-09",
+        "id:MAX-09",
+        "id:MAX-04",
+        "id:VAL-57",
+        "id:DAT-05",
+        "id:STY-02",
     };
 
     /// <summary>

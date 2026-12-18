@@ -186,7 +186,7 @@ public static class TestsARegarder
     {
         var (zones, invalides) = ARegarder.ParserZones(ZonesTouchees.Declarations);
         Cadre.VerifierEgal(0, invalides.Count, "déclarations du lot toutes valides");
-        Cadre.VerifierEgal(9, zones.Count, "9 déclarations lot 278 (famille sélection/popup reliée au thème)");
+        Cadre.VerifierEgal(11, zones.Count, "11 déclarations 2026-12-18 (ANIM + VALSTATE + TPL-04/PERF-12/THM-01 + pas-OK PERF-09/MAX-09/DAT-05/STY-02 + connus MAX-04/VAL-57)");
         Cadre.Verifier(!ZonesTouchees.EstPerimee(ZonesTouchees.PushVise),
             "push visé = push courant : pas périmé");
         Cadre.Verifier(ZonesTouchees.EstPerimee(ZonesTouchees.PushVise + 1),
