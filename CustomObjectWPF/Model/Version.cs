@@ -1202,6 +1202,26 @@
 //   v0.1.88 — rapport v0.1.87 (NO-GO 0.2.0) : ValidationState Normal sans message par defaut (ShowNormalValidationMessage opt-in), IsLoading pressé visuel restaure, ShowErrorMessage carte contraste, FilePicker hover neutre + exemples separes, IsValid mots de passe decouple de ValidationState, CircularProgressBar cercles superposes, PresetSwatchSize defaut 32, ComboBox espacement aligne TextBox (18 px), oeil ouvert +1px, ShowPasswordStrength champ taille normale barre dessous, IsRegexValid/Password exemples separes, LinkClicked creer un lien.
 //   v0.1.89 — logique Expander demandee par Samuel : ValidationState non null alloue l'espace en dessous (ou au-dessus) sans toucher a la taille du champ, Height = taille du champ, total = Height + espace, retour null retire l'espace ; meme logique ShowPasswordStrength true = +12 px dessous, champ intact ; CircularProgressBar piste/arc realignes (arrondi de layout desactive sur les deux, centres identiques tailles impaires/non carrees), TPL-04 multi-tailles, VALSTATE-01 Height fixe famille complete.
 //   v0.1.90 — fluidite (rapport v0.1.89, Samuel : animation CircularProgressBar IsIndeterminate « un peu laggy ») : retrait du plafond Timeline.SetDesiredFrameRate(anim, 60), seul de la librairie — DesiredFrameRate limite, il ne garantit pas 60 ips ; pleine cadence de l'ecran comme ButtonCustom IsLoading et ProgressBarCustom, geometrie/alignement v0.1.89 intouches ; TPL-04 echantillonne le spin ~2 s (pas/seconde, delta median/p95, arc.Data meme reference, LayoutUpdated=0). PERF-09 (CI 365 Lent 69 383 ms / plafond 21 000) : aucune optimisation librairie au nom de ce journal (98,1 % d'attente externe, cpuThread 0-0,87 %, pauses GC 0-3,7 ms, contrefactuel sain ~1,4 s ; signature formelle indeterminee, temoin apparie saute) — piege discriminant v7 journal-seul : heartbeat fil independant 250 ms pendant tout le scenario, temoin apparie deplace avant seg1, histogramme par pose >1/>10/>40 ms par bloc ; criteres C1..C5, seuils et plafonds inchanges.
+//   v0.2.0 — animations vague 1 (pilote, GO Samuel 2026-12-18,
+//        catalogue marquant complet par vagues) : moteur partagé
+//        Animations.cs — AnimationManager.EnableDefaults (opt-in,
+//        défaut éteint = comportement actuel exact), IntensityLevel
+//        Subtil/Normal/Marquant (amplitude + durée), propriétés
+//        attachées par moment partout (Entrance/Hover/Press/Focus/
+//        StateChanged, défaut null, None explicite et
+//        AnimationEnabled=false gagnent sur le global),
+//        AnimationDuration 150 ms / AnimationIntensity /
+//        AnimationEasing, catalogue 19 génériques + 4 signatures
+//        pilotes (Button Ripple point de clic + enfoncement
+//        élastique, CheckBox crochet dessiné + rebond + mini onde,
+//        ToggleSwitch pastille goutte, Expander dépliage élastique,
+//        Card inclinaison souris + reflet), AnimationRegistry
+//        niveau 2, délégué libre niveau 3 contenu si hostile,
+//        reduced motion Windows respecté, opacité/transforms
+//        seulement, interruption depuis la position actuelle.
+//        Pourquoi : fiche design 2026-12-13 (5 décisions Samuel),
+//        pilote borné avant extension vagues 2-3 (catalogue
+//        complet, vague ThemeManager) — rien imposé par défaut.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -1214,6 +1234,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.1.90";
+    public const string Version = "0.2.0";
 }
 

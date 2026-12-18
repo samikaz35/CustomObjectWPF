@@ -387,6 +387,10 @@ public class CheckBoxCustom : Controls.CheckBox
     /// <summary>CheckBoxCustom().</summary>
     public CheckBoxCustom()
     {
+        // Animations v0.2.0 : branchement du moteur partagé
+        // (pilote) — aucun effet visuel tant que les animations
+        // sont éteintes (défaut) ou non demandées sur ce contrôle.
+        AnimationManager.Attach(this);
         // V1 : le libellé suit le thème (blanc en sombre, noir en
         // clair). Cause trouvée : le style implicite WPF du CheckBox
         // pose Foreground = ControlTextBrush (noir) par un Setter,

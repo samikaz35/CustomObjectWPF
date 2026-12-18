@@ -1,0 +1,9 @@
+Updates v0.2.0 — 2026-12-18, animations vague 1 pilote
+
+Nouveau moteur d'animations partage (Animations.cs) : tout est eteint par defaut, comportement actuel exact. AnimationManager.EnableDefaults = true active defauts + signatures pilotes ; IntensityLevel Subtil/Normal/Marquant.
+Proprietes attachees partout : Entrance/Hover/Press/Focus/StateChangedAnimation, AnimationDuration (150 ms), AnimationIntensity, AnimationEasing, AnimationEnabled (exception par controle), CustomAnimation.
+Catalogue : Fade/FadeUp/SlideIn/ZoomIn/DropIn/Lift/Scale/Glow/Brighten/Tilt/Press/Ripple/Pulse/Bounce/Ring/Underline/Shake/Pop/Flip + signatures CheckDraw/Droplet/ElasticExpand/TiltShine.
+Signatures : Button onde du point de clic + enfoncement elastique, CheckBox crochet dessine + rebond + mini onde, ToggleSwitch pastille goutte, Expander depliage elastique, Card inclinaison souris + reflet.
+AnimationRegistry niveau 2 (ton animation nommee comme une prefaite), delegue libre niveau 3 contenu si hostile, reduced motion Windows respecte, aucun layout.
+Vitrine : page Animations, 16 cartes jouables (nouveau v0.2.0). StressTest : ANIM-01..12, denominateur 454.
+CI en attente du journal (vs CI 367 : 441/442).

@@ -1,3 +1,7 @@
+## État v0.2.0 (2026-12-18)
+
+Animations vague 1 pilote dans la librairie (moteur opt-in, éteint par défaut). MesFilms reste sur le package v58, aucune nouvelle API branchée avant le package final (règle 20.1).
+
 ## État v0.1.87 (2026-12-17)
 
 5 nouveaux thèmes intégrés Ocean/Violet/Sakura/Crimson/Neon (9 fournis). MesFilms reste sur le package v58, aucune nouvelle API branchée avant le package final.

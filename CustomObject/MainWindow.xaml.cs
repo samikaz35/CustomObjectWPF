@@ -34,7 +34,7 @@ namespace Vitrine
         {
             "Home", "AutoCompleteBoxCustom", "ButtonCustom", "CardCustom", "CheckBoxCustom", "CircularProgressBarCustom", "ColorPickerCustom", "ComboBoxCustom", "DatePickerCustom", "DividerCustom", "ExpanderCustom", "FilePickerCustom", "ListBoxCustom", "NumericUpDownCustom", "PaginationCustom", "PasswordBoxCustom", "PasswordRevealCustom", "ProgressBarCustom", "RadioButtonCustom", "RangeSliderCustom", "RatingCustom", "RichTextBoxCustom", "ScrollViewerCustom", "SearchBoxCustom", "SegmentedControlCustom", "SliderCustom", "TabControlCustom", "TagBoxCustom", "TextBoxCustom", "TimePickerCustom", "ToastCustom", "ToggleSwitchCustom", "MessageBoxCustom",
             "Themes", "Data",
-            "Neon", "Rounded corners", "Badge", "Border", "Watermark", "Hover", "Scrollbar", "ValidationState", "Generator"
+            "Neon", "Rounded corners", "Badge", "Border", "Watermark", "Hover", "Scrollbar", "ValidationState", "Animations", "Generator"
         };
         // Sections de la barre latérale (v49) : une liste par section,
         // au lieu d'une seule liste plate (v37-v48).
@@ -45,7 +45,7 @@ namespace Vitrine
             "AutoCompleteBoxCustom", "ButtonCustom", "CardCustom", "CheckBoxCustom", "CircularProgressBarCustom", "ColorPickerCustom", "ComboBoxCustom", "DatePickerCustom", "DividerCustom", "ExpanderCustom", "FilePickerCustom", "ListBoxCustom", "NumericUpDownCustom", "PaginationCustom", "PasswordBoxCustom", "PasswordRevealCustom", "ProgressBarCustom", "RadioButtonCustom", "RangeSliderCustom", "RatingCustom", "RichTextBoxCustom", "ScrollViewerCustom", "SearchBoxCustom", "SegmentedControlCustom", "SliderCustom", "TabControlCustom", "TagBoxCustom", "TextBoxCustom", "TimePickerCustom", "ToastCustom", "ToggleSwitchCustom", "MessageBoxCustom"
         };
         private static readonly string[] _navSystemes = { "Themes", "Data" };
-        private static readonly string[] _navPartages = { "Neon", "Rounded corners", "Badge", "Border", "Watermark", "Hover", "Scrollbar", "ValidationState" };
+        private static readonly string[] _navPartages = { "Neon", "Rounded corners", "Badge", "Border", "Watermark", "Hover", "Scrollbar", "ValidationState", "Animations" };
         private readonly string[] _navGenerateur = { "Generator" };
 
         // Entrée de navigation (v52) : Cle = le nom stable de la page,
@@ -174,6 +174,7 @@ namespace Vitrine
             Ajouter("Hover", "HoverBackground", "HoverBorderBrush", "ButtonHoverBackground", "ItemHoverBackground", "BorderHover", "HeaderHoverBackground", "HoverBrush", "ShowButtonsOnHover", "RevealOnHover", "PresetSwatchHoverBorderBrush", "SuggestionHoverBackground", "ToolbarButtonHoverBackground", "ScrollBarHoverBrush");
             Ajouter("Scrollbar", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
             Ajouter("ValidationState", "ValidationState", "ValidationMessage", "EffectiveValidationState", "ValidationMessagePosition", "ValidationMessageLines", "ValidationErrorBrush", "ValidationSuccessBrush", "ValidationMessageForeground", "ShowValidationIcon", "ShowNormalValidationMessage");
+            Ajouter("Animations", "Animations", "AnimationManager", "EnableDefaults", "IntensityLevel", "EntranceAnimation", "HoverAnimation", "PressAnimation", "FocusAnimation", "StateChangedAnimation", "AnimationDuration", "AnimationIntensity", "AnimationEasing", "AnimationEnabled", "CustomAnimation", "AnimationRegistry", "Catalogue", "Fade", "FadeUp", "SlideIn", "ZoomIn", "DropIn", "Lift", "Scale", "Glow", "Brighten", "Tilt", "Press", "Ripple", "Pulse", "Bounce", "Ring", "Underline", "Shake", "Pop", "Flip", "CheckDraw", "Droplet", "ElasticExpand", "TiltShine");
             Ajouter("Generator", "XAML", "C#", "Properties", "Editor");
             // Exemples ajoutés au lot rapport 2026-12-16 : trouvables
             // par la recherche comme les autres cartes.
@@ -834,6 +835,10 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                     code_ValidationState.Text = "<TextBoxCustom Text=\"Courriel\" Width=\"320\" MinHeight=\"42\" FontSize=\"16\"\n               ValidationState=\"Error\" ValidationMessage=\"Ce champ est requis.\"\n               ValidationMessagePosition=\"Below\" ValidationMessageLines=\"1\"\n               ValidationErrorBrush=\"DarkOrange\" ValidationSuccessBrush=\"RoyalBlue\"\n               ValidationMessageForeground=\"Purple\" ShowValidationIcon=\"True\"\n               ShowNormalValidationMessage=\"False\" />\n<!-- ValidationState null (défaut) = éteint, aucun espace réservé.\n     Normal : aucun message par défaut (ShowNormalValidationMessage=True pour l'afficher). -->";
                     codeCS_ValidationState.Text = "monChamp.ValidationState = ValidationState.Error;\nmonChamp.ValidationMessage = \"Ce champ est requis.\";\nmonChamp.ValidationState = ValidationState.Success;\nmonChamp.ValidationState = null; // éteint : plus aucun espace\n// Le verdict final, erreur interne comprise (lecture seule) :\nValidationState? effectif = monChamp.EffectiveValidationState;\n// Suivre le thème, si TU le veux (aucun câblage automatique) :\nmonChamp.SetResourceReference(TextBoxCustom.ValidationErrorBrushProperty, \"ThemeError\");";
                     break;
+                case "Animations":
+                    code_Animations.Text = "<ButtonCustom Content=\"Envoyer\"\n               custom:Animations.HoverAnimation=\"Lift\"\n               custom:Animations.PressAnimation=\"Ripple\"\n               custom:Animations.FocusAnimation=\"Glow\"\n               custom:Animations.EntranceAnimation=\"FadeUp\"\n               custom:Animations.AnimationDuration=\"150\"\n               custom:Animations.AnimationIntensity=\"1\" />\n<!-- Défaut null partout = aucune animation. None bloque un moment,\n     AnimationEnabled=False bloque tout sur le contrôle. -->";
+                    codeCS_Animations.Text = "// Tout d'un coup (opt-in, défaut false) :\nAnimationManager.EnableDefaults = true;\nAnimationManager.IntensityLevel = AnimationIntensityLevel.Marquant; // Subtil / Normal / Marquant\n// Par contrôle, en code :\nAnimations.SetHoverAnimation(monBouton, \"Lift\");\nAnimations.SetAnimationDuration(monBouton, 200);\nAnimations.SetAnimationEnabled(monBouton, false); // exception : gagne sur le global\n// Jouer tout de suite :\nAnimationManager.Play(monBouton, \"Ripple\");\n// Ton animation à toi, réutilisable comme une préfaite (niveau 2) :\nAnimationRegistry.Register(\"MonSoulèvement\", (element, duree) => { /* ton effet */ });\nAnimations.SetHoverAnimation(maCarte, \"MonSoulèvement\");";
+                    break;
                 case "Generator":
                     // Zone « Code à copier-coller » retirée du
                     // Generator (Samuel, 2026-12-16 : complètement
@@ -983,6 +988,7 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 case "Watermark": InitialiserPageWatermark(); break;
                 case "Data": InitialiserPageData(); break;
                 case "ValidationState": InitialiserPageValidationState(); break;
+                case "Animations": InitialiserPageAnimations(); break;
                 case "Generator": InitialiserGenerateur(); break;
             }
         }
@@ -4944,6 +4950,110 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
 
         // G6 (v53) : les boutons « Copier » sous les blocs de code —
         // le Tag porte le x:Name du TextBox à copier.
+        // ===== Page Animations (v0.2.0) =====
+        private void InitialiserPageAnimations()
+        {
+            // Boutons du catalogue : un par nom, joue sur la cible.
+            if (animCatalogueBoutons == null || animCatalogueBoutons.Children.Count > 0) return;
+            foreach (string nom in AnimationManager.Catalogue)
+            {
+                var bouton = new Button { Content = nom, Width = 118, Height = 34, Margin = new Thickness(0, 0, 8, 8), Tag = nom };
+                bouton.Click += AnimCatalogue_Click;
+                animCatalogueBoutons.Children.Add(bouton);
+            }
+        }
+
+        private void AnimCatalogue_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button bouton && bouton.Tag is string nom && animCatalogueCible != null)
+                AnimationManager.Play(animCatalogueCible, nom);
+        }
+
+        private void AnimDefaults_Changed(object sender, RoutedEventArgs e)
+        {
+            bool actif = animDefaultsDemo?.IsChecked == true;
+            AnimationManager.EnableDefaults = actif;
+            if (animDefaultsEtat != null)
+                animDefaultsEtat.Text = actif
+                    ? "EnableDefaults = True (défauts + signatures pilotes actifs partout)"
+                    : "EnableDefaults = False (défaut : rien ne bouge)";
+        }
+
+        private void AnimNiveau_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton || bouton.Tag is not string niveau) return;
+            AnimationManager.IntensityLevel = niveau switch
+            {
+                "Subtil" => AnimationIntensityLevel.Subtil,
+                "Marquant" => AnimationIntensityLevel.Marquant,
+                _ => AnimationIntensityLevel.Normal
+            };
+            if (animNiveauCible != null) AnimationManager.Play(animNiveauCible, "Pop");
+        }
+
+        private void AnimRejouer_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button bouton && bouton.Tag is string nom && animEntreeDemo != null)
+                AnimationManager.Play(animEntreeDemo, nom);
+        }
+
+        private void AnimDuree_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton || bouton.Tag is not string texte || animDureeCible == null) return;
+            if (double.TryParse(texte, System.Globalization.CultureInfo.InvariantCulture, out double duree))
+                Animations.SetAnimationDuration(animDureeCible, duree);
+            AnimationManager.Play(animDureeCible, "Shake");
+        }
+
+        private void AnimIntensite_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton || bouton.Tag is not string texte || animIntensiteCible == null) return;
+            if (double.TryParse(texte, System.Globalization.CultureInfo.InvariantCulture, out double force))
+                Animations.SetAnimationIntensity(animIntensiteCible, force);
+            AnimationManager.Play(animIntensiteCible, "Pop");
+        }
+
+        private void AnimEasing_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton || bouton.Tag is not string courbe || animEasingCible == null) return;
+            Animations.SetAnimationEasing(animEasingCible, courbe);
+            AnimationManager.Play(animEasingCible, "Pop");
+        }
+
+        private void AnimRegistre_Click(object sender, RoutedEventArgs e)
+        {
+            // Niveau 2 : définie une fois, jouée par son nom.
+            AnimationRegistry.Register("MonSoulèvement", (element, duree) =>
+            {
+                var echelle = new System.Windows.Media.ScaleTransform(1, 1);
+                element.RenderTransformOrigin = new Point(0.5, 0.5);
+                element.RenderTransform = echelle;
+                var anim = new System.Windows.Media.Animation.DoubleAnimation
+                {
+                    From = 1, To = 1.12,
+                    Duration = duree, AutoReverse = true
+                };
+                echelle.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleXProperty, anim);
+                echelle.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleYProperty, anim);
+            });
+            if (animRegistreCible != null)
+                AnimationManager.Play(animRegistreCible, "MonSoulèvement");
+        }
+
+        private void AnimLibre_Click(object sender, RoutedEventArgs e)
+        {
+            // Niveau 3 : délégué libre sous les protections du moteur.
+            if (animLibreCible == null) return;
+            AnimationManager.PlayCustom(animLibreCible, (element, duree) =>
+            {
+                var anim = new System.Windows.Media.Animation.DoubleAnimation
+                {
+                    From = 1, To = 0.35, Duration = duree, AutoReverse = true
+                };
+                element.BeginAnimation(UIElement.OpacityProperty, anim);
+            });
+        }
+
         private void CopierCode_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not Button bouton || bouton.Tag is not string nom) return;

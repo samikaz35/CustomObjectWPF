@@ -489,6 +489,10 @@ public class ToggleSwitchCustom : Controls.CheckBox
     /// <summary>ToggleSwitchCustom().</summary>
     public ToggleSwitchCustom()
     {
+        // Animations v0.2.0 : branchement du moteur partagé
+        // (pilote) — aucun effet visuel tant que les animations
+        // sont éteintes (défaut) ou non demandées sur ce contrôle.
+        AnimationManager.Attach(this);
         // Le libellé à côté de la piste suit le thème, comme
         // CheckBoxCustom. L'ancien commentaire disait « le contrôle
         // hérite celui de son parent » : c'est faux pour un dérivé

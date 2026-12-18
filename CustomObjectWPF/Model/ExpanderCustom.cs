@@ -770,6 +770,10 @@ public class ExpanderCustom : ContentControl
     /// <summary>ExpanderCustom().</summary>
     public ExpanderCustom()
     {
+        // Animations v0.2.0 : branchement du moteur partagé
+        // (pilote) — aucun effet visuel tant que les animations
+        // sont éteintes (défaut) ou non demandées sur ce contrôle.
+        AnimationManager.Attach(this);
         // Fond blanc + texte noir par défaut (comme CardCustom) : sans ça,
         // le contenu hériterait la couleur claire de la fenêtre — illisible
         // sur fond blanc. Background n'est pas hérité : SetCurrentValue

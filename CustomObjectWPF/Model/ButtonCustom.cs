@@ -696,6 +696,10 @@ public class ButtonCustom : Controls.Button
     /// <summary>ButtonCustom().</summary>
     public ButtonCustom()
     {
+        // Animations v0.2.0 : branchement du moteur partagé
+        // (pilote) — aucun effet visuel tant que les animations
+        // sont éteintes (défaut) ou non demandées sur ce contrôle.
+        AnimationManager.Attach(this);
         // FIX : défauts posés avec SetCurrentValue, pas avec une
         // affectation directe. Une affectation (Background =...)
         // crée une VALEUR LOCALE, qui a priorité sur les setters

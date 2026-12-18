@@ -423,6 +423,10 @@ public class CardCustom : ContentControl
     /// <summary>CardCustom().</summary>
     public CardCustom()
     {
+        // Animations v0.2.0 : branchement du moteur partagé
+        // (pilote) — aucun effet visuel tant que les animations
+        // sont éteintes (défaut) ou non demandées sur ce contrôle.
+        AnimationManager.Attach(this);
         // Fond blanc par défaut : sans ça, la carte était
         // transparente (elle prenait la couleur du fond
         // derrière). Posé avec SetCurrentValue : un Style ou

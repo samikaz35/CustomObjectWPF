@@ -1,3 +1,7 @@
+## État v0.2.0 (2026-12-18, animations vague 1 pilote)
+
+Famille ANIM-01..12 ajoutée : éteint identique, catalogue 23 noms, interruption plein vol, désactivé avant/pendant, thème pendant, 100 contrôles (fluidité + LayoutUpdated), délégué hostile contenu + registre, reduced motion, niveaux Subtil/Normal/Marquant mesurés, 5 signatures pilotes, exception par contrôle (None/AnimationEnabled), valeurs hostiles bornées. Aucun scénario existant affaibli. Dénominateur 442 -> 454. Console inchangée 402. CI en attente du journal (vs CI 367 : 441/442, Lent 0, Anomalie 1 MAX-09 nommée hors lot).
+
 ## État v0.1.87 (2026-12-17, 5 nouveaux thèmes)
 
 Ocean/Violet/Sakura/Crimson/Neon intégrés (9 thèmes fournis). THM-01 étendu aux 9 (apply/CurrentName/ThemeBackground/ThemeChanged >= 9/unregister refusé) ; console registre attendu 9, extraction régénérée. Dénominateur inchangé 442. CI en attente du journal (vs CI 360 : 442/442).
