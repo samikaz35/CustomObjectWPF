@@ -1219,8 +1219,13 @@ public class CircularProgressBarCustom : Control
 
         double epaisseur = RingThickness; // coercée finie [0,1024]
         double taille = Math.Min(ActualWidth, ActualHeight);
-        // Rapport v0.1.87 : cercle bleu (arc) et cercle vide
-        // (piste) EXACTEMENT de la même taille et superposés.
+        // Rapport v0.1.87, revérifié 2026-12-18 (Samuel :
+        // pas aligné dans les deux dernières mises à jour) :
+        // cercle bleu (arc) et cercle vide (piste)
+        // EXACTEMENT de la même taille et superposés, centres
+        // identiques, y compris tailles impaires/non carrées
+        // (arrondi de layout désactivé dans le template,
+        // sinon ellipse décalée d'un demi-pixel).
         // Piège WPF : Width/Height d'une Ellipse INCLUENT le
         // trait (ArrangeOverride construit la géométrie dans
         // Width - StrokeThickness, centrée), alors que le

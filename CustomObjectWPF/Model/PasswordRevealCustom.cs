@@ -96,6 +96,10 @@ public class PasswordRevealCustom : Control
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(PasswordRevealCustom),
             new FrameworkPropertyMetadata(typeof(PasswordRevealCustom)));
+        // Espace Expander (Samuel 2026-12-18) : Height =
+        // taille du champ, l'espace ValidationState + force s'ajoute
+        // en dessous, champ jamais écrasé.
+        ValidationHelper.BrancherEspaceExpander(typeof(PasswordRevealCustom));
         // Transfert inter-thread des Freezables hérités (FUZZ-01) :
         // Background/BorderBrush/Foreground/OpacityMask/Effect/
         // RenderTransform/Clip coercés comme les DP librairie.
@@ -1669,6 +1673,10 @@ public class PasswordRevealCustom : Control
     /// <summary>
     /// Affiche l'indicateur de force sous le champ (4 segments).
     /// Faux par défaut (il faut l'activer explicitement, comme le Néon).
+    /// Logique Expander (Samuel 2026-12-18) : true = espace
+    /// alloué en dessous, taille du champ jamais touchée
+    /// (Height posé = taille du champ, total = Height + 12) ;
+    /// false = aucun espace.
     /// Les 4 règles (v45, 4 regex, voir ComputeStrength) : on compte
     /// les types de caractères présents — minuscule Unicode (\p{Ll}),
     /// majuscule Unicode (\p{Lu}), chiffre Unicode (\p{Nd}), spécial
@@ -1814,8 +1822,10 @@ public class PasswordRevealCustom : Control
         double hauteur = ActualHeight > 0 ? ActualHeight : MinHeight;
         double reserve = BorderThickness.Top + BorderThickness.Bottom
             + Padding.Top + Padding.Bottom + 4.0;
-        if (_strengthBar != null && _strengthBar.Visibility == Visibility.Visible)
-            reserve += 12.0;
+        // ActualHeight = champ + espaces Expander (force +
+        // validation) : les retirer pour plafonner l'œil
+        // sur la seule hauteur du champ.
+        reserve += ValidationHelper.EspaceSupplementaire(this);
         _eyeImage.MaxHeight = Math.Max(0, hauteur - reserve);
     }
 
@@ -1829,6 +1839,12 @@ public class PasswordRevealCustom : Control
     // la couleur du niveau (rouge / orange / jaune-vert / vert).
     private void RefreshStrength()
     {
+        // Espace Expander force (Samuel 2026-12-18) : true =
+        // ouvert, 12 px alloués en dessous (barre 6 + marge
+        // 6), taille du champ jamais touchée ; false =
+        // fermé, aucun espace. Posé avant le garde template
+        // pour que Height suive même sans partie.
+        ValidationHelper.PoserEspaceForce(this, ShowPasswordStrength ? 12.0 : 0);
         Strength = ComputeStrength(SecurePasswordHelper.ExtrairePrefixe(_motDePasseSecurise, LongueurMaxBalayageForce));
         IsStrongEnough = Strength >= MinimumStrength;
         if (_strengthBar == null) return;

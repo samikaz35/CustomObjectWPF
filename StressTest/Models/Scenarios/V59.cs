@@ -1797,6 +1797,68 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
             "Circular : horloge orpheline après échange de RenderTransform pendant le spin");
         arc.RenderTransform = null;
 
+        // Alignement piste/arc revérifié (Samuel
+        // 2026-12-18 : pas aligné dans les deux dernières
+        // mises à jour) : diamètres extérieurs et centres
+        // identiques au pixel près, tailles variées,
+        // impaires et non carrées, épaisseurs variées,
+        // déterminé plein et indéterminé. Extérieur arc =
+        // bornes géométrie + trait (centré sur le chemin) ;
+        // extérieur piste = ellipse arrangée (Width inclut
+        // le trait). Échec sur l'ancien écart : arc plus
+        // grand de l'épaisseur, ou ellipse décalée d'un
+        // demi-pixel par l'arrondi de layout.
+        anneau.Value = 100;
+        foreach ((double largeur, double hauteur, double epaisseur) in new[]
+            { (120.0, 120.0, 8.0), (121.0, 121.0, 8.0), (201.0, 120.0, 12.0),
+              (64.0, 64.0, 4.0), (24.0, 24.0, 3.0), (180.0, 180.0, 20.0) })
+        {
+            anneau.Width = largeur;
+            anneau.Height = hauteur;
+            anneau.RingThickness = epaisseur;
+            await ctx.PomperAsync();
+            anneau.UpdateLayout();
+            double exterieur = Math.Min(largeur, hauteur) - 2;
+            Point originePiste = pisteAnneau.TranslatePoint(new Point(0, 0), anneau);
+            Rect bornesArc = arc.Data!.Bounds;
+            double arcExterieurX = bornesArc.X - epaisseur / 2;
+            double arcExterieurY = bornesArc.Y - epaisseur / 2;
+            double arcExterieurD = bornesArc.Width + epaisseur;
+            ctx.Journal($"TPL-04 Circular {largeur:0}x{hauteur:0} ép.{epaisseur:0} : piste ext. {pisteAnneau.ActualWidth:0.###} en ({originePiste.X:0.###},{originePiste.Y:0.###}), arc ext. {arcExterieurD:0.###} en ({arcExterieurX:0.###},{arcExterieurY:0.###})");
+            ctx.Verifier(Math.Abs(pisteAnneau.ActualWidth - exterieur) < 0.01
+                && Math.Abs(pisteAnneau.ActualHeight - exterieur) < 0.01
+                && Math.Abs(arcExterieurD - exterieur) < 0.01
+                && Math.Abs(bornesArc.Height + epaisseur - exterieur) < 0.01
+                && Math.Abs(originePiste.X - arcExterieurX) < 0.01
+                && Math.Abs(originePiste.Y - arcExterieurY) < 0.01
+                && Math.Abs(pisteAnneau.StrokeThickness - epaisseur) < 0.01
+                && Math.Abs(arc.StrokeThickness - epaisseur) < 0.01,
+                $"Circular {largeur:0}x{hauteur:0} ép.{epaisseur:0} : piste/arc pas superposés (piste {pisteAnneau.ActualWidth:0.###} en {originePiste.X:0.###},{originePiste.Y:0.###} ; arc ext. {arcExterieurD:0.###} en {arcExterieurX:0.###},{arcExterieurY:0.###} ; attendu extérieur {exterieur:0.###} même origine)");
+        }
+        // Indéterminé : quart d'arc, centre déduit des
+        // bornes = centre du contrôle = centre piste.
+        anneau.Width = 201;
+        anneau.Height = 120;
+        anneau.RingThickness = 12;
+        anneau.IsIndeterminate = true;
+        await ctx.PomperAsync();
+        anneau.UpdateLayout();
+        Rect bornesIndet = arc.Data!.Bounds;
+        double rayonIndet = (Math.Min(201.0, 120.0) - 2 - 12) / 2;
+        ctx.Journal($"TPL-04 Circular indéterminé 201x120 ép.12 : bornes arc {bornesIndet.Width:0.###}x{bornesIndet.Height:0.###} en ({bornesIndet.X:0.###},{bornesIndet.Y:0.###}), rayon {rayonIndet:0.###}, centre attendu (100.5,60)");
+        ctx.Verifier(Math.Abs(bornesIndet.Width - rayonIndet) < 0.01
+            && Math.Abs(bornesIndet.Height - rayonIndet) < 0.01
+            && Math.Abs(bornesIndet.X - 100.5) < 0.01
+            && Math.Abs(bornesIndet.Y - (60 - rayonIndet)) < 0.01,
+            "Circular indéterminé : centre/rayon arc différent de la piste");
+        anneau.IsIndeterminate = false;
+        anneau.Width = 120;
+        anneau.Height = 120;
+        anneau.RingThickness = 8;
+        anneau.Value = 25;
+        await ctx.PomperAsync();
+        anneau.UpdateLayout();
+
         anneau.Neon = true;
         await ctx.PomperAsync();
         ctx.Verifier(pisteAnneau.Effect != null, "Circular Neon : effet absent sur PART_TrackEllipse");

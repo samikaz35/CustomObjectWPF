@@ -37,11 +37,20 @@
                         <Border x:Name="PART_FrameBorder" IsHitTestVisible="False"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"/>
+                        <!-- Alignement piste/arc (Samuel 2026-12-18) :
+                             UseLayoutRounding/SnapsToDevicePixels
+                             False des deux côtés, sinon l'arrondi
+                             de layout décalait l'ellipse centrée
+                             d'un demi-pixel aux tailles impaires
+                             ou non carrées, pas l'arc : centres
+                             différents, anneaux pas superposés. -->
                         <Ellipse x:Name="PART_TrackEllipse"
                                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                                 UseLayoutRounding="False" SnapsToDevicePixels="False"
                                  StrokeThickness="{TemplateBinding RingThickness}"
                                  Fill="Transparent"/>
                         <Path x:Name="PART_FillPath"
+                              UseLayoutRounding="False" SnapsToDevicePixels="False"
                               StrokeThickness="{TemplateBinding RingThickness}"
                               StrokeStartLineCap="Flat" StrokeEndLineCap="Flat"/>
                         <TextBlock x:Name="PART_PercentageText"

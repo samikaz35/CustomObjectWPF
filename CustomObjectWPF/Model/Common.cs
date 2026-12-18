@@ -2879,8 +2879,11 @@ public static class BadgeHelper
 /// ValidationState est nullable : null (défaut) = validation
 /// éteinte, aucun espace réservé, aucune bordure spéciale ;
 /// dès qu'un état non null est posé (Normal compris),
-/// l'espace du message est alloué immédiatement et sa
-/// hauteur ne change plus entre Normal, Error et Success :
+/// l'espace du message est alloué immédiatement en
+/// dessous, logique Expander (Samuel 2026-12-18) : la
+/// taille du champ n'est jamais touchée, Height posé =
+/// taille du champ et l'espace s'ajoute en dessous ;
+/// hauteur constante entre Normal, Error et Success,
 /// aucun saut de layout (contrainte Samuel 2026-12-11).
 /// </summary>
 public enum ValidationState
@@ -3159,6 +3162,10 @@ internal sealed class ValidationTextBlock : Controls.TextBlock
             ValidationHelper.HauteurLigne(this), LignesReserve);
         if (Math.Abs(MinHeight - reserve) > 0.01) MinHeight = reserve;
         if (Math.Abs(MaxHeight - reserve) > 0.01) MaxHeight = reserve;
+        // Police changée : l'espace Expander (Height du champ
+        // + réserve en dessous) suit la nouvelle réserve.
+        if (TemplatedParent is Controls.Control hote)
+            ValidationHelper.PoserEspaceValidation(hote, reserve + 2);
     }
 
     protected override AutomationPeer OnCreateAutomationPeer()
@@ -3183,9 +3190,13 @@ internal sealed class ValidationTextAutomationPeer : TextBlockAutomationPeer
 /// déclarées sur chaque contrôle (syntaxe XAML naturelle) ;
 /// le corps n'est écrit qu'ici.
 ///
-/// Contrat d'espace (Samuel 2026-12-11) : ValidationState
-/// null = éteint, aucun espace ; état non null = espace
-/// alloué immédiatement, hauteur constante ensuite (rangée
+/// Contrat d'espace Expander (Samuel 2026-12-11,
+/// précisé 2026-12-18) : ValidationState null = expander
+/// fermé, aucun espace ; état non null = expander
+/// ouvert, espace alloué immédiatement EN DESSOUS sans
+/// toucher à la taille du champ (Height posé = taille
+/// du champ, total = Height + espace par coercition),
+/// hauteur constante ensuite (rangée
 /// de ValidationMessageLines lignes, troncature « … »
 /// au-delà, jamais de croissance). Une règle interne active
 /// (InputMask non vide, ErrorMessage posé) alloue aussi
@@ -3225,6 +3236,98 @@ public static class ValidationHelper
     /// null.
     /// </summary>
     public static Brush DefaultSuccessBrush => VertValidation;
+
+    // =====================================================
+    // Espace Expander (Samuel 2026-12-18) : « dès que
+    // ValidationState est autre que null, il alloue de
+    // l'espace sans toucher à la taille du contrôleur,
+    // une technologie à la ExpanderCustom, expander
+    // ouvert, avec le message qui spawn si besoin » ;
+    // même logique pour ShowPasswordStrength (true =
+    // ouvert). Mécanisme : Height posé par l'app = taille
+    // du CHAMP, jamais écrasée. L'espace alloué en
+    // dessous (réserve du message + marge, barre de
+    // force 12 px) s'ajoute par coercition de Height et
+    // de MaxHeight : hauteur totale = Height + espace,
+    // rangée du champ intacte au pixel. ValidationState
+    // null / ShowPasswordStrength false = expander
+    // fermé, espace 0, Height relu = valeur posée.
+    // Sans Height posé, le total grandissait déjà tout
+    // seul (rangées Auto) : inchangé. La valeur locale
+    // de l'app n'est jamais réécrite (coercition
+    // seulement) ; GetValue(Height) relit le total
+    // expander ouvert, c'est le contrat nommé.
+    // =====================================================
+    internal static readonly DependencyProperty EspaceValidationProperty =
+        DependencyProperty.RegisterAttached(
+            "EspaceValidation", typeof(double), typeof(ValidationHelper),
+            new PropertyMetadata(0.0));
+
+    internal static readonly DependencyProperty EspaceForceProperty =
+        DependencyProperty.RegisterAttached(
+            "EspaceForce", typeof(double), typeof(ValidationHelper),
+            new PropertyMetadata(0.0));
+
+    internal static double EspaceSupplementaire(DependencyObject hote)
+    {
+        double validation = hote.GetValue(EspaceValidationProperty) is double v
+            && double.IsFinite(v) && v > 0 ? v : 0;
+        double force = hote.GetValue(EspaceForceProperty) is double f
+            && double.IsFinite(f) && f > 0 ? f : 0;
+        return Math.Min(validation + force, 2000.0);
+    }
+
+    // Coercition Height / MaxHeight des 11 contrôles
+    // ValidationState (+ force PasswordReveal) : valeur
+    // finie posée + espace Expander ; NaN (Auto) et
+    // infini (MaxHeight par défaut) inchangés. Jamais de
+    // levée : une valeur hostile ressort telle quelle.
+    internal static object CoercerHauteurExpander(DependencyObject d, object baseValue)
+    {
+        if (baseValue is double hauteur && double.IsFinite(hauteur) && hauteur > 0)
+        {
+            double espace = EspaceSupplementaire(d);
+            if (espace > 0) return hauteur + espace;
+        }
+        return baseValue;
+    }
+
+    internal static void PoserEspaceValidation(Controls.Control hote, double espace)
+        => PoserEspace(hote, EspaceValidationProperty, espace);
+
+    internal static void PoserEspaceForce(Controls.Control hote, double espace)
+        => PoserEspace(hote, EspaceForceProperty, espace);
+
+    private static void PoserEspace(Controls.Control hote, DependencyProperty propriete, double espace)
+    {
+        double borne = double.IsFinite(espace) && espace > 0
+            ? Math.Min(espace, 2000.0) : 0;
+        double actuel = hote.GetValue(propriete) is double a ? a : 0;
+        if (Math.Abs(actuel - borne) <= 0.01) return;
+        hote.SetValue(propriete, borne);
+        hote.CoerceValue(FrameworkElement.HeightProperty);
+        hote.CoerceValue(FrameworkElement.MaxHeightProperty);
+        hote.InvalidateMeasure();
+    }
+
+    // À appeler dans le constructeur statique de chaque
+    // contrôle couvert : Height = taille du champ,
+    // l'espace Expander s'ajoute en dessous.
+    internal static void BrancherEspaceExpander(Type typeControle)
+    {
+        FrameworkElement.HeightProperty.OverrideMetadata(
+            typeControle,
+            new FrameworkPropertyMetadata(
+                double.NaN,
+                FrameworkPropertyMetadataOptions.AffectsMeasure,
+                null, CoercerHauteurExpander));
+        FrameworkElement.MaxHeightProperty.OverrideMetadata(
+            typeControle,
+            new FrameworkPropertyMetadata(
+                double.PositiveInfinity,
+                FrameworkPropertyMetadataOptions.AffectsMeasure,
+                null, CoercerHauteurExpander));
+    }
 
     // Plafonds d'affichage (données hostiles) : le message
     // affiché est borné à 1 000 caractères + « … » (Text lu
@@ -3498,17 +3601,25 @@ public static class ValidationHelper
         ValidationState? effectif, string? messageAffiche, bool espaceArme,
         ValidationMessagePosition position, int lignes, Brush? pinceauMessage, bool icone)
     {
-        if (bloc == null) return;
-        RenvoiUI.Executer(bloc,
+        RenvoiUI.Executer(hote,
             () => UpdateValidationCore(bloc, hote, effectif, messageAffiche, espaceArme, position, lignes, pinceauMessage, icone),
             "ValidationHelper.UpdateValidation");
     }
 
     private static void UpdateValidationCore(
-        Controls.TextBlock bloc, Controls.Control hote,
+        Controls.TextBlock? bloc, Controls.Control hote,
         ValidationState? effectif, string? messageAffiche, bool espaceArme,
         ValidationMessagePosition position, int lignes, Brush? pinceauMessage, bool icone)
     {
+        // Espace Expander d'abord, même sans partie message
+        // (template consommateur) : armé = réserve + marge
+        // en dessous du champ, éteint = 0, Height du champ
+        // jamais touchée.
+        PoserEspaceValidation(hote,
+            espaceArme && effectif != null
+                ? HauteurReservePure(HauteurLigne(hote), BornerLignes(lignes)) + 2
+                : 0);
+        if (bloc == null) return;
         // Éteint : hauteur zéro, visuel historique inchangé.
         // Court-circuit (journal 291, PERF-09) : validation
         // éteinte et bloc déjà replié vide = rien à poser.

@@ -151,7 +151,9 @@ public sealed class ValStateAucunSaut : ScenarioBase
     public override string Description =>
         "Contrainte dure Samuel : passer Normal → Error → Success → Normal ne change ni la hauteur du champ ni la position des voisins, au pixel. " +
         "Mesuré sur un formulaire de 3 TextBoxCustom empilés (positions Y et hauteurs relevées à chaque état), puis sur chacun des 11 contrôles couverts. " +
-        "null → Normal alloue l'espace une fois (hauteur strictement plus grande), ensuite constante.";
+        "null → Normal alloue l'espace une fois (hauteur strictement plus grande), ensuite constante. " +
+        "Logique Expander à Height fixe (Samuel 2026-12-18) : Height = taille du champ, jamais écrasée, " +
+        "l'espace s'alloue en dessous (total = Height + réserve) ; même logique ShowPasswordStrength true = +12 px.";
 
     // Plafond : 11 contrôles × 5 états mesurés + formulaire ;
     // coût dominant = layout WPF complet à chaque mesure.
@@ -218,6 +220,69 @@ public sealed class ValStateAucunSaut : ScenarioBase
             ctx.Journal($"VALSTATE-01 {nom} : null={hNull:F1} → réserve {hNormal:F1} constante");
             ctx.Zone.Children.Remove(controle);
         }
+
+        // Logique Expander à Height fixe (Samuel
+        // 2026-12-18) : Height posé = taille du CHAMP.
+        // null : total = Height, champ = Height. Normal
+        // sans message : espace alloué en dessous, total
+        // plus grand, champ identique au pixel. Error avec
+        // message : même total, champ identique (aucun
+        // saut). Retour null : espace retiré. Avant ce
+        // contrat, Height fixe écrasait la rangée du champ
+        // (total figé, champ réduit de la réserve).
+        ctx.Etape("Expander Height fixe, 11 contrôles");
+        foreach ((string nom, Func<Control> fabrique) in ValStateAide.Controles)
+        {
+            ctx.Annulation.ThrowIfCancellationRequested();
+            Control controle = fabrique();
+            controle.Height = 42;
+            ctx.Zone.Children.Add(controle);
+            double totalNull = await ValStateAide.HauteurAsync(ctx, controle);
+            Border? bordure = ValStateAide.Bordure(controle);
+            ctx.Verifier(bordure != null, nom + " Expander : PART_GlowBorder introuvable");
+            double champNull = bordure!.ActualHeight;
+            ValStateAide.ExigerEgalPixel(42, totalNull, nom + " Expander null total");
+            ValStateAide.ExigerEgalPixel(42, champNull, nom + " Expander null champ");
+            ValStateAide.Poser(controle, ValidationState.Normal, null);
+            double totalNormal = await ValStateAide.HauteurAsync(ctx, controle);
+            ctx.Verifier(totalNormal > 42, $"{nom} Expander Normal : espace non alloué (total {totalNormal:F1})");
+            ValStateAide.ExigerEgalPixel(42, bordure.ActualHeight, nom + " Expander Normal champ inchangé");
+            ValStateAide.Poser(controle, ValidationState.Error, "Message de validation");
+            double totalErreur = await ValStateAide.HauteurAsync(ctx, controle);
+            ValStateAide.ExigerEgalPixel(totalNormal, totalErreur, nom + " Expander Error total constant");
+            ValStateAide.ExigerEgalPixel(42, bordure.ActualHeight, nom + " Expander Error champ inchangé");
+            ValStateAide.Poser(controle, null, null);
+            double totalRetour = await ValStateAide.HauteurAsync(ctx, controle);
+            ValStateAide.ExigerEgalPixel(42, totalRetour, nom + " Expander retour null total");
+            ValStateAide.ExigerEgalPixel(42, bordure.ActualHeight, nom + " Expander retour null champ");
+            ctx.Journal($"VALSTATE-01 {nom} Expander : champ 42 constant, total null 42 → armé {totalNormal:F1} → null 42");
+            ctx.Zone.Children.Remove(controle);
+        }
+
+        // ShowPasswordStrength, même logique Expander
+        // (Samuel 2026-12-18) : false = fermé, aucun
+        // espace ; true = ouvert, +12 px en dessous,
+        // champ identique ; cumulé avec ValidationState.
+        ctx.Etape("Expander ShowPasswordStrength");
+        var reveal = new PasswordRevealCustom { Width = 300, Height = 42, VerticalAlignment = VerticalAlignment.Top };
+        ctx.Zone.Children.Add(reveal);
+        double totalFerme = await ValStateAide.HauteurAsync(ctx, reveal);
+        Border? bordureReveal = ValStateAide.Bordure(reveal);
+        ValStateAide.ExigerEgalPixel(42, totalFerme, "Force false total");
+        reveal.ShowPasswordStrength = true;
+        double totalForce = await ValStateAide.HauteurAsync(ctx, reveal);
+        ValStateAide.ExigerEgalPixel(54, totalForce, "Force true total = champ 42 + 12");
+        ValStateAide.ExigerEgalPixel(42, bordureReveal!.ActualHeight, "Force true champ inchangé");
+        reveal.ValidationState = ValidationState.Normal;
+        double totalForceValidation = await ValStateAide.HauteurAsync(ctx, reveal);
+        ctx.Verifier(totalForceValidation > 54, $"Force + validation : espace validation non alloué (total {totalForceValidation:F1})");
+        ValStateAide.ExigerEgalPixel(42, bordureReveal.ActualHeight, "Force + validation champ inchangé");
+        reveal.ShowPasswordStrength = false;
+        reveal.ValidationState = null;
+        double totalReferme = await ValStateAide.HauteurAsync(ctx, reveal);
+        ValStateAide.ExigerEgalPixel(42, totalReferme, "Force false + null total refermé");
+        ctx.Journal($"VALSTATE-01 Force Expander : champ 42 constant, total 42 → 54 → {totalForceValidation:F1} → 42");
+        ctx.Zone.Children.Remove(reveal);
 
         // TagBox avec pastilles (rapport v0.1.84 : hauteur qui
         // gagne, ValidationMessageForeground Ko, champ pas

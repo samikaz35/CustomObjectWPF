@@ -1460,7 +1460,7 @@
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ValidationState / ValidationMessage" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Le verdict de TON application, affiché comme un formulaire HTML : bordure rouge + message sous le champ. ValidationState null (défaut) = validation éteinte, aucun espace. Dès qu'un état est posé (Normal, Error ou Success), l'espace du message est réservé immédiatement et ne change plus de hauteur : rien ne saute, les champs en dessous ne bougent pas. La librairie ne décide jamais à ta place : « champ requis », c'est ton code qui pose Error. Essaie : laisse le champ vide et clique « Valider », puis tape un nom et revalide." Style="{StaticResource Description}" />
+                            <TextBlock Text="Le verdict de TON application, affiché comme un formulaire HTML : bordure rouge + message sous le champ. ValidationState null (défaut) = validation éteinte, aucun espace. Dès qu'un état est posé (Normal, Error ou Success), logique Expander : l'espace du message s'alloue immédiatement en dessous (ou au-dessus avec ValidationMessagePosition=Above) sans jamais toucher à la taille du champ, et ne change plus de hauteur : rien ne saute. Avec Height=42, le champ garde 42 px et l'espace s'ajoute en dessous ; retour à null, l'espace est retiré. La librairie ne décide jamais à ta place : « champ requis », c'est ton code qui pose Error. Essaie : laisse le champ vide et clique « Valider », puis tape un nom et revalide." Style="{StaticResource Description}" />
                             <TextBoxCustom x:Name="champValidationDemo" Watermark="Ton nom" ValidationState="Normal" Width="320" MinHeight="42" FontSize="16" />
                             <Button Content="Valider" Click="ValiderDemo_Click" Width="160" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
@@ -1801,7 +1801,7 @@
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ShowPasswordStrength" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Affiche 4 segments sous le champ : la force du mot de passe (rouge = faible, orange = moyen, jaune-vert = bon, vert = fort). Faux par défaut. La barre s'ajoute sous le champ, qui garde sa taille normale : sans Height, le total fait 44 px (champ 32 + barre 12) ; avec Height, c'est la hauteur totale (champ 42 + barre = Height 54). Ici, un mot de passe faible : 1 segment rouge. Tape un mot de passe plus fort pour voir les segments se remplir. C'est seulement l'affichage. Le niveau exigé, lui, se règle avec MinimumStrength et se lit avec IsStrongEnough, barre affichée ou non." Style="{StaticResource Description}" />
+                            <TextBlock Text="Affiche 4 segments sous le champ : la force du mot de passe (rouge = faible, orange = moyen, jaune-vert = bon, vert = fort). Faux par défaut. Logique Expander : False = fermé, aucun espace ; True = ouvert, l'espace de la barre (12 px) s'alloue en dessous sans jamais toucher à la taille du champ. Sans Height, le total fait 44 px (champ 32 + barre 12) ; avec Height=42, le champ garde 42 px et le total fait 54 px — Height, c'est la taille du champ, plus besoin d'ajouter la barre toi-même. Ici, un mot de passe faible : 1 segment rouge. Tape un mot de passe plus fort pour voir les segments se remplir. C'est seulement l'affichage. Le niveau exigé, lui, se règle avec MinimumStrength et se lit avec IsStrongEnough, barre affichée ou non." Style="{StaticResource Description}" />
                             <PasswordRevealCustom Password="abc" ShowPasswordStrength="True" Width="260" />
                         </StackPanel>
                     </Border>
@@ -1809,10 +1809,10 @@
                         <StackPanel>
                             <TextBlock Text="ShowPasswordStrength" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La force se calcule avec 4 regex (un par type de caractère) + la longueur : minuscule [a-z], majuscule [A-Z], chiffre [0-9], spécial [^a-zA-Z0-9]. Fort = 12 caractères ou plus ET les 4 types. Bon = 10 ou plus ET au moins 3 types. Moyen = 8 ou plus ET au moins 2 types. Faible = tout le reste. Essaie ci-dessous : « abc » = faible (1 segment rouge), « abcd1234 » = moyen (2 segments orange), « Abcdef1234 » = bon (3 segments jaune-vert), « Abcdef1234!x » = fort (4 segments verts)." Style="{StaticResource Description}" />
-                            <PasswordRevealCustom Password="abc" ShowPasswordStrength="True" Width="320" Height="54" FontSize="16" />
-                            <PasswordRevealCustom Password="abcd1234" ShowPasswordStrength="True" Width="320" Height="54" FontSize="16" Margin="0,8,0,0" />
-                            <PasswordRevealCustom Password="Abcdef1234" ShowPasswordStrength="True" Width="320" Height="54" FontSize="16" Margin="0,8,0,0" />
-                            <PasswordRevealCustom Password="Abcdef1234!x" ShowPasswordStrength="True" Width="320" Height="54" FontSize="16" Margin="0,8,0,0" />
+                            <PasswordRevealCustom Password="abc" ShowPasswordStrength="True" Width="320" Height="42" FontSize="16" />
+                            <PasswordRevealCustom Password="abcd1234" ShowPasswordStrength="True" Width="320" Height="42" FontSize="16" Margin="0,8,0,0" />
+                            <PasswordRevealCustom Password="Abcdef1234" ShowPasswordStrength="True" Width="320" Height="42" FontSize="16" Margin="0,8,0,0" />
+                            <PasswordRevealCustom Password="Abcdef1234!x" ShowPasswordStrength="True" Width="320" Height="42" FontSize="16" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
 <Border Style="{StaticResource CarteExemple}">
@@ -1835,7 +1835,7 @@
                         <StackPanel>
                             <TextBlock Text="MinimumStrength" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le niveau de force exigé. IsStrongEnough est vrai quand la force atteint ce niveau — lisible en code, même si la barre est cachée. Ici, Bon est exigé : tape un mot de passe faible, la barre ne monte pas assez ; tape-en un bon, IsStrongEnough devient vrai." Style="{StaticResource Description}" />
-                            <PasswordRevealCustom x:Name="pwdMinStrengthDemo" MinimumStrength="Good" ShowPasswordStrength="True" Width="320" Height="54" FontSize="16" PasswordChanged="PwdMinStrengthDemo_PasswordChanged" />
+                            <PasswordRevealCustom x:Name="pwdMinStrengthDemo" MinimumStrength="Good" ShowPasswordStrength="True" Width="320" Height="42" FontSize="16" PasswordChanged="PwdMinStrengthDemo_PasswordChanged" />
                             <TextBlock x:Name="txtMinStrengthResultat" Text="IsStrongEnough = False" FontSize="13" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
@@ -1895,7 +1895,7 @@
                         <StackPanel>
                             <TextBlock Text="Strength" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La force calculée, lisible en code à tout moment : Weak, Medium, Good ou Strong (longueur + types de caractères). Ici, MinimumStrength = Good et la barre est affichée, mais Strength se lit même barre cachée. Tape : Strength et IsStrongEnough suivent chaque frappe." Style="{StaticResource Description}" />
-                            <PasswordRevealCustom x:Name="pwdStrengthDemo" MinimumStrength="Good" ShowPasswordStrength="True" Watermark="Mot de passe..." Width="320" Height="54" FontSize="16" PasswordChanged="PwdStrengthDemo_PasswordChanged" />
+                            <PasswordRevealCustom x:Name="pwdStrengthDemo" MinimumStrength="Good" ShowPasswordStrength="True" Watermark="Mot de passe..." Width="320" Height="42" FontSize="16" PasswordChanged="PwdStrengthDemo_PasswordChanged" />
                             <TextBlock x:Name="txtStrengthDemo" Text="Tape un mot de passe : Strength suit." FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap" Margin="0,10,0,0" />
                         </StackPanel>
                     </Border>
@@ -2951,7 +2951,7 @@
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="RingThickness" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="L'épaisseur de l'anneau, en px. Défaut : 8. Ici, 20 : un gros anneau bien visible." Style="{StaticResource Description}" />
+                            <TextBlock Text="L'épaisseur de l'anneau, en px. Défaut : 8. Ici, 20 : un gros anneau bien visible. L'arc de progression et la piste de fond ont exactement le même diamètre extérieur et le même centre, à toutes les tailles : l'arc est posé par-dessus la piste, jamais décalé." Style="{StaticResource Description}" />
                             <CircularProgressBarCustom Value="60" RingThickness="20" />
                         </StackPanel>
                     </Border>

@@ -109,6 +109,10 @@ public class ComboBoxCustom : Control
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(ComboBoxCustom),
             new FrameworkPropertyMetadata(typeof(ComboBoxCustom)));
+        // Espace Expander (Samuel 2026-12-18) : Height =
+        // taille du champ, l'espace ValidationState s'ajoute
+        // en dessous, champ jamais écrasé.
+        ValidationHelper.BrancherEspaceExpander(typeof(ComboBoxCustom));
         // Transfert inter-thread des Freezables hérités (FUZZ-01) :
         // Background/BorderBrush/Foreground/OpacityMask/Effect/
         // RenderTransform/Clip coercés comme les DP librairie.

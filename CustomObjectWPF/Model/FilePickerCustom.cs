@@ -229,6 +229,10 @@ public class FilePickerCustom : Control
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(FilePickerCustom),
             new FrameworkPropertyMetadata(typeof(FilePickerCustom)));
+        // Espace Expander (Samuel 2026-12-18) : Height =
+        // taille du champ, l'espace ValidationState s'ajoute
+        // en dessous, champ jamais écrasé.
+        ValidationHelper.BrancherEspaceExpander(typeof(FilePickerCustom));
         // Transfert inter-thread des Freezables hérités (FUZZ-01) :
         // Background/BorderBrush/Foreground/OpacityMask/Effect/
         // RenderTransform/Clip coercés comme les DP librairie.
