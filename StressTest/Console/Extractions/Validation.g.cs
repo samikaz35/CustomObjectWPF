@@ -18,7 +18,7 @@ namespace StressConsole.Extractions;
 public enum ValidationState
 {
     /// <summary>Normal.</summary>
-    Normal,   // Aucune bordure spéciale ; message de l'app affiché s'il est posé, sans glyphe (espace réservé si l'état est posé)
+    Normal,   // Aucune bordure spéciale, aucun message par défaut (ShowNormalValidationMessage=True pour l'afficher, sans glyphe ; espace réservé si l'état est posé)
     /// <summary>Error.</summary>
     Error,    // Bordure + message d'erreur
     /// <summary>Success.</summary>
@@ -40,7 +40,8 @@ public static class ValidationExtrait
     public static int BornerLignes(int lignes) => Math.Clamp(lignes, 1, 5);
     public static (ValidationState? Effectif, string? MessageAffiche, string? MessageUia, bool EspaceArme) Calculer(
         ValidationState? etatApp, string? messageApp,
-        bool regleInterneActive, bool regleInterneInvalide, string? messageInterne, bool afficherMessageInterne)
+        bool regleInterneActive, bool regleInterneInvalide, string? messageInterne, bool afficherMessageInterne,
+        bool afficherMessageNormal = false)
     {
         if (etatApp == null && !regleInterneActive)
             return (null, null, null, false);
@@ -65,7 +66,8 @@ public static class ValidationExtrait
             ValidationState.Error => !string.IsNullOrEmpty(messageApp) ? messageApp
                 : (afficherMessageInterne && !string.IsNullOrEmpty(messageInterne)) ? messageInterne : null,
             ValidationState.Success => string.IsNullOrEmpty(messageApp) ? null : messageApp,
-            ValidationState.Normal => etatApp == ValidationState.Normal
+            ValidationState.Normal => afficherMessageNormal
+                && etatApp == ValidationState.Normal
                 && !string.IsNullOrEmpty(messageApp) ? messageApp : null,
             _ => null
         };

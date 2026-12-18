@@ -1693,22 +1693,22 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
         ctx.Verifier(pisteAnneau != null && arc != null && pctAnneau != null, "Circular : une partie PART_ est introuvable");
         ctx.Verifier(arc!.Data != null, "Circular Value=25 : arc absent");
         ctx.VerifierEgal("25 %", pctAnneau!.Text, "Circular : texte du pourcentage");
-        // Contrat géométrie (rapport Samuel 2026-12-16,
-        // journal 355, puis lot 4 rapport v0.1.84,
-        // CI 359) : piste ET arc rentrés de RingThickness
-        // (défaut 8) + 1 px de chaque côté — à diamètre
-        // = taille, le trait centré sur le bord était
-        // rogné de moitié (anneau pâle/invisible), et à
-        // bord extérieur affleurant (112 + 8 = 120)
-        // l'anticrénelage rognait le bord, l'arc
-        // paraissait plus petit que la piste. Nouveau
-        // contrat exact : même diamètre de centre de
-        // trait des deux côtés (120 - 8 - 2 = 110),
-        // même épaisseur, bord extérieur à 118, soit
-        // 1 px de jeu de chaque côté. Intention
-        // préservée : piste carrée posée en code, trait
-        // entier dans le contrôle, arc = piste.
-        ctx.VerifierEgal(120.0 - anneau.RingThickness - 2, pisteAnneau!.Width, "Circular : piste carrée rentrée de RingThickness + 1 px de chaque côté (RefreshRing)");
+        // Contrat géométrie (rapport v0.1.87, Samuel :
+        // « le cercle bleu n'est pas de la même taille
+        // que le cercle vide, et n'est pas l'un
+        // par-dessus l'autre ») : Width/Height d'une
+        // Ellipse INCLUENT le trait (géométrie =
+        // Width - StrokeThickness), le Path de l'arc
+        // centre son trait sur sa géométrie. Même
+        // « diamètre » posé des deux côtés = arc plus
+        // grand de l'épaisseur (8 px). Contrat exact :
+        // diamètre EXTÉRIEUR commun 120 - 2 = 118
+        // (1 px de jeu de chaque côté), centre de trait
+        // 118 - 8 = 110, intérieur 102, même centre.
+        // Intention préservée : piste carrée posée en
+        // code, trait entier dans le contrôle, arc =
+        // piste, superposés.
+        ctx.VerifierEgal(120.0 - 2, pisteAnneau!.Width, "Circular : piste carrée, diamètre extérieur rentré de 1 px de chaque côté (RefreshRing)");
         ctx.VerifierEgal(pisteAnneau.Width, pisteAnneau.Height, "Circular : piste carrée (largeur = hauteur)");
         ctx.VerifierEgal(pisteAnneau.StrokeThickness, arc.StrokeThickness, "Circular : épaisseur arc = épaisseur piste");
 
@@ -1720,10 +1720,16 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
         ctx.Verifier(arc.Data != null, "Circular Value=100 : arc plein absent");
         // Arc plein = même diamètre de centre de trait
         // que la piste (110) : bornes de la géométrie
-        // (sans le trait) égales à la taille de la piste.
-        ctx.Verifier(Math.Abs(arc.Data!.Bounds.Width - pisteAnneau.Width) < 0.001
-            && Math.Abs(arc.Data.Bounds.Height - pisteAnneau.Height) < 0.001,
-            $"Circular Value=100 : diamètre arc {arc.Data.Bounds.Width:0.###}x{arc.Data.Bounds.Height:0.###}, attendu = piste {pisteAnneau.Width:0.###}");
+        // (sans le trait) = Width de la piste moins
+        // l'épaisseur, centrées dans le contrôle
+        // (origine 5,5) comme la piste centrée — les
+        // deux cercles sont superposés, extérieur 118
+        // et intérieur 102 des deux côtés.
+        ctx.Verifier(Math.Abs(arc.Data!.Bounds.Width - (pisteAnneau.Width - anneau.RingThickness)) < 0.001
+            && Math.Abs(arc.Data.Bounds.Height - (pisteAnneau.Height - anneau.RingThickness)) < 0.001
+            && Math.Abs(arc.Data.Bounds.X - (120.0 - arc.Data.Bounds.Width) / 2) < 0.001
+            && Math.Abs(arc.Data.Bounds.Y - (120.0 - arc.Data.Bounds.Height) / 2) < 0.001,
+            $"Circular Value=100 : arc {arc.Data.Bounds.Width:0.###}x{arc.Data.Bounds.Height:0.###} en ({arc.Data.Bounds.X:0.###},{arc.Data.Bounds.Y:0.###}), attendu centre de trait = piste {pisteAnneau.Width:0.###} - épaisseur {anneau.RingThickness:0.###}, centré");
 
         anneau.IsIndeterminate = true;
         await ctx.PomperAsync();

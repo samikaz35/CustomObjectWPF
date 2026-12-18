@@ -1219,18 +1219,28 @@ public class CircularProgressBarCustom : Control
 
         double epaisseur = RingThickness; // coercée finie [0,1024]
         double taille = Math.Min(ActualWidth, ActualHeight);
-        // Lot 4 (rapport v0.1.84) : cercle bleu (arc) et cercle
-        // vide (piste) EXACTEMENT de la même taille — même
-        // diamètre de centre de trait, même épaisseur posée en
-        // code des deux côtés — et rentrés de 1 px : avant, le
-        // bord extérieur touchait le bord du contrôle et
-        // l'anticrénelage le rognait, l'arc paraissait plus
-        // petit que la piste.
-        double diametre = Math.Max(0, taille - epaisseur - 2);
+        // Rapport v0.1.87 : cercle bleu (arc) et cercle vide
+        // (piste) EXACTEMENT de la même taille et superposés.
+        // Piège WPF : Width/Height d'une Ellipse INCLUENT le
+        // trait (ArrangeOverride construit la géométrie dans
+        // Width - StrokeThickness, centrée), alors que le
+        // Path de l'arc dessine son trait centré sur les
+        // points de sa géométrie, moitié dehors. Poser le
+        // même « diamètre » des deux côtés donnait donc un
+        // arc plus grand que la piste de toute l'épaisseur
+        // (8 px au défaut). On raisonne en diamètre
+        // EXTÉRIEUR commun, rentré de 1 px de chaque côté
+        // (bord extérieur affleurant = anticrénelage rogné) :
+        // piste Width = diamètre extérieur, arc rayon =
+        // (diamètre extérieur - épaisseur) / 2. Ex. 120 px,
+        // épaisseur 8 : extérieur 118, centre de trait 110,
+        // intérieur 102 des deux côtés, même centre.
+        double diametreExterieur = Math.Max(0, taille - 2);
+        double diametreCentreTrait = Math.Max(0, diametreExterieur - epaisseur);
         if (_trackEllipse != null && double.IsFinite(taille) && taille > 0)
         {
-            _trackEllipse.Width = diametre;
-            _trackEllipse.Height = diametre;
+            _trackEllipse.Width = diametreExterieur;
+            _trackEllipse.Height = diametreExterieur;
             _trackEllipse.StrokeThickness = epaisseur;
         }
         if (_fillPath != null && double.IsFinite(ActualWidth) && double.IsFinite(ActualHeight)
@@ -1244,7 +1254,7 @@ public class CircularProgressBarCustom : Control
             _fillPath.Height = ActualHeight;
             _fillPath.StrokeThickness = epaisseur;
         }
-        double rayon = diametre / 2;
+        double rayon = diametreCentreTrait / 2;
         _centreAnneauX = ActualWidth / 2;
         _centreAnneauY = ActualHeight / 2;
 

@@ -548,7 +548,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="IsLoading" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Quand c'est vrai, le contenu est remplacé par un arc qui tourne, et le clic est ignoré tant que ça charge. IsEnabled n'est jamais forcé : il reste vrai sauf si tu le poses à False toi-même. Ici, il est toujours en chargement." Style="{StaticResource Description}" />
+                            <TextBlock Text="Quand c'est vrai, le contenu est remplacé par un arc qui tourne, et le clic est ignoré tant que ça charge. IsEnabled n'est jamais forcé : il reste vrai sauf si tu le poses à False toi-même. Appuie dessus et tiens : le retour visuel pressé (échelle + fond pressé) se ressent comme un bouton normal, seul le clic au relâché est ignoré. Ici, il est toujours en chargement." Style="{StaticResource Description}" />
                             <ButtonCustom Content="Chargement..." IsLoading="True" Width="180" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
@@ -1452,7 +1452,8 @@
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ShowErrorMessage" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="L'interrupteur d'affichage du message du masque (ErrorMessage). À faux, la bordure reste rouge mais aucun message ne s'affiche. Ne touche pas au message de ValidationState / ValidationMessage." Style="{StaticResource Description}" />
+                            <TextBlock Text="L'interrupteur d'affichage du message du masque (ErrorMessage), vrai par défaut. Les deux champs sont invalides (bordure rouge) : en haut ShowErrorMessage=True, le message s'affiche ; en bas ShowErrorMessage=False, aucun message et aucune rangée réservée, la bordure rouge reste. Tape un numéro valide (514-555-1234) dans l'un ou l'autre : la bordure redevient normale. Ne touche pas au message de ValidationState / ValidationMessage, qui est le verdict de ton application." Style="{StaticResource Description}" />
+                            <TextBoxCustom Text="abc" InputMask="\d{3}-\d{3}-\d{4}" ErrorMessage="Format : 514-555-1234" ShowErrorMessage="True" Width="320" MinHeight="42" FontSize="16" Margin="0,0,0,10" />
                             <TextBoxCustom Text="abc" InputMask="\d{3}-\d{3}-\d{4}" ErrorMessage="Format : 514-555-1234" ShowErrorMessage="False" Width="320" MinHeight="42" FontSize="16" />
                         </StackPanel>
                     </Border>
@@ -1624,18 +1625,10 @@
                     </Border>
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="CustomRegex / IsRegexValid / RegexError" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Ton propre regex, vérifié indépendamment de la force (ce contrôle n'a pas de force). Ici, le regex exige 10 caractères ou plus, au moins une majuscule et un chiffre. Tape un mot de passe puis clique sur « Vérifier » : ça te dit si le regex est légit (IsRegexValid) et si le mot de passe le respecte (IsValid). Si ton regex est mal formé, le contrôle ne l'exécute pas — RegexError dit pourquoi." Style="{StaticResource Description}" />
-                            <PasswordBoxCustom x:Name="passeBoxRegex" CustomRegex="(?=.*[A-Z])(?=.*\d).{10,}" Width="320" Height="42" FontSize="16" />
-                            <Button Content="Vérifier" Width="140" Height="36" HorizontalAlignment="Left" Margin="0,8,0,0" Click="VerifierRegexBox_Click" />
-                            <TextBlock x:Name="txtRegexBoxResultat" Text="Tape un mot de passe puis clique sur Vérifier." FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,10,0,0" />
-                        </StackPanel>
-                    </Border>
-<Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="CustomRegex / ValidationState / ValidationMessage" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Avant la v61, CustomRegex calculait IsValid mais rien ne s'affichait : l'utilisateur ne voyait pas l'erreur. Maintenant le verdict du regex passe par le mécanisme de validation partagé : bordure rouge + message sous le champ, espace réservé dès que le regex est posé (aucun saut). Ici, chiffres seulement : tape des lettres. Le message ne contient jamais le mot de passe." Style="{StaticResource Description}" />
-                            <PasswordBoxCustom Watermark="Chiffres seulement" CustomRegex="[0-9]+" Width="320" MinHeight="42" FontSize="16" />
+                            <TextBlock Text="IsValid" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="IsValid est le verdict seul du CustomRegex, en lecture seule : il n'est pas lié à ValidationState, n'affiche aucun message, ne réserve aucun espace et ne colore aucune bordure. Ici, chiffres seulement : tape des lettres, IsValid passe à False en dessous, rien d'autre ne bouge. Si ton application veut montrer l'erreur, elle lit IsValid et pose elle-même ValidationState et ValidationMessage." Style="{StaticResource Description}" />
+                            <PasswordBoxCustom x:Name="pwdBoxIsValidDemo" Watermark="Chiffres seulement" CustomRegex="[0-9]+" Width="320" MinHeight="42" FontSize="16" />
+                            <TextBlock Text="{Binding IsValid, ElementName=pwdBoxIsValidDemo, StringFormat='IsValid = {0}'}" Margin="0,8,0,0" FontWeight="Bold" Foreground="#FF00D1FF" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -1664,10 +1657,10 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Password / SecurePassword / PasswordChanged (événement) / IsValid / Clear" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Password = le mot de passe en clair, en lecture/écriture (à réserver aux cas où tu en as vraiment besoin). SecurePassword = la même valeur en SecureString, en lecture seule, pour les API qui l'exigent. PasswordChanged (événement) part à chaque frappe. IsValid = le verdict du contrôle lui-même (CustomRegex respecté ou non). Clear() vide le champ en code. Tape un mot de passe, puis clique « Lire » : on affiche seulement sa longueur et IsValid, jamais le mot de passe en clair dans la vitrine." Style="{StaticResource Description}" />
+                            <TextBlock Text="PasswordChanged / IsValid / Clear" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="PasswordChanged part à chaque frappe. IsValid = le verdict du contrôle lui-même (CustomRegex respecté ou non). Clear() vide le champ en code. Tape un mot de passe, puis clique « Lire » : on affiche seulement IsValid, jamais le mot de passe en clair dans la vitrine. Password et SecurePassword ont chacun leur propre carte séparée plus bas, ils ne sont plus dans ce groupe." Style="{StaticResource Description}" />
                             <PasswordBoxCustom x:Name="pwdExempleDemo" CustomRegex="^(?=.*[A-Z])(?=.*[0-9]).{8,}$" Watermark="Mot de passe..." Width="320" Height="42" FontSize="16" PasswordChanged="PwdExempleDemo_PasswordChanged" />
-                            <Button Content="Lire Password / SecurePassword" Width="300" Height="36" HorizontalAlignment="Left" Margin="0,10,0,0" Click="BtnLireMotDePasse_Click" Tag="pwd" />
+                            <Button Content="Lire IsValid" Width="300" Height="36" HorizontalAlignment="Left" Margin="0,10,0,0" Click="BtnLireMotDePasse_Click" Tag="pwd" />
                             <Button Content="Clear()" Width="160" Height="36" HorizontalAlignment="Left" Margin="0,10,0,0" Click="BtnEffacerMotDePasse_Click" Tag="pwd" />
                             <TextBlock x:Name="txtPwdExemple" Text="Tape un mot de passe : PasswordChanged compte les frappes." FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap" Margin="0,10,0,0" />
                         </StackPanel>
@@ -1675,17 +1668,30 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="CustomRegex" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Ton propre regex, tout seul : il décide IsValid, indépendamment de tout le reste (ce contrôle n'a pas de force). Ici, au moins 8 caractères, une majuscule et un chiffre. Tape : le verdict sous le champ suit chaque frappe. Le message de validation partagé affiche l'erreur sans jamais montrer le mot de passe." Style="{StaticResource Description}" />
+                            <TextBlock Text="Ton propre regex, tout seul : il décide IsValid, indépendamment de tout le reste (ce contrôle n'a pas de force). Ici, au moins 8 caractères, une majuscule et un chiffre. Tape : le verdict sous le champ suit chaque frappe. IsValid n'affiche aucun message et n'est pas lié à ValidationState : c'est à ton application de décider quoi montrer." Style="{StaticResource Description}" />
                             <PasswordBoxCustom x:Name="pwdCustomRegexDemo" CustomRegex="^(?=.*[A-Z])(?=.*[0-9]).{8,}$" Watermark="8 caractères, 1 majuscule, 1 chiffre" Width="320" MinHeight="42" FontSize="16" PasswordChanged="PwdCustomRegexDemo_PasswordChanged" />
                             <TextBlock x:Name="txtCustomRegexDemo" Text="Tape un mot de passe : IsValid suit le regex." FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap" Margin="0,10,0,0" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="IsRegexValid" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Quoi : IsRegexValid dit si ton CustomRegex est bien formé, en lecture seule (tu ne le poses jamais, tu le lis). Avec quoi : il va avec CustomRegex — pose un regex, puis lis IsRegexValid tout de suite, pas besoin de taper un mot de passe. Exemple concret : le premier champ a un regex valide (au moins 8 caractères, une majuscule, un chiffre), le deuxième un regex mal formé (parenthèse jamais fermée) ; clique « Lire IsRegexValid » pour voir vrai sur le premier, faux sur le deuxième. Sans CustomRegex du tout, IsRegexValid vaut vrai. Attention : il ne dit pas si le mot de passe respecte le regex (ça, c'est IsValid), seulement si le regex lui-même est légit ; si c'est faux, RegexError dit pourquoi et le regex n'est pas exécuté." Style="{StaticResource Description}" />
+                            <TextBlock Text="CustomRegex valide" Style="{StaticResource Description}" Margin="0,0,0,4" />
+                            <PasswordBoxCustom x:Name="pwdIsRegexValidDemo" CustomRegex="^(?=.*[A-Z])(?=.*[0-9]).{8,}$" Watermark="Regex valide posé" Width="320" MinHeight="42" FontSize="16" />
+                            <TextBlock Text="CustomRegex mal formé" Style="{StaticResource Description}" Margin="0,10,0,4" />
+                            <PasswordBoxCustom x:Name="pwdIsRegexInvalidDemo" CustomRegex="([A-Z" Watermark="Regex mal formé posé exprès" Width="320" MinHeight="42" FontSize="16" />
+                            <Button Content="Lire IsRegexValid" Width="220" Height="36" HorizontalAlignment="Left" Margin="0,10,0,0" Click="BtnPwdIsRegexValidDemo_Click" />
+                            <TextBlock x:Name="txtIsRegexValidDemo" Text="Clique Lire IsRegexValid." FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap" Margin="0,10,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="Password" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Le mot de passe en clair, en lecture/écriture, en code seulement : Password n'est pas bindable (comme le PasswordBox natif). Pose-le en code ou lis-le quand tu en as besoin, réagis à PasswordChanged pour suivre la frappe. Ici, on n'affiche que sa longueur, jamais le mot de passe lui-même." Style="{StaticResource Description}" />
+                            <TextBlock Text="Quoi : le mot de passe en clair, tout seul sur cette carte, en lecture et en écriture, en code seulement : Password n'est pas bindable (comme le PasswordBox natif). Avec quoi : pose-le en code (champ.Password = ...) ou lis-le quand tu en as besoin ; pour suivre la frappe, c'est PasswordChanged, sur sa propre carte. Exemple concret : tape un mot de passe puis clique « Lire Password » (on n'affiche que sa longueur, jamais le mot de passe lui-même), ou clique « Poser Password en code » pour voir le champ se remplir tout seul." Style="{StaticResource Description}" />
                             <PasswordBoxCustom x:Name="pwdPasswordDemo" Watermark="Mot de passe..." Width="320" Height="42" FontSize="16" />
                             <Button Content="Lire Password (longueur)" Width="260" Height="36" HorizontalAlignment="Left" Margin="0,10,0,0" Click="BtnPwdPasswordDemo_Click" />
+                            <Button Content="Poser Password en code" Width="260" Height="36" HorizontalAlignment="Left" Margin="0,10,0,0" Click="BtnPwdPasswordPoserDemo_Click" />
                             <TextBlock x:Name="txtPasswordDemo" Text="Tape un mot de passe, puis clique Lire." FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap" Margin="0,10,0,0" />
                         </StackPanel>
                     </Border>
@@ -1795,7 +1801,7 @@
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ShowPasswordStrength" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Affiche 4 segments sous le champ : la force du mot de passe (rouge = faible, orange = moyen, jaune-vert = bon, vert = fort). Faux par défaut. Ici, un mot de passe faible : 1 segment rouge. Tape un mot de passe plus fort pour voir les segments se remplir. C'est seulement l'affichage. Le niveau exigé, lui, se règle avec MinimumStrength et se lit avec IsStrongEnough, barre affichée ou non." Style="{StaticResource Description}" />
+                            <TextBlock Text="Affiche 4 segments sous le champ : la force du mot de passe (rouge = faible, orange = moyen, jaune-vert = bon, vert = fort). Faux par défaut. La barre s'ajoute sous le champ, qui garde sa taille normale : sans Height, le total fait 44 px (champ 32 + barre 12) ; avec Height, c'est la hauteur totale (champ 42 + barre = Height 54). Ici, un mot de passe faible : 1 segment rouge. Tape un mot de passe plus fort pour voir les segments se remplir. C'est seulement l'affichage. Le niveau exigé, lui, se règle avec MinimumStrength et se lit avec IsStrongEnough, barre affichée ou non." Style="{StaticResource Description}" />
                             <PasswordRevealCustom Password="abc" ShowPasswordStrength="True" Width="260" />
                         </StackPanel>
                     </Border>
@@ -1803,10 +1809,10 @@
                         <StackPanel>
                             <TextBlock Text="ShowPasswordStrength" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La force se calcule avec 4 regex (un par type de caractère) + la longueur : minuscule [a-z], majuscule [A-Z], chiffre [0-9], spécial [^a-zA-Z0-9]. Fort = 12 caractères ou plus ET les 4 types. Bon = 10 ou plus ET au moins 3 types. Moyen = 8 ou plus ET au moins 2 types. Faible = tout le reste. Essaie ci-dessous : « abc » = faible (1 segment rouge), « abcd1234 » = moyen (2 segments orange), « Abcdef1234 » = bon (3 segments jaune-vert), « Abcdef1234!x » = fort (4 segments verts)." Style="{StaticResource Description}" />
-                            <PasswordRevealCustom Password="abc" ShowPasswordStrength="True" Width="320" Height="42" FontSize="16" />
-                            <PasswordRevealCustom Password="abcd1234" ShowPasswordStrength="True" Width="320" Height="42" FontSize="16" Margin="0,8,0,0" />
-                            <PasswordRevealCustom Password="Abcdef1234" ShowPasswordStrength="True" Width="320" Height="42" FontSize="16" Margin="0,8,0,0" />
-                            <PasswordRevealCustom Password="Abcdef1234!x" ShowPasswordStrength="True" Width="320" Height="42" FontSize="16" Margin="0,8,0,0" />
+                            <PasswordRevealCustom Password="abc" ShowPasswordStrength="True" Width="320" Height="54" FontSize="16" />
+                            <PasswordRevealCustom Password="abcd1234" ShowPasswordStrength="True" Width="320" Height="54" FontSize="16" Margin="0,8,0,0" />
+                            <PasswordRevealCustom Password="Abcdef1234" ShowPasswordStrength="True" Width="320" Height="54" FontSize="16" Margin="0,8,0,0" />
+                            <PasswordRevealCustom Password="Abcdef1234!x" ShowPasswordStrength="True" Width="320" Height="54" FontSize="16" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
 <Border Style="{StaticResource CarteExemple}">
@@ -1829,7 +1835,7 @@
                         <StackPanel>
                             <TextBlock Text="MinimumStrength" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le niveau de force exigé. IsStrongEnough est vrai quand la force atteint ce niveau — lisible en code, même si la barre est cachée. Ici, Bon est exigé : tape un mot de passe faible, la barre ne monte pas assez ; tape-en un bon, IsStrongEnough devient vrai." Style="{StaticResource Description}" />
-                            <PasswordRevealCustom x:Name="pwdMinStrengthDemo" MinimumStrength="Good" ShowPasswordStrength="True" Width="320" Height="42" FontSize="16" PasswordChanged="PwdMinStrengthDemo_PasswordChanged" />
+                            <PasswordRevealCustom x:Name="pwdMinStrengthDemo" MinimumStrength="Good" ShowPasswordStrength="True" Width="320" Height="54" FontSize="16" PasswordChanged="PwdMinStrengthDemo_PasswordChanged" />
                             <TextBlock x:Name="txtMinStrengthResultat" Text="IsStrongEnough = False" FontSize="13" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
@@ -1846,7 +1852,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="IsValid" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Le verdict du contrôle lui-même, en lecture seule : vrai quand le mot de passe respecte le CustomRegex posé (ici : 10 caractères ou plus, au moins une majuscule et un chiffre), faux sinon. Un champ vide vaut vrai (« format correct ou vide », pas « champ rempli »). Ici, le mot de passe posé (« abc ») ne respecte pas le regex : IsValid vaut False en dessous, en direct. Tape un mot de passe qui respecte la règle (ex. : Motdepasse1) et regarde la valeur passer à True. On lit IsValid en code ou par Binding, on ne le pose pas en XAML." Style="{StaticResource Description}" />
+                            <TextBlock Text="Le verdict du contrôle lui-même, en lecture seule : vrai quand le mot de passe respecte le CustomRegex posé (ici : 10 caractères ou plus, au moins une majuscule et un chiffre), faux sinon. Un champ vide vaut vrai (« format correct ou vide », pas « champ rempli »). Ici, le mot de passe posé (« abc ») ne respecte pas le regex : IsValid vaut False en dessous, en direct. Tape un mot de passe qui respecte la règle (ex. : Motdepasse1) et regarde la valeur passer à True. On lit IsValid en code ou par Binding, on ne le pose pas en XAML. Il n'est pas lié à ValidationState et n'affiche aucun message : aucun espace réservé, aucune bordure imposée — ton application pose elle-même ValidationState et ValidationMessage si elle veut un affichage." Style="{StaticResource Description}" />
                             <PasswordRevealCustom x:Name="pwdRevealIsValidDemo" Password="abc" CustomRegex="(?=.*[A-Z])(?=.*\d).{10,}" Width="320" Height="42" FontSize="16" />
                             <TextBlock Text="{Binding IsValid, ElementName=pwdRevealIsValidDemo, StringFormat='IsValid = {0}'}" Margin="0,8,0,0" FontWeight="Bold" Foreground="#FF00D1FF" />
                         </StackPanel>
@@ -1889,7 +1895,7 @@
                         <StackPanel>
                             <TextBlock Text="Strength" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La force calculée, lisible en code à tout moment : Weak, Medium, Good ou Strong (longueur + types de caractères). Ici, MinimumStrength = Good et la barre est affichée, mais Strength se lit même barre cachée. Tape : Strength et IsStrongEnough suivent chaque frappe." Style="{StaticResource Description}" />
-                            <PasswordRevealCustom x:Name="pwdStrengthDemo" MinimumStrength="Good" ShowPasswordStrength="True" Watermark="Mot de passe..." Width="320" Height="42" FontSize="16" PasswordChanged="PwdStrengthDemo_PasswordChanged" />
+                            <PasswordRevealCustom x:Name="pwdStrengthDemo" MinimumStrength="Good" ShowPasswordStrength="True" Watermark="Mot de passe..." Width="320" Height="54" FontSize="16" PasswordChanged="PwdStrengthDemo_PasswordChanged" />
                             <TextBlock x:Name="txtStrengthDemo" Text="Tape un mot de passe : Strength suit." FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap" Margin="0,10,0,0" />
                         </StackPanel>
                     </Border>
@@ -3911,22 +3917,43 @@
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ButtonContent" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Le texte du bouton. Ici, « Choisir... » au lieu de « Parcourir… ». Tu peux aussi mettre une image à la place du texte." Style="{StaticResource Description}" />
-                            <FilePickerCustom ButtonContent="Choose..." Width="320" Height="42" FontSize="16" />
+                            <TextBlock Text="Quoi : le contenu du bouton, tout seul sur cette carte. Avec quoi : rien d'autre à régler, le bouton ouvre toujours la boîte de dialogue. Exemple concret : ici ButtonContent=&quot;Choisir...&quot; remplace le texte par défaut « Parcourir… ». Défaut : null = le texte localisé « Parcourir… » (suit UiLanguage). Tu peux aussi mettre une image à la place du texte." Style="{StaticResource Description}" />
+                            <FilePickerCustom ButtonContent="Choisir..." Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ButtonBackground" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Fond du bouton « Parcourir… ». Ici, cyan clair. Défaut : gris clair #FFF0F0F0." Style="{StaticResource Description}" />
+                            <TextBlock Text="Quoi : le fond du bouton « Parcourir… », tout seul sur cette carte (le champ à gauche ne change pas). Avec quoi : rien d'autre, c'est visible tout de suite, sans survol. Exemple concret : ici ButtonBackground=&quot;#FFB3E5FC&quot; (cyan clair). Défaut : gris clair #FFF0F0F0. Pour le fond quand la souris est sur le bouton, c'est ButtonHoverBackground, sur sa propre carte." Style="{StaticResource Description}" />
                             <FilePickerCustom ButtonBackground="#FFB3E5FC" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ButtonForeground" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Couleur du texte du bouton. Ici, bleu foncé. Par défaut (null), le texte du bouton suit le Foreground du contrôle (noir)." Style="{StaticResource Description}" />
+                            <TextBlock Text="Quoi : la couleur du texte du bouton, toute seule sur cette carte (le fond du bouton et le champ ne changent pas). Avec quoi : rien d'autre, c'est visible tout de suite. Exemple concret : ici ButtonForeground=&quot;DarkBlue&quot;, le « Parcourir… » est bleu foncé. Défaut : null = le texte du bouton suit le Foreground du contrôle (noir)." Style="{StaticResource Description}" />
                             <FilePickerCustom ButtonForeground="DarkBlue" Width="320" Height="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+<Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ButtonHoverBackground" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Quoi : le fond du bouton « Parcourir… » quand la souris est dessus, tout seul sur cette carte. Avec quoi : passe la souris sur le bouton (pas sur le champ) pour le voir. Exemple concret : ici ButtonHoverBackground=&quot;#FFFFE0B2&quot; (orange pâle), le bouton devient orange pâle au survol et redevient gris quand la souris part. Défaut : null = gris très clair #FFF2F2F2 au survol. Mets Transparent pour enlever tout effet de survol du bouton." Style="{StaticResource Description}" />
+                            <FilePickerCustom ButtonHoverBackground="#FFFFE0B2" Width="320" Height="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+<Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="HoverBackground" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Quoi : le fond du champ (la zone du chemin, à gauche) quand la souris est dessus, tout seul sur cette carte. Avec quoi : passe la souris sur le champ pour le voir ; le bouton garde son propre fond. Exemple concret : ici HoverBackground=&quot;#FFBBDEFB&quot; (bleu pâle), le champ devient bleu pâle au survol et redevient blanc quand la souris part. Défaut : null = aucun fond de survol, le champ garde son Background (pas de survol imposé par le thème)." Style="{StaticResource Description}" />
+                            <FilePickerCustom HoverBackground="#FFBBDEFB" Width="320" Height="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+<Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="HoverBorderBrush" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Quoi : la bordure du champ quand la souris est dessus, toute seule sur cette carte (le fond ne change pas). Avec quoi : passe la souris sur le champ pour la voir. Exemple concret : ici HoverBorderBrush=&quot;Green&quot;, la bordure devient verte au survol et redevient grise quand la souris part. Défaut : null = la bordure garde BorderBrush au survol." Style="{StaticResource Description}" />
+                            <FilePickerCustom HoverBorderBrush="Green" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
 <Border Style="{StaticResource CarteExemple}">
@@ -3986,9 +4013,9 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / ButtonHoverBackground / CornerRadius / FocusedBorderBrush / HoverBackground / HoverBorderBrush / IsFileDragOver / Neon / NeonColor / NeonRadius / Watermark / WatermarkColor" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, ButtonHoverBackground, CornerRadius, FocusedBorderBrush, HoverBackground, HoverBorderBrush, IsFileDragOver, Neon, NeonColor, NeonRadius, Watermark, WatermarkColor. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans les 9 thèmes fournis. Propriétés propres à ce contrôle dans ce groupe : IsFileDragOver." Style="{StaticResource Description}" />
-                            <FilePickerCustom Width="420" Height="42" FontSize="16" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" ButtonHoverBackground="#FFFFE0B2" CornerRadius="16" FocusedBorderBrush="DarkBlue" HoverBackground="#FFBBDEFB" HoverBorderBrush="Green" Neon="True" NeonColor="Cyan" NeonRadius="18" Watermark="Exemple..." WatermarkColor="#FF616161" AllowDrop="True" />
+                            <TextBlock Text="BadgeBackground / BadgeBorderBrush / BadgeBorderThickness / BadgeForeground / BadgePosition / BadgeText / CornerRadius / FocusedBorderBrush / IsFileDragOver / Neon / NeonColor / NeonRadius / Watermark / WatermarkColor" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : BadgeBackground, BadgeBorderBrush, BadgeBorderThickness, BadgeForeground, BadgePosition, BadgeText, CornerRadius, FocusedBorderBrush, IsFileDragOver, Neon, NeonColor, NeonRadius, Watermark, WatermarkColor. ButtonContent, ButtonBackground, ButtonForeground, ButtonHoverBackground, HoverBackground et HoverBorderBrush ont chacun leur propre carte séparée plus haut, ils ne sont plus dans ce groupe. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans les 9 thèmes fournis. Propriétés propres à ce contrôle dans ce groupe : IsFileDragOver." Style="{StaticResource Description}" />
+                            <FilePickerCustom Width="420" Height="42" FontSize="16" BadgeBackground="#FFE53935" BadgeBorderBrush="DarkRed" BadgeBorderThickness="2" BadgeForeground="White" BadgePosition="TopRight" BadgeText="3" CornerRadius="16" FocusedBorderBrush="DarkBlue" Neon="True" NeonColor="Cyan" NeonRadius="18" Watermark="Exemple..." WatermarkColor="#FF616161" AllowDrop="True" />
                         </StackPanel>
                     </Border>
 <Border Style="{StaticResource CarteExemple}">
@@ -4160,8 +4187,8 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="PresetSwatchSize" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Taille des cases de couleurs prédéfinies. Par défaut 40 (minimum 8)." Style="{StaticResource Description}" />
-                            <ColorPickerCustom Width="320" Height="42" FontSize="16" PresetSwatchSize="32" />
+                            <TextBlock Text="Taille des cases de couleurs prédéfinies. Par défaut 32 (minimum 8). Ici 24." Style="{StaticResource Description}" />
+                            <ColorPickerCustom Width="320" Height="42" FontSize="16" PresetSwatchSize="24" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -6485,7 +6512,7 @@
                     </Border>
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="LinkClicked (événement)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="LinkClicked" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Clique un lien dans l'aperçu : l'événement te donne l'adresse (e.Uri) et le texte visible du lien (e.Text), puis le navigateur s'ouvre comme d'habitude. Seuls les vrais liens comptent : le texte brut qui ressemble à une adresse (troisième ligne) ne déclenche rien, il n'y a aucune auto-détection. Seuls http, https et mailto sont acceptés, revérifiés au clic." Style="{StaticResource Description}" />
                             <RichTextBoxCustom x:Name="richTextLiens" MarkdownPreview="True" Width="400" Height="130" Text="Visite [le site d'exemple](https://exemple.com) ou écris à [l'équipe](mailto:equipe@exemple.com).&#10;&#10;https://ceci-est-du-texte-brut.com" LinkClicked="RichTextLiens_LinkClicked" />
                             <TextBlock x:Name="lienCliqueTexte" Margin="0,8,0,0" TextWrapping="Wrap" Text="Aucun lien cliqué pour l'instant." />
@@ -6493,7 +6520,7 @@
                     </Border>
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="LinkClicked (événement)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="LinkClicked" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Avec e.Handled = true, c'est ton app qui décide : le navigateur ne s'ouvre pas tout seul. Ici, on demande confirmation avant d'ouvrir, et un lien mailto: est traité dans l'app au lieu d'ouvrir le courriel. C'est aussi là qu'on attrape un libellé trompeur : le texte dit « Cliquez ici », e.Uri dit la vérité." Style="{StaticResource Description}" />
                             <RichTextBoxCustom x:Name="richTextLiensIntercepte" MarkdownPreview="True" Width="400" Height="110" Text="[Cliquez ici](https://exemple.com/page) pour la démo, ou [écris-nous](mailto:equipe@exemple.com)." LinkClicked="RichTextLiensIntercepte_LinkClicked" />
                             <TextBlock x:Name="lienIntercepteTexte" Margin="0,8,0,0" TextWrapping="Wrap" Text="Clique un lien." />
@@ -6501,7 +6528,7 @@
                     </Border>
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="LinkClicked (événement)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="LinkClicked" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Un lien peut aussi venir d'un Document que tu poses toi-même. Même règle, revérifiée au clic : seuls http, https et mailto déclenchent LinkClicked. Le lien javascript: posé ici ne déclenche rien et n'ouvre rien — schéma refusé au clic." Style="{StaticResource Description}" />
                             <RichTextBoxCustom x:Name="richTextLiensDocument" Width="400" Height="100" LinkClicked="RichTextLiensDocument_LinkClicked">
                                 <RichTextBoxCustom.Document>
@@ -6522,9 +6549,12 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="LinkClicked (événement)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Comment créer un lien, en 3 pas. 1) Écris le lien : en Markdown, [texte visible](https://adresse) dans Text ou MarkdownText avec MarkdownPreview ; ou pose un Document avec un Hyperlink NavigateUri. Le texte brut qui ressemble à une adresse ne devient jamais un lien tout seul. 2) Branche LinkClicked en XAML ou en code. 3) Dans le handler, e.Uri = la vraie destination, e.Text = le texte visible ; sans rien faire, le navigateur s'ouvre, et e.Handled = true laisse ton app décider. Seuls http, https et mailto déclenchent l'événement, revérifiés au clic. Le code complet est sous l'exemple." Style="{StaticResource Description}" />
+                            <TextBlock Text="LinkClicked" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Comment créer un lien cliquable et brancher LinkClicked, en 3 pas. 1) Crée le lien : en Markdown, [texte visible](https://adresse) — dans Text avec MarkdownPreview=&quot;True&quot; (premier champ ci-dessous), ou directement dans MarkdownText (deuxième champ, https et mailto) ; ou pose un Document avec un Hyperlink NavigateUri (carte précédente). Le texte brut qui ressemble à une adresse ne devient jamais un lien tout seul. 2) Branche LinkClicked : en XAML, LinkClicked=&quot;MonTexte_LinkClicked&quot;, ou en code, monTexte.LinkClicked += MonTexte_LinkClicked;. 3) Dans le handler, e.Uri = la vraie destination, e.Text = le texte visible ; sans rien faire, le navigateur s'ouvre, et e.Handled = true laisse ton app décider (router, confirmer, bloquer). Seuls http, https et mailto déclenchent l'événement, revérifiés au clic. Clique un lien ci-dessous : le journal montre e.Uri et e.Text. Le code complet à copier (XAML, création en C#, handler) est sous les exemples." Style="{StaticResource Description}" />
+                            <TextBlock Text="1) Text + MarkdownPreview" Style="{StaticResource Description}" Margin="0,0,0,4" />
                             <RichTextBoxCustom x:Name="richTextLienCree" MarkdownPreview="True" Width="400" Height="90" Text="Un lien créé en Markdown : [le site d'exemple](https://exemple.com)." LinkClicked="RichTextLienCree_LinkClicked" />
+                            <TextBlock Text="2) MarkdownText" Style="{StaticResource Description}" Margin="0,10,0,4" />
+                            <RichTextBoxCustom x:Name="richTextLienCreeMarkdown" Width="400" Height="90" MarkdownText="Des liens créés en MarkdownText : [le site d'exemple](https://exemple.com) et [l'équipe](mailto:equipe@exemple.com)." LinkClicked="RichTextLienCree_LinkClicked" />
                             <TextBlock x:Name="txtLienCree" Text="Clique le lien créé ci-dessus." FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap" Margin="0,10,0,0" />
                             <TextBlock Text="XAML + C#" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,12,0,4" />
                             <TextBox x:Name="code_LinkClicked" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" />
@@ -8161,7 +8191,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ValidationState" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Le contrôle choisi apparaît ici. Clique Normal, Error ou Success : l'aperçu et le XAML généré suivent en direct. Le message reste affiché dans les trois états parce que ValidationMessage est posé ; sans message, Normal n'affiche rien mais garde l'espace réservé." Style="{StaticResource Description}" />
+                            <TextBlock Text="Le contrôle choisi apparaît ici. Clique Normal, Error ou Success : l'aperçu et le XAML généré suivent en direct. ValidationMessage est posé : il s'affiche en Error et en Success, mais pas en Normal (aucun message en état normal par défaut, l'espace reste réservé sans saut). ShowNormalValidationMessage=True si tu veux l'afficher aussi en Normal." Style="{StaticResource Description}" />
                             <Border Background="#FFF2F2F2" BorderBrush="#FFBDBDBD" BorderThickness="1" CornerRadius="8" Padding="24" MinHeight="140">
                                 <ContentControl x:Name="validationDemo" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
@@ -8178,7 +8208,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ValidationState" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les trois états sur le même champ. Normal = armé, espace réservé, aucune bordure spéciale. Error = bordure et icône d'erreur. Success = bordure et icône de succès. Null, lui, éteint tout : aucun espace, comme si la propriété n'existait pas." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les trois états sur le même champ, même ValidationMessage posé partout. Normal = armé, espace réservé, aucune bordure spéciale et aucun message affiché par défaut. Error = bordure et icône d'erreur, message affiché. Success = bordure et icône de succès, message affiché. Null, lui, éteint tout : aucun espace, comme si la propriété n'existait pas." Style="{StaticResource Description}" />
                             <TextBoxCustom Text="Normal" Width="320" MinHeight="42" FontSize="16" ValidationState="Normal" ValidationMessage="Normal : espace réservé." Margin="0,0,0,10" />
                             <TextBoxCustom Text="Error" Width="320" MinHeight="42" FontSize="16" ValidationState="Error" ValidationMessage="Valeur refusée par ton application." Margin="0,0,0,10" />
                             <TextBoxCustom Text="Success" Width="320" MinHeight="42" FontSize="16" ValidationState="Success" ValidationMessage="Valeur acceptée." />
@@ -8187,7 +8217,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ValidationMessage" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Le texte affiché avec l'état. Sans message, Error affiche le message par défaut du contrôle et Success n'affiche rien ; avec un message, c'est le tien qui paraît, dans les trois états." Style="{StaticResource Description}" />
+                            <TextBlock Text="Le texte affiché avec l'état. Sans message, Error et Success n'affichent rien (bordure seule, sauf ErrorMessage du masque sur TextBoxCustom) ; avec un message, c'est le tien qui paraît en Error et en Success. En Normal, aucun message par défaut : voir ShowNormalValidationMessage." Style="{StaticResource Description}" />
                             <TextBoxCustom Text="Sans message" Width="320" MinHeight="42" FontSize="16" ValidationState="Error" Margin="0,0,0,10" />
                             <TextBoxCustom Text="Avec message" Width="320" MinHeight="42" FontSize="16" ValidationState="Error" ValidationMessage="Ton message à toi : ce champ est requis." />
                         </StackPanel>
@@ -8195,8 +8225,8 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="EffectiveValidationState" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="L'état réellement affiché, en lecture seule. Une erreur interne du contrôle (regex, masque, force) gagne sur ton ValidationState : ici, ton application dit Success, mais le CustomRegex refuse le mot de passe, donc EffectiveValidationState = Error : la bordure d'erreur gagne, même si le message affiché reste le tien. Lis-le en code quand tu veux le verdict final." Style="{StaticResource Description}" />
-                            <PasswordBoxCustom Password="abc" CustomRegex="^(?=.*[A-Z])(?=.*[0-9]).{8,}$" Width="320" MinHeight="42" FontSize="16" ValidationState="Success" ValidationMessage="Ton application dit Success." />
+                            <TextBlock Text="L'état réellement affiché, en lecture seule. Sur TextBoxCustom, le masque interne (InputMask) gagne sur ton ValidationState : ici, ton application dit Success, mais le masque refuse le texte, donc EffectiveValidationState = Error et la bordure d'erreur gagne, même si le message affiché reste le tien. Sur les Password, IsValid / CustomRegex ne sont pas liés à ValidationState : l'effectif y est ton verdict seul. Lis-le en code quand tu veux le verdict final." Style="{StaticResource Description}" />
+                            <TextBoxCustom Text="abc" InputMask="\d{3}-\d{3}-\d{4}" Width="320" MinHeight="42" FontSize="16" ValidationState="Success" ValidationMessage="Ton application dit Success." />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -8242,6 +8272,14 @@
                             <TextBlock Text="Afficher ou non le glyphe à côté du message (⚠ pour Error, ✓ pour Success). Vrai par défaut ; ici, le second champ le cache, la bordure et le message restent." Style="{StaticResource Description}" />
                             <TextBoxCustom Text="Avec icône" Width="320" MinHeight="42" FontSize="16" ValidationState="Error" ValidationMessage="Icône affichée." ShowValidationIcon="True" Margin="0,0,0,10" />
                             <TextBoxCustom Text="Sans icône" Width="320" MinHeight="42" FontSize="16" ValidationState="Error" ValidationMessage="Icône cachée." ShowValidationIcon="False" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ShowNormalValidationMessage" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Afficher ValidationMessage aussi en état Normal. Faux par défaut : en Normal, aucun message ne s'affiche, mais la rangée reste réservée (aucun saut entre Normal, Error et Success). Les deux champs sont en Normal avec le même message posé : en haut, défaut, rien ne paraît ; en bas, ShowNormalValidationMessage=True, ton message normal paraît, sans glyphe." Style="{StaticResource Description}" />
+                            <TextBoxCustom Text="Normal par défaut" Width="320" MinHeight="42" FontSize="16" ValidationState="Normal" ValidationMessage="Message normal masqué par défaut." Margin="0,0,0,10" />
+                            <TextBoxCustom Text="Normal avec message" Width="320" MinHeight="42" FontSize="16" ValidationState="Normal" ValidationMessage="Ton message en état normal." ShowNormalValidationMessage="True" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">

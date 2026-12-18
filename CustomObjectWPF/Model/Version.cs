@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.1.87
+// VERSION : 0.1.88
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -1199,6 +1199,7 @@
 //   v0.1.85 — Lots 1-2 fonctionnement : crash generateur ToggleSwitch non-fini, molette relais champs fermes + page SearchBox, NumericUpDown negatif exemple, RichTextBox taille police toolbar + StyledText styles paragraphe + tableau GFM, TagBox editable/hauteur, TextBox IsValid separe message + RTL supprime, Button IsLoading IsEnabled jamais force.
 //   v0.1.86 — Lots 3-5 : ComboBox doublons supprimes + Watermark uniformise alias garde, PasswordReveal IsValid exemple restaure, recherche sans doublons, ColorPicker sliders visibles + PresetSwatchSize 40, cosmetique 1px/hover/tailles, exemples separes, code cartes, ordre liste, ValidationState propriete partagee.
 //   v0.1.87 — 5 nouveaux themes integres demandes par Samuel : Ocean, Violet, Sakura, Crimson, Neon (9 themes fournis, 10 pinceaux chacun, non retirables) ; selecteur et page ThemeManager de la vitrine a jour, THM-01 et console au nouveau contrat.
+//   v0.1.88 — rapport v0.1.87 (NO-GO 0.2.0) : ValidationState Normal sans message par defaut (ShowNormalValidationMessage opt-in), IsLoading pressé visuel restaure, ShowErrorMessage carte contraste, FilePicker hover neutre + exemples separes, IsValid mots de passe decouple de ValidationState, CircularProgressBar cercles superposes, PresetSwatchSize defaut 32, ComboBox espacement aligne TextBox (18 px), oeil ouvert +1px, ShowPasswordStrength champ taille normale barre dessous, IsRegexValid/Password exemples separes, LinkClicked creer un lien.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -1211,6 +1212,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.1.87";
+    public const string Version = "0.1.88";
 }
 

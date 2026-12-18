@@ -1,0 +1,7 @@
+Log v0.1.88 — 2026-12-18, rapport v0.1.87 de Samuel (NO-GO 0.2.0, corriger tout avant animations)
+
+Fonctionnement : ValidationState Normal sans message par defaut, nouvelle propriete partagee ShowNormalValidationMessage (opt-in, reserve intacte) ; Button IsLoading animation de click restauree (gardes tunnel retires, blocage dans OnClick, IsEnabled jamais touche) ; TextBox ShowErrorMessage carte vitrine en contraste True/False ; FilePicker ButtonHoverBackground null = fond inchange (plus de repli super sombre) ; PasswordBox/PasswordReveal IsValid decouple de ValidationState, verdict seul sans message impose.
+Cosmetique : CircularProgressBar piste/arc meme diametre exterieur superposes (TPL-04 nouveau contrat geometrie) ; PresetSwatchSize defaut 40 -> 32 ; ComboBox espacement bordure-texte aligne TextBoxCustom (2P+2, 18 px au defaut) ; oeil ouvert PasswordReveal +1px a droite ; ShowPasswordStrength champ taille normale, barre dessous (total 44 au defaut).
+Exemples/doc : FilePicker exemples separes, PasswordBox IsRegexValid exemple + Password separe, LinkClicked creer un lien en 3 pas. Cartes vitrine comptees par script : 782.
+Template rapport vivant reset en place : couleurs reset complet avant nouvelles couleurs, audit ligne par ligne (comptes dans le compte rendu), ligne doublons ComboBox retiree, rapport rempli v0.1.87 conserve hors template.
+CI en attente du journal (comparatif vs CI 361 : 439/442, Lent 3).

@@ -579,9 +579,10 @@ public class FilePickerCustom : Control
 
     /// <summary>
     /// Fond du bouton « Parcourir… » quand la souris est dessus.
-    /// null (défaut) = gris très clair #FFF2F2F2 (le survol
-    /// reste visible même sans rien définir).
-    /// Mets Transparent pour enlever le survol du bouton.
+    /// null (défaut) = garde ButtonBackground (défaut neutre,
+    /// RA5.1 : aucun assombrissement imposé au survol, comme
+    /// HoverBackground garde Background). Pose un pinceau
+    /// pour un effet de survol.
     /// </summary>
     public static readonly DependencyProperty ButtonHoverBackgroundProperty =
         DependencyProperty.Register(
@@ -755,6 +756,21 @@ public class FilePickerCustom : Control
             typeof(bool),
             typeof(FilePickerCustom),
             new PropertyMetadata(true, OnValidationPropertyChanged));
+
+    /// <summary>
+    /// Affiche ValidationMessage aussi en état Normal. Faux
+    /// par défaut (rapport Samuel v0.1.87) : en Normal, aucun
+    /// message ne s'affiche — la rangée reste réservée
+    /// (Hidden, aucun saut de layout entre Normal, Error et
+    /// Success), seul le texte est masqué. Vrai = l'app qui
+    /// veut un message en Normal l'affiche, sans glyphe.
+    /// </summary>
+    public static readonly DependencyProperty ShowNormalValidationMessageProperty =
+        DependencyProperty.Register(
+            nameof(ShowNormalValidationMessage),
+            typeof(bool),
+            typeof(FilePickerCustom),
+            new PropertyMetadata(false, OnValidationPropertyChanged));
 
     /// <summary>
     /// Texte de la pastille badge (ex. « 3 »). : "3", "Nouveau"). null
@@ -1150,6 +1166,15 @@ public class FilePickerCustom : Control
         set => SetValue(ShowValidationIconProperty, value);
     }
 
+    /// <summary>Affiche ValidationMessage aussi en état Normal (faux par défaut : aucun message en Normal, rangée réservée gardée).</summary>
+    [Category("Validation")]
+    [Description("Affiche ValidationMessage aussi en état Normal. Faux par défaut : aucun message en Normal, la rangée réservée reste allouée.")]
+    public bool ShowNormalValidationMessage
+    {
+        get => (bool)GetValue(ShowNormalValidationMessageProperty);
+        set => SetValue(ShowNormalValidationMessageProperty, value);
+    }
+
     /// <summary>Coin où se pose la pastille badge.</summary>
     [Category("Badge")]
     [Description("Coin où se pose la pastille badge.")]
@@ -1507,7 +1532,8 @@ public class FilePickerCustom : Control
             regleInterneActive: false,
             regleInterneInvalide: false,
             messageInterne: null,
-            afficherMessageInterne: true);
+            afficherMessageInterne: true,
+            afficherMessageNormal: ShowNormalValidationMessage);
         ValidationState? ancienEffectif = EffectiveValidationState;
         string ancienUia = _messageValidationUia;
         if (ancienEffectif != effectif) SetValue(EffectiveValidationStatePropertyKey, effectif);

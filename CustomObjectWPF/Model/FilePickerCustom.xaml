@@ -51,21 +51,22 @@
          il ne pose que le contenu (langue) et écoute le clic. -->
 
     <!-- Fond de survol du bouton quand ButtonHoverBackground vaut
-         null : gris un peu plus foncé que ButtonBackground,
-         visible sur fond clair comme sur fond sombre (l'ancien
-         repli posé en code, devenu ressource). -->
+         null : ButtonBackground inchangé (défaut neutre,
+         RA5.1) — aucun assombrissement imposé au survol
+         (rapport Samuel v0.1.87 : « le background deviens
+         super sombre »). L'ancien repli gris fixe (#FFF2F2F2)
+         remplaçait le fond choisi par l'utilisateur / le
+         thème dès le survol ; poser ButtonHoverBackground
+         pour un vrai effet de survol. -->
     <!-- Sous-template du bouton « Parcourir… » : bordure + contenu
          centré. Fond : ButtonBackground du FilePicker, survolé
-         par trigger (ButtonHoverBackground, sinon le gris de
-         repli). Coins : ceux de droite du champ (convertisseur),
+         par trigger (ButtonHoverBackground, sinon
+         ButtonBackground inchangé). Coins : ceux de droite du champ (convertisseur),
          les 4 en mode bouton seul (trigger ShowTextBox). -->
     <!-- Pas de BasedOn : Control n'a pas de style implicite dans les thèmes WPF ; un BasedOn sur {x:Type Control} lève une XamlParseException au chargement (correctif 2026-12-04). -->
     <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
 
     <local:RightOnlyCornerRadiusConverter x:Key="RightOnlyCornerRadius"/>
-
-    <!-- Lot 4 : survol beaucoup moins sombre (avant #FFE0E0E0, « super sombre »). -->
-    <SolidColorBrush x:Key="FilePickerButtonHoverFallback" Color="#FFF2F2F2"/>
 
     <Style TargetType="{x:Type local:FilePickerCustom}">
         <Setter Property="Template">
@@ -84,13 +85,13 @@
                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
                             <ControlTemplate.Triggers>
-                                <!-- Survol du bouton : ButtonHoverBackground, ou le gris de repli. -->
+                                <!-- Survol du bouton : ButtonHoverBackground posé par l'utilisateur, sinon ButtonBackground inchangé (défaut neutre, aucun fond imposé). -->
                                 <Trigger Property="IsMouseOver" Value="True">
                                     <Setter TargetName="PART_BrowseButtonBorder" Property="Background">
                                         <Setter.Value>
                                             <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
                                                 <Binding Path="ButtonHoverBackground" RelativeSource="{RelativeSource AncestorType={x:Type local:FilePickerCustom}}"/>
-                                                <Binding Source="{StaticResource FilePickerButtonHoverFallback}"/>
+                                                <Binding Path="ButtonBackground" RelativeSource="{RelativeSource AncestorType={x:Type local:FilePickerCustom}}"/>
                                             </MultiBinding>
                                         </Setter.Value>
                                     </Setter>

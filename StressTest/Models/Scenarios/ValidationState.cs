@@ -24,16 +24,21 @@ namespace StressTest.Models.Scenarios;
 // exposés sans câblage automatique au thème (défauts classiques
 // gelés) ; rangée réservée de ValidationMessageLines lignes
 // (borné [1,5], troncature « … », jamais de croissance) ; état
-// effectif = verdict de l'app + règles internes existantes
-// (InputMask, CustomRegex — Error interne gagne sur Success de
-// l'app, Succès jamais produit par une règle interne seule) ;
+// effectif = verdict de l'app + règle interne TextBox
+// (InputMask — Error interne gagne sur Success de l'app,
+// Succès jamais produit par une règle interne seule) ; sur
+// les Password, IsValid / CustomRegex sont découplés de
+// ValidationState (verdict seul, aucun message, rapport
+// v0.1.87) ;
 // UIA par le HelpText du champ (aide de l'app prioritaire,
 // événement sur changement effectif seulement, TextBlock du
 // message Raw-only, ItemStatus reste au badge) ; glyphe ⚠/✓
 // dessiné hors texte (Text lu = exactement le message borné,
-// journal 292) ; Normal posé par l'app + message = message
-// visible dans la réserve, sans glyphe, HelpText réservé
-// Error/Success ; aucun vol de focus.
+// journal 292) ; Normal = aucun message par défaut
+// (réserve Hidden, rapport v0.1.87), opt-in
+// ShowNormalValidationMessage = message visible sans
+// glyphe, HelpText réservé Error/Success ; aucun vol de
+// focus.
 //
 // VALSTATE-02/03/14 manipulent des entrées hostiles : ensemble
 // hostile du runner (filet Dispatcher 0 exigé). Plafonds Lent
@@ -574,9 +579,9 @@ public sealed class ValStateUia : ScenarioBase
         ctx.Verifier(ValStateAide.HelpText(champ) == "Format refusé", "HelpText en Success : le message doit rester servi");
         champ.ValidationState = ValidationState.Normal;
         await ctx.PomperAsync();
-        // Contrat journal 292 : le message Normal de l'app
-        // s'affiche visuellement (VALSTATE-06), mais le
-        // HelpText reste réservé aux verdicts Error/Success.
+        // En Normal, aucun message par défaut (rapport
+        // v0.1.87, VALSTATE-06) et le HelpText reste réservé
+        // aux verdicts Error/Success.
         ctx.Verifier(ValStateAide.HelpText(champ) == string.Empty, $"HelpText en Normal : « {ValStateAide.HelpText(champ)} », attendu vide");
 
         // Aide de l'app prioritaire.
@@ -627,13 +632,13 @@ public sealed class ValStateArmement : ScenarioBase
 {
     public override string Id => "VALSTATE-06";
     public override string Groupe => "Validation v61";
-    public override string Titre => "ValidationState : null = aucun espace, état posé = espace immédiat, InputMask seul sans message";
+    public override string Titre => "ValidationState : null = aucun espace, état posé = espace immédiat, Normal sans message par défaut, IsValid Password découplé";
     public override string Controle => "TextBoxCustom, PasswordBoxCustom";
     public override string Description =>
         "null (défaut) : hauteur strictement égale à celle d'avant la fonction, bloc Collapsed, effectif null — même avec un ValidationMessage posé seul. " +
-        "Normal posé : réserve dès le premier layout, et le message posé par l'app s'y affiche (Visible, texte exact, sans glyphe). " +
+        "Normal posé : réserve dès le premier layout, mais aucun message affiché par défaut (rapport v0.1.87, rangée Hidden) ; ShowNormalValidationMessage=True l'affiche (Visible, texte exact, sans glyphe), hauteur constante. " +
         "InputMask actif sans ErrorMessage : aucun espace, aucun message (IsValid séparé, rapport v0.1.84) ; ErrorMessage posé arme la réserve dès le départ, hauteur constante à l'erreur. " +
-        "CustomRegex actif : même armement sur PasswordBoxCustom, rendu enfin visible.";
+        "CustomRegex actif sur PasswordBoxCustom : IsValid découplé de ValidationState, aucun espace, aucun message, effectif null ; l'app pose elle-même Error + message.";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -652,8 +657,16 @@ public sealed class ValStateArmement : ScenarioBase
         champ.ValidationState = ValidationState.Normal;
         double hNormal = await ValStateAide.HauteurAsync(ctx, champ);
         ctx.Verifier(hNormal > hEteint, $"Normal posé : réserve attendue dès la pose (éteint={hEteint:F1}, Normal={hNormal:F1})");
+        ctx.Verifier(bloc.Visibility == Visibility.Hidden && bloc.Text.Length == 0,
+            $"Normal + message posé, défaut : aucun message attendu (Hidden, réserve gardée), obtenu « {bloc.Text} » / {bloc.Visibility}");
+        // Opt-in de l'app : le message normal s'affiche, sans
+        // glyphe, hauteur inchangée.
+        champ.ShowNormalValidationMessage = true;
+        double hNormalMsg = await ValStateAide.HauteurAsync(ctx, champ);
+        ValStateAide.ExigerEgalPixel(hNormal, hNormalMsg, "Normal + ShowNormalValidationMessage : hauteur constante");
         ctx.Verifier(bloc.Visibility == Visibility.Visible && bloc.Text == "Message sans état",
-            $"Normal + message posé : message attendu Visible et exact, obtenu « {bloc.Text} » / {bloc.Visibility}");
+            $"Normal + ShowNormalValidationMessage : message attendu Visible et exact, obtenu « {bloc.Text} » / {bloc.Visibility}");
+        champ.ShowNormalValidationMessage = false;
 
         champ.ValidationState = null;
         champ.ValidationMessage = null;
@@ -685,20 +698,29 @@ public sealed class ValStateArmement : ScenarioBase
         ctx.Verifier(champ.EffectiveValidationState == ValidationState.Error, "masque invalide : effectif attendu Error");
         ctx.Verifier(bloc.Text == "Chiffres seulement", $"masque invalide : message « {bloc.Text} », attendu celui posé par l'app");
 
-        // PasswordBox : CustomRegex enfin rendu.
+        // PasswordBox : IsValid découplé de ValidationState
+        // (rapport Samuel v0.1.87) — verdict seul, aucun
+        // espace, aucun message, aucune bordure imposés.
         var pwd = new PasswordBoxCustom { Width = 300, VerticalAlignment = VerticalAlignment.Top, CustomRegex = "[0-9]+" };
         ctx.Zone.Children.Add(pwd);
         double hPwd = await ValStateAide.HauteurAsync(ctx, pwd);
-        ctx.Verifier(pwd.EffectiveValidationState == ValidationState.Normal, "CustomRegex actif, vide : effectif attendu Normal");
+        ctx.Verifier(pwd.EffectiveValidationState == null, "CustomRegex actif, vide : effectif attendu null (éteint)");
         pwd.Password = "abc";
         await ctx.PomperAsync();
-        ctx.Verifier(!pwd.IsValid && pwd.EffectiveValidationState == ValidationState.Error,
-            $"CustomRegex « abc » : IsValid={pwd.IsValid}, effectif={pwd.EffectiveValidationState}, attendu faux/Error");
+        ctx.Verifier(!pwd.IsValid && pwd.EffectiveValidationState == null,
+            $"CustomRegex « abc » : IsValid={pwd.IsValid}, effectif={pwd.EffectiveValidationState}, attendu faux/null (découplé)");
         TextBlock? blocPwd = ValStateAide.Bloc(pwd);
-        ctx.Verifier(blocPwd != null && blocPwd.Visibility == Visibility.Visible && blocPwd.Text == "Format invalide",
-            $"PasswordBox : message rendu attendu, obtenu « {blocPwd?.Text} » / {blocPwd?.Visibility}");
-        ValStateAide.ExigerEgalPixel(hPwd, await ValStateAide.HauteurAsync(ctx, pwd), "PasswordBox : hauteur constante à l'erreur");
-        ctx.Journal("VALSTATE-06 : armement nullable + règles internes prouvés");
+        ctx.Verifier(blocPwd != null && blocPwd.Visibility == Visibility.Collapsed && blocPwd.Text.Length == 0,
+            $"PasswordBox IsValid seul : aucun message attendu, obtenu « {blocPwd?.Text} » / {blocPwd?.Visibility}");
+        ValStateAide.ExigerEgalPixel(hPwd, await ValStateAide.HauteurAsync(ctx, pwd), "PasswordBox : aucune réserve à l'erreur de regex");
+        // L'app qui veut l'affichage pose elle-même le verdict.
+        pwd.ValidationState = ValidationState.Error;
+        pwd.ValidationMessage = "Chiffres seulement";
+        await ctx.PomperAsync();
+        ctx.Verifier(pwd.EffectiveValidationState == ValidationState.Error
+            && blocPwd!.Visibility == Visibility.Visible && blocPwd.Text == "Chiffres seulement",
+            $"PasswordBox verdict app : Error + message attendus, obtenu {pwd.EffectiveValidationState} / « {blocPwd?.Text} » / {blocPwd?.Visibility}");
+        ctx.Journal("VALSTATE-06 : armement nullable + Normal sans message par défaut + IsValid Password découplé prouvés");
     }
 }
 

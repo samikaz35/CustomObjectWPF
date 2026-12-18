@@ -933,6 +933,21 @@ public class ComboBoxCustom : Control
             new PropertyMetadata(true, OnValidationPropertyChanged));
 
     /// <summary>
+    /// Affiche ValidationMessage aussi en état Normal. Faux
+    /// par défaut (rapport Samuel v0.1.87) : en Normal, aucun
+    /// message ne s'affiche — la rangée reste réservée
+    /// (Hidden, aucun saut de layout entre Normal, Error et
+    /// Success), seul le texte est masqué. Vrai = l'app qui
+    /// veut un message en Normal l'affiche, sans glyphe.
+    /// </summary>
+    public static readonly DependencyProperty ShowNormalValidationMessageProperty =
+        DependencyProperty.Register(
+            nameof(ShowNormalValidationMessage),
+            typeof(bool),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(false, OnValidationPropertyChanged));
+
+    /// <summary>
     /// Texte de la pastille (ex. « Nouveau »). : "3", "99+", "Nouveau"). null
     /// (défaut) = pas de pastille ; vide = simple point, sans texte.
     /// </summary>
@@ -1628,6 +1643,15 @@ public class ComboBoxCustom : Control
         set => SetValue(ShowValidationIconProperty, value);
     }
 
+    /// <summary>Affiche ValidationMessage aussi en état Normal (faux par défaut : aucun message en Normal, rangée réservée gardée).</summary>
+    [Category("Validation")]
+    [Description("Affiche ValidationMessage aussi en état Normal. Faux par défaut : aucun message en Normal, la rangée réservée reste allouée.")]
+    public bool ShowNormalValidationMessage
+    {
+        get => (bool)GetValue(ShowNormalValidationMessageProperty);
+        set => SetValue(ShowNormalValidationMessageProperty, value);
+    }
+
     #endregion
 
     #region Champs
@@ -1852,10 +1876,11 @@ public class ComboBoxCustom : Control
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         SetCurrentValue(MinWidthProperty, 200.0);
         SetCurrentValue(MinHeightProperty, 32.0);
-        // Padding gauche 8 : même retrait texte/bordure que
-        // TextBoxCustom côte à côte (lot 4, rapport v0.1.84 —
-        // le 10 précédent décalait le texte de 2 px de plus
-        // que le TextBox voisin).
+        // Padding 8,2,8,2 : même Padding que TextBoxCustom.
+        // Le retrait bordure -> texte affiché est aligné en
+        // code sur celui du TextBoxCustom (RefreshMargesTexte :
+        // son Padding y est appliqué deux fois + inset natif
+        // 2 px, soit 18 px au défaut, pas 8).
         SetCurrentValue(PaddingProperty, new Thickness(8, 2, 8, 2));
         SetCurrentValue(VerticalContentAlignmentProperty, VerticalAlignment.Center);
         // Texte noir par défaut : le fond du champ est blanc par défaut,
@@ -2383,6 +2408,11 @@ public class ComboBoxCustom : Control
         if (e.Property == AutomationProperties.NameProperty
             || e.Property == LanguageProperty)
             NommerBoutonChampUIA();
+        // Les marges du texte affiché/éditable dérivent du
+        // Padding (RefreshMargesTexte) : les suivre quand il
+        // change après l'application du template.
+        if (e.Property == PaddingProperty)
+            RefreshMargesTexte();
         // Ancêtre Collapsed : fermer (voir ColorPickerCustom).
         if (e.Property == IsVisibleProperty && !(bool)e.NewValue && IsDropDownOpen)
             SetCurrentValue(IsDropDownOpenProperty, false);
@@ -4892,21 +4922,48 @@ public class ComboBoxCustom : Control
             : Visibility.Collapsed;
     }
 
+    // Marges du texte (affiché, éditable, watermark
+    // éditable), alignées sur TextBoxCustom côte à côte
+    // (rapport v0.1.87 : « Il ne sont toujours pas cote a
+    // cote »). Mesure des deux templates, même Padding P :
+    // TextBoxCustom applique P DEUX fois — PART_ContentHost
+    // a Margin = P dans son template, et TextBoxBase
+    // transmet Padding au ScrollViewer PART_ContentHost
+    // (OnScrollViewerPropertyChanged, sources WPF), dont le
+    // ScrollContentPresenter a Margin = Padding — plus
+    // l'inset natif de TextBoxView (2 px, marge du curseur
+    // bidi) : le texte part à 2P + 2 de la bordure, soit
+    // 18 px au défaut (P = 8). Ici le texte affiché ne
+    // recevait que la marge P de sa grille (8 px) : 10 px
+    // d'écart avec le voisin. On pose donc, pour le même
+    // point de départ 2P + 2 : texte affiché et AccessText
+    // superposé, marge gauche P + 2 dans la grille déjà à
+    // P ; champ éditable (TextBox interne Padding = 0,
+    // donc glyphes à marge + inset 2), marge gauche 2P ;
+    // watermark éditable, marge gauche 2P + 2.
+    // MargeFinie (fuzz équipe 4) : Padding fini énorme
+    // (1e308) débordait Measure via ces marges dérivées.
+    private void RefreshMargesTexte()
+    {
+        double gauche = BornesSecurite.MargeFinie(Padding.Left);
+        if (_displayText != null)
+            _displayText.Margin = new Thickness(gauche + 2, 0, 0, 0);
+        if (_displayAccess != null)
+            _displayAccess.Margin = new Thickness(gauche + 2, 0, 0, 0);
+        if (_editBox != null)
+            _editBox.Margin = new Thickness(
+                2 * gauche, BornesSecurite.MargeFinie(Padding.Top),
+                BornesSecurite.MargeFinie(Padding.Right) + 22, BornesSecurite.MargeFinie(Padding.Bottom));
+        if (_editWatermark != null)
+            _editWatermark.Margin = new Thickness(
+                2 * gauche + 2, BornesSecurite.MargeFinie(Padding.Top),
+                BornesSecurite.MargeFinie(Padding.Right) + 22, BornesSecurite.MargeFinie(Padding.Bottom));
+    }
+
     private void RefreshEditable()
     {
         if (_editBox == null || _displayText == null) return;
-        // MargeFinie (fuzz équipe 4) : Padding fini énorme
-        // (1e308) débordait Measure via ces marges dérivées.
-        // -2 à gauche : inset natif du TextBox interne, pour
-        // que le texte éditable parte au même x que le texte
-        // affiché (et que le TextBoxCustom voisin).
-        _editBox.Margin = new Thickness(
-            Math.Max(0, BornesSecurite.MargeFinie(Padding.Left) - 2), BornesSecurite.MargeFinie(Padding.Top),
-            BornesSecurite.MargeFinie(Padding.Right) + 22, BornesSecurite.MargeFinie(Padding.Bottom));
-        if (_editWatermark != null)
-            _editWatermark.Margin = new Thickness(
-                BornesSecurite.MargeFinie(Padding.Left), BornesSecurite.MargeFinie(Padding.Top),
-                BornesSecurite.MargeFinie(Padding.Right) + 22, BornesSecurite.MargeFinie(Padding.Bottom));
+        RefreshMargesTexte();
         if (IsEditable)
         {
             _displayText.Visibility = Visibility.Collapsed;
@@ -5363,7 +5420,8 @@ public class ComboBoxCustom : Control
             regleInterneActive: false,
             regleInterneInvalide: false,
             messageInterne: null,
-            afficherMessageInterne: true);
+            afficherMessageInterne: true,
+            afficherMessageNormal: ShowNormalValidationMessage);
         ValidationState? ancienEffectif = EffectiveValidationState;
         string ancienUia = _messageValidationUia;
         if (ancienEffectif != effectif) SetValue(EffectiveValidationStatePropertyKey, effectif);

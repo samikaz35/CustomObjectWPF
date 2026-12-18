@@ -495,7 +495,7 @@ public class ColorPickerCustom : Control
 
     /// <summary>
     /// Taille des pastilles de la palette (carrés cliquables), en
-    /// px. Défaut : 40 (lot 4, rapport v0.1.84). Une valeur
+    /// px. Défaut : 32 (rapport v0.1.87 : 40 trop gros). Une valeur
     /// sous 8 px est ramenée à 8 (une pastille trop petite
     /// n'est plus cliquable).
     /// </summary>
@@ -504,7 +504,7 @@ public class ColorPickerCustom : Control
             nameof(PresetSwatchSize),
             typeof(double),
             typeof(ColorPickerCustom),
-            new PropertyMetadata(40.0, OnPresetSwatchChanged));
+            new PropertyMetadata(32.0, OnPresetSwatchChanged));
 
     /// <summary>
     /// Espacement autour de chaque pastille de la palette, en px.

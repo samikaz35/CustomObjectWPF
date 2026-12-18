@@ -2871,10 +2871,11 @@ public static class BadgeHelper
 /// bordure et message de succès. La librairie ne produit
 /// jamais ce verdict elle-même (aucune règle imposée : « pas
 /// de négatifs », « champ requis » restent des décisions de
-/// l'app) ; elle l'affiche, et elle le combine avec ses deux
-/// règles internes opt-in existantes (InputMask sur
-/// TextBoxCustom, CustomRegex sur les Password) dans
-/// EffectiveValidationState. Sur les contrôles, la propriété
+/// l'app) ; elle l'affiche, et elle le combine avec la règle
+/// interne opt-in existante (InputMask sur TextBoxCustom)
+/// dans EffectiveValidationState. Le CustomRegex des
+/// Password ne s'y lie pas : IsValid y est le verdict seul,
+/// sans message ni espace imposés (rapport Samuel v0.1.87). Sur les contrôles, la propriété
 /// ValidationState est nullable : null (défaut) = validation
 /// éteinte, aucun espace réservé, aucune bordure spéciale ;
 /// dès qu'un état non null est posé (Normal compris),
@@ -2885,7 +2886,7 @@ public static class BadgeHelper
 public enum ValidationState
 {
     /// <summary>Normal.</summary>
-    Normal,   // Aucune bordure spéciale ; message de l'app affiché s'il est posé, sans glyphe (espace réservé si l'état est posé)
+    Normal,   // Aucune bordure spéciale, aucun message par défaut (ShowNormalValidationMessage=True pour l'afficher, sans glyphe ; espace réservé si l'état est posé)
     /// <summary>Error.</summary>
     Error,    // Bordure + message d'erreur
     /// <summary>Success.</summary>
@@ -3187,8 +3188,8 @@ internal sealed class ValidationTextAutomationPeer : TextBlockAutomationPeer
 /// alloué immédiatement, hauteur constante ensuite (rangée
 /// de ValidationMessageLines lignes, troncature « … »
 /// au-delà, jamais de croissance). Une règle interne active
-/// (InputMask / CustomRegex non vide) alloue aussi l'espace
-/// dès le départ : c'est le correctif du saut historique de
+/// (InputMask non vide, ErrorMessage posé) alloue aussi
+/// l'espace dès le départ : c'est le correctif du saut historique de
 /// TextBoxCustom (Collapsed → Visible faisait grandir le
 /// champ à la première erreur).
 ///
@@ -3307,14 +3308,15 @@ public static class ValidationHelper
     /// TextBoxCustom : la bordure reste, la rangée non).
     /// MessageAffiche : le message de l'app s'il est non
     /// vide, sinon le message interne en Error (si affiché),
-    /// sinon rien (bordure seule). En Normal posé par l'app,
-    /// son message s'affiche dans la réserve, sans glyphe et
-    /// en pinceau neutre (contrat journal 292, VALSTATE-06 :
-    /// l'app qui pose Normal + message veut le montrer —
-    /// imposer le moins possible ; sans message, rangée
-    /// Hidden). Un Normal venu de la seule règle interne
-    /// n'affiche pas un message d'app périmé : il faut
-    /// l'état Normal explicite de l'app.
+    /// sinon rien (bordure seule). En Normal, aucun message
+    /// par défaut (rapport Samuel v0.1.87 : « pas de message
+    /// de validation en état normal, par défaut ») : la
+    /// réserve reste allouée (rangée Hidden, aucun saut),
+    /// mais le message ne s'affiche que si l'app pose
+    /// ShowNormalValidationMessage=True — alors sans glyphe
+    /// et en pinceau neutre. Un Normal venu de la seule
+    /// règle interne n'affiche jamais un message d'app
+    /// périmé : il faut l'état Normal explicite de l'app.
     /// MessageUia : même choix en Error/Success, mais le
     /// message interne y reste servi même quand son
     /// affichage visuel est masqué (comportement historique
@@ -3324,7 +3326,8 @@ public static class ValidationHelper
     /// </summary>
     internal static (ValidationState? Effectif, string? MessageAffiche, string? MessageUia, bool EspaceArme) Calculer(
         ValidationState? etatApp, string? messageApp,
-        bool regleInterneActive, bool regleInterneInvalide, string? messageInterne, bool afficherMessageInterne)
+        bool regleInterneActive, bool regleInterneInvalide, string? messageInterne, bool afficherMessageInterne,
+        bool afficherMessageNormal = false)
     {
         if (etatApp == null && !regleInterneActive)
             return (null, null, null, false);
@@ -3349,7 +3352,8 @@ public static class ValidationHelper
             ValidationState.Error => !string.IsNullOrEmpty(messageApp) ? messageApp
                 : (afficherMessageInterne && !string.IsNullOrEmpty(messageInterne)) ? messageInterne : null,
             ValidationState.Success => string.IsNullOrEmpty(messageApp) ? null : messageApp,
-            ValidationState.Normal => etatApp == ValidationState.Normal
+            ValidationState.Normal => afficherMessageNormal
+                && etatApp == ValidationState.Normal
                 && !string.IsNullOrEmpty(messageApp) ? messageApp : null,
             _ => null
         };
@@ -3476,8 +3480,10 @@ public static class ValidationHelper
     /// rangée réservée (MinHeight constant, Hidden sans
     /// message, Collapsed si éteint), texte borné avec
     /// glyphe, pinceau, position Above/Below quand le parent
-    /// est la grille à 3 rangées des templates de la
-    /// librairie (un template consommateur garde sa propre
+    /// est la grille des templates de la librairie (3 rangées
+    /// message / champ / message, 4 pour PasswordRevealCustom
+    /// qui ajoute la barre de force sous le champ ; un
+    /// template consommateur garde sa propre
     /// géométrie : seuls le texte, la visibilité, le plafond
     /// de lignes et le MinHeight sont posés). pinceauMessage
     /// null = le bloc hérite du Foreground du champ (message
@@ -3583,14 +3589,17 @@ public static class ValidationHelper
         }
 
         // Position : la grille racine des templates de la
-        // librairie a 3 rangées (message / champ / message) ;
-        // le bloc se range en 0 (Above) ou 2 (Below), marge
-        // du côté du champ. Tout autre parent : le template
-        // consommateur garde sa géométrie.
-        if (bloc.Parent is Controls.Grid grille && grille.RowDefinitions.Count == 3)
+        // librairie a 3 rangées (message / champ / message),
+        // 4 pour PasswordRevealCustom (message / champ /
+        // force / message, rapport v0.1.87) ; le bloc se
+        // range en 0 (Above) ou en dernière rangée (Below),
+        // marge du côté du champ. Tout autre parent : le
+        // template consommateur garde sa géométrie.
+        if (bloc.Parent is Controls.Grid grille
+            && (grille.RowDefinitions.Count == 3 || grille.RowDefinitions.Count == 4))
         {
             bool auDessus = position == ValidationMessagePosition.Above;
-            Controls.Grid.SetRow(bloc, auDessus ? 0 : 2);
+            Controls.Grid.SetRow(bloc, auDessus ? 0 : grille.RowDefinitions.Count - 1);
             bloc.Margin = auDessus ? new Thickness(8, 0, 8, 2) : new Thickness(8, 2, 8, 0);
         }
     }
