@@ -9,3 +9,5 @@ Vitrine : page Animations (nav proprietes partagees + recherche), 16 cartes titr
 Template rapport vivant modifie en place (CustomObject/Rapport/) : en-tetes verifies, reset complet ombrage toutes cellules, section Animations ajoutee en jaune, pilotes en bleu, audit ligne par ligne (comptes dans le compte rendu).
 Vagues 2-3 non lancees : extension catalogue/autres controles, transition + vague ThemeManager (goutte d'eau, anneaux, distorsion forte/subtile a comparer visuellement) apres validation visuelle de Samuel sur ce pilote.
 CI en attente du journal (comparatif vs CI 367 : 441/442, Lent 0, Anomalie 1 MAX-09 1517/1500 nommee hors lot).
+
+Correction CI 368 : fusion incomplete 442/454, OK 442, Crash 0 Gel 0 Lent 0 Anomalie 0 sur les scenarios roules — les 12 ANIM n'etaient dans aucun shard (oubli du lot, mon erreur). Shards mis a jour : ANIM-01..12 repartis 3 par shard, denominateur 454 dans les en-tetes. Aucun scenario affaibli.

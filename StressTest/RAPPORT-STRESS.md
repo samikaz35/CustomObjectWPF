@@ -1,3 +1,5 @@
+CI 368 : fusion incomplète 442/454 (ANIM absents des shards, oubli du lot) ; 442 roulés tous OK. Shards corrigés 3 ANIM par shard.
+
 ## État v0.2.0 (2026-12-18, animations vague 1 pilote)
 
 Famille ANIM-01..12 ajoutée : éteint identique, catalogue 23 noms, interruption plein vol, désactivé avant/pendant, thème pendant, 100 contrôles (fluidité + LayoutUpdated), délégué hostile contenu + registre, reduced motion, niveaux Subtil/Normal/Marquant mesurés, 5 signatures pilotes, exception par contrôle (None/AnimationEnabled), valeurs hostiles bornées. Aucun scénario existant affaibli. Dénominateur 442 -> 454. Console inchangée 402. CI en attente du journal (vs CI 367 : 441/442, Lent 0, Anomalie 1 MAX-09 nommée hors lot).
