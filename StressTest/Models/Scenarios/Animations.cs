@@ -29,12 +29,25 @@ internal static class AnimAide
         private readonly AnimationIntensityLevel _niveau = AnimationManager.IntensityLevel;
         private readonly bool? _reduit = AnimationManager.ForceReducedMotion;
         private readonly string? _theme = ThemeManager.CurrentName;
+        private readonly ThemeTransitionMode _modeTransition = ThemeManager.TransitionMode;
+        private readonly double _dureeTransition = ThemeManager.ThemeTransitionDuration;
+        private readonly double _dureeVague = ThemeManager.ThemeWaveDuration;
+        private readonly ThemeWaveOrigin _origineVague = ThemeManager.ThemeWaveOrigin;
+        private readonly ThemeWaveDistortion _distorsionVague = ThemeManager.ThemeWaveDistortion;
 
         public EtatGlobal()
         {
             AnimationManager.EnableDefaults = false;
             AnimationManager.IntensityLevel = AnimationIntensityLevel.Normal;
             AnimationManager.ForceReducedMotion = false;
+            // Transitions de thème (v0.2.2) : sec exact au départ,
+            // aucun effet hérité du scénario précédent.
+            ThemeManager.StopThemeTransition();
+            ThemeManager.TransitionMode = ThemeTransitionMode.None;
+            ThemeManager.ThemeTransitionDuration = 0;
+            ThemeManager.ThemeWaveDuration = 500;
+            ThemeManager.ThemeWaveOrigin = ThemeWaveOrigin.Center;
+            ThemeManager.ThemeWaveDistortion = ThemeWaveDistortion.Subtle;
         }
 
         public void Dispose()
@@ -43,8 +56,16 @@ internal static class AnimAide
             AnimationManager.IntensityLevel = _niveau;
             AnimationManager.ForceReducedMotion = _reduit;
             AnimationManager.EnableDefaults = _defaults;
+            ThemeManager.StopThemeTransition();
+            ThemeManager.TransitionMode = ThemeTransitionMode.None;
+            ThemeManager.ThemeTransitionDuration = 0;
             if (_theme != null && ThemeManager.CurrentName != _theme)
                 ThemeManager.ApplyTheme(_theme);
+            ThemeManager.TransitionMode = _modeTransition;
+            ThemeManager.ThemeTransitionDuration = _dureeTransition;
+            ThemeManager.ThemeWaveDuration = _dureeVague;
+            ThemeManager.ThemeWaveOrigin = _origineVague;
+            ThemeManager.ThemeWaveDistortion = _distorsionVague;
         }
     }
 
@@ -1075,5 +1096,706 @@ public sealed class Anim20InterruptionFluidite : ScenarioBase
         await ctx.PomperAsync();
         ctx.Verifier(controles.All(c => !AnimationManager.IsAnimating(c)),
             "ANIM-20 : animations survivantes après Stop x50");
+    }
+}
+
+
+// =====================================================================
+// Vague 3 (v0.2.2) — ThemeManager : interpolation opt-in des
+// pinceaux et vague goutte d'eau. Contrat : sec exact par défaut,
+// veto = aucune animation, reduced motion = sec, état réel =
+// nouveau thème pendant l'effet, replis nommés, couche retirée.
+// =====================================================================
+
+internal static class ThemeAide
+{
+    public static object? Ressource(string cle)
+        => Application.Current?.Resources[cle];
+
+    public static Color? Couleur(string cle)
+        => Ressource(cle) is SolidColorBrush uni ? uni.Color : null;
+
+    public static object? Diagnostic(string nom)
+        => typeof(ThemeManager)
+            .GetProperty(nom, System.Reflection.BindingFlags.NonPublic
+                | System.Reflection.BindingFlags.Static)
+            ?.GetValue(null);
+
+    public static double DiagDouble(string nom)
+        => Diagnostic(nom) is double d ? d : double.NaN;
+
+    public static FrameworkElement? RacineFenetre(Window? fenetre)
+        => fenetre?.Content as FrameworkElement;
+
+    public static Adorner? AdornerVague(Window? fenetre)
+    {
+        FrameworkElement? racine = RacineFenetre(fenetre);
+        if (racine == null) return null;
+        Adorner[]? adorners = AdornerLayer.GetAdornerLayer(racine)
+            ?.GetAdorners(racine);
+        return adorners?.FirstOrDefault(
+            a => a.GetType().Name.Contains("VagueAdorner"));
+    }
+
+    public static async Task<bool> AttendreFinTransition(ContexteScenario ctx,
+        int maxMs = 6000)
+        => await AnimAide.AttendreCondition(ctx,
+            () => !ThemeManager.IsThemeTransitionInProgress, maxMs);
+}
+
+public sealed class Anim21SecExactDefaut : ScenarioBase
+{
+    public override string Id => "ANIM-21";
+    public override string Groupe => "Animations v0.2.2";
+    public override string Titre => "Transition éteinte (défaut) = changement sec exact";
+    public override string Controle => "ThemeManager";
+    public override string Description =>
+        "TransitionMode=None et ThemeTransitionDuration=0 : bascule " +
+        "instantanée, pinceau ressource identique à celui du thème, " +
+        "aucune transition, aucun adorner de vague.";
+    public override long SeuilLentMs => 6000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        ctx.Verifier(ThemeManager.TransitionMode == ThemeTransitionMode.None
+            && ThemeManager.ThemeTransitionDuration == 0,
+            "ANIM-21 : défauts transition non secs après reset");
+        ThemeManager.ApplyTheme("Light");
+        await ctx.PomperAsync();
+        ThemeManager.ApplyTheme("Dark");
+        ctx.Verifier(ThemeManager.CurrentName == "Dark",
+            "ANIM-21 : thème non appliqué sec");
+        ctx.Verifier(ReferenceEquals(ThemeAide.Ressource(ThemeManager.BackgroundKey),
+                ThemeManager.Dark.Background),
+            "ANIM-21 : pinceau ressource != pinceau du thème en sec exact");
+        ctx.Verifier(!ThemeManager.IsThemeTransitionInProgress
+            && !ThemeManager.IsThemeWaveInProgress,
+            "ANIM-21 : transition en cours alors que tout est éteint");
+        Window? fenetre = Window.GetWindow(ctx.Zone);
+        ctx.Verifier(ThemeAide.AdornerVague(fenetre) == null,
+            "ANIM-21 : adorner de vague posé éteint");
+        ctx.Journal("ANIM-21 : sec exact, identité pinceau préservée");
+    }
+}
+
+public sealed class Anim22Interpolation : ScenarioBase
+{
+    public override string Id => "ANIM-22";
+    public override string Groupe => "Animations v0.2.2";
+    public override string Titre => "Interpolation des pinceaux, dégradé personnalisé sec";
+    public override string Controle => "ThemeManager";
+    public override string Description =>
+        "Mode Interpolation 900 ms Light->Dark : couleur de fond " +
+        "intermédiaire mesurée en vol, pinceau exact réinstallé à la " +
+        "fin. Thème à fond dégradé : ce pinceau change sec pendant " +
+        "que l'accent uni glisse.";
+    public override long SeuilLentMs => 10000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        ThemeManager.ApplyTheme("Light");
+        await ctx.PomperAsync();
+        ThemeManager.TransitionMode = ThemeTransitionMode.Interpolation;
+        ThemeManager.ThemeTransitionDuration = 900;
+        ThemeManager.ApplyTheme("Dark");
+        ctx.Verifier(ThemeManager.IsThemeTransitionInProgress,
+            "ANIM-22 : interpolation non démarrée");
+        ctx.Verifier(ThemeManager.CurrentName == "Dark",
+            "ANIM-22 : état réel != nouveau thème pendant l'interpolation");
+        await ctx.AttendreAsync(350);
+        Color? milieu = ThemeAide.Couleur(ThemeManager.BackgroundKey);
+        ctx.Journal($"ANIM-22 : fond en vol = {milieu}");
+        ctx.Verifier(milieu is Color c && c.R > 40 && c.R < 245,
+            "ANIM-22 : couleur de fond non intermédiaire en vol");
+        ctx.Verifier(await ThemeAide.AttendreFinTransition(ctx),
+            "ANIM-22 : interpolation jamais terminée");
+        ctx.Verifier(ReferenceEquals(ThemeAide.Ressource(ThemeManager.BackgroundKey),
+                ThemeManager.Dark.Background),
+            "ANIM-22 : pinceau exact non réinstallé en fin d'interpolation");
+
+        Theme degrade = ThemeManager.CloneTheme("Green")!;
+        degrade.Background = new LinearGradientBrush(
+            Colors.White, Colors.Green, 45);
+        ThemeManager.RegisterTheme("AnimDegrade", degrade);
+        try
+        {
+            ThemeManager.ThemeTransitionDuration = 700;
+            ThemeManager.ApplyTheme("AnimDegrade");
+            ctx.Verifier(ThemeAide.Ressource(ThemeManager.BackgroundKey)
+                    is LinearGradientBrush,
+                "ANIM-22 : fond dégradé non installé sec");
+            ctx.Verifier(ThemeManager.IsThemeTransitionInProgress,
+                "ANIM-22 : accent uni non interpolé avec fond dégradé");
+            ctx.Verifier(await ThemeAide.AttendreFinTransition(ctx),
+                "ANIM-22 : interpolation dégradé jamais terminée");
+        }
+        finally
+        {
+            ThemeManager.ApplyTheme("Light");
+            ThemeManager.UnregisterTheme("AnimDegrade");
+        }
+        ctx.Journal("ANIM-22 : interpolation mesurée, dégradé sec documenté");
+    }
+}
+
+public sealed class Anim23InterruptionInterpolation : ScenarioBase
+{
+    public override string Id => "ANIM-23";
+    public override string Groupe => "Animations v0.2.2";
+    public override string Titre => "Interruption interpolation depuis la couleur affichée";
+    public override string Controle => "ThemeManager";
+    public override string Description =>
+        "Light->Dark 2000 ms interrompu à mi-course par Green : la " +
+        "nouvelle interpolation repart de la couleur affichée (pas " +
+        "de saut), StopThemeTransition installe l'état final exact.";
+    public override long SeuilLentMs => 10000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        ThemeManager.ApplyTheme("Light");
+        await ctx.PomperAsync();
+        ThemeManager.TransitionMode = ThemeTransitionMode.Interpolation;
+        ThemeManager.ThemeTransitionDuration = 2000;
+        ThemeManager.ApplyTheme("Dark");
+        await ctx.AttendreAsync(450);
+        Color avant = ThemeAide.Couleur(ThemeManager.BackgroundKey)!.Value;
+        ThemeManager.ApplyTheme("Green");
+        Color apres = ThemeAide.Couleur(ThemeManager.BackgroundKey)!.Value;
+        ctx.Journal($"ANIM-23 : fond avant interruption {avant}, juste après {apres}");
+        ctx.Verifier(Math.Abs(avant.R - apres.R) <= 14
+            && Math.Abs(avant.G - apres.G) <= 14,
+            "ANIM-23 : saut de couleur à l'interruption (pas reparti de l'affiché)");
+        ctx.Verifier(ThemeManager.CurrentName == "Green"
+            && ThemeManager.IsThemeTransitionInProgress,
+            "ANIM-23 : nouvelle interpolation non en cours vers Green");
+        ThemeManager.StopThemeTransition();
+        await ctx.PomperAsync();
+        ctx.Verifier(!ThemeManager.IsThemeTransitionInProgress,
+            "ANIM-23 : transition survivante après StopThemeTransition");
+        ctx.Verifier(ReferenceEquals(ThemeAide.Ressource(ThemeManager.BackgroundKey),
+                ThemeManager.Green.Background),
+            "ANIM-23 : état final exact non installé après Stop");
+    }
+}
+
+public sealed class Anim24VetoSansAnimation : ScenarioBase
+{
+    public override string Id => "ANIM-24";
+    public override string Groupe => "Animations v0.2.2";
+    public override string Titre => "Veto ThemeChanging = aucune animation, rien ne change";
+    public override string Controle => "ThemeManager";
+    public override string Description =>
+        "Vague + interpolation armées, handler ThemeChanging veto : " +
+        "ApplyTheme retourne false, thème et ressources intacts, " +
+        "aucune transition, aucun adorner, aucune capture.";
+    public override long SeuilLentMs => 6000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        ThemeManager.ApplyTheme("Light");
+        await ctx.PomperAsync();
+        ThemeManager.TransitionMode = ThemeTransitionMode.Wave;
+        ThemeManager.ThemeTransitionDuration = 500;
+        ThemeManager.ThemeWaveDuration = 800;
+        EventHandler<ThemeChangingEventArgs> veto = (_, e) =>
+        {
+            if (e.Name == "Dark") e.Cancel = true;
+        };
+        ThemeManager.ThemeChanging += veto;
+        bool ok;
+        try { ok = ThemeManager.ApplyTheme("Dark", new Point(50, 50)); }
+        finally { ThemeManager.ThemeChanging -= veto; }
+        ctx.Verifier(!ok, "ANIM-24 : ApplyTheme vetoé a retourné true");
+        ctx.Verifier(ThemeManager.CurrentName == "Light",
+            "ANIM-24 : thème changé malgré le veto");
+        ctx.Verifier(!ThemeManager.IsThemeTransitionInProgress,
+            "ANIM-24 : animation partie malgré le veto");
+        ctx.Verifier(ReferenceEquals(ThemeAide.Ressource(ThemeManager.BackgroundKey),
+                ThemeManager.Light.Background),
+            "ANIM-24 : ressources touchées malgré le veto");
+        ctx.Verifier(ThemeAide.AdornerVague(Window.GetWindow(ctx.Zone)) == null,
+            "ANIM-24 : adorner de vague posé malgré le veto");
+        ctx.Journal("ANIM-24 : veto = aucune animation");
+    }
+}
+
+public sealed class Anim25ReducedMotionTheme : ScenarioBase
+{
+    public override string Id => "ANIM-25";
+    public override string Groupe => "Animations v0.2.2";
+    public override string Titre => "Reduced motion : vague et interpolation forcées sec";
+    public override string Controle => "ThemeManager + AnimationManager";
+    public override string Description =>
+        "ForceReducedMotion=true (même porte que le réglage Windows) : " +
+        "vague armée mais bascule sèche exacte ; réduit retiré, " +
+        "l'interpolation repart (la porte est bien le réduit).";
+    public override long SeuilLentMs => 8000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        ThemeManager.ApplyTheme("Light");
+        await ctx.PomperAsync();
+        AnimationManager.ForceReducedMotion = true;
+        ThemeManager.TransitionMode = ThemeTransitionMode.Wave;
+        ThemeManager.ThemeWaveDuration = 800;
+        ThemeManager.ApplyTheme("Dark");
+        ctx.Verifier(ThemeManager.CurrentName == "Dark"
+            && !ThemeManager.IsThemeTransitionInProgress,
+            "ANIM-25 : transition jouée en reduced motion");
+        ctx.Verifier(ReferenceEquals(ThemeAide.Ressource(ThemeManager.BackgroundKey),
+                ThemeManager.Dark.Background),
+            "ANIM-25 : bascule non sèche exacte en reduced motion");
+        ctx.Verifier(ThemeAide.AdornerVague(Window.GetWindow(ctx.Zone)) == null,
+            "ANIM-25 : adorner de vague en reduced motion");
+        AnimationManager.ForceReducedMotion = false;
+        ThemeManager.TransitionMode = ThemeTransitionMode.Interpolation;
+        ThemeManager.ThemeTransitionDuration = 900;
+        ThemeManager.ApplyTheme("Light");
+        ctx.Verifier(ThemeManager.IsThemeTransitionInProgress,
+            "ANIM-25 : interpolation non repartie après retrait du réduit");
+        ThemeManager.StopThemeTransition();
+        ctx.Journal("ANIM-25 : reduced motion = sec, porte prouvée");
+    }
+}
+
+public sealed class Anim26VagueCentre : ScenarioBase
+{
+    public override string Id => "ANIM-26";
+    public override string Groupe => "Animations v0.2.2";
+    public override string Titre => "Vague goutte d'eau depuis le centre, rayon croissant";
+    public override string Controle => "ThemeManager";
+    public override string Description =>
+        "Mode Wave 1400 ms origine centre : nouveau thème déjà réel " +
+        "dessous, adorner non cliquable présent, origine au centre " +
+        "mesurée, rayon croissant échantillonné, couche retirée à " +
+        "la fin, capture plafonnée journalisée.";
+    public override long SeuilLentMs => 10000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        ThemeManager.ApplyTheme("Light");
+        await ctx.PomperAsync();
+        Window? fenetre = Window.GetWindow(ctx.Zone);
+        FrameworkElement? racine = ThemeAide.RacineFenetre(fenetre);
+        ctx.Verifier(racine != null && racine.ActualWidth > 100,
+            "ANIM-26 : fenêtre du harnais introuvable");
+        ThemeManager.TransitionMode = ThemeTransitionMode.Wave;
+        ThemeManager.ThemeWaveOrigin = ThemeWaveOrigin.Center;
+        ThemeManager.ThemeWaveDuration = 1400;
+        ThemeManager.ApplyTheme("Dark");
+        ctx.Verifier(ThemeManager.CurrentName == "Dark",
+            "ANIM-26 : état réel != nouveau thème pendant la vague");
+        ctx.Verifier(ReferenceEquals(ThemeAide.Ressource(ThemeManager.BackgroundKey),
+                ThemeManager.Dark.Background),
+            "ANIM-26 : nouveau thème non installé dessous pendant la vague");
+        ctx.Verifier(ThemeManager.IsThemeWaveInProgress,
+            "ANIM-26 : vague non démarrée");
+        Adorner? adorner = ThemeAide.AdornerVague(fenetre);
+        ctx.Verifier(adorner != null, "ANIM-26 : couche de vague absente");
+        ctx.Verifier(adorner != null && !adorner.IsHitTestVisible,
+            "ANIM-26 : couche de vague cliquable (les clics doivent traverser)");
+        double ox = ThemeAide.DiagDouble("DiagnosticWaveOriginX");
+        double oy = ThemeAide.DiagDouble("DiagnosticWaveOriginY");
+        ctx.Journal($"ANIM-26 : origine ({ox:F0},{oy:F0}), racine " +
+            $"{racine!.ActualWidth:F0}x{racine.ActualHeight:F0}, capture " +
+            $"{ThemeAide.DiagDouble("DiagnosticCaptureMs"):F1} ms / " +
+            $"{ThemeAide.Diagnostic("DiagnosticCapturePixels")} px");
+        ctx.Verifier(Math.Abs(ox - racine.ActualWidth / 2) <= 2
+            && Math.Abs(oy - racine.ActualHeight / 2) <= 2,
+            "ANIM-26 : origine vague != centre de la fenêtre");
+        await ctx.AttendreAsync(300);
+        double r1 = ThemeAide.DiagDouble("DiagnosticWaveRadius");
+        await ctx.AttendreAsync(400);
+        double r2 = ThemeAide.DiagDouble("DiagnosticWaveRadius");
+        ctx.Journal($"ANIM-26 : rayon {r1:F0} -> {r2:F0}");
+        ctx.Verifier(r2 > r1 + 20, "ANIM-26 : rayon de vague non croissant");
+        HitTestResult? touche = VisualTreeHelper.HitTest(racine, new Point(ox, oy));
+        ctx.Verifier(touche == null
+            || !touche.VisualHit.GetType().Name.Contains("VagueAdorner"),
+            "ANIM-26 : hit-test arrêté par la couche de vague");
+        ctx.Verifier(await ThemeAide.AttendreFinTransition(ctx),
+            "ANIM-26 : vague jamais terminée");
+        await ctx.PomperAsync();
+        ctx.Verifier(ThemeAide.AdornerVague(fenetre) == null,
+            "ANIM-26 : couche de vague survivante après la fin");
+        long pixels = ThemeAide.Diagnostic("DiagnosticCapturePixels") is long p ? p : -1;
+        ctx.Verifier(pixels > 0 && pixels <= 8388608,
+            $"ANIM-26 : capture non plafonnée ({pixels} px)");
+    }
+}
+
+public sealed class Anim27VaguePointClic : ScenarioBase
+{
+    public override string Id => "ANIM-27";
+    public override string Groupe => "Animations v0.2.2";
+    public override string Titre => "Vague depuis le point de clic fourni";
+    public override string Controle => "ThemeManager";
+    public override string Description =>
+        "ThemeWaveOrigin=ClickPoint + ApplyTheme(nom, point) : " +
+        "origine mesurée au point fourni, rayon croissant, couche " +
+        "retirée à la fin. Point NaN = repli centre.";
+    public override long SeuilLentMs => 10000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        ThemeManager.ApplyTheme("Light");
+        await ctx.PomperAsync();
+        Window? fenetre = Window.GetWindow(ctx.Zone);
+        ThemeManager.TransitionMode = ThemeTransitionMode.Wave;
+        ThemeManager.ThemeWaveOrigin = ThemeWaveOrigin.ClickPoint;
+        ThemeManager.ThemeWaveDuration = 1300;
+        ThemeManager.ApplyTheme("Dark", new Point(60, 50));
+        ctx.Verifier(ThemeManager.IsThemeWaveInProgress,
+            "ANIM-27 : vague point de clic non démarrée");
+        double ox = ThemeAide.DiagDouble("DiagnosticWaveOriginX");
+        double oy = ThemeAide.DiagDouble("DiagnosticWaveOriginY");
+        ctx.Journal($"ANIM-27 : origine mesurée ({ox:F0},{oy:F0}), demandée (60,50)");
+        ctx.Verifier(Math.Abs(ox - 60) <= 2 && Math.Abs(oy - 50) <= 2,
+            "ANIM-27 : origine vague != point de clic fourni");
+        await ctx.AttendreAsync(300);
+        double r1 = ThemeAide.DiagDouble("DiagnosticWaveRadius");
+        await ctx.AttendreAsync(350);
+        double r2 = ThemeAide.DiagDouble("DiagnosticWaveRadius");
+        ctx.Verifier(r2 > r1 + 20, "ANIM-27 : rayon non croissant depuis le clic");
+        ctx.Verifier(await ThemeAide.AttendreFinTransition(ctx),
+            "ANIM-27 : vague jamais terminée");
+        ctx.Verifier(ThemeAide.AdornerVague(fenetre) == null,
+            "ANIM-27 : couche survivante après la fin");
+        // Point hostile : NaN retombe au centre, vague jouée.
+        ThemeManager.ThemeWaveDuration = 900;
+        ThemeManager.ApplyTheme("Light", new Point(double.NaN, double.NaN));
+        ctx.Verifier(ThemeManager.IsThemeWaveInProgress,
+            "ANIM-27 : point NaN a empêché la vague (repli centre attendu)");
+        FrameworkElement racine = ThemeAide.RacineFenetre(fenetre)!;
+        ctx.Verifier(Math.Abs(ThemeAide.DiagDouble("DiagnosticWaveOriginX")
+                - racine.ActualWidth / 2) <= 2,
+            "ANIM-27 : point NaN non replié au centre");
+        ThemeManager.StopThemeTransition();
+        await ctx.PomperAsync();
+        ctx.Verifier(ThemeAide.AdornerVague(fenetre) == null,
+            "ANIM-27 : couche survivante après Stop");
+    }
+}
+
+public sealed class Anim28DistorsionAnneaux : ScenarioBase
+{
+    public override string Id => "ANIM-28";
+    public override string Groupe => "Animations v0.2.2";
+    public override string Titre => "Distorsion forte vs subtile mesurée, anneaux présents";
+    public override string Controle => "ThemeManager.ThemeWaveDistortion";
+    public override string Description =>
+        "Même vague en Strong puis Subtle : écart géométrique du bord " +
+        "mesurablement plus grand en Strong, anneaux secondaires " +
+        "présents dans les deux cas (paramètre effectif, pas décoratif).";
+    public override long SeuilLentMs => 10000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        ThemeManager.ApplyTheme("Light");
+        await ctx.PomperAsync();
+        ThemeManager.TransitionMode = ThemeTransitionMode.Wave;
+        ThemeManager.ThemeWaveDuration = 1600;
+        ThemeManager.ThemeWaveDistortion = ThemeWaveDistortion.Strong;
+        ThemeManager.ApplyTheme("Dark");
+        ctx.Verifier(ThemeManager.IsThemeWaveInProgress,
+            "ANIM-28 : vague Strong non démarrée");
+        double forte = ThemeAide.DiagDouble("DiagnosticWaveAmplitude");
+        int anneauxForte = ThemeAide.Diagnostic("DiagnosticWaveRingCount") is int a ? a : 0;
+        await ctx.AttendreAsync(250);
+        ThemeManager.StopThemeTransition();
+        await ctx.PomperAsync();
+        ThemeManager.ThemeWaveDistortion = ThemeWaveDistortion.Subtle;
+        ThemeManager.ApplyTheme("Light");
+        ctx.Verifier(ThemeManager.IsThemeWaveInProgress,
+            "ANIM-28 : vague Subtle non démarrée");
+        double subtile = ThemeAide.DiagDouble("DiagnosticWaveAmplitude");
+        int anneauxSubtile = ThemeAide.Diagnostic("DiagnosticWaveRingCount") is int b ? b : 0;
+        await ctx.AttendreAsync(250);
+        ThemeManager.StopThemeTransition();
+        ctx.Journal($"ANIM-28 : écart bord Strong={forte:F1} px anneaux={anneauxForte}, " +
+            $"Subtle={subtile:F1} px anneaux={anneauxSubtile}");
+        ctx.Verifier(forte > 12, "ANIM-28 : distorsion Strong trop faible");
+        ctx.Verifier(subtile > 0 && subtile < 6,
+            "ANIM-28 : distorsion Subtle hors plage subtile");
+        ctx.Verifier(forte > subtile * 2,
+            "ANIM-28 : Strong pas mesurablement au-dessus de Subtle");
+        ctx.Verifier(anneauxForte >= 2 && anneauxSubtile >= 2,
+            "ANIM-28 : anneaux secondaires absents");
+    }
+}
+
+public sealed class Anim29RedimensionnementMultiFenetre : ScenarioBase
+{
+    public override string Id => "ANIM-29";
+    public override string Groupe => "Animations v0.2.2";
+    public override string Titre => "Redimensionnement annule la vague, autre fenêtre sec";
+    public override string Controle => "ThemeManager";
+    public override string Description =>
+        "Deux fenêtres : vague sur l'active seulement, l'autre sans " +
+        "couche (sec). Redimensionner pendant la vague retire la " +
+        "couche proprement, nouveau thème déjà installé.";
+    public override long SeuilLentMs => 12000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        ThemeManager.ApplyTheme("Light");
+        await ctx.PomperAsync();
+        var autre = new Window
+        {
+            Width = 420, Height = 300, Title = "ANIM-29 autre",
+            Content = new Grid
+            {
+                Background = Brushes.White,
+                Children = { new TextBlock { Text = "Autre fenêtre" } },
+            },
+        };
+        var active = new Window
+        {
+            Width = 560, Height = 400, Title = "ANIM-29 active",
+            Content = new Grid
+            {
+                Background = Brushes.White,
+                Children = { new TextBlock { Text = "Fenêtre active" } },
+            },
+        };
+        try
+        {
+            autre.Show();
+            active.Show();
+            active.Activate();
+            await ctx.PomperAsync();
+            await ctx.AttendreAsync(200);
+            ThemeManager.TransitionMode = ThemeTransitionMode.Wave;
+            ThemeManager.ThemeWaveDuration = 2600;
+            ThemeManager.ApplyTheme("Dark");
+            ctx.Verifier(ThemeManager.IsThemeWaveInProgress,
+                "ANIM-29 : vague non démarrée sur la fenêtre active");
+            ctx.Verifier(ThemeAide.AdornerVague(active) != null,
+                "ANIM-29 : couche absente de la fenêtre active");
+            ctx.Verifier(ThemeAide.AdornerVague(autre) == null,
+                "ANIM-29 : couche posée sur la fenêtre inactive (sec attendu)");
+            active.Width += 90;
+            bool annulee = await AnimAide.AttendreCondition(ctx,
+                () => !ThemeManager.IsThemeWaveInProgress, 3000);
+            ctx.Verifier(annulee,
+                "ANIM-29 : vague non annulée par le redimensionnement");
+            await ctx.PomperAsync();
+            ctx.Verifier(ThemeAide.AdornerVague(active) == null,
+                "ANIM-29 : couche survivante après redimensionnement");
+            ctx.Verifier(ThemeManager.CurrentName == "Dark",
+                "ANIM-29 : thème perdu après annulation par redimensionnement");
+            ctx.Journal("ANIM-29 : active seulement, resize annule proprement");
+        }
+        finally
+        {
+            ThemeManager.StopThemeTransition();
+            active.Close();
+            autre.Close();
+            Window.GetWindow(ctx.Zone)?.Activate();
+            await ctx.PomperAsync();
+        }
+    }
+}
+
+public sealed class Anim30ReplisCapture : ScenarioBase
+{
+    public override string Id => "ANIM-30";
+    public override string Groupe => "Animations v0.2.2";
+    public override string Titre => "Replis : durée vague 0, capture en échec, fenêtre énorme";
+    public override string Controle => "ThemeManager";
+    public override string Description =>
+        "ThemeWaveDuration=0 replie sur l'interpolation ; un contenu " +
+        "qui lève au rendu fait échouer la capture et replie sans " +
+        "empêcher le thème ; fenêtre énorme capturée sous le plafond.";
+    public override long SeuilLentMs => 12000;
+
+    private sealed class ElementHostileRendu : FrameworkElement
+    {
+        public bool Arme;
+        protected override void OnRender(DrawingContext dc)
+        {
+            if (Arme) throw new InvalidOperationException("rendu hostile ANIM-30");
+            dc.DrawRectangle(Brushes.White, null,
+                new Rect(0, 0, ActualWidth, ActualHeight));
+        }
+    }
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        ThemeManager.ApplyTheme("Light");
+        await ctx.PomperAsync();
+        // a) Durée vague 0 : repli interpolation nommé.
+        ThemeManager.TransitionMode = ThemeTransitionMode.Wave;
+        ThemeManager.ThemeWaveDuration = 0;
+        ThemeManager.ThemeTransitionDuration = 700;
+        ThemeManager.ApplyTheme("Dark");
+        ctx.Verifier(!ThemeManager.IsThemeWaveInProgress
+            && ThemeManager.IsThemeTransitionInProgress,
+            "ANIM-30 : durée vague 0 non repliée sur l'interpolation");
+        ctx.Verifier((ThemeAide.Diagnostic("DiagnosticLastFallback") as string ?? "")
+                .Contains("ThemeWaveDuration=0"),
+            "ANIM-30 : repli durée 0 non nommé");
+        ThemeManager.StopThemeTransition();
+        await ctx.PomperAsync();
+
+        // b) Capture en échec : contenu hostile au rendu, armé
+        // seulement pendant l'appel synchrone ApplyTheme.
+        var hostile = new ElementHostileRendu();
+        var fenetre = new Window
+        {
+            Width = 520, Height = 380, Title = "ANIM-30 hostile",
+            Content = new Grid { Children = { hostile } },
+        };
+        try
+        {
+            fenetre.Show();
+            fenetre.Activate();
+            await ctx.PomperAsync();
+            await ctx.AttendreAsync(200);
+            ThemeManager.ThemeWaveDuration = 900;
+            ThemeManager.ThemeTransitionDuration = 0;
+            hostile.Arme = true;
+            ThemeManager.ApplyTheme("Light");
+            hostile.Arme = false;
+            ctx.Journal("ANIM-30 : repli capture = " +
+                ThemeAide.Diagnostic("DiagnosticLastFallback"));
+            ctx.Verifier(ThemeManager.CurrentName == "Light",
+                "ANIM-30 : échec de capture a empêché le changement de thème");
+            ctx.Verifier(!ThemeManager.IsThemeWaveInProgress,
+                "ANIM-30 : vague en cours malgré la capture en échec");
+            ctx.Verifier((ThemeAide.Diagnostic("DiagnosticLastFallback") as string ?? "")
+                    .Contains("capture"),
+                "ANIM-30 : repli capture non nommé");
+            await ctx.PomperAsync();
+        }
+        finally
+        {
+            hostile.Arme = false;
+            ThemeManager.StopThemeTransition();
+            fenetre.Close();
+            Window.GetWindow(ctx.Zone)?.Activate();
+            await ctx.PomperAsync();
+        }
+
+        // c) Fenêtre énorme : capture plafonnée, thème appliqué.
+        var enorme = new Window
+        {
+            Width = 4200, Height = 2600, Title = "ANIM-30 énorme",
+            Content = new Grid
+            {
+                Background = Brushes.White,
+                Children = { new TextBlock { Text = "Énorme" } },
+            },
+        };
+        try
+        {
+            enorme.Show();
+            enorme.Activate();
+            await ctx.PomperAsync();
+            await ctx.AttendreAsync(200);
+            ThemeManager.ThemeWaveDuration = 900;
+            ThemeManager.ApplyTheme("Dark");
+            long pixels = ThemeAide.Diagnostic("DiagnosticCapturePixels") is long p ? p : -1;
+            ctx.Journal($"ANIM-30 : fenêtre {enorme.ActualWidth:F0}x{enorme.ActualHeight:F0}, " +
+                $"capture {pixels} px en {ThemeAide.DiagDouble("DiagnosticCaptureMs"):F1} ms, " +
+                $"vague={ThemeManager.IsThemeWaveInProgress}");
+            ctx.Verifier(ThemeManager.CurrentName == "Dark",
+                "ANIM-30 : thème non appliqué sur fenêtre énorme");
+            ctx.Verifier(pixels > 0 && pixels <= 8388608,
+                $"ANIM-30 : capture énorme non plafonnée ({pixels} px)");
+            ThemeManager.StopThemeTransition();
+        }
+        finally
+        {
+            ThemeManager.StopThemeTransition();
+            enorme.Close();
+            Window.GetWindow(ctx.Zone)?.Activate();
+            await ctx.PomperAsync();
+        }
+    }
+}
+
+public sealed class Anim31FluiditeValeursHostiles : ScenarioBase
+{
+    public override string Id => "ANIM-31";
+    public override string Groupe => "Animations v0.2.2";
+    public override string Titre => "Fluidité/coût de la vague, valeurs hostiles bornées";
+    public override string Controle => "ThemeManager";
+    public override string Description =>
+        "Vague 600 ms : images de rendu comptées, capture mesurée, " +
+        "aucun layout thrash. Durées NaN/1e308/négatives et enums " +
+        "invalides bornés sans exception, état final exact.";
+    public override long SeuilLentMs => 12000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        ThemeManager.ApplyTheme("Light");
+        await ctx.PomperAsync();
+        ThemeManager.TransitionMode = ThemeTransitionMode.Wave;
+        ThemeManager.ThemeWaveDuration = 600;
+        long images = 0;
+        EventHandler surRendu = (_, _) => images++;
+        long layouts = 0;
+        EventHandler surLayout = (_, _) => layouts++;
+        ctx.Zone.LayoutUpdated += surLayout;
+        CompositionTarget.Rendering += surRendu;
+        ThemeManager.ApplyTheme("Dark");
+        double captureMs = ThemeAide.DiagDouble("DiagnosticCaptureMs");
+        ctx.Verifier(await ThemeAide.AttendreFinTransition(ctx),
+            "ANIM-31 : vague fluidité jamais terminée");
+        CompositionTarget.Rendering -= surRendu;
+        ctx.Zone.LayoutUpdated -= surLayout;
+        ctx.Journal($"ANIM-31 : capture {captureMs:F1} ms, images pendant " +
+            $"vague 600 ms = {images}, LayoutUpdated zone = {layouts}");
+        ctx.Verifier(captureMs < 2000,
+            $"ANIM-31 : capture trop coûteuse ({captureMs:F0} ms)");
+        ctx.Verifier(images >= 5,
+            $"ANIM-31 : vague sans images de rendu ({images})");
+        ctx.Verifier(layouts <= 3,
+            $"ANIM-31 : layout thrash pendant la vague ({layouts})");
+
+        // Valeurs hostiles : bornées, jamais d'exception.
+        ThemeManager.TransitionMode = (ThemeTransitionMode)99;
+        ctx.Verifier(ThemeManager.TransitionMode == ThemeTransitionMode.None,
+            "ANIM-31 : enum TransitionMode invalide non ramené à None");
+        ThemeManager.ThemeWaveDistortion = (ThemeWaveDistortion)99;
+        ctx.Verifier(ThemeManager.ThemeWaveDistortion == ThemeWaveDistortion.Subtle,
+            "ANIM-31 : enum distorsion invalide non ramené à Subtle");
+        ThemeManager.ThemeWaveOrigin = (ThemeWaveOrigin)99;
+        ctx.Verifier(ThemeManager.ThemeWaveOrigin == ThemeWaveOrigin.Center,
+            "ANIM-31 : enum origine invalide non ramené à Center");
+        ThemeManager.TransitionMode = ThemeTransitionMode.Interpolation;
+        ThemeManager.ThemeTransitionDuration = 1e308;
+        ThemeManager.ApplyTheme("Light");
+        ctx.Verifier(ThemeManager.IsThemeTransitionInProgress,
+            "ANIM-31 : durée 1e308 non bornée en interpolation");
+        ThemeManager.StopThemeTransition();
+        ThemeManager.ThemeTransitionDuration = double.NaN;
+        ThemeManager.ApplyTheme("Dark");
+        ctx.Verifier(ThemeManager.IsThemeTransitionInProgress,
+            "ANIM-31 : durée NaN en mode Interpolation != défaut 250 ms");
+        ThemeManager.StopThemeTransition();
+        ThemeManager.TransitionMode = ThemeTransitionMode.Wave;
+        ThemeManager.ThemeWaveDuration = -5;
+        ThemeManager.ApplyTheme("Light");
+        ctx.Verifier(ThemeManager.IsThemeWaveInProgress,
+            "ANIM-31 : durée vague négative != défaut 500 ms");
+        ThemeManager.StopThemeTransition();
+        await ctx.PomperAsync();
+        ctx.Verifier(ReferenceEquals(ThemeAide.Ressource(ThemeManager.BackgroundKey),
+                ThemeManager.Light.Background),
+            "ANIM-31 : état final exact non installé après hostiles");
+        ctx.Journal("ANIM-31 : fluidité mesurée, hostiles bornées");
     }
 }

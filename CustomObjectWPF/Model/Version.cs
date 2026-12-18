@@ -1246,6 +1246,28 @@
 //        Pourquoi : catalogue marquant complet approuvé par
 //        Samuel, livré par vagues ; vague 3 ThemeManager
 //        (goutte d'eau) séparée, non lancée.
+//   v0.2.2 — animations vague 3 ThemeManager (GO Samuel
+//        2026-12-18, brainstorm goutte d'eau) : transition de
+//        thème opt-in — TransitionMode None (défaut, sec exact) /
+//        Interpolation / Wave ; ThemeTransitionDuration (0 = sec,
+//        250 ms défaut en mode Interpolation, interruption depuis
+//        la couleur affichée, dégradé personnalisé sec documenté,
+//        pinceaux exacts réinstallés en fin) ; vague goutte d'eau
+//        ThemeWaveDuration 500 ms défaut (400-600 visé),
+//        ThemeWaveOrigin Center/ClickPoint + ApplyTheme(nom,
+//        point), ThemeWaveDistortion Subtle (défaut actuel) /
+//        Strong à comparer à l'œil, bord ondulé géométrique +
+//        anneaux secondaires (pas un shader, nommé honnêtement),
+//        capture ancien affichage plafonnée 8,4 Mpx en adorner
+//        non cliquable, nouveau thème installé dessous (état réel
+//        pendant l'effet), fenêtre active seulement, replis
+//        nommés (capture échec/trop grande, redimensionnement,
+//        reduced motion, veto ThemeChanging = aucune animation)
+//        vers interpolation ou sec, StopThemeTransition /
+//        IsThemeTransitionInProgress / IsThemeWaveInProgress.
+//        Pourquoi : fiche design sections 6-7 + décisions Samuel
+//        (origine au choix, distorsion forte ET subtile à tester,
+//        anneaux oui) ; rien imposé par défaut.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -1258,6 +1280,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.2.1";
+    public const string Version = "0.2.2";
 }
 

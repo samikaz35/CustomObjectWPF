@@ -163,7 +163,7 @@ namespace Vitrine
             Ajouter("RangeSliderCustom", "DragCompleted", "Minimum", "Maximum", "LowerValue", "UpperValue", "FillBrush", "TrackBrush", "ThumbBrush", "ThumbSize", "Orientation", "CornerRadius", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ValueTooltip", "ValueTooltipFormat", "ValueTooltipBackground", "ValueTooltipForeground", "ValueTooltipCombined", "ShowValuesLabel", "SmallChange", "LargeChange", "BadgeBorderBrush", "BadgeBorderThickness");
             Ajouter("RangeSliderCustom", "Canceled", "DraggedThumb", "HorizontalChange", "VerticalChange");
             Ajouter("RatingCustom", "IconColor", "FilledBrush", "EmptyBrush", "HoverBrush", "AllowHalfIcons", "IsReadOnly", "Maximum", "IconSize", "IconSpacing", "Neon", "IconShape", "BorderBrush", "BorderThickness", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "Value", "NeonColor", "NeonRadius", "BadgeBorderBrush", "BadgeBorderThickness");
-            Ajouter("Themes", "Theme", "ThemeManager", "ApplyTheme", "RegisterTheme", "CloneTheme", "ThemeChanged", "ThemeChanging", "ThemeChangingEventArgs");
+            Ajouter("Themes", "Theme", "ThemeManager", "ApplyTheme", "RegisterTheme", "CloneTheme", "ThemeChanged", "ThemeChanging", "ThemeChangingEventArgs", "TransitionMode", "ThemeTransitionDuration", "ThemeWaveDuration", "ThemeWaveOrigin", "ThemeWaveDistortion", "StopThemeTransition", "IsThemeTransitionInProgress", "IsThemeWaveInProgress");
             Ajouter("RichTextBoxCustom", "StyledText", "MarkdownText", "ToggleBold", "ToggleItalic", "ToggleUnderline", "ToggleStrikethrough", "ApplyColor", "ApplyHighlight", "ApplyFontFamily", "ApplyFontSize", "ClearFormatting", "PasteRefused", "SilentUpdate", "Text", "Document", "ShowToolbar", "MarkdownPreview", "MarkdownBlockEditingEnabled", "Zoom", "SearchText", "WordCount", "CharacterCount", "IsReadOnly", "SpellCheckEnabled", "UiLanguage", "CornerRadius", "FocusedBorderBrush", "Watermark", "WatermarkColor", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ToolbarBackground", "ToolbarButtonBackground", "ToolbarButtonHoverBackground", "ToolbarButtonPressedBackground", "ToolbarButtonActiveBackground", "ToolbarButtonForeground", "ToolbarButtonCornerRadius", "ShowStatusBar", "ToolbarDropDownBackground", "ToolbarDropDownForeground", "ToolbarDropDownBorderBrush", "AllowXamlPaste", "MaxPasteTextChars", "Selection", "CaretPosition", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground", "WheelScrollEnabled", "BadgeBorderBrush", "BadgeBorderThickness", "LinkClicked", "SelectedText", "HasSelection", "SelectionIsBold", "SelectionIsItalic", "SelectionIsUnderline", "SelectionIsStrikethrough");
             Ajouter("Data", "Data", "GetDataValue", "SetDataValue", "FindByData", "DataChanged", "FindByDataName", "GetAllData", "HasDataValue", "RemoveDataValue", "ClearDataValues");
             Ajouter("Neon", "Neon", "NeonColor", "NeonRadius", "NeonHelper");
@@ -174,7 +174,7 @@ namespace Vitrine
             Ajouter("Hover", "HoverBackground", "HoverBorderBrush", "ButtonHoverBackground", "ItemHoverBackground", "BorderHover", "HeaderHoverBackground", "HoverBrush", "ShowButtonsOnHover", "RevealOnHover", "PresetSwatchHoverBorderBrush", "SuggestionHoverBackground", "ToolbarButtonHoverBackground", "ScrollBarHoverBrush");
             Ajouter("Scrollbar", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
             Ajouter("ValidationState", "ValidationState", "ValidationMessage", "EffectiveValidationState", "ValidationMessagePosition", "ValidationMessageLines", "ValidationErrorBrush", "ValidationSuccessBrush", "ValidationMessageForeground", "ShowValidationIcon", "ShowNormalValidationMessage");
-            Ajouter("Animations", "Animations", "AnimationManager", "EnableDefaults", "IntensityLevel", "EntranceAnimation", "HoverAnimation", "PressAnimation", "FocusAnimation", "StateChangedAnimation", "AnimationDuration", "AnimationIntensity", "AnimationEasing", "AnimationEnabled", "CustomAnimation", "AnimationRegistry", "Catalogue", "Fade", "FadeUp", "SlideIn", "ZoomIn", "DropIn", "Lift", "Scale", "Glow", "Brighten", "Tilt", "Press", "Ripple", "Pulse", "Bounce", "Ring", "Underline", "Shake", "Pop", "Flip", "CheckDraw", "Droplet", "ElasticExpand", "TiltShine", "RadioRing", "StarCascade", "ToastBounce", "TabSlide", "PopupUnfold", "LiquidWave", "CometTrail", "PillSlide", "PagePop", "TagPop", "SearchFocus", "ThumbGrow", "FieldFocus");
+            Ajouter("Animations", "Animations", "AnimationManager", "EnableDefaults", "IntensityLevel", "EntranceAnimation", "HoverAnimation", "PressAnimation", "FocusAnimation", "StateChangedAnimation", "AnimationDuration", "AnimationIntensity", "AnimationEasing", "AnimationEnabled", "CustomAnimation", "AnimationRegistry", "Catalogue", "Fade", "FadeUp", "SlideIn", "ZoomIn", "DropIn", "Lift", "Scale", "Glow", "Brighten", "Tilt", "Press", "Ripple", "Pulse", "Bounce", "Ring", "Underline", "Shake", "Pop", "Flip", "CheckDraw", "Droplet", "ElasticExpand", "TiltShine", "RadioRing", "StarCascade", "ToastBounce", "TabSlide", "PopupUnfold", "LiquidWave", "CometTrail", "PillSlide", "PagePop", "TagPop", "SearchFocus", "ThumbGrow", "FieldFocus", "TransitionMode", "ThemeTransitionDuration", "ThemeWaveDuration", "ThemeWaveOrigin", "ThemeWaveDistortion");
             Ajouter("Generator", "XAML", "C#", "Properties", "Editor");
             // Exemples ajoutés au lot rapport 2026-12-16 : trouvables
             // par la recherche comme les autres cartes.
@@ -795,7 +795,7 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                     break;
                 case "Themes":
                     code_ThemesCreation.Text = "// 1) Crée ton Theme : un Name + 10 pinceaux\nvar monTheme = new Theme\n{\n    Name = \"MonTheme\",\n    Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FFF2F2F2\")),\n    Surface = Brushes.White,\n    Foreground = Brushes.Black,\n    ForegroundSecondary = Brushes.Gray,\n    Accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FF42A227\")),\n    AccentForeground = Brushes.White,\n    Border = Brushes.LightGray,\n    Error = Brushes.Red,\n    Success = Brushes.Green,\n    Warning = Brushes.Orange,\n};\n// 2) Enregistre-le sous son nom\nThemeManager.RegisterTheme(\"MonTheme\", monTheme);\n// 3) Applique-le (écrit les clés Theme* dans Application.Resources)\nThemeManager.ApplyTheme(\"MonTheme\");\n// 4) Consomme les pinceaux là où tu veux suivre le thème\n//    Background=\"{DynamicResource ThemeBackground}\" en XAML, ou\n//    SetResourceReference(Control.BackgroundProperty, \"ThemeBackground\") en C#.\n// Les 9 fournis (Light, Dark, Green, Sunset, Ocean, Violet, Sakura, Crimson, Neon) sont déjà enregistrés :\nThemeManager.ApplyTheme(\"Dark\");";
-                    code_Themes.Text = "// Un thème, c'est un objet Theme : un nom + des couleurs. Light, Dark, Green,\n// Sunset, Ocean, Violet, Sakura, Crimson et Neon sont fournis (voir ThemeManager.cs) :\nThemeManager.ApplyTheme(\"Green\"); // ou \"Light\" / \"Dark\" / \"Sunset\" / \"Ocean\" / \"Violet\" / \"Sakura\" / \"Crimson\" / \"Neon\"\n// Ton propre thème, comme dans le playground ci-dessus :\nTheme coucherSoleil = new Theme\n{\n    Name = \"Sunset\",\n    Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FF2E1B12\")),\n    Surface = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FF3E2718\")),\n    Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FFFFF3E0\")),\n    ForegroundSecondary = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FFD7B89A\")),\n    Accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FFFF8C42\")),\n    AccentForeground = Brushes.Black,\n    Border = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FF6B4226\")),\n};\nThemeManager.RegisterTheme(\"Sunset\", coucherSoleil);\nThemeManager.ApplyTheme(\"Sunset\");\n// Le thème actif se lit en code, et l'événement prévient quand il change :\nTheme? actif = ThemeManager.Current; // le thème appliqué en ce moment\nThemeManager.ThemeChanged += (s, e) => Console.WriteLine(\"Thème : \" + e.Name); // Partir d'un thème existant (v56) : copie indépendante, l'original n'est jamais touché :\nTheme perso = ThemeManager.CloneTheme(\"Dark\");\nperso.Accent = new SolidColorBrush(Colors.Orange);\nThemeManager.RegisterTheme(\"Perso\", perso);\nThemeManager.ApplyTheme(\"Perso\");\n// Retirer le thème actif ramène à Light (DefaultTheme) et lève ThemeChanged :\nThemeManager.UnregisterTheme(\"Perso\");\n";
+                    code_Themes.Text = "// Un thème, c'est un objet Theme : un nom + des couleurs. Light, Dark, Green,\n// Sunset, Ocean, Violet, Sakura, Crimson et Neon sont fournis (voir ThemeManager.cs) :\nThemeManager.ApplyTheme(\"Green\"); // ou \"Light\" / \"Dark\" / \"Sunset\" / \"Ocean\" / \"Violet\" / \"Sakura\" / \"Crimson\" / \"Neon\"\n// Ton propre thème, comme dans le playground ci-dessus :\nTheme coucherSoleil = new Theme\n{\n    Name = \"Sunset\",\n    Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FF2E1B12\")),\n    Surface = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FF3E2718\")),\n    Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FFFFF3E0\")),\n    ForegroundSecondary = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FFD7B89A\")),\n    Accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FFFF8C42\")),\n    AccentForeground = Brushes.Black,\n    Border = new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"#FF6B4226\")),\n};\nThemeManager.RegisterTheme(\"Sunset\", coucherSoleil);\nThemeManager.ApplyTheme(\"Sunset\");\n// Le thème actif se lit en code, et l'événement prévient quand il change :\nTheme? actif = ThemeManager.Current; // le thème appliqué en ce moment\nThemeManager.ThemeChanged += (s, e) => Console.WriteLine(\"Thème : \" + e.Name); // Partir d'un thème existant (v56) : copie indépendante, l'original n'est jamais touché :\nTheme perso = ThemeManager.CloneTheme(\"Dark\");\nperso.Accent = new SolidColorBrush(Colors.Orange);\nThemeManager.RegisterTheme(\"Perso\", perso);\nThemeManager.ApplyTheme(\"Perso\");\n// Retirer le thème actif ramène à Light (DefaultTheme) et lève ThemeChanged :\nThemeManager.UnregisterTheme(\"Perso\");\n// Transitions opt-in (nouveau v0.2.2, defaut sec exact) :\nThemeManager.TransitionMode = ThemeTransitionMode.Interpolation;\nThemeManager.ThemeTransitionDuration = 250; // 0 = sec\nThemeManager.ApplyTheme(\"Dark\"); // pinceaux en glissement\n// Vague goutte d eau :\nThemeManager.TransitionMode = ThemeTransitionMode.Wave;\nThemeManager.ThemeWaveDuration = 500; // defaut\nThemeManager.ThemeWaveDistortion = ThemeWaveDistortion.Subtle; // ou Strong\nThemeManager.ThemeWaveOrigin = ThemeWaveOrigin.Center; // ou ClickPoint\nThemeManager.ApplyTheme(\"Light\"); // depuis le centre\nThemeManager.ApplyTheme(\"Dark\", pointDuBouton); // depuis le clic\nThemeManager.StopThemeTransition(); // etat final exact immediat";
                     code_ThemesAppliquer.Text = "ThemeManager.ApplyTheme(\"Dark\"); // ou \"Light\" / \"Green\" / \"Sunset\" / \"Ocean\" / \"Violet\" / \"Sakura\" / \"Crimson\" / \"Neon\"\nTheme? actif = ThemeManager.Current; // le thème appliqué en ce moment\nstring? nom = ThemeManager.CurrentName; // son nom (\"Dark\"...)";
                     code_ThemesConsommer.Text = "<!-- En XAML : le champ suit le thème actif -->\n<TextBoxCustom Background=\"{DynamicResource ThemeSurface}\"\n                      BorderBrush=\"{DynamicResource ThemeBorder}\"\n                      Foreground=\"{DynamicResource ThemeForeground}\" />\n\n// En C# : même chose, référence dynamique (suit les changements)\nchamp.SetResourceReference(Control.BackgroundProperty, \"ThemeSurface\");\nchamp.SetResourceReference(Control.BorderBrushProperty, \"ThemeBorder\");";
                     code_ThemesAppXaml.Text = "<Application.Resources>\n    <SolidColorBrush x:Key=\"ThemeBackground\" Color=\"#FF212121\" />\n    <SolidColorBrush x:Key=\"ThemeSurface\" Color=\"#FF2D2D2D\" />\n    <SolidColorBrush x:Key=\"ThemeForeground\" Color=\"White\" />\n    <SolidColorBrush x:Key=\"ThemeForegroundSecondary\" Color=\"#FFB0B0B0\" />\n    <SolidColorBrush x:Key=\"ThemeAccent\" Color=\"#FF00D1FF\" />\n    <SolidColorBrush x:Key=\"ThemeAccentForeground\" Color=\"Black\" />\n    <SolidColorBrush x:Key=\"ThemeBorder\" Color=\"#FF555555\" />\n    <SolidColorBrush x:Key=\"ThemeError\" Color=\"#FFE53935\" />\n    <SolidColorBrush x:Key=\"ThemeSuccess\" Color=\"#FF43A047\" />\n    <SolidColorBrush x:Key=\"ThemeWarning\" Color=\"#FFFB8C00\" />\n</Application.Resources>";
@@ -837,7 +837,7 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                     break;
                 case "Animations":
                     code_Animations.Text = "<ButtonCustom Content=\"Envoyer\"\n               custom:Animations.HoverAnimation=\"Lift\"\n               custom:Animations.PressAnimation=\"Ripple\"\n               custom:Animations.FocusAnimation=\"Glow\"\n               custom:Animations.EntranceAnimation=\"FadeUp\"\n               custom:Animations.AnimationDuration=\"150\"\n               custom:Animations.AnimationIntensity=\"1\" />\n<!-- Défaut null partout = aucune animation. None bloque un moment,\n     AnimationEnabled=False bloque tout sur le contrôle. -->";
-                    codeCS_Animations.Text = "// Tout d'un coup (opt-in, défaut false) :\nAnimationManager.EnableDefaults = true;\nAnimationManager.IntensityLevel = AnimationIntensityLevel.Marquant; // Subtil / Normal / Marquant\n// Par contrôle, en code :\nAnimations.SetHoverAnimation(monBouton, \"Lift\");\nAnimations.SetAnimationDuration(monBouton, 200);\nAnimations.SetAnimationEnabled(monBouton, false); // exception : gagne sur le global\n// Jouer tout de suite :\nAnimationManager.Play(monBouton, \"Ripple\");\n// Ton animation à toi, réutilisable comme une préfaite (niveau 2) :\nAnimationRegistry.Register(\"MonSoulèvement\", (element, duree) => { /* ton effet */ });\nAnimations.SetHoverAnimation(maCarte, \"MonSoulèvement\");";
+                    codeCS_Animations.Text = "// Tout d'un coup (opt-in, défaut false) :\nAnimationManager.EnableDefaults = true;\nAnimationManager.IntensityLevel = AnimationIntensityLevel.Marquant; // Subtil / Normal / Marquant\n// Par contrôle, en code :\nAnimations.SetHoverAnimation(monBouton, \"Lift\");\nAnimations.SetAnimationDuration(monBouton, 200);\nAnimations.SetAnimationEnabled(monBouton, false); // exception : gagne sur le global\n// Jouer tout de suite :\nAnimationManager.Play(monBouton, \"Ripple\");\n// Ton animation à toi, réutilisable comme une préfaite (niveau 2) :\nAnimationRegistry.Register(\"MonSoulèvement\", (element, duree) => { /* ton effet */ });\nAnimations.SetHoverAnimation(maCarte, \"MonSoulèvement\");\n// Transition de theme (vague 3, page Themes) :\nThemeManager.TransitionMode = ThemeTransitionMode.Wave;\nThemeManager.ApplyTheme(\"Dark\"); // goutte d eau depuis le centre";
                     break;
                 case "Generator":
                     // Zone « Code à copier-coller » retirée du
@@ -4857,6 +4857,130 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             if (ok) ApresChangementTheme();
         }
         // IMPL-MSGTHEME fin
+
+        // ===== Transitions de thème (v0.2.2, vague 3) =====
+        // Démos pages Thèmes et Animations : chaque bouton pose le
+        // réglage nommé par sa carte puis bascule Dark <-> Light
+        // (ou le thème choisi) pour jouer l'effet sur la fenêtre.
+        private string ThemeOpposeDemo()
+            => ThemeManager.CurrentName == "Dark" ? "Light" : "Dark";
+
+        private void ApresTransitionDemo(string message)
+        {
+            if (txtTransitionMode != null)
+                txtTransitionMode.Text = message
+                    + $" Thème actif : {ThemeManager.CurrentName}.";
+            if (txtStopTransition != null)
+                txtStopTransition.Text = ThemeManager.IsThemeWaveInProgress
+                    ? "Vague en cours (clics traversent, redimensionner annule)."
+                    : ThemeManager.IsThemeTransitionInProgress
+                        ? "Interpolation en cours."
+                        : "Aucune transition en cours.";
+            ApresChangementTheme();
+        }
+
+        private void TransitionModeDemo_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton || bouton.Tag is not string mode) return;
+            ThemeManager.TransitionMode = mode switch
+            {
+                "Interpolation" => ThemeTransitionMode.Interpolation,
+                "Wave" => ThemeTransitionMode.Wave,
+                _ => ThemeTransitionMode.None,
+            };
+            if (ThemeManager.TransitionMode == ThemeTransitionMode.Interpolation
+                && ThemeManager.ThemeTransitionDuration == 0)
+                ThemeManager.ThemeTransitionDuration = 250;
+            ApresTransitionDemo(
+                $"Mode actuel : {ThemeManager.TransitionMode}. Clique un des 9 thèmes.");
+        }
+
+        private void VagueThemeDemo_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton || bouton.Tag is not string nom) return;
+            ThemeManager.ApplyTheme(nom);
+            ApresTransitionDemo($"Mode {ThemeManager.TransitionMode} appliqué.");
+        }
+
+        private void TransitionDureeDemo_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton || bouton.Tag is not string texte
+                || !double.TryParse(texte, out double duree)) return;
+            ThemeManager.TransitionMode = ThemeTransitionMode.Interpolation;
+            ThemeManager.ThemeTransitionDuration = duree;
+            ThemeManager.ApplyTheme(ThemeOpposeDemo());
+            ApresTransitionDemo(duree == 0
+                ? "Interpolation 0 ms : sec (défaut du mode = 250 ms)."
+                : $"Interpolation {duree:F0} ms.");
+        }
+
+        private void VagueDureeDemo_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton || bouton.Tag is not string texte
+                || !double.TryParse(texte, out double duree)) return;
+            ThemeManager.TransitionMode = ThemeTransitionMode.Wave;
+            ThemeManager.ThemeWaveOrigin = ThemeWaveOrigin.Center;
+            ThemeManager.ThemeWaveDuration = duree;
+            ThemeManager.ApplyTheme(ThemeOpposeDemo());
+            ApresTransitionDemo($"Vague centre {duree:F0} ms.");
+        }
+
+        private void VagueOrigineCentre_Click(object sender, RoutedEventArgs e)
+        {
+            ThemeManager.TransitionMode = ThemeTransitionMode.Wave;
+            ThemeManager.ThemeWaveOrigin = ThemeWaveOrigin.Center;
+            if (ThemeManager.ThemeWaveDuration == 0)
+                ThemeManager.ThemeWaveDuration = 500;
+            ThemeManager.ApplyTheme(ThemeOpposeDemo());
+            ApresTransitionDemo("Vague depuis le centre.");
+        }
+
+        private void VagueOrigineClic_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton) return;
+            ThemeManager.TransitionMode = ThemeTransitionMode.Wave;
+            ThemeManager.ThemeWaveOrigin = ThemeWaveOrigin.ClickPoint;
+            if (ThemeManager.ThemeWaveDuration == 0)
+                ThemeManager.ThemeWaveDuration = 500;
+            // Point de clic = centre du bouton, en coordonnées du
+            // contenu de la fenêtre (le contrat d'ApplyTheme).
+            Point point = Content is FrameworkElement racine
+                ? bouton.TranslatePoint(
+                    new Point(bouton.ActualWidth / 2, bouton.ActualHeight / 2),
+                    racine)
+                : new Point(ActualWidth / 2, ActualHeight / 2);
+            ThemeManager.ApplyTheme(ThemeOpposeDemo(), point);
+            ApresTransitionDemo("Vague depuis le point de clic (ce bouton).");
+        }
+
+        private void VagueDistorsionDemo_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton || bouton.Tag is not string force) return;
+            ThemeManager.TransitionMode = ThemeTransitionMode.Wave;
+            ThemeManager.ThemeWaveOrigin = ThemeWaveOrigin.Center;
+            ThemeManager.ThemeWaveDistortion = force == "Strong"
+                ? ThemeWaveDistortion.Strong : ThemeWaveDistortion.Subtle;
+            if (ThemeManager.ThemeWaveDuration == 0)
+                ThemeManager.ThemeWaveDuration = 500;
+            ThemeManager.ApplyTheme(ThemeOpposeDemo());
+            ApresTransitionDemo(
+                $"Distorsion {ThemeManager.ThemeWaveDistortion} : compare à l'œil.");
+        }
+
+        private void VagueLente_Click(object sender, RoutedEventArgs e)
+        {
+            ThemeManager.TransitionMode = ThemeTransitionMode.Wave;
+            ThemeManager.ThemeWaveOrigin = ThemeWaveOrigin.Center;
+            ThemeManager.ThemeWaveDuration = 2000;
+            ThemeManager.ApplyTheme(ThemeOpposeDemo());
+            ApresTransitionDemo("Vague lente 2000 ms.");
+        }
+
+        private void StopTransitionDemo_Click(object sender, RoutedEventArgs e)
+        {
+            ThemeManager.StopThemeTransition();
+            ApresTransitionDemo("Transition terminée, état final exact installé.");
+        }
 
         private void AppliquerTheme_Click(object sender, RoutedEventArgs e)
         {

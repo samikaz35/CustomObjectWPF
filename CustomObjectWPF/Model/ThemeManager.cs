@@ -5,7 +5,10 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
+using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 
 namespace CustomObjectWPF.Model;
 
@@ -178,6 +181,64 @@ public class ThemeChangingEventArgs : CancelEventArgs
     public Theme NewTheme { get; }
     /// <summary>Nom canonique du registre, ou le Name du thème non enregistré.</summary>
     public string? Name { get; }
+}
+
+
+/// <summary>
+/// Mode de transition au changement de thème (nouveau v0.2.2,
+/// vague 3 animations). Défaut <c>None</c> = changement sec,
+/// comportement actuel exact : rien n'est imposé. <c>Interpolation</c>
+/// glisse les 10 pinceaux d'une couleur à l'autre (voir
+/// ThemeManager.ThemeTransitionDuration). <c>Wave</c> = goutte
+/// d'eau : un cercle grandit depuis l'origine choisie, l'intérieur
+/// montre le nouveau thème, l'extérieur encore l'ancien, avec un
+/// bord ondulé et des anneaux secondaires (voir
+/// ThemeManager.ThemeWaveDuration). Reduced motion (réglage
+/// Windows ou AnimationManager.ForceReducedMotion) force le
+/// changement sec dans tous les modes.
+/// </summary>
+public enum ThemeTransitionMode
+{
+    /// <summary>Aucune transition : changement sec (défaut).</summary>
+    None,
+    /// <summary>Interpolation des couleurs des pinceaux.</summary>
+    Interpolation,
+    /// <summary>Vague goutte d'eau depuis un point.</summary>
+    Wave
+}
+
+/// <summary>
+/// Origine de la vague goutte d'eau (nouveau v0.2.2) quand aucun
+/// point explicite n'est fourni à ApplyTheme(nom, point).
+/// <c>Center</c> (défaut) = centre de la fenêtre active.
+/// <c>ClickPoint</c> = le point fourni par l'appelant (typiquement
+/// le bouton cliqué, converti en coordonnées du contenu de la
+/// fenêtre) ; sans point fourni, repli sur le centre.
+/// </summary>
+public enum ThemeWaveOrigin
+{
+    /// <summary>Centre de la fenêtre active (défaut).</summary>
+    Center,
+    /// <summary>Point fourni à ApplyTheme(nom, point).</summary>
+    ClickPoint
+}
+
+/// <summary>
+/// Force de l'ondulation du bord de la vague (nouveau v0.2.2).
+/// La distorsion est géométrique : le bord du cercle qui révèle
+/// le nouveau thème ondule (rayon modulé en sinusoïde) et les
+/// anneaux secondaires suivent la même ondulation — ce n'est pas
+/// un shader de réfraction, l'image de l'ancien thème n'est pas
+/// déformée pixel par pixel. <c>Subtle</c> (défaut, écart ~4 px)
+/// et <c>Strong</c> (écart ~19 px) sont tous les deux offerts :
+/// le défaut définitif se choisit à l'œil dans la vitrine.
+/// </summary>
+public enum ThemeWaveDistortion
+{
+    /// <summary>Ondulation subtile (défaut).</summary>
+    Subtle,
+    /// <summary>Ondulation forte, bien visible.</summary>
+    Strong
 }
 
 /// <summary>
@@ -514,6 +575,101 @@ public static class ThemeManager
     /// <summary>Déclenché AVANT l'installation des ressources, seulement sur les ApplyTheme publics (nouveau v61). Un handler peut préparer la bascule ou la vetoer (Cancel = true : rien ne change, ThemeChanged n'est pas levé, ApplyTheme(string) retourne false). Émission isolée : tous les handlers sont appelés même après un veto ; un handler qui lève annule la bascule (échec fermé) et sa première exception remonte à l'appelant. Les bascules internes (retrait du thème actif, remplacement de l'actif) ne lèvent pas cet événement. Levée aussi à la repose du même thème. Réentrance : ApplyTheme depuis un handler entre dans la même file bornée à 100 que depuis ThemeChanged, et chaque bascule en file reçoit son propre ThemeChanging.</summary>
     public static event EventHandler<ThemeChangingEventArgs>? ThemeChanging;
 
+    private static ThemeTransitionMode _transitionMode = ThemeTransitionMode.None;
+    private static global::CustomObjectWPF.Model.ThemeWaveOrigin _themeWaveOrigin =
+        global::CustomObjectWPF.Model.ThemeWaveOrigin.Center;
+    private static global::CustomObjectWPF.Model.ThemeWaveDistortion _themeWaveDistortion =
+        global::CustomObjectWPF.Model.ThemeWaveDistortion.Subtle;
+
+    /// <summary>
+    /// Mode de transition au changement de thème (nouveau v0.2.2,
+    /// opt-in). Défaut <c>None</c> : changement sec, comportement
+    /// actuel exact, aucune capture, aucun adorner. Poser
+    /// <c>Interpolation</c> ou <c>Wave</c> active l'effet sur les
+    /// ApplyTheme publics seulement (les bascules internes —
+    /// retrait du thème actif, remplacement de l'actif — restent
+    /// sèches). Un veto ThemeChanging annule aussi l'animation :
+    /// elle ne part que si la bascule est acceptée. Reduced
+    /// motion force le sec. Valeur d'enum invalide = None.
+    /// </summary>
+    public static ThemeTransitionMode TransitionMode
+    {
+        get => _transitionMode;
+        set => _transitionMode = Enum.IsDefined(value) ? value : ThemeTransitionMode.None;
+    }
+
+    /// <summary>
+    /// Durée de l'interpolation des pinceaux, en millisecondes
+    /// (nouveau v0.2.2). Défaut 0 = sec exact quand TransitionMode
+    /// vaut None ; poser une durée &gt; 0 seule (mode None) active
+    /// l'interpolation à cette durée. En mode Interpolation,
+    /// 0 = défaut 250 ms. Bornée à [16, 5000] ms ; NaN, infini ou
+    /// négatif retombent sur 0. Interruption : un nouveau
+    /// ApplyTheme repart des couleurs affichées à cet instant,
+    /// sans saut. Un pinceau non uni (dégradé personnalisé,
+    /// opacité ou transformation) change sec pendant que les
+    /// pinceaux unis glissent — documenté, pas un bloqueur. À la
+    /// fin, les pinceaux exacts du thème sont réinstallés
+    /// (identité ressource == pinceau du thème restaurée).
+    /// </summary>
+    public static double ThemeTransitionDuration { get; set; }
+
+    /// <summary>
+    /// Durée de la vague goutte d'eau, en millisecondes (nouveau
+    /// v0.2.2). Défaut 500 ms (plage visée 400-600), bornée à
+    /// [50, 3000]. 0 = pas de vague : repli sur l'interpolation si
+    /// ThemeTransitionDuration &gt; 0, sinon sec. NaN, infini ou
+    /// négatif retombent sur le défaut 500.
+    /// </summary>
+    public static double ThemeWaveDuration { get; set; } = 500;
+
+    /// <summary>
+    /// Origine de la vague sans point explicite (nouveau v0.2.2).
+    /// Défaut Center. ClickPoint demande le point à l'appelant :
+    /// ApplyTheme(nom, point), point en coordonnées du contenu de
+    /// la fenêtre active (ex. bouton.TranslatePoint(centre,
+    /// contenuFenetre)). Un point explicite gagne toujours sur
+    /// cette propriété. Valeur d'enum invalide = Center.
+    /// </summary>
+    public static global::CustomObjectWPF.Model.ThemeWaveOrigin ThemeWaveOrigin
+    {
+        get => _themeWaveOrigin;
+        set => _themeWaveOrigin = Enum.IsDefined(value)
+            ? value : global::CustomObjectWPF.Model.ThemeWaveOrigin.Center;
+    }
+
+    /// <summary>
+    /// Force de l'ondulation du bord de la vague (nouveau v0.2.2).
+    /// Défaut Subtle (écart géométrique ~4 px) ; Strong ~19 px,
+    /// anneaux secondaires plus marqués. Les deux sont à comparer
+    /// à l'œil dans la vitrine avant de figer le défaut. Valeur
+    /// d'enum invalide = Subtle.
+    /// </summary>
+    public static global::CustomObjectWPF.Model.ThemeWaveDistortion ThemeWaveDistortion
+    {
+        get => _themeWaveDistortion;
+        set => _themeWaveDistortion = Enum.IsDefined(value)
+            ? value : global::CustomObjectWPF.Model.ThemeWaveDistortion.Subtle;
+    }
+
+    /// <summary>Vrai pendant une transition de thème animée (interpolation ou vague), nouveau v0.2.2.</summary>
+    public static bool IsThemeTransitionInProgress => _transition != null;
+
+    /// <summary>Vrai pendant la vague goutte d'eau seulement, nouveau v0.2.2.</summary>
+    public static bool IsThemeWaveInProgress => _transition?.Adorner != null;
+
+    /// <summary>
+    /// Termine immédiatement la transition en cours et installe
+    /// l'état final exact du thème courant (nouveau v0.2.2).
+    /// Sans transition en cours : réinstalle les ressources du
+    /// thème courant (no-op si déjà exactes). Appelable depuis
+    /// n'importe quel thread (renvoi synchrone, voir
+    /// RegisterTheme).
+    /// </summary>
+    public static void StopThemeTransition()
+        => RenvoiUI.Executer(Application.Current?.Dispatcher,
+            () => TerminerTransition(finaliser: true), "ThemeManager.StopThemeTransition");
+
     /// <summary>
     /// Enregistre un thème sous un nom (remplace celui qui portait ce
     /// nom, s'il y en avait un). Le nom ne peut pas être vide.
@@ -671,7 +827,19 @@ public static class ThemeManager
         => RenvoiUI.Executer(Application.Current?.Dispatcher,
             () => ApplyThemeCore(name), false, "ThemeManager.ApplyTheme");
 
-    private static bool ApplyThemeCore(string name)
+    /// <summary>
+    /// Comme ApplyTheme(string), avec l'origine de la vague
+    /// goutte d'eau au point fourni (nouveau v0.2.2) : point en
+    /// coordonnées du contenu de la fenêtre active, typiquement
+    /// le centre du bouton cliqué converti par TranslatePoint.
+    /// Le point explicite gagne sur ThemeWaveOrigin ; hors mode
+    /// Wave il est ignoré. Point NaN ou infini = centre.
+    /// </summary>
+    public static bool ApplyTheme(string name, Point waveOrigin)
+        => RenvoiUI.Executer(Application.Current?.Dispatcher,
+            () => ApplyThemeCore(name, waveOrigin), false, "ThemeManager.ApplyTheme");
+
+    private static bool ApplyThemeCore(string name, Point? waveOrigin = null)
     {
         if (string.IsNullOrWhiteSpace(name)) return false;
         Theme? theme;
@@ -679,7 +847,7 @@ public static class ThemeManager
         if (theme == null) return false;
         // Faux aussi sur veto ThemeChanging (décision 7.3 :
         // même signal que « nom inconnu »).
-        return Apply(theme, NomCanonique(name), vetoable: true);
+        return Apply(theme, NomCanonique(name), vetoable: true, waveOrigin);
     }
 
     // Nom canonique : CurrentName gardait la casse de l'appelant
@@ -710,7 +878,16 @@ public static class ThemeManager
         => RenvoiUI.Executer(Application.Current?.Dispatcher,
             () => ApplyThemeCore(theme), "ThemeManager.ApplyTheme");
 
-    private static void ApplyThemeCore(Theme theme)
+    /// <summary>
+    /// Comme ApplyTheme(Theme), avec l'origine de la vague au
+    /// point fourni (nouveau v0.2.2, voir ApplyTheme(string,
+    /// Point)).
+    /// </summary>
+    public static void ApplyTheme(Theme theme, Point waveOrigin)
+        => RenvoiUI.Executer(Application.Current?.Dispatcher,
+            () => ApplyThemeCore(theme, waveOrigin), "ThemeManager.ApplyTheme");
+
+    private static void ApplyThemeCore(Theme theme, Point? waveOrigin = null)
     {
         ArgumentNullException.ThrowIfNull(theme);
         string? name = null;
@@ -721,7 +898,7 @@ public static class ThemeManager
                 if (ReferenceEquals(paire.Value, theme)) { name = paire.Key; break; }
             }
         }
-        Apply(theme, name ?? theme.Name, vetoable: true);
+        Apply(theme, name ?? theme.Name, vetoable: true, waveOrigin);
     }
 
     // Les 10 clés du thème, dans l'ordre historique de pose.
@@ -773,7 +950,7 @@ public static class ThemeManager
     // lieu de la borne 100). Pendant ThemeChanged, la bascule
     // en cours == Current : comportement inchangé.
     private static (Theme Theme, string? Nom)? _basculeEnCours;
-    private static readonly Queue<(Theme Theme, string? Nom, bool Vetoable)> _fileReentrance = new();
+    private static readonly Queue<(Theme Theme, string? Nom, bool Vetoable, Point? Origine)> _fileReentrance = new();
     private const int BorneReentrance = 100;
 
     // Pose le thème : dictionnaire fusionné d'abord (si
@@ -789,7 +966,7 @@ public static class ThemeManager
     // mise en file retourne vrai (acceptée ; son veto éventuel
     // se joue quand son tour vient, sans retour synchrone
     // possible vers le handler qui l'a demandée).
-    private static bool Apply(Theme theme, string? name, bool vetoable)
+    private static bool Apply(Theme theme, string? name, bool vetoable, Point? waveOrigin = null)
     {
         lock (_verrouApply)
         {
@@ -800,7 +977,7 @@ public static class ThemeManager
                 if (ReferenceEquals(themeEnCours, theme)
                     && string.Equals(name, nomEnCours, StringComparison.OrdinalIgnoreCase))
                     return true;
-                _fileReentrance.Enqueue((theme, name, vetoable));
+                _fileReentrance.Enqueue((theme, name, vetoable, waveOrigin));
                 return true;
             }
             _emissionEnCours = true;
@@ -810,7 +987,7 @@ public static class ThemeManager
         bool premier = true;
         try
         {
-            (Theme Theme, string? Nom, bool Vetoable) courant = (theme, name, vetoable);
+            (Theme Theme, string? Nom, bool Vetoable, Point? Origine) courant = (theme, name, vetoable, waveOrigin);
             int bascules = 0;
             while (true)
             {
@@ -845,7 +1022,7 @@ public static class ThemeManager
                     lock (_verrouApply)
                     {
                         ancien = Current;
-                        InstallerRessources(courant.Theme);
+                        InstallerAvecTransition(courant.Theme, courant.Vetoable, courant.Origine, premier);
                         Current = courant.Theme;
                         CurrentName = courant.Nom;
                     }
@@ -859,7 +1036,7 @@ public static class ThemeManager
                     bool suivant = false;
                     while (_fileReentrance.Count > 0)
                     {
-                        (Theme Theme, string? Nom, bool Vetoable) prochain = _fileReentrance.Dequeue();
+                        (Theme Theme, string? Nom, bool Vetoable, Point? Origine) prochain = _fileReentrance.Dequeue();
                         if (ReferenceEquals(prochain.Theme, Current)
                             && string.Equals(prochain.Nom, CurrentName, StringComparison.OrdinalIgnoreCase))
                             continue;
@@ -1023,9 +1200,10 @@ public static class ThemeManager
     // garde la priorité sur les clés Theme* (comme les entrées
     // directes la gardaient avant). Personnaliser une couleur =
     // CloneTheme + RegisterTheme.
-    private static void InstallerDictionnaireTheme(ResourceDictionary ressources, Theme theme)
+    private static void InstallerDictionnaireTheme(ResourceDictionary ressources, Theme theme,
+        ResourceDictionary? candidatPreconstruit = null)
     {
-        ResourceDictionary candidat = ConstruireDictionnaireTheme(theme);
+        ResourceDictionary candidat = candidatPreconstruit ?? ConstruireDictionnaireTheme(theme);
         var fusionnes = ressources.MergedDictionaries;
         int index = _dictionnaireTheme != null ? fusionnes.IndexOf(_dictionnaireTheme) : -1;
         bool enPlace = index >= 0 && index == fusionnes.Count - 1;
@@ -1134,4 +1312,504 @@ public static class ThemeManager
 
     private static bool SansTransformation(Transform? transformation) =>
         transformation == null || transformation.Value.IsIdentity;
+
+    // =================================================================
+    // Transitions de thème animées (v0.2.2, vague 3) — opt-in.
+    // Deux effets, un seul état réel : le nouveau thème est installé
+    // pour vrai dès le départ (Current + ressources), l'effet ne fait
+    // que révéler. Interruption, redimensionnement ou échec de
+    // capture retombent donc toujours sur un état déjà correct —
+    // l'effet ne peut jamais empêcher le changement de thème.
+    // - Interpolation : pinceaux unis temporaires installés dans le
+    //   dictionnaire de thème, leur Color animée (aucune vague
+    //   d'invalidation de ressources par image, HORM-08 préservé) ;
+    //   à la fin les pinceaux exacts du thème sont réinstallés.
+    // - Vague : capture bitmap de l'ancien affichage posée en
+    //   adorner non cliquable par-dessus le nouveau thème installé
+    //   dessous, masque circulaire ondulé qui grandit, anneaux
+    //   secondaires, couche retirée à la fin. Fenêtre active
+    //   seulement ; les autres fenêtres changent sec (ressources
+    //   app-wide). Popups et menus ouverts ne sont pas capturés
+    //   (visuels séparés) : ils montrent le nouveau thème tout de
+    //   suite, documenté.
+    // =================================================================
+
+    private sealed class TransitionEnCours
+    {
+        public int Jeton;
+        public Theme Theme = null!;
+        public Storyboard? Storyboard;
+        public VagueAdorner? Adorner;
+        public AdornerLayer? Couche;
+        public FrameworkElement? Racine;
+        public SizeChangedEventHandler? SurTaille;
+        public EventHandler? SurRendu;
+    }
+
+    private static TransitionEnCours? _transition;
+    private static int _jetonTransition;
+
+    // Diagnostics internes (scénarios ANIM-21..31 par réflexion,
+    // précédent SelectionSelectorGarde) : dernières valeurs
+    // mesurées de la vague/capture, jamais une API publique.
+    internal static double DiagnosticWaveRadius { get; private set; }
+    internal static double DiagnosticWaveOriginX { get; private set; }
+    internal static double DiagnosticWaveOriginY { get; private set; }
+    internal static double DiagnosticWaveAmplitude { get; private set; }
+    internal static int DiagnosticWaveRingCount { get; private set; }
+    internal static double DiagnosticCaptureMs { get; private set; }
+    internal static long DiagnosticCapturePixels { get; private set; }
+    internal static string DiagnosticLastFallback { get; private set; } = string.Empty;
+
+    private static double DureeInterpolationEffective()
+    {
+        double d = ThemeTransitionDuration;
+        if (double.IsNaN(d) || double.IsInfinity(d) || d < 0) d = 0;
+        if (d == 0)
+            return _transitionMode == ThemeTransitionMode.Interpolation ? 250 : 0;
+        return Math.Clamp(d, 16, 5000);
+    }
+
+    private static double DureeVagueEffective()
+    {
+        double d = ThemeWaveDuration;
+        if (double.IsNaN(d) || double.IsInfinity(d) || d < 0) d = 500;
+        if (d == 0) return 0;
+        return Math.Clamp(d, 50, 3000);
+    }
+
+    // Installe le thème demandé, avec l'effet opt-in si applicable.
+    // Appelé depuis Apply APRÈS le veto ThemeChanging (veto = rien
+    // ne part, aucune capture) et AVANT Current = nouveau thème :
+    // ici Current vaut encore l'ancien thème, les couleurs
+    // affichées sont celles du dictionnaire installé (valeurs
+    // animées comprises si une interpolation est en vol).
+    private static void InstallerAvecTransition(Theme theme, bool vetoable,
+        Point? waveOrigin, bool premier)
+    {
+        // Repose du thème déjà visé par la transition en cours :
+        // laisser l'effet finir, ne rien réinstaller (sinon la
+        // repose couperait l'animation qu'elle redemande).
+        if (_transition != null && ReferenceEquals(_transition.Theme, theme)
+            && ReferenceEquals(Current, theme))
+            return;
+
+        bool anime = vetoable && Application.Current != null && Current != null
+            && !AnimationManager.IsReducedMotion;
+        ThemeTransitionMode mode = _transitionMode;
+        double dureeInterpolation = DureeInterpolationEffective();
+        if (mode == ThemeTransitionMode.None && dureeInterpolation > 0)
+            mode = ThemeTransitionMode.Interpolation;
+        // Bascule en file de réentrance : pas de capture par
+        // bascule (un handler ping-pong capturerait 100 fois la
+        // fenêtre) — interpolation ou sec, nommé ici.
+        if (mode == ThemeTransitionMode.Wave && !premier)
+            mode = dureeInterpolation > 0
+                ? ThemeTransitionMode.Interpolation : ThemeTransitionMode.None;
+
+        if (!anime || mode == ThemeTransitionMode.None)
+        {
+            TerminerTransition(finaliser: false);
+            InstallerRessources(theme);
+            return;
+        }
+
+        if (mode == ThemeTransitionMode.Wave)
+        {
+            double dureeVague = DureeVagueEffective();
+            if (dureeVague > 0 && EssayerDemarrerVague(theme, waveOrigin, dureeVague))
+                return;
+            if (dureeVague == 0)
+                DiagnosticLastFallback = "ThemeWaveDuration=0";
+            // Repli : interpolation si demandée, sinon sec. Le
+            // thème n'est pas encore installé à ce stade (la
+            // capture précède l'installation), le repli est donc
+            // sans flash.
+            if (dureeInterpolation <= 0)
+            {
+                TerminerTransition(finaliser: false);
+                InstallerRessources(theme);
+                return;
+            }
+            mode = ThemeTransitionMode.Interpolation;
+        }
+
+        DemarrerInterpolation(theme, dureeInterpolation);
+    }
+
+    // Couleurs affichées par clé : le pinceau installé s'il est uni
+    // sans transformation ni opacité partielle (valeur animée en
+    // vol comprise), sinon null = cette clé changera sec.
+    private static Dictionary<string, Color?> CouleursAffichees()
+    {
+        var couleurs = new Dictionary<string, Color?>();
+        foreach (string cle in ClesTheme)
+        {
+            Color? couleur = null;
+            if (_dictionnaireTheme != null && _dictionnaireTheme.Contains(cle)
+                && _dictionnaireTheme[cle] is SolidColorBrush uni
+                && uni.Opacity == 1
+                && SansTransformation(uni.Transform)
+                && SansTransformation(uni.RelativeTransform))
+                couleur = uni.Color;
+            couleurs[cle] = couleur;
+        }
+        return couleurs;
+    }
+
+    private static Brush PinceauTheme(Theme theme, string cle) => cle switch
+    {
+        BackgroundKey => theme.Background,
+        SurfaceKey => theme.Surface,
+        ForegroundKey => theme.Foreground,
+        ForegroundSecondaryKey => theme.ForegroundSecondary,
+        AccentKey => theme.Accent,
+        AccentForegroundKey => theme.AccentForeground,
+        BorderKey => theme.Border,
+        ErrorKey => theme.Error,
+        SuccessKey => theme.Success,
+        _ => theme.Warning,
+    };
+
+    private static void DemarrerInterpolation(Theme theme, double dureeMs)
+    {
+        Dictionary<string, Color?> affichees = CouleursAffichees();
+        var dictionnaire = new ResourceDictionary();
+        var storyboard = new Storyboard();
+        int animees = 0;
+        foreach (string cle in ClesTheme)
+        {
+            Brush final = PinceauHelper.Transfere(PinceauTheme(theme, cle))
+                ?? Brushes.Transparent;
+            if (affichees[cle] is Color depart
+                && final is SolidColorBrush uniFinal
+                && uniFinal.Opacity == 1
+                && SansTransformation(uniFinal.Transform)
+                && SansTransformation(uniFinal.RelativeTransform))
+            {
+                var temporaire = new SolidColorBrush(depart);
+                dictionnaire[cle] = temporaire;
+                var animation = new ColorAnimation(depart, uniFinal.Color,
+                    new Duration(TimeSpan.FromMilliseconds(dureeMs)))
+                {
+                    EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+                };
+                Storyboard.SetTarget(animation, temporaire);
+                Storyboard.SetTargetProperty(animation,
+                    new PropertyPath(SolidColorBrush.ColorProperty));
+                storyboard.Children.Add(animation);
+                animees++;
+            }
+            else
+            {
+                // Dégradé personnalisé / opacité / transformation /
+                // ancien affichage non uni : sec pour cette clé.
+                dictionnaire[cle] = final;
+            }
+        }
+        TerminerTransition(finaliser: false);
+        if (animees == 0)
+        {
+            DiagnosticLastFallback = "aucun pinceau interpolable";
+            InstallerRessources(theme);
+            return;
+        }
+        Application app = Application.Current!;
+        InstallerDictionnaireTheme(app.Resources, theme, dictionnaire);
+        var transition = new TransitionEnCours
+        {
+            Jeton = ++_jetonTransition,
+            Theme = theme,
+            Storyboard = storyboard,
+        };
+        _transition = transition;
+        storyboard.Completed += (_, _) =>
+        {
+            if (_transition?.Jeton == transition.Jeton)
+                TerminerTransition(finaliser: true);
+        };
+        storyboard.Begin();
+    }
+
+    // Vague goutte d'eau : capture AVANT installation (ancien
+    // affichage), nouveau thème installé dessous, capture en
+    // adorner non cliquable révélée par masque ondulé croissant.
+    // Retourne faux sans rien installer si la capture est
+    // impossible : l'appelant replie (interpolation ou sec).
+    private static bool EssayerDemarrerVague(Theme theme, Point? waveOrigin,
+        double dureeMs)
+    {
+        try
+        {
+            Application app = Application.Current!;
+            Window? fenetre = null;
+            foreach (Window candidate in app.Windows)
+            {
+                if (candidate.IsActive && candidate.IsVisible)
+                {
+                    fenetre = candidate;
+                    break;
+                }
+            }
+            fenetre ??= app.MainWindow is { IsVisible: true } principale
+                ? principale : null;
+            if (fenetre == null)
+            {
+                foreach (Window candidate in app.Windows)
+                {
+                    if (candidate.IsVisible) { fenetre = candidate; break; }
+                }
+            }
+            if (fenetre?.Content is not FrameworkElement racine
+                || racine.ActualWidth < 10 || racine.ActualHeight < 10)
+            {
+                DiagnosticLastFallback = "aucune fenêtre visible capturable";
+                return false;
+            }
+            AdornerLayer? couche = AdornerLayer.GetAdornerLayer(racine);
+            if (couche == null)
+            {
+                DiagnosticLastFallback = "couche adorner absente";
+                return false;
+            }
+
+            double largeur = racine.ActualWidth;
+            double hauteur = racine.ActualHeight;
+            // Capture plafonnée : 8,4 Mpx max, résolution réduite
+            // au-delà (pendant ~500 ms de mouvement, le léger flou
+            // passe ; la mémoire et le coût restent bornés).
+            const double plafondPixels = 8388608;
+            double echelle = VisualTreeHelper.GetDpi(racine).DpiScaleX;
+            if (double.IsNaN(echelle) || echelle <= 0) echelle = 1;
+            echelle = Math.Min(echelle,
+                Math.Sqrt(plafondPixels / (largeur * hauteur)));
+            int pixelsX = Math.Max(1, (int)Math.Round(largeur * echelle));
+            int pixelsY = Math.Max(1, (int)Math.Round(hauteur * echelle));
+
+            Dictionary<string, Color?> affichees = CouleursAffichees();
+            var chrono = Stopwatch.StartNew();
+            var bitmap = new RenderTargetBitmap(pixelsX, pixelsY,
+                96 * echelle, 96 * echelle, PixelFormats.Pbgra32);
+            bitmap.Render(racine);
+            chrono.Stop();
+            DiagnosticCaptureMs = chrono.Elapsed.TotalMilliseconds;
+            DiagnosticCapturePixels = (long)pixelsX * pixelsY;
+            try { bitmap.Freeze(); } catch (InvalidOperationException) { }
+
+            Point origine;
+            if (waveOrigin is Point point
+                && !double.IsNaN(point.X) && !double.IsInfinity(point.X)
+                && !double.IsNaN(point.Y) && !double.IsInfinity(point.Y))
+            {
+                origine = new Point(
+                    Math.Clamp(point.X, -50, largeur + 50),
+                    Math.Clamp(point.Y, -50, hauteur + 50));
+            }
+            else
+            {
+                // Center, ou ClickPoint sans point fourni : centre.
+                origine = new Point(largeur / 2, hauteur / 2);
+            }
+            double amplitude = _themeWaveDistortion
+                == global::CustomObjectWPF.Model.ThemeWaveDistortion.Strong
+                ? 14 : 3;
+            double rayonMax = 0;
+            foreach (Point coin in new[]
+                     {
+                         new Point(0, 0), new Point(largeur, 0),
+                         new Point(0, hauteur), new Point(largeur, hauteur),
+                     })
+            {
+                double dx = coin.X - origine.X;
+                double dy = coin.Y - origine.Y;
+                rayonMax = Math.Max(rayonMax, Math.Sqrt(dx * dx + dy * dy));
+            }
+            rayonMax += amplitude * 2 + 60;
+
+            Brush fondAncien = affichees[BackgroundKey] is Color fond
+                ? PinceauHelper.Gele(fond) : Brushes.Transparent;
+            Color accent = PinceauTheme(theme, AccentKey) is SolidColorBrush accentUni
+                ? accentUni.Color : Colors.Gray;
+
+            // État réel d'abord : nouveau thème installé dessous,
+            // capture par-dessus. Toute interruption laisse donc
+            // le nouveau thème, déjà correct.
+            TerminerTransition(finaliser: false);
+            InstallerRessources(theme);
+
+            var adorner = new VagueAdorner(racine, bitmap, fondAncien,
+                origine, amplitude, accent);
+            var transition = new TransitionEnCours
+            {
+                Jeton = ++_jetonTransition,
+                Theme = theme,
+                Adorner = adorner,
+                Couche = couche,
+                Racine = racine,
+            };
+            _transition = transition;
+            DiagnosticWaveOriginX = origine.X;
+            DiagnosticWaveOriginY = origine.Y;
+            DiagnosticWaveAmplitude = adorner.EcartMax;
+            DiagnosticWaveRingCount = adorner.Anneaux;
+            DiagnosticWaveRadius = 0;
+            DiagnosticLastFallback = string.Empty;
+
+            // Redimensionnement pendant la vague : la capture ne
+            // correspond plus, on retire la couche et le nouveau
+            // thème (déjà installé) s'affiche sec.
+            transition.SurTaille = (_, _) =>
+            {
+                if (_transition?.Jeton == transition.Jeton)
+                    TerminerTransition(finaliser: true);
+            };
+            racine.SizeChanged += transition.SurTaille;
+
+            var depart = Stopwatch.StartNew();
+            transition.SurRendu = (_, _) =>
+            {
+                if (_transition?.Jeton != transition.Jeton) return;
+                double progression = Math.Min(1,
+                    depart.Elapsed.TotalMilliseconds / dureeMs);
+                double ease = 1 - Math.Pow(1 - progression, 3);
+                adorner.Rayon = rayonMax * ease;
+                adorner.Phase = depart.Elapsed.TotalMilliseconds * 0.012;
+                DiagnosticWaveRadius = adorner.Rayon;
+                adorner.InvalidateVisual();
+                if (progression >= 1)
+                    TerminerTransition(finaliser: true);
+            };
+            CompositionTarget.Rendering += transition.SurRendu;
+            couche.Add(adorner);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            // Capture impossible (contenu non capturable, mémoire) :
+            // repli nommé, le changement de thème n'est jamais
+            // empêché par l'effet.
+            DiagnosticLastFallback = "capture: " + ex.GetType().Name;
+            Trace.TraceWarning(
+                "ThemeManager : vague abandonnée ({0}), repli interpolation/sec.",
+                ex.GetType().Name);
+            return false;
+        }
+    }
+
+    private static void TerminerTransition(bool finaliser)
+    {
+        TransitionEnCours? transition = _transition;
+        if (transition != null)
+        {
+            _transition = null;
+            if (transition.SurRendu != null)
+                CompositionTarget.Rendering -= transition.SurRendu;
+            if (transition.Racine != null && transition.SurTaille != null)
+                transition.Racine.SizeChanged -= transition.SurTaille;
+            if (transition.Adorner != null && transition.Couche != null)
+            {
+                try { transition.Couche.Remove(transition.Adorner); }
+                catch (InvalidOperationException) { }
+            }
+            try { transition.Storyboard?.Stop(); }
+            catch (InvalidOperationException) { }
+        }
+        // État final exact : pinceaux du thème courant réinstallés
+        // (no-op par équivalence si déjà exacts, cas de la vague).
+        if (finaliser && Current != null && Application.Current != null)
+            InstallerRessources(Current);
+    }
+
+    // Couche de la vague : image de l'ancien affichage, masque
+    // circulaire ondulé qui révèle le nouveau thème dessous,
+    // anneaux secondaires ondulés. Non cliquable : les clics
+    // traversent vers l'application réelle. La distorsion est
+    // géométrique (bord + anneaux), pas un shader : l'image
+    // capturée n'est pas déformée pixel par pixel.
+    private sealed class VagueAdorner : Adorner
+    {
+        private readonly BitmapSource _image;
+        private readonly Brush _fondAncien;
+        private readonly Color _accent;
+
+        public VagueAdorner(UIElement element, BitmapSource image,
+            Brush fondAncien, Point origine, double amplitude, Color accent)
+            : base(element)
+        {
+            _image = image;
+            _fondAncien = fondAncien;
+            _accent = accent;
+            Origine = origine;
+            Amplitude = amplitude;
+            IsHitTestVisible = false;
+        }
+
+        public Point Origine { get; }
+        public double Amplitude { get; }
+        public double Rayon { get; set; }
+        public double Phase { get; set; }
+        public int Anneaux => 3;
+        // Écart radial maximal du bord ondulé (mesurable).
+        public double EcartMax => Amplitude * 1.35;
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            Size taille = AdornedElement.RenderSize;
+            if (taille.Width <= 0 || taille.Height <= 0) return;
+            var rect = new Rect(0, 0, taille.Width, taille.Height);
+            if (Rayon > 0)
+            {
+                var masque = new CombinedGeometry(
+                    GeometryCombineMode.Exclude,
+                    new RectangleGeometry(rect),
+                    GeometrieOndulee(Origine, Rayon, Amplitude, Phase));
+                dc.PushClip(masque);
+                dc.DrawRectangle(_fondAncien, null, rect);
+                dc.DrawImage(_image, rect);
+                dc.Pop();
+            }
+            else
+            {
+                dc.DrawRectangle(_fondAncien, null, rect);
+                dc.DrawImage(_image, rect);
+            }
+            for (int i = 0; i < Anneaux; i++)
+            {
+                double rayon = Rayon - i * 22;
+                if (rayon <= 4) continue;
+                byte alpha = (byte)Math.Max(30, 175 - i * 50);
+                var pinceau = new SolidColorBrush(
+                    Color.FromArgb(alpha, _accent.R, _accent.G, _accent.B));
+                double epaisseur = i == 0 ? 2.5 + Amplitude * 0.12 : 1.8;
+                dc.DrawGeometry(null, new Pen(pinceau, epaisseur),
+                    GeometrieOndulee(Origine, rayon,
+                        Amplitude * (1 - i * 0.25), Phase - i * 0.7));
+            }
+        }
+
+        private static Geometry GeometrieOndulee(Point centre, double rayon,
+            double amplitude, double phase)
+        {
+            var geometrie = new StreamGeometry();
+            using (StreamGeometryContext contexte = geometrie.Open())
+            {
+                const int segments = 96;
+                for (int i = 0; i <= segments; i++)
+                {
+                    double angle = i * 2 * Math.PI / segments;
+                    double r = rayon
+                        + amplitude * Math.Sin(9 * angle + phase)
+                        + amplitude * 0.35 * Math.Sin(17 * angle - phase * 1.3);
+                    var point = new Point(
+                        centre.X + r * Math.Cos(angle),
+                        centre.Y + r * Math.Sin(angle));
+                    if (i == 0) contexte.BeginFigure(point, true, true);
+                    else contexte.LineTo(point, true, false);
+                }
+            }
+            geometrie.Freeze();
+            return geometrie;
+        }
+    }
 }
+

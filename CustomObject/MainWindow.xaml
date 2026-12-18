@@ -7154,6 +7154,82 @@
                             <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_Themes" />
                         </StackPanel>
                     </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="TransitionMode (nouveau v0.2.2)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le mode de transition au changement de thème, opt-in. Défaut None = changement sec exact, comme avant. Interpolation = les 10 pinceaux glissent d'une couleur à l'autre. Wave = goutte d'eau : un cercle grandit, l'intérieur montre le nouveau thème, l'extérieur encore l'ancien. Choisis un mode, puis bascule un des 9 thèmes : l'effet joue sur toute la fenêtre. Reduced motion Windows force le sec." Style="{StaticResource Description}" />
+                            <WrapPanel Margin="0,8,0,0">
+                                <Button Content="None (sec)" Width="130" Height="36" Margin="0,0,8,8" Click="TransitionModeDemo_Click" Tag="None" />
+                                <Button Content="Interpolation" Width="150" Height="36" Margin="0,0,8,8" Click="TransitionModeDemo_Click" Tag="Interpolation" />
+                                <Button Content="Wave (goutte d'eau)" Width="190" Height="36" Margin="0,0,8,8" Click="TransitionModeDemo_Click" Tag="Wave" />
+                            </WrapPanel>
+                            <WrapPanel Margin="0,4,0,0">
+                                <Button Content="Light" Width="90" Height="34" Margin="0,0,8,8" Click="VagueThemeDemo_Click" Tag="Light" />
+                                <Button Content="Dark" Width="90" Height="34" Margin="0,0,8,8" Click="VagueThemeDemo_Click" Tag="Dark" />
+                                <Button Content="Green" Width="90" Height="34" Margin="0,0,8,8" Click="VagueThemeDemo_Click" Tag="Green" />
+                                <Button Content="Sunset" Width="90" Height="34" Margin="0,0,8,8" Click="VagueThemeDemo_Click" Tag="Sunset" />
+                                <Button Content="Ocean" Width="90" Height="34" Margin="0,0,8,8" Click="VagueThemeDemo_Click" Tag="Ocean" />
+                                <Button Content="Violet" Width="90" Height="34" Margin="0,0,8,8" Click="VagueThemeDemo_Click" Tag="Violet" />
+                                <Button Content="Sakura" Width="90" Height="34" Margin="0,0,8,8" Click="VagueThemeDemo_Click" Tag="Sakura" />
+                                <Button Content="Crimson" Width="90" Height="34" Margin="0,0,8,8" Click="VagueThemeDemo_Click" Tag="Crimson" />
+                                <Button Content="Neon" Width="90" Height="34" Margin="0,0,8,8" Click="VagueThemeDemo_Click" Tag="Neon" />
+                            </WrapPanel>
+                            <TextBlock x:Name="txtTransitionMode" Text="Mode actuel : None (sec). Clique Interpolation ou Wave, puis un thème." Style="{StaticResource Description}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ThemeTransitionDuration (nouveau v0.2.2)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Durée de l'interpolation des pinceaux, en millisecondes. Défaut 0 = sec exact (mode None) ; poser une durée seule active l'interpolation. En mode Interpolation, 0 = 250 ms par défaut. Interromps en re-cliquant pendant le glissement : ça repart de la couleur affichée, sans saut. Un dégradé personnalisé change sec pendant que les couleurs unies glissent." Style="{StaticResource Description}" />
+                            <WrapPanel Margin="0,8,0,0">
+                                <Button Content="0 ms (sec)" Width="120" Height="36" Margin="0,0,8,8" Click="TransitionDureeDemo_Click" Tag="0" />
+                                <Button Content="250 ms" Width="120" Height="36" Margin="0,0,8,8" Click="TransitionDureeDemo_Click" Tag="250" />
+                                <Button Content="800 ms (lent)" Width="150" Height="36" Margin="0,0,8,8" Click="TransitionDureeDemo_Click" Tag="800" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ThemeWaveDuration (nouveau v0.2.2)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Durée de la vague goutte d'eau, en millisecondes. Défaut 500, plage visée 400 à 600. Chaque bouton lance la vague depuis le centre à la durée choisie, vers l'autre thème (Dark / Light). 0 = pas de vague, repli interpolation ou sec." Style="{StaticResource Description}" />
+                            <WrapPanel Margin="0,8,0,0">
+                                <Button Content="400 ms" Width="120" Height="36" Margin="0,0,8,8" Click="VagueDureeDemo_Click" Tag="400" />
+                                <Button Content="500 ms (défaut)" Width="160" Height="36" Margin="0,0,8,8" Click="VagueDureeDemo_Click" Tag="500" />
+                                <Button Content="600 ms" Width="120" Height="36" Margin="0,0,8,8" Click="VagueDureeDemo_Click" Tag="600" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ThemeWaveOrigin (nouveau v0.2.2)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="D'où part la vague, au choix de l'utilisateur. Center (défaut) = centre de la fenêtre. ClickPoint = le point fourni à ApplyTheme(nom, point), typiquement le bouton cliqué : le bouton de droite lance la vague depuis lui-même. Les deux options sont offertes, rien n'est imposé." Style="{StaticResource Description}" />
+                            <WrapPanel Margin="0,8,0,0">
+                                <Button Content="Vague depuis le centre" Width="220" Height="40" Margin="0,0,8,8" Click="VagueOrigineCentre_Click" />
+                                <Button Content="Vague depuis ce bouton (clic)" Width="280" Height="40" Margin="0,0,8,8" Click="VagueOrigineClic_Click" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ThemeWaveDistortion (nouveau v0.2.2)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Force de l'ondulation du bord de la vague et de ses anneaux secondaires. Subtle (défaut pour l'instant, écart ~4 px) contre Strong (~19 px, bien visible). La distorsion est géométrique : le bord ondule, l'image de l'ancien thème n'est pas déformée pixel par pixel (pas un shader). Compare les deux à l'œil et dis lequel doit être le défaut." Style="{StaticResource Description}" />
+                            <WrapPanel Margin="0,8,0,0">
+                                <Button Content="Subtle (défaut actuel)" Width="210" Height="40" Margin="0,0,8,8" Click="VagueDistorsionDemo_Click" Tag="Subtle" />
+                                <Button Content="Strong (forte)" Width="170" Height="40" Margin="0,0,8,8" Click="VagueDistorsionDemo_Click" Tag="Strong" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="StopThemeTransition (nouveau v0.2.2)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Termine la transition en cours tout de suite et installe l'état final exact. Le premier bouton lance une vague lente (2000 ms) : pendant l'effet, le nouveau thème est déjà le vrai état dessous, les clics traversent la couche, et redimensionner la fenêtre annule la vague proprement. IsThemeTransitionInProgress / IsThemeWaveInProgress disent si un effet joue." Style="{StaticResource Description}" />
+                            <WrapPanel Margin="0,8,0,0">
+                                <Button Content="Vague lente 2000 ms" Width="200" Height="40" Margin="0,0,8,8" Click="VagueLente_Click" />
+                                <Button Content="StopThemeTransition" Width="210" Height="40" Margin="0,0,8,8" Click="StopTransitionDemo_Click" />
+                            </WrapPanel>
+                            <TextBlock x:Name="txtStopTransition" Text="Aucune transition en cours." Style="{StaticResource Description}" />
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
                 <!-- IMPL-MSGTHEME début -->
                 <!-- ===== MessageBoxCustom ===== -->
@@ -8298,7 +8374,7 @@
 
                 <StackPanel x:Name="page_Animations" Visibility="Collapsed">
                     <TextBlock Text="Animations" Style="{StaticResource TitrePage}" />
-                    <TextBlock Text="Nouveau v0.2.0, généralisé v0.2.1 à tous les contrôles — un seul moteur d'animation partagé, un vocabulaire commun, des propriétés attachées par moment disponibles partout. Défaut : tout éteint, comportement actuel exact. On n'impose rien : tu choisis l'animation, le moment, la durée et l'intensité. Opacité et transformations seulement (aucun recalcul de mise en page), interruption propre depuis la position actuelle, réglage Windows « réduire les animations » respecté, jamais d'animation sur un contrôle désactivé." Style="{StaticResource DescriptionPage}" />
+                    <TextBlock Text="Nouveau v0.2.0, généralisé v0.2.1 à tous les contrôles, vague ThemeManager v0.2.2 (cartes en bas de page) — un seul moteur d'animation partagé, un vocabulaire commun, des propriétés attachées par moment disponibles partout. Défaut : tout éteint, comportement actuel exact. On n'impose rien : tu choisis l'animation, le moment, la durée et l'intensité. Opacité et transformations seulement (aucun recalcul de mise en page), interruption propre depuis la position actuelle, réglage Windows « réduire les animations » respecté, jamais d'animation sur un contrôle désactivé." Style="{StaticResource DescriptionPage}" />
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="EnableDefaults (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
@@ -8557,6 +8633,29 @@
                             <TextBlock Text="C#" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,12,0,4" />
                             <TextBox x:Name="codeCS_Animations" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" />
                             <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="codeCS_Animations" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="TransitionMode (nouveau v0.2.2)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="La vague 3 des animations vit dans ThemeManager (page Thèmes pour le détail) : transition de thème opt-in, interpolation des pinceaux ou vague goutte d'eau depuis le centre ou le point de clic, bord ondulé et anneaux secondaires. Défaut None = sec exact. Essaie ici : vague centre, vague depuis le bouton, distorsion forte contre subtile." Style="{StaticResource Description}" />
+                            <WrapPanel Margin="0,8,0,0">
+                                <Button Content="Vague depuis le centre" Width="220" Height="40" Margin="0,0,8,8" Click="VagueOrigineCentre_Click" />
+                                <Button Content="Vague depuis ce bouton (clic)" Width="280" Height="40" Margin="0,0,8,8" Click="VagueOrigineClic_Click" />
+                                <Button Content="Distorsion Strong" Width="180" Height="40" Margin="0,0,8,8" Click="VagueDistorsionDemo_Click" Tag="Strong" />
+                                <Button Content="Distorsion Subtle" Width="180" Height="40" Margin="0,0,8,8" Click="VagueDistorsionDemo_Click" Tag="Subtle" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ThemeTransitionDuration (nouveau v0.2.2)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="L'autre transition de thème : les 10 pinceaux glissent d'une couleur à l'autre (250 ms par défaut en mode Interpolation, 0 = sec). Re-clique pendant le glissement pour voir l'interruption repartir de la couleur affichée. Détail complet page Thèmes." Style="{StaticResource Description}" />
+                            <WrapPanel Margin="0,8,0,0">
+                                <Button Content="Interpolation 250 ms" Width="200" Height="40" Margin="0,0,8,8" Click="TransitionDureeDemo_Click" Tag="250" />
+                                <Button Content="Interpolation 800 ms" Width="200" Height="40" Margin="0,0,8,8" Click="TransitionDureeDemo_Click" Tag="800" />
+                                <Button Content="Sec (0 ms)" Width="140" Height="40" Margin="0,0,8,8" Click="TransitionDureeDemo_Click" Tag="0" />
+                            </WrapPanel>
                         </StackPanel>
                     </Border>
                 </StackPanel>
