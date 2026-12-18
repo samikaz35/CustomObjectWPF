@@ -1022,6 +1022,9 @@ scénarios du StressTest et ses tests console, pas ici.
   code) : l'aperçu public suit la frappe et doit montrer le
   même rendu que l'aperçu intégré du RichTextBox.
 
+## v0.1.90 — fluidite CircularProgressBar (2026-12-18)
+A retester : vitrine page CircularProgressBar, carte IsIndeterminate — l'arc doit tourner a la cadence de l'ecran, sans le plafond 60 ips (discriminant sur ecran > 60 Hz ; a 60 Hz, aucun changement attendu). Alignement arc/piste inchange. PERF-09 : rien a tester cote MesFilms, piege journal-seul cote StressTest.
+
 ## v0.1.89 — logique Expander (2026-12-18)
 A retester : champ Height=42, ValidationState null -> Normal -> Error -> null : champ toujours 42, espace seulement arme ; ShowPasswordStrength true/false meme logique (+12 dessous) ; CircularProgressBar arc/piste superposes tailles variees et indetermine.
 

@@ -2985,7 +2985,7 @@
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="IsIndeterminate" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Mode chargement : un arc qui tourne en boucle, comme un gif de chargement en cercle — sans %, la Value est ignorée. Défaut : faux. Pour un chargement dont on ne connaît pas la durée." Style="{StaticResource Description}" />
+                            <TextBlock Text="Mode chargement : un arc qui tourne en boucle à la cadence de l'écran, comme un gif de chargement en cercle — sans %, la Value est ignorée. Défaut : faux. Pour un chargement dont on ne connaît pas la durée." Style="{StaticResource Description}" />
                             <CircularProgressBarCustom IsIndeterminate="True" />
                         </StackPanel>
                     </Border>

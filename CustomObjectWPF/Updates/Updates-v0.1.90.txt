@@ -1,0 +1,7 @@
+Updates v0.1.90 — 2026-12-18, fluidite CircularProgressBar + piege PERF-09 v7
+
+CircularProgressBar IsIndeterminate : retrait du plafond de cadence 60 ips (SetDesiredFrameRate), seul de la librairie — l'arc tourne maintenant a la cadence de l'ecran, comme le spinner ButtonCustom IsLoading et la barre ProgressBarCustom. Aucun changement de geometrie ni d'alignement arc/piste.
+Vitrine : carte IsIndeterminate de la page CircularProgressBar, texte a jour (cadence de l'ecran).
+StressTest : TPL-04 echantillonne le spin ~2 s (pas/seconde, delta median/p95, geometrie inchangee, LayoutUpdated = 0) ; PERF-09 piege v7 journal-seul (heartbeat 250 ms, temoin apparie avant seg1, histogramme par pose), criteres et plafonds inchanges.
+Template rapport vivant modifie en place : en-tetes corriges, reset complet, couleurs auditees (voir compte rendu de livraison).
+CI en attente du journal (comparatif vs CI 365 : 439/442, Lent 3).

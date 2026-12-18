@@ -1866,6 +1866,81 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
         await ctx.PomperAsync();
         anneau.UpdateLayout();
 
+        // Fluidité du spin indéterminé (rapport v0.1.89,
+        // Samuel : « l'animation est de nouveau un peu
+        // laggy ») : le plafond Timeline.SetDesiredFrameRate
+        // (anim, 60) — seul de la librairie — bridait ce
+        // spinner à 60 ips sur un écran plus rapide (judder
+        // quand 60 ne divise pas le rafraîchissement) ;
+        // retiré en v0.1.90, pleine cadence comme
+        // ButtonCustom IsLoading et ProgressBarCustom.
+        // Échantillonnage ~2 s par CompositionTarget.
+        // Rendering : pas d'angle distincts/seconde, delta
+        // médian/p95 et plus grand trou journalisés — sur un
+        // runner 60 Hz le avant/après peut être identique,
+        // le discriminant décisif est l'écran de Samuel
+        // (> 60 Hz). Assertions prudentes, vraies à toute
+        // cadence : la rotation avance, la géométrie de
+        // l'arc n'est ni recréée ni mutée pendant le spin
+        // (arc.Data même référence, StartPoint inchangé) et
+        // aucun layout n'est déclenché (LayoutUpdated = 0).
+        anneau.IsIndeterminate = true;
+        await ctx.PomperAsync();
+        anneau.UpdateLayout();
+        var rotationSpin = arc.RenderTransform as RotateTransform;
+        ctx.Verifier(rotationSpin != null, "Circular fluidité : rotation absente avant échantillonnage");
+        Geometry? geometrieSpin = arc.Data;
+        Point departSpin = (arc.Data as PathGeometry)?.Figures.FirstOrDefault()?.StartPoint ?? new Point(double.NaN, double.NaN);
+        long layoutsSpin = 0;
+        EventHandler surLayoutSpin = (_, _) => layoutsSpin++;
+        anneau.LayoutUpdated += surLayoutSpin;
+        var echantillonsSpin = new List<(long Ticks, double Angle)>();
+        EventHandler surRenduSpin = (_, _) =>
+            echantillonsSpin.Add((System.Diagnostics.Stopwatch.GetTimestamp(), rotationSpin!.Angle));
+        CompositionTarget.Rendering += surRenduSpin;
+        try
+        {
+            await ctx.AttendreAsync(2000);
+        }
+        finally
+        {
+            CompositionTarget.Rendering -= surRenduSpin;
+            anneau.LayoutUpdated -= surLayoutSpin;
+        }
+        var deltasSpin = new List<double>();
+        int pasDistinctsSpin = 0;
+        double rotationTotaleSpin = 0;
+        for (int i = 1; i < echantillonsSpin.Count; i++)
+        {
+            deltasSpin.Add((echantillonsSpin[i].Ticks - echantillonsSpin[i - 1].Ticks) * 1000.0
+                / System.Diagnostics.Stopwatch.Frequency);
+            double pasAngle = echantillonsSpin[i].Angle - echantillonsSpin[i - 1].Angle;
+            if (pasAngle < -180) pasAngle += 360;
+            if (pasAngle > 0.001) pasDistinctsSpin++;
+            if (pasAngle > 0) rotationTotaleSpin += pasAngle;
+        }
+        deltasSpin.Sort();
+        double dureeSpinS = echantillonsSpin.Count > 1
+            ? (echantillonsSpin[^1].Ticks - echantillonsSpin[0].Ticks) / (double)System.Diagnostics.Stopwatch.Frequency
+            : 0;
+        double deltaMedianSpin = deltasSpin.Count == 0 ? 0 : deltasSpin[deltasSpin.Count / 2];
+        double deltaP95Spin = deltasSpin.Count == 0 ? 0
+            : deltasSpin[Math.Min(deltasSpin.Count - 1, (int)Math.Ceiling(deltasSpin.Count * 0.95) - 1)];
+        double deltaMaxSpin = deltasSpin.Count == 0 ? 0 : deltasSpin[^1];
+        double pasParSecondeSpin = dureeSpinS > 0 ? pasDistinctsSpin / dureeSpinS : 0;
+        Point departApresSpin = (arc.Data as PathGeometry)?.Figures.FirstOrDefault()?.StartPoint ?? new Point(double.NaN, double.NaN);
+        ctx.Journal($"TPL-04 Circular fluidite IsIndeterminate : echantillons={echantillonsSpin.Count} en {dureeSpinS:0.00} s, pas distincts={pasDistinctsSpin} ({pasParSecondeSpin:0.0}/s), delta median={deltaMedianSpin:0.0} ms p95={deltaP95Spin:0.0} ms max={deltaMaxSpin:0.0} ms, rotation totale={rotationTotaleSpin:0} deg, LayoutUpdated={layoutsSpin}, arc.Data meme reference={ReferenceEquals(geometrieSpin, arc.Data)}");
+        ctx.Verifier(echantillonsSpin.Count >= 10 && rotationTotaleSpin > 180,
+            $"Circular fluidité : rotation quasi figée ({echantillonsSpin.Count} échantillons, {rotationTotaleSpin:0}° en ~2 s)");
+        ctx.Verifier(ReferenceEquals(geometrieSpin, arc.Data)
+            && departApresSpin == departSpin,
+            "Circular fluidité : géométrie de l'arc recréée ou mutée pendant le spin");
+        ctx.Verifier(layoutsSpin == 0,
+            $"Circular fluidité : {layoutsSpin} LayoutUpdated pendant le spin (attendu 0, invalidation render seulement)");
+        anneau.IsIndeterminate = false;
+        await ctx.PomperAsync();
+        ctx.Verifier(arc.RenderTransform == null, "Circular fluidité : rotation non arrêtée après échantillonnage");
+
         anneau.Neon = true;
         await ctx.PomperAsync();
         ctx.Verifier(pisteAnneau.Effect != null, "Circular Neon : effet absent sur PART_TrackEllipse");

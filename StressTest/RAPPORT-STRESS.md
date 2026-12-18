@@ -649,6 +649,9 @@ dans chaque en-tête `.g.cs`. Limites connues :
   uint ARGB. **Langue** : XmlLanguage → étiquette. **SilentUpdate**
   et **Segmenter** : verbatim (déjà purs).
 
+## v0.1.90 — fluidite Circular IsIndeterminate + piege PERF-09 v7 (2026-12-18)
+TPL-04 etendu : echantillonnage du spin ~2 s par CompositionTarget.Rendering (pas distincts/seconde, delta median/p95/max journalises), assertions prudentes a toute cadence : rotation avance > 180 deg, arc.Data meme reference et StartPoint inchange pendant le spin, LayoutUpdated = 0. Cause corrigee dans la librairie : plafond SetDesiredFrameRate(anim, 60) retire (seul de la librairie), pleine cadence comme Button IsLoading / ProgressBar. PERF-09 piege v7 journal-seul : heartbeat Timer threadpool 250 ms pendant tout le scenario (ecarts > 1000 ms + CPU processus en fin de scenario), temoin apparie C4v2 deplace avant seg1 (plus de saut borne 60000 ms qui l'a fait manquer au CI 365 Lent 69 383 ms / plafond 21 000), histogramme par pose posesPlus1ms/10ms/40ms par bloc seg1/inverse/seg3. Criteres C1..C5, seuils, gardes et plafond 21 000 inchanges ; aucune optimisation librairie au nom du CI 365 (attente externe en substance, signature formelle indeterminee). Denominateur inchange 442. CI en attente vs CI 365 (439/442, Lent 3).
+
 ## v0.1.89 — logique Expander ValidationState/Strength + anneau (2026-12-18)
 VALSTATE-01 etendu : 11 controles a Height=42, champ 42 constant null/Normal/Error/retour null, total = 42 + reserve seulement arme ; PasswordReveal ShowPasswordStrength false 42 / true 54 / +validation / referme 42. TPL-04 Circular multi-tailles (120, 121, 201x120, 64, 24, 180 ; epaisseurs 3 a 20 ; indetermine) : exterieurs piste/arc et origines identiques au centieme. Denominateur inchange 442. CI en attente vs CI 362 (441/442, Lent 1).
 

@@ -1075,9 +1075,12 @@ public class CircularProgressBarCustom : Control
         {
             RepeatBehavior = RepeatBehavior.Forever
         };
-        // Lot 4 : rotation fluide — cadence explicite 60 ips
-        // (le défaut WPF peut retomber plus bas et saccader).
-        Timeline.SetDesiredFrameRate(anim, 60);
+        // Aucun plafond de cadence : DesiredFrameRate est une
+        // limite, pas un plancher — à 60 ips, un écran plus
+        // rapide voyait ce spinner seul bridé (judder quand
+        // 60 ne divise pas le rafraîchissement, rapport
+        // v0.1.89 « un peu laggy »). Même pleine cadence que
+        // ButtonCustom IsLoading et ProgressBarCustom.
         rotate.BeginAnimation(RotateTransform.AngleProperty, anim);
         _spinRotate = rotate;
         _spinActif = true;
