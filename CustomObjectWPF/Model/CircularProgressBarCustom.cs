@@ -121,6 +121,8 @@ public class CircularProgressBarCustom : Control
 
     private static void OnValueChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
+        // Animations v0.2.1 : signature d'état (muette éteinte).
+        Animations.SurValeurInterne(d as FrameworkElement);
         if (d is CircularProgressBarCustom control)
         {
             // Persistance de la valeur effective (VAL-24) : la

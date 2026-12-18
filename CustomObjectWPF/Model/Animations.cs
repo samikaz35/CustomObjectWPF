@@ -455,61 +455,33 @@ public static class Animations
                 plage.LowerValueChanged += (_, _) => { if (!IsAnimating(element)) EtatChange(element); };
                 plage.UpperValueChanged += (_, _) => { if (!IsAnimating(element)) EtatChange(element); };
                 break;
-            case ComboBoxCustom combo:
-                SurOuverture(element, ComboBoxCustom.IsDropDownOpenProperty);
-                break;
-            case DatePickerCustom date:
-                SurOuverture(element, DatePickerCustom.IsDropDownOpenProperty);
-                break;
-            case TimePickerCustom heure:
-                SurOuverture(element, TimePickerCustom.IsDropDownOpenProperty);
-                break;
-            case ColorPickerCustom couleur:
-                SurOuverture(element, ColorPickerCustom.IsDropDownOpenProperty);
-                break;
-            case AutoCompleteBoxCustom completion:
-                SurOuverture(element, AutoCompleteBoxCustom.IsDropDownOpenProperty);
-                break;
-            case ProgressBarCustom barre:
-                SurValeur(element, ProgressBarCustom.ValueProperty);
-                break;
-            case CircularProgressBarCustom circulaire:
-                SurValeur(element, CircularProgressBarCustom.ValueProperty);
-                break;
         }
     }
 
-    // Ouverture d'un popup (ComboBox/DatePicker/TimePicker/
-    // ColorPicker/AutoComplete) : dépliage depuis le bouton.
-    private static void SurOuverture(FrameworkElement element, DependencyProperty propriete)
+    // Ouverture d'un popup / progression : crochets appelés par les
+    // callbacks DP des contrôles concernés (ComboBox, DatePicker,
+    // TimePicker, ColorPicker, AutoComplete, ProgressBar,
+    // CircularProgressBar). Pas de DependencyPropertyDescriptor :
+    // AddValueChanged retient le composant en référence forte
+    // (fuite prouvée CI 371 : VIE-01/04/11/16, PERF-10/12,
+    // FUZZ-03, HORM-01, MAX-07 — instances vivantes après GC).
+    internal static void SurOuvertureInterne(FrameworkElement? element, bool ouvert)
     {
-        var descripteur = System.ComponentModel.DependencyPropertyDescriptor
-            .FromProperty(propriete, element.GetType());
-        descripteur?.AddValueChanged(element, (_, _) =>
+        if (element == null || !ouvert) return;
+        try
         {
-            try
-            {
-                if (element.GetValue(propriete) is true)
-                    // Le popup se pose après le changement : un tour
-                    // de Dispatcher pour que son enfant existe.
-                    element.Dispatcher.BeginInvoke(
-                        System.Windows.Threading.DispatcherPriority.Loaded,
-                        () => EtatChange(element));
-            }
-            catch { /* élément détaché : rien */ }
-        });
+            // Le popup se pose après le changement : un tour de
+            // Dispatcher pour que son enfant existe.
+            element.Dispatcher.BeginInvoke(
+                System.Windows.Threading.DispatcherPriority.Loaded,
+                () => EtatChange(element));
+        }
+        catch { /* élément détaché : rien */ }
     }
 
-    // Progression : vague/comète seulement si rien ne joue déjà
-    // (les valeurs arrivent en rafale, aucun empilement).
-    private static void SurValeur(FrameworkElement element, DependencyProperty propriete)
+    internal static void SurValeurInterne(FrameworkElement? element)
     {
-        var descripteur = System.ComponentModel.DependencyPropertyDescriptor
-            .FromProperty(propriete, element.GetType());
-        descripteur?.AddValueChanged(element, (_, _) =>
-        {
-            if (!IsAnimating(element)) EtatChange(element);
-        });
+        if (element != null && !IsAnimating(element)) EtatChange(element);
     }
 
     // -----------------------------------------------------------------

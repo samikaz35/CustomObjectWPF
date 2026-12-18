@@ -1228,6 +1228,8 @@ public class TimePickerCustom : Control
     // couverts, sans doublon.
     private static void OnIsDropDownOpenChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
+        // Animations v0.2.1 : signature d'état (muette éteinte).
+        Animations.SurOuvertureInterne(d as FrameworkElement, e.NewValue is true);
         if (d is TimePickerCustom c)
         {
             // Commit avant ouverture : une frappe non

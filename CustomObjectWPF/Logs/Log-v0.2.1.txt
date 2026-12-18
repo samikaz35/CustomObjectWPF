@@ -11,3 +11,5 @@ Vitrine : page Animations +13 cartes signatures (nouveau v0.2.1), titres = nom e
 Template rapport vivant modifie en place : reset complet ombrage toutes cellules avant recoloration, lignes signatures v0.2.1 en jaune, controles branches en bleu, demande effet marquant en orange, audit ligne par ligne (comptes dans le compte rendu).
 Vague 3 ThemeManager (goutte d'eau) non lancee, separee.
 CI en attente du journal (comparatif vs CI 370 : 452/454, Lent 2 variance hote DAT-04/DSG-01, Anomalie 0).
+
+Correction CI 371 : 453/462, Anomalie 9 (FUZZ-03, HORM-01, MAX-07, PERF-10, PERF-12, VIE-01, VIE-04, VIE-11, VIE-16), Lent 0, Crash 0, Gel 0 ; ANIM-01..20 tous OK, console 402/402. Mecanisme nomme, mon lot : DependencyPropertyDescriptor.AddValueChanged (crochets IsDropDownOpen/Value des 7 controles a popup/progression) retient le composant en reference forte — instances vivantes apres GC. Correctif : descripteurs supprimes, crochets internes Animations.SurOuvertureInterne/SurValeurInterne appeles depuis les callbacks DP des 7 controles, aucun abonnement statique. Assertions inchangees.

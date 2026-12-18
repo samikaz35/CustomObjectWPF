@@ -4091,6 +4091,8 @@ public class ComboBoxCustom : Control
 
     private static void OnIsDropDownOpenChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
+        // Animations v0.2.1 : signature d'état (muette éteinte).
+        Animations.SurOuvertureInterne(d as FrameworkElement, e.NewValue is true);
         if (d is ComboBoxCustom c)
         {
             // Fermeture : si le focus clavier est dans la liste

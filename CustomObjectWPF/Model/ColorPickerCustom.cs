@@ -1266,6 +1266,8 @@ public class ColorPickerCustom : Control
     // qui referme le Popup) sont couverts.
     private static void OnIsDropDownOpenChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
+        // Animations v0.2.1 : signature d'état (muette éteinte).
+        Animations.SurOuvertureInterne(d as FrameworkElement, e.NewValue is true);
         if (d is not ColorPickerCustom picker) return;
         picker.LeverChangementExpansionUIA((bool)e.OldValue, (bool)e.NewValue);
         picker.InvaliderPeerUIA();
