@@ -1349,7 +1349,7 @@ public static class ThemeManager
     {
         public int Jeton;
         public Theme Theme = null!;
-        public List<(SolidColorBrush Pinceau, Color Depart, Color Arrivee)>? PinceauxAnimes;
+        public List<(string Cle, Color Depart, Color Arrivee)>? PinceauxAnimes;
         public System.Windows.Threading.DispatcherTimer? Minuteur;
         public VagueAdorner? Adorner;
         public AdornerLayer? Couche;
@@ -1488,7 +1488,7 @@ public static class ThemeManager
         Dictionary<string, Color?> affichees = CouleursAffichees();
         var dictionnaire = new ResourceDictionary();
         var pinceauxAnimes =
-            new List<(SolidColorBrush Pinceau, Color Depart, Color Arrivee)>();
+            new List<(string Cle, Color Depart, Color Arrivee)>();
         int animees = 0;
         foreach (string cle in ClesTheme)
         {
@@ -1502,7 +1502,7 @@ public static class ThemeManager
             {
                 var temporaire = new SolidColorBrush(depart);
                 dictionnaire[cle] = temporaire;
-                pinceauxAnimes.Add((temporaire, depart, uniFinal.Color));
+                pinceauxAnimes.Add((cle, depart, uniFinal.Color));
                 animees++;
             }
             else
@@ -1528,12 +1528,15 @@ public static class ThemeManager
             PinceauxAnimes = pinceauxAnimes,
         };
         _transition = transition;
-        // Interpolation manuelle par minuteur posant Color
-        // directement : déterministe, mesurable, interruption
-        // depuis la couleur affichée. (Le fond blanc des CI
-        // 373/375/376 venait du raccourci d'équivalence qui
-        // jetait le dictionnaire temporaire, voir
-        // InstallerDictionnaireTheme.)
+        // Interpolation manuelle par minuteur : à chaque image,
+        // un pinceau gelé neuf à la couleur interpolée remplace
+        // l'entrée du dictionnaire de thème. Mécanisme prouvé au
+        // CI 377 : un pinceau posé dans un ResourceDictionary est
+        // GELÉ par WPF (exception Dispatcher « read-only state »
+        // en posant Color) — animer sa couleur en place est
+        // impossible, Storyboard/BeginAnimation compris. Le
+        // remplacement d'entrée notifie les DynamicResource ;
+        // borné à la durée (250 ms défaut, ~15 images).
         var chrono = Stopwatch.StartNew();
         var minuteur = new System.Windows.Threading.DispatcherTimer
         {
@@ -1550,14 +1553,16 @@ public static class ThemeManager
             double progression = Math.Min(1,
                 chrono.Elapsed.TotalMilliseconds / dureeMs);
             double ease = 0.5 - 0.5 * Math.Cos(Math.PI * progression);
-            foreach ((SolidColorBrush pinceau, Color depart, Color arrivee)
-                     in pinceauxAnimes)
+            if (_dictionnaireTheme == null) return;
+            foreach ((string cle, Color depart, Color arrivee) in pinceauxAnimes)
             {
-                pinceau.Color = Color.FromArgb(
+                var pinceau = new SolidColorBrush(Color.FromArgb(
                     (byte)Math.Round(depart.A + (arrivee.A - depart.A) * ease),
                     (byte)Math.Round(depart.R + (arrivee.R - depart.R) * ease),
                     (byte)Math.Round(depart.G + (arrivee.G - depart.G) * ease),
-                    (byte)Math.Round(depart.B + (arrivee.B - depart.B) * ease));
+                    (byte)Math.Round(depart.B + (arrivee.B - depart.B) * ease)));
+                pinceau.Freeze();
+                _dictionnaireTheme[cle] = pinceau;
             }
             if (progression >= 1)
             {
