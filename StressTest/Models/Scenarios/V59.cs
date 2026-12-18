@@ -1843,13 +1843,20 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
         anneau.IsIndeterminate = true;
         await ctx.PomperAsync();
         anneau.UpdateLayout();
-        Rect bornesIndet = arc.Data!.Bounds;
+        // Bornes WPF d'un arc partiel = boîte lâche, pas
+        // discriminante : on lit les points exacts de la
+        // géométrie (départ haut, arrivée droite, rayon).
+        var figureIndet = (arc.Data as PathGeometry)?.Figures.FirstOrDefault();
+        var segmentIndet = figureIndet?.Segments.OfType<ArcSegment>().FirstOrDefault();
         double rayonIndet = (Math.Min(201.0, 120.0) - 2 - 12) / 2;
-        ctx.Journal($"TPL-04 Circular indéterminé 201x120 ép.12 : bornes arc {bornesIndet.Width:0.###}x{bornesIndet.Height:0.###} en ({bornesIndet.X:0.###},{bornesIndet.Y:0.###}), rayon {rayonIndet:0.###}, centre attendu (100.5,60)");
-        ctx.Verifier(Math.Abs(bornesIndet.Width - rayonIndet) < 0.01
-            && Math.Abs(bornesIndet.Height - rayonIndet) < 0.01
-            && Math.Abs(bornesIndet.X - 100.5) < 0.01
-            && Math.Abs(bornesIndet.Y - (60 - rayonIndet)) < 0.01,
+        ctx.Journal($"TPL-04 Circular indéterminé 201x120 ép.12 : départ ({figureIndet?.StartPoint.X:0.###},{figureIndet?.StartPoint.Y:0.###}), arrivée ({segmentIndet?.Point.X:0.###},{segmentIndet?.Point.Y:0.###}), rayon {segmentIndet?.Size.Width:0.###}, centre attendu (100.5,60)");
+        ctx.Verifier(figureIndet != null && segmentIndet != null
+            && Math.Abs(figureIndet.StartPoint.X - 100.5) < 0.01
+            && Math.Abs(figureIndet.StartPoint.Y - (60 - rayonIndet)) < 0.01
+            && Math.Abs(segmentIndet.Point.X - (100.5 + rayonIndet)) < 0.01
+            && Math.Abs(segmentIndet.Point.Y - 60) < 0.01
+            && Math.Abs(segmentIndet.Size.Width - rayonIndet) < 0.01
+            && Math.Abs(segmentIndet.Size.Height - rayonIndet) < 0.01,
             "Circular indéterminé : centre/rayon arc différent de la piste");
         anneau.IsIndeterminate = false;
         anneau.Width = 120;
