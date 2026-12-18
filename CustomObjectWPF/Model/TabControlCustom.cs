@@ -1228,6 +1228,10 @@ public class TabControlCustom : Controls.TabControl
     /// <summary>TabControlCustom().</summary>
     public TabControlCustom()
     {
+        // Animations v0.2.1 (vague 2) : branchement du moteur
+        // partagé — aucun effet visuel tant que les animations
+        // sont éteintes (défaut) ou non demandées sur ce contrôle.
+        AnimationManager.Attach(this);
         FreezableHelper.SanitisierGroupes(this);
         // Handlers natifs de génération/devise remplacés
         // par les répliques gardées (FUZZ-03, T2).

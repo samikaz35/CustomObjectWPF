@@ -1,0 +1,7 @@
+Updates v0.2.1 — 2026-12-18, animations vague 2 generalisation
+
+Signatures marquantes sur tous les controles (toujours opt-in, eteint par defaut = comportement actuel exact) : RadioButton point + anneau, Rating etoiles en cascade, Toast entree rebond, TabControl contenu qui glisse dans le sens du changement, popups (ComboBox/DatePicker/TimePicker/ColorPicker/AutoComplete) deplies depuis le bouton, ProgressBar rayures defilantes + tete liquide, CircularProgressBar tete comete + trainee, SegmentedControl pastille qui glisse et s'etire, Pagination numero actif pop, TagBox etiquettes pop, SearchBox loupe qui pivote + barre qui s'elargit, Slider/RangeSlider pouces qui grossissent, champs bordure focus fondu + ligne dessinee. ListBox/ScrollViewer/Divider/RichTextBox : defauts generiques senses seulement.
+Catalogue 36 noms (19 generiques + 17 signatures), defauts EnableDefaults par controle, exception par controle gagne, 3 niveaux Subtil/Normal/Marquant, reduced motion respecte.
+Vitrine : page Animations +13 cartes jouables (nouveau v0.2.1). StressTest : ANIM-13..20, denominateur 462.
+Vague 3 ThemeManager non lancee.
+CI en attente du journal (vs CI 370 : 452/454).

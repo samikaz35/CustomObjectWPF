@@ -1222,6 +1222,30 @@
 //        Pourquoi : fiche design 2026-12-13 (5 décisions Samuel),
 //        pilote borné avant extension vagues 2-3 (catalogue
 //        complet, vague ThemeManager) — rien imposé par défaut.
+//   v0.2.1 — animations vague 2 (généralisation, GO Samuel
+//        2026-12-18) : signatures marquantes sur tous les autres
+//        contrôles — RadioRing (point + anneau), StarCascade
+//        (étoiles cascade + éclat), ToastBounce (entrée rebond +
+//        titre pop, ZIndex/clics intouchés), TabSlide (contenu
+//        glisse dans le sens du changement + en-tête pop),
+//        PopupUnfold (ComboBox/DatePicker/TimePicker/ColorPicker/
+//        AutoComplete dépliés depuis le bouton), LiquidWave
+//        (rayures défilantes + tête liquide, choix documenté),
+//        CometTrail (tête lumineuse + traînée, alignement v0.1.89
+//        et fluidité v0.1.90 intouchés, aucun plafond d'images),
+//        PillSlide (pastille glisse et s'étire), PagePop (numéro
+//        actif pop, autres glissent), TagPop (étiquettes pop
+//        entrée, resserrement sortie), SearchFocus (loupe pivote
+//        + barre s'élargit en transform), ThumbGrow (pouces
+//        Slider/RangeSlider), FieldFocus (bordure fondu +
+//        Underline des champs) ; défauts EnableDefaults par
+//        contrôle documentés (ListBox/ScrollViewer/Divider/
+//        RichTextBox : génériques sensés seulement), Attach dans
+//        les 26 constructeurs restants, exception par contrôle
+//        gagne, éteint = comportement actuel exact (ANIM-19).
+//        Pourquoi : catalogue marquant complet approuvé par
+//        Samuel, livré par vagues ; vague 3 ThemeManager
+//        (goutte d'eau) séparée, non lancée.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -1234,6 +1258,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.2.0";
+    public const string Version = "0.2.1";
 }
 

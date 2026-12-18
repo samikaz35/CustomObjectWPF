@@ -1863,6 +1863,10 @@ public class SearchBoxCustom : Controls.TextBox
     /// <summary>SearchBoxCustom().</summary>
     public SearchBoxCustom()
     {
+        // Animations v0.2.1 (vague 2) : branchement du moteur
+        // partagé — aucun effet visuel tant que les animations
+        // sont éteintes (défaut) ou non demandées sur ce contrôle.
+        AnimationManager.Attach(this);
         // Mêmes défauts classiques que les mots de passe (fond blanc,
         // bordure grise, taille de base) : un TextBox n'a pas de
         // Background/BorderBrush par défaut quand on remplace son

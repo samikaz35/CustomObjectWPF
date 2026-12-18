@@ -1615,6 +1615,10 @@ public class PasswordRevealCustom : Control
     /// <summary>PasswordRevealCustom().</summary>
     public PasswordRevealCustom()
     {
+        // Animations v0.2.1 (vague 2) : branchement du moteur
+        // partagé — aucun effet visuel tant que les animations
+        // sont éteintes (défaut) ou non demandées sur ce contrôle.
+        AnimationManager.Attach(this);
         // Taille de base + bordure + fond comme le PasswordBox d'origine :
         // sans ça, le contrôle apparaît minuscule, sans bordure et sans
         // fond (Control n'a pas de BorderBrush/BorderThickness/Background

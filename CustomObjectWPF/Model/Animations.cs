@@ -1,4 +1,5 @@
-// CustomObjectWPF — Animations (moteur partagé, v0.2.0 vague 1)
+// CustomObjectWPF — Animations (moteur partagé, v0.2.0 vague 1 +
+// v0.2.1 vague 2 : généralisation à tous les contrôles)
 //
 // Design (fiche animations 0.2.0, décisions Samuel 2026-12-13) :
 // un seul moteur, un vocabulaire commun, des propriétés attachées
@@ -115,15 +116,19 @@ public static class AnimationManager
 
     /// <summary>
     /// Catalogue des animations prédéfinies (vocabulaire commun,
-    /// disponible partout) + les signatures pilotes CheckDraw /
-    /// Droplet / ElasticExpand / TiltShine.
+    /// disponible partout) + les signatures CheckDraw / Droplet /
+    /// ElasticExpand / TiltShine (v0.2.0) et RadioRing /
+    /// StarCascade / ToastBounce / TabSlide / PopupUnfold /
+    /// LiquidWave / CometTrail / PillSlide / PagePop / TagPop /
+    /// SearchFocus / ThumbGrow / FieldFocus (v0.2.1).
     /// </summary>
     public static IReadOnlyList<string> Catalogue => Animations.Names;
 
     /// <summary>
     /// Branche le moteur sur un élément qui n'est pas un contrôle
-    /// pilote (pour qu'EnableDefaults s'y applique). Les 5 pilotes
-    /// se branchent tout seuls ; poser une propriété attachée
+    /// de la librairie (pour qu'EnableDefaults s'y applique). Tous
+    /// les contrôles Custom se branchent tout seuls (v0.2.1) ;
+    /// poser une propriété attachée
     /// branche aussi automatiquement. Sans effet visuel tant que
     /// les animations sont éteintes.
     /// </summary>
@@ -215,7 +220,10 @@ public static class Animations
         "Lift", "Scale", "Glow", "Brighten", "Tilt",
         "Press", "Ripple", "Pulse", "Bounce",
         "Ring", "Underline", "Shake", "Pop", "Flip",
-        "CheckDraw", "Droplet", "ElasticExpand", "TiltShine"
+        "CheckDraw", "Droplet", "ElasticExpand", "TiltShine",
+        "RadioRing", "StarCascade", "ToastBounce", "TabSlide",
+        "PopupUnfold", "LiquidWave", "CometTrail", "PillSlide",
+        "PagePop", "TagPop", "SearchFocus", "ThumbGrow", "FieldFocus"
     };
 
     private static DependencyProperty Moment(string name) =>
@@ -331,6 +339,8 @@ public static class Animations
         public double? OpaciteBase;
         public string? SurvolActif;
         public string? FocusActif;
+        public int Sens = 1;
+        public int DernierIndex = -1;
         public readonly List<Adorner> Adorners = new();
         public AdornerLayer? Couche;
     }
@@ -393,6 +403,113 @@ public static class Animations
             expander.Expanded += (_, _) => EtatChange(element);
             expander.Collapsed += (_, _) => EtatChange(element);
         }
+        // Vague 2 (v0.2.1) : changements d'état des autres contrôles.
+        // Chaque crochet ne fait que demander le moment StateChanged
+        // au moteur : éteint / None / désactivé / réduit = rien.
+        switch (element)
+        {
+            case RatingCustom notation:
+                notation.ValueChanged += (_, _) => EtatChange(element);
+                break;
+            case ToastCustom toast:
+                // Ouverture = entrée rebond (StateChanged par défaut
+                // ToastBounce). ZIndex/span/clics inchangés : le
+                // moteur ne touche que transform/opacité du toast.
+                toast.Opened += (_, _) => EtatChange(element);
+                break;
+            case TabControlCustom onglets:
+                onglets.SelectionChanged += (_, e) =>
+                {
+                    if (!ReferenceEquals(e.OriginalSource, element)) return;
+                    Etat et = EtatDe(element);
+                    int index = onglets.SelectedIndex;
+                    et.Sens = et.DernierIndex < 0 || index >= et.DernierIndex ? 1 : -1;
+                    et.DernierIndex = index;
+                    EtatChange(element);
+                };
+                break;
+            case SegmentedControlCustom segmente:
+                segmente.SelectionChanged += (_, e) =>
+                {
+                    if (!ReferenceEquals(e.OriginalSource, element)) return;
+                    Etat et = EtatDe(element);
+                    int index = segmente.SelectedIndex;
+                    et.Sens = et.DernierIndex < 0 || index >= et.DernierIndex ? 1 : -1;
+                    et.DernierIndex = index;
+                    EtatChange(element);
+                };
+                break;
+            case PaginationCustom pagination:
+                pagination.PageChanged += (_, e) =>
+                {
+                    Etat et = EtatDe(element);
+                    et.Sens = e.NewValue >= e.OldValue ? 1 : -1;
+                    EtatChange(element);
+                };
+                break;
+            case TagBoxCustom etiquettes:
+                etiquettes.TagAdded += (_, _) => { EtatDe(element).Sens = 1; EtatChange(element); };
+                etiquettes.TagRemoved += (_, _) => { EtatDe(element).Sens = -1; EtatChange(element); };
+                break;
+            case RangeSliderCustom plage:
+                plage.LowerValueChanged += (_, _) => { if (!IsAnimating(element)) EtatChange(element); };
+                plage.UpperValueChanged += (_, _) => { if (!IsAnimating(element)) EtatChange(element); };
+                break;
+            case ComboBoxCustom combo:
+                SurOuverture(element, ComboBoxCustom.IsDropDownOpenProperty);
+                break;
+            case DatePickerCustom date:
+                SurOuverture(element, DatePickerCustom.IsDropDownOpenProperty);
+                break;
+            case TimePickerCustom heure:
+                SurOuverture(element, TimePickerCustom.IsDropDownOpenProperty);
+                break;
+            case ColorPickerCustom couleur:
+                SurOuverture(element, ColorPickerCustom.IsDropDownOpenProperty);
+                break;
+            case AutoCompleteBoxCustom completion:
+                SurOuverture(element, AutoCompleteBoxCustom.IsDropDownOpenProperty);
+                break;
+            case ProgressBarCustom barre:
+                SurValeur(element, ProgressBarCustom.ValueProperty);
+                break;
+            case CircularProgressBarCustom circulaire:
+                SurValeur(element, CircularProgressBarCustom.ValueProperty);
+                break;
+        }
+    }
+
+    // Ouverture d'un popup (ComboBox/DatePicker/TimePicker/
+    // ColorPicker/AutoComplete) : dépliage depuis le bouton.
+    private static void SurOuverture(FrameworkElement element, DependencyProperty propriete)
+    {
+        var descripteur = System.ComponentModel.DependencyPropertyDescriptor
+            .FromProperty(propriete, element.GetType());
+        descripteur?.AddValueChanged(element, (_, _) =>
+        {
+            try
+            {
+                if (element.GetValue(propriete) is true)
+                    // Le popup se pose après le changement : un tour
+                    // de Dispatcher pour que son enfant existe.
+                    element.Dispatcher.BeginInvoke(
+                        System.Windows.Threading.DispatcherPriority.Loaded,
+                        () => EtatChange(element));
+            }
+            catch { /* élément détaché : rien */ }
+        });
+    }
+
+    // Progression : vague/comète seulement si rien ne joue déjà
+    // (les valeurs arrivent en rafale, aucun empilement).
+    private static void SurValeur(FrameworkElement element, DependencyProperty propriete)
+    {
+        var descripteur = System.ComponentModel.DependencyPropertyDescriptor
+            .FromProperty(propriete, element.GetType());
+        descripteur?.AddValueChanged(element, (_, _) =>
+        {
+            if (!IsAnimating(element)) EtatChange(element);
+        });
     }
 
     // -----------------------------------------------------------------
@@ -425,7 +542,10 @@ public static class Animations
         return DefautPour(element, cle);
     }
 
-    private static string DefautPour(FrameworkElement element, string cle) => element switch
+    // Défauts EnableDefaults par contrôle (v0.2.1 : tous les
+    // contrôles). null = aucun défaut sensé pour ce moment (ex.
+    // Press sur une barre de progression) : rien ne bouge.
+    private static string? DefautPour(FrameworkElement element, string cle) => element switch
     {
         ButtonCustom => cle switch
         {
@@ -451,6 +571,92 @@ public static class Animations
         {
             "Hover" => "TiltShine", "Press" => "Press", "Focus" => "Glow",
             "Entrance" => "FadeUp", _ => "Pop"
+        },
+        RadioButtonCustom => cle switch
+        {
+            "Hover" => "Scale", "Press" => "Press", "Focus" => "Ring",
+            "Entrance" => "FadeUp", _ => "RadioRing"
+        },
+        RatingCustom => cle switch
+        {
+            "Hover" => "Scale", "Press" => "Press", "Focus" => "Ring",
+            "Entrance" => "FadeUp", _ => "StarCascade"
+        },
+        ToastCustom => cle switch
+        {
+            "Hover" => "Brighten", "Press" => "Press", "Focus" => "Glow",
+            "Entrance" => "ToastBounce", _ => "ToastBounce"
+        },
+        TabControlCustom => cle switch
+        {
+            "Hover" => "Brighten", "Press" => "Press", "Focus" => "Glow",
+            "Entrance" => "FadeUp", _ => "TabSlide"
+        },
+        ComboBoxCustom or DatePickerCustom or TimePickerCustom
+            or ColorPickerCustom or AutoCompleteBoxCustom => cle switch
+        {
+            "Hover" => "Brighten", "Press" => "Press", "Focus" => "FieldFocus",
+            "Entrance" => "FadeUp", _ => "PopupUnfold"
+        },
+        ProgressBarCustom => cle switch
+        {
+            "Hover" => "Brighten", "Press" => null, "Focus" => "Glow",
+            "Entrance" => "FadeUp", _ => "LiquidWave"
+        },
+        CircularProgressBarCustom => cle switch
+        {
+            "Hover" => "Brighten", "Press" => null, "Focus" => "Glow",
+            "Entrance" => "FadeUp", _ => "CometTrail"
+        },
+        SegmentedControlCustom => cle switch
+        {
+            "Hover" => "Scale", "Press" => "Press", "Focus" => "Ring",
+            "Entrance" => "FadeUp", _ => "PillSlide"
+        },
+        PaginationCustom => cle switch
+        {
+            "Hover" => "Scale", "Press" => "Press", "Focus" => "Ring",
+            "Entrance" => "FadeUp", _ => "PagePop"
+        },
+        TagBoxCustom => cle switch
+        {
+            "Hover" => "Brighten", "Press" => "Press", "Focus" => "FieldFocus",
+            "Entrance" => "FadeUp", _ => "TagPop"
+        },
+        SearchBoxCustom => cle switch
+        {
+            "Hover" => "Brighten", "Press" => "Press", "Focus" => "SearchFocus",
+            "Entrance" => "FadeUp", _ => "Pop"
+        },
+        SliderCustom or RangeSliderCustom => cle switch
+        {
+            "Hover" => "ThumbGrow", "Press" => "ThumbGrow", "Focus" => "Ring",
+            "Entrance" => "FadeUp", _ => "ThumbGrow"
+        },
+        TextBoxCustom or PasswordBoxCustom or PasswordRevealCustom
+            or NumericUpDownCustom or FilePickerCustom => cle switch
+        {
+            "Hover" => "Brighten", "Press" => "Press", "Focus" => "FieldFocus",
+            "Entrance" => "FadeUp", _ => "Pop"
+        },
+        ListBoxCustom => cle switch
+        {
+            "Hover" => "Brighten", "Press" => "Press", "Focus" => "Glow",
+            "Entrance" => "FadeUp", _ => null
+        },
+        ScrollViewerCustom => cle switch
+        {
+            "Hover" => null, "Press" => null, "Focus" => "Glow",
+            "Entrance" => "Fade", _ => null
+        },
+        DividerCustom => cle switch
+        {
+            "Entrance" => "SlideIn", _ => null
+        },
+        RichTextBoxCustom => cle switch
+        {
+            "Hover" => "Brighten", "Press" => null, "Focus" => "FieldFocus",
+            "Entrance" => "FadeUp", _ => null
         },
         _ => cle switch
         {
@@ -631,11 +837,17 @@ public static class Animations
 
     private static void Cles(DependencyObject cible, DependencyProperty propriete,
         FrameworkElement element, double dureeMs, params (double Temps, double Valeur)[] cles)
+        => ClesDelai(cible, propriete, element, dureeMs, 0, cles);
+
+    private static void ClesDelai(DependencyObject cible, DependencyProperty propriete,
+        FrameworkElement element, double dureeMs, double delaiMs,
+        params (double Temps, double Valeur)[] cles)
     {
         Etat etat = EtatDe(element);
         var anim = new DoubleAnimationUsingKeyFrames
         {
             Duration = new Duration(TimeSpan.FromMilliseconds(Math.Max(1, dureeMs))),
+            BeginTime = TimeSpan.FromMilliseconds(Math.Max(0, delaiMs)),
             FillBehavior = FillBehavior.HoldEnd
         };
         foreach ((double temps, double valeur) in cles)
@@ -997,6 +1209,414 @@ public static class Animations
             (0, 0.25), (1, 1));
     }
 
+
+    // -----------------------------------------------------------------
+    // Signatures vague 2 (v0.2.1) — transform/opacité/adorner
+    // seulement, aucun layout, repli Pop si le template est étranger.
+    // -----------------------------------------------------------------
+    private static List<FrameworkElement> Enfants(FrameworkElement? panneau)
+    {
+        var liste = new List<FrameworkElement>();
+        try
+        {
+            if (panneau is Panel p)
+                foreach (UIElement enfant in p.Children)
+                    if (enfant is FrameworkElement fe) liste.Add(fe);
+            else if (panneau != null)
+            {
+                int n = VisualTreeHelper.GetChildrenCount(panneau);
+                for (int i = 0; i < n; i++)
+                    if (VisualTreeHelper.GetChild(panneau, i) is FrameworkElement enfantVisuel)
+                        liste.Add(enfantVisuel);
+            }
+        }
+        catch { /* arbre hostile : liste partielle */ }
+        return liste;
+    }
+
+    private static void PopPartie(FrameworkElement element, FrameworkElement partie,
+        double duree, double force, double delai = 0, double amplitude = 0.16)
+    {
+        (ScaleTransform echelle, _) = TransformPartie(partie, new Point(0.5, 0.5));
+        ClesDelai(echelle, ScaleTransform.ScaleXProperty, element, duree, delai,
+            (0, 1), (0.45, 1 + amplitude * force), (1, 1));
+        ClesDelai(echelle, ScaleTransform.ScaleYProperty, element, duree, delai,
+            (0, 1), (0.45, 1 + amplitude * force), (1, 1));
+    }
+
+    private static void PopRepli(FrameworkElement element, double duree, double force)
+    {
+        AssurerTransform(element, EtatDe(element));
+        Etat et = EtatDe(element);
+        Cles(et.Echelle!, ScaleTransform.ScaleXProperty, element, duree,
+            (0, 1), (0.45, 1 + 0.07 * force), (1, 1));
+        Cles(et.Echelle!, ScaleTransform.ScaleYProperty, element, duree,
+            (0, 1), (0.45, 1 + 0.07 * force), (1, 1));
+    }
+
+    // RadioButton : le point grandit avec dépassement + anneau qui
+    // s'éloigne de la pastille. Décoché : petit rétrécissement.
+    private static void AnneauRadio(FrameworkElement element, double duree, double force)
+    {
+        FrameworkElement? bord = Partie(element, "PART_RadioBorder");
+        FrameworkElement? point = Partie(element, "PART_OptionDot");
+        bool coche = element is ToggleButton b && b.IsChecked == true;
+        if (bord == null) { PopRepli(element, duree, force); return; }
+        if (point != null)
+        {
+            (ScaleTransform echelle, _) = TransformPartie(point, new Point(0.5, 0.5));
+            if (coche)
+            {
+                Cles(echelle, ScaleTransform.ScaleXProperty, element, duree * 1.5,
+                    (0, 0.1), (0.6, 1 + 0.35 * force), (1, 1));
+                Cles(echelle, ScaleTransform.ScaleYProperty, element, duree * 1.5,
+                    (0, 0.1), (0.6, 1 + 0.35 * force), (1, 1));
+            }
+            else
+            {
+                Cles(echelle, ScaleTransform.ScaleXProperty, element, duree,
+                    (0, 1), (0.5, Math.Max(0.6, 1 - 0.18 * force)), (1, 1));
+                Cles(echelle, ScaleTransform.ScaleYProperty, element, duree,
+                    (0, 1), (0.5, Math.Max(0.6, 1 - 0.18 * force)), (1, 1));
+            }
+        }
+        if (!coche) return;
+        Point coin;
+        try { coin = bord.TranslatePoint(new Point(0, 0), element); }
+        catch { coin = new Point(0, 0); }
+        double cote = Math.Max(10, bord.ActualWidth);
+        var anneau = new Ellipse
+        {
+            Width = cote, Height = cote,
+            Stroke = PinceauAccent(element), StrokeThickness = 2,
+            RenderTransform = new ScaleTransform(1, 1),
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            IsHitTestVisible = false
+        };
+        var toile = new System.Windows.Controls.Canvas { IsHitTestVisible = false };
+        System.Windows.Controls.Canvas.SetLeft(anneau, coin.X);
+        System.Windows.Controls.Canvas.SetTop(anneau, coin.Y);
+        toile.Children.Add(anneau);
+        AdornerEphemere(element, toile, _ =>
+        {
+            double cible = 1 + 0.9 * force;
+            Animer((ScaleTransform)anneau.RenderTransform, ScaleTransform.ScaleXProperty, cible, duree * 1.8, element);
+            Animer((ScaleTransform)anneau.RenderTransform, ScaleTransform.ScaleYProperty, cible, duree * 1.8, element);
+            Animer(anneau, UIElement.OpacityProperty, 0, duree * 1.8, element);
+        }, duree * 1.8);
+    }
+
+    // Rating : étoiles en cascade une par une + éclat (mini onde).
+    private static void CascadeEtoiles(FrameworkElement element, double duree, double force)
+    {
+        List<FrameworkElement> etoiles = Enfants(Partie(element, "PART_StarsPanel"));
+        if (etoiles.Count == 0) { PopRepli(element, duree, force); return; }
+        double pas = duree * 0.45;
+        for (int i = 0; i < etoiles.Count; i++)
+            PopPartie(element, etoiles[i], duree * 1.3, force, i * pas, 0.30);
+        Ripple(element, null, duree * 0.9, force * 0.7);
+    }
+
+    // Toast : entrée rebond + titre/icône qui pop. Ne touche ni
+    // ZIndex, ni span, ni hit-test (transform/opacité seulement).
+    private static void RebondToast(FrameworkElement element, double duree, double force)
+    {
+        AssurerTransform(element, EtatDe(element));
+        Etat et = EtatDe(element);
+        Cles(et.Translation!, TranslateTransform.YProperty, element, duree * 2.2,
+            (0, 26 * force), (0.55, -6 * force), (0.78, 3 * force), (1, 0));
+        Cles(et.Echelle!, ScaleTransform.ScaleXProperty, element, duree * 2.2,
+            (0, Math.Max(0.7, 1 - 0.06 * force)), (0.6, 1 + 0.025 * force), (1, 1));
+        Cles(et.Echelle!, ScaleTransform.ScaleYProperty, element, duree * 2.2,
+            (0, Math.Max(0.7, 1 - 0.06 * force)), (0.6, 1 + 0.025 * force), (1, 1));
+        Cles(element, UIElement.OpacityProperty, element, duree * 1.2,
+            (0, 0), (1, OpaciteBase(element, et)));
+        FrameworkElement? titre = Partie(element, "PART_TitleText");
+        if (titre != null) PopPartie(element, titre, duree * 1.4, force, duree * 0.35, 0.22);
+    }
+
+    // TabControl : contenu glisse latéralement dans le sens du
+    // changement + en-tête sélectionné qui pop (indicateur).
+    private static void GlisseOnglet(FrameworkElement element, double duree, double force)
+    {
+        int sens = EtatDe(element).Sens >= 0 ? 1 : -1;
+        FrameworkElement? contenu = Partie(element, "PART_SelectedContentHost");
+        if (contenu == null) { PopRepli(element, duree, force); return; }
+        (_, TranslateTransform translation) = TransformPartie(contenu, new Point(0.5, 0.5));
+        Cles(translation, TranslateTransform.XProperty, element, duree * 1.6,
+            (0, sens * 38 * force), (1, 0));
+        Cles(contenu, UIElement.OpacityProperty, element, duree * 1.6,
+            (0, 0.15), (1, 1));
+        if (element is TabControlCustom onglets)
+        {
+            List<FrameworkElement> entetes = Enfants(Partie(element, "PART_TabPanel"));
+            int index = onglets.SelectedIndex;
+            if (index >= 0 && index < entetes.Count)
+                PopPartie(element, entetes[index], duree * 1.3, force, 0, 0.10);
+        }
+    }
+
+    // Popups : dépliage depuis le bouton (échelle Y origine haut +
+    // translation + opacité sur l'enfant du Popup, aucun layout).
+    private static void DepliePopup(FrameworkElement element, double duree, double force)
+    {
+        FrameworkElement? enfant = null;
+        foreach (string nom in new[] { "PART_Popup", "PART_CalendarPopup", "PART_TimePopup", "PART_SuggestionPopup" })
+        {
+            if (Partie(element, nom) is System.Windows.Controls.Primitives.Popup popup
+                && popup.Child is FrameworkElement fe)
+            { enfant = fe; break; }
+        }
+        if (enfant == null) { PopRepli(element, duree, force); return; }
+        (ScaleTransform echelle, TranslateTransform translation) =
+            TransformPartie(enfant, new Point(0.5, 0));
+        Cles(echelle, ScaleTransform.ScaleYProperty, element, duree * 1.6,
+            (0, Math.Max(0.55, 1 - 0.28 * force)), (0.7, 1 + 0.02 * force), (1, 1));
+        Cles(echelle, ScaleTransform.ScaleXProperty, element, duree * 1.6,
+            (0, Math.Max(0.8, 1 - 0.08 * force)), (1, 1));
+        Cles(translation, TranslateTransform.YProperty, element, duree * 1.6,
+            (0, -8 * force), (1, 0));
+        Cles(enfant, UIElement.OpacityProperty, element, duree * 1.6,
+            (0, 0.2), (1, 1));
+    }
+
+    // ProgressBar : choix documenté = rayures défilantes dans le
+    // remplissage (adorner clippé à la barre) + tête liquide qui
+    // pulse au bout. Aucun layout, aucun plafond d'images.
+    private static void VagueLiquide(FrameworkElement element, double duree, double force)
+    {
+        double w = Math.Max(1, element.ActualWidth), h = Math.Max(1, element.ActualHeight);
+        var toile = new System.Windows.Controls.Canvas { IsHitTestVisible = false };
+        var pinceau = PinceauAccent(element).CloneCurrentValue();
+        pinceau.Opacity = 0.45;
+        double pas = Math.Max(14, h * 1.6);
+        var groupe = new System.Windows.Controls.Canvas { IsHitTestVisible = false };
+        for (double x = -pas * 2; x < w + pas * 2; x += pas)
+        {
+            var rayure = new Rectangle
+            {
+                Width = pas * 0.45, Height = h * 2.2, Fill = pinceau,
+                RenderTransform = new RotateTransform(24),
+                IsHitTestVisible = false
+            };
+            System.Windows.Controls.Canvas.SetLeft(rayure, x);
+            System.Windows.Controls.Canvas.SetTop(rayure, -h * 0.6);
+            groupe.Children.Add(rayure);
+        }
+        groupe.RenderTransform = new TranslateTransform(-pas, 0);
+        toile.Children.Add(groupe);
+        FrameworkElement? remplissage = Partie(element, "PART_FillBorder");
+        double bout = remplissage != null && remplissage.ActualWidth > 0
+            ? Math.Min(w, remplissage.ActualWidth) : w * 0.5;
+        var tete = new Ellipse
+        {
+            Width = h * 1.15, Height = h * 1.15, Fill = PinceauAccent(element),
+            RenderTransform = new ScaleTransform(1, 1),
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            IsHitTestVisible = false
+        };
+        System.Windows.Controls.Canvas.SetLeft(tete, bout - h * 0.57);
+        System.Windows.Controls.Canvas.SetTop(tete, (h - h * 1.15) / 2);
+        toile.Children.Add(tete);
+        AdornerEphemere(element, toile, _ =>
+        {
+            Animer((TranslateTransform)groupe.RenderTransform,
+                TranslateTransform.XProperty, pas, duree * 2.4, element,
+                new SineEase { EasingMode = EasingMode.EaseInOut });
+            Cles((ScaleTransform)tete.RenderTransform, ScaleTransform.ScaleXProperty, element, duree * 2.4,
+                (0, 1), (0.5, 1 + 0.35 * force), (1, 1));
+            Cles((ScaleTransform)tete.RenderTransform, ScaleTransform.ScaleYProperty, element, duree * 2.4,
+                (0, 1), (0.5, 1 + 0.35 * force), (1, 1));
+            Cles(toile, UIElement.OpacityProperty, element, duree * 2.4,
+                (0, 1), (0.75, 1), (1, 0));
+        }, duree * 2.4);
+    }
+
+    // CircularProgressBar : tête lumineuse + traînée en adorner.
+    // Géométrie/alignement v0.1.89 intouchés, aucun plafond
+    // d'images (leçon v0.1.90 : pas de DesiredFrameRate).
+    private static void Comete(FrameworkElement element, double duree, double force)
+    {
+        double w = Math.Max(1, element.ActualWidth), h = Math.Max(1, element.ActualHeight);
+        double centreX = w / 2, centreY = h / 2;
+        double rayon = Math.Min(w, h) / 2 - 4;
+        double fraction = 0.5, depart = -90;
+        if (element is CircularProgressBarCustom circulaire)
+        {
+            double plage = circulaire.Maximum - circulaire.Minimum;
+            if (double.IsFinite(plage) && plage > 0 && double.IsFinite(circulaire.Value))
+                fraction = Math.Clamp((circulaire.Value - circulaire.Minimum) / plage, 0, 1);
+            if (double.IsFinite(circulaire.StartAngle)) depart = circulaire.StartAngle;
+        }
+        double angleTete = (depart + fraction * 360) * Math.PI / 180;
+        var toile = new System.Windows.Controls.Canvas { IsHitTestVisible = false };
+        // Traînée : arc derrière la tête, fondu.
+        double balayage = 55 * Math.Min(force, 2);
+        double a0 = angleTete - balayage * Math.PI / 180;
+        var p0 = new Point(centreX + rayon * Math.Cos(a0), centreY + rayon * Math.Sin(a0));
+        var p1 = new Point(centreX + rayon * Math.Cos(angleTete), centreY + rayon * Math.Sin(angleTete));
+        var trainee = new Path
+        {
+            Data = new PathGeometry(new[]
+            {
+                new PathFigure(p0, new PathSegment[]
+                {
+                    new ArcSegment(p1, new Size(rayon, rayon), 0, false,
+                        SweepDirection.Clockwise, true)
+                }, false)
+            }),
+            Stroke = PinceauAccent(element), StrokeThickness = 5,
+            StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+            Opacity = 0.55, IsHitTestVisible = false
+        };
+        toile.Children.Add(trainee);
+        double diametre = Math.Max(8, Math.Min(w, h) * 0.14);
+        var tete = new Ellipse
+        {
+            Width = diametre, Height = diametre, Fill = PinceauAccent(element),
+            RenderTransform = new ScaleTransform(1, 1),
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 3 * force },
+            IsHitTestVisible = false
+        };
+        System.Windows.Controls.Canvas.SetLeft(tete, p1.X - diametre / 2);
+        System.Windows.Controls.Canvas.SetTop(tete, p1.Y - diametre / 2);
+        toile.Children.Add(tete);
+        AdornerEphemere(element, toile, _ =>
+        {
+            Cles((ScaleTransform)tete.RenderTransform, ScaleTransform.ScaleXProperty, element, duree * 2,
+                (0, 0.6), (0.45, 1 + 0.45 * force), (1, 1));
+            Cles((ScaleTransform)tete.RenderTransform, ScaleTransform.ScaleYProperty, element, duree * 2,
+                (0, 0.6), (0.45, 1 + 0.45 * force), (1, 1));
+            Cles(toile, UIElement.OpacityProperty, element, duree * 2,
+                (0, 1), (0.7, 1), (1, 0));
+        }, duree * 2);
+    }
+
+    // SegmentedControl : la pastille sélectionnée glisse depuis
+    // l'ancien segment et s'étire, puis se reforme.
+    private static void Pastille(FrameworkElement element, double duree, double force)
+    {
+        List<FrameworkElement> segments = Enfants(Partie(element, "PART_SegmentsPanel"));
+        int index = element is SegmentedControlCustom seg ? seg.SelectedIndex : -1;
+        if (segments.Count == 0 || index < 0 || index >= segments.Count)
+        { PopRepli(element, duree, force); return; }
+        int sens = EtatDe(element).Sens >= 0 ? 1 : -1;
+        FrameworkElement actif = segments[index];
+        (ScaleTransform echelle, TranslateTransform translation) =
+            TransformPartie(actif, new Point(0.5, 0.5));
+        Cles(translation, TranslateTransform.XProperty, element, duree * 1.6,
+            (0, -sens * Math.Max(10, actif.ActualWidth * 0.45) * Math.Min(force, 1.6)), (1, 0));
+        Cles(echelle, ScaleTransform.ScaleXProperty, element, duree * 1.6,
+            (0, 1), (0.45, 1 + 0.16 * force), (1, 1));
+        Cles(echelle, ScaleTransform.ScaleYProperty, element, duree * 1.6,
+            (0, 1), (0.45, Math.Max(0.7, 1 - 0.08 * force)), (1, 1));
+    }
+
+    // Pagination : numéro actif pop, les autres glissent en cascade.
+    private static void PageActive(FrameworkElement element, double duree, double force)
+    {
+        List<FrameworkElement> boutons = Enfants(Partie(element, "PART_ButtonsPanel"));
+        if (boutons.Count == 0) { PopRepli(element, duree, force); return; }
+        int sens = EtatDe(element).Sens >= 0 ? 1 : -1;
+        string? actif = element is PaginationCustom pg
+            ? pg.CurrentPage.ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+        for (int i = 0; i < boutons.Count; i++)
+        {
+            string? texte = (boutons[i] as System.Windows.Controls.ContentControl)?.Content?.ToString();
+            if (actif != null && texte == actif)
+                PopPartie(element, boutons[i], duree * 1.5, force, 0, 0.24);
+            else
+            {
+                (_, TranslateTransform translation) = TransformPartie(boutons[i], new Point(0.5, 0.5));
+                ClesDelai(translation, TranslateTransform.XProperty, element, duree * 1.4,
+                    i * duree * 0.12, (0, sens * 10 * force), (1, 0));
+            }
+        }
+    }
+
+    // TagBox : étiquette entrée pop ; sortie = les restantes se
+    // resserrent (l'élément retiré n'existe déjà plus).
+    private static void Etiquette(FrameworkElement element, double duree, double force)
+    {
+        List<FrameworkElement> enfants = Enfants(Partie(element, "PART_TagsPanel"));
+        var etiquettes = enfants.Where(e => e is not System.Windows.Controls.TextBox).ToList();
+        if (etiquettes.Count == 0) { PopRepli(element, duree, force); return; }
+        if (EtatDe(element).Sens >= 0)
+            PopPartie(element, etiquettes[^1], duree * 1.5, force, 0, 0.28);
+        else
+            for (int i = 0; i < etiquettes.Count; i++)
+                PopPartie(element, etiquettes[i], duree, force, i * duree * 0.1, -0.12);
+    }
+
+    // SearchBox : loupe pivote + barre s'élargit au focus
+    // (transform seulement, aucun layout). Tenue au focus.
+    private static void Loupe(FrameworkElement element, double duree, double force, bool tenir)
+    {
+        FrameworkElement? image = Partie(element, "PART_SearchImage")
+            ?? Partie(element, "PART_SearchButton");
+        AssurerTransform(element, EtatDe(element));
+        Etat et = EtatDe(element);
+        if (tenir)
+        {
+            Animer(et.Echelle!, ScaleTransform.ScaleXProperty, 1 + 0.03 * force, duree, element);
+            if (image != null)
+            {
+                (ScaleTransform echelle, _) = TransformPartie(image, new Point(0.5, 0.5));
+                Animer(echelle, ScaleTransform.ScaleXProperty, 1 + 0.18 * force, duree, element);
+                Animer(echelle, ScaleTransform.ScaleYProperty, 1 + 0.18 * force, duree, element);
+            }
+        }
+        else
+        {
+            Cles(et.Echelle!, ScaleTransform.ScaleXProperty, element, duree * 1.8,
+                (0, 1), (0.5, 1 + 0.03 * force), (1, 1));
+            if (image != null) PopPartie(element, image, duree * 1.8, force, 0, 0.22);
+        }
+        if (image != null)
+        {
+            // Rotation de la loupe via le groupe de la partie.
+            if (image.RenderTransform is TransformGroup groupe)
+            {
+                var rotation = groupe.Children.OfType<RotateTransform>().FirstOrDefault();
+                if (rotation == null)
+                {
+                    rotation = new RotateTransform(0);
+                    groupe.Children.Add(rotation);
+                }
+                Cles(rotation, RotateTransform.AngleProperty, element, duree * 1.8,
+                    (0, -22 * force), (0.6, 8 * force), (1, 0));
+            }
+        }
+        Souligner(element, duree, force);
+    }
+
+    // Slider / RangeSlider : pouce(s) grossissent (survol tenu,
+    // glisser, ou pop ponctuel).
+    private static void Pouce(FrameworkElement element, double duree, double force, bool tenir)
+    {
+        var pouces = new List<FrameworkElement>();
+        foreach (string nom in new[] { "PART_Thumb", "PART_LowerThumb", "PART_UpperThumb" })
+            if (Partie(element, nom) is { } pouce) pouces.Add(pouce);
+        if (pouces.Count == 0) { PopRepli(element, duree, force); return; }
+        foreach (FrameworkElement pouce in pouces)
+        {
+            (ScaleTransform echelle, _) = TransformPartie(pouce, new Point(0.5, 0.5));
+            if (tenir)
+            {
+                Animer(echelle, ScaleTransform.ScaleXProperty, 1 + 0.28 * force, duree, element);
+                Animer(echelle, ScaleTransform.ScaleYProperty, 1 + 0.28 * force, duree, element);
+            }
+            else
+            {
+                Cles(echelle, ScaleTransform.ScaleXProperty, element, duree * 1.5,
+                    (0, 1), (0.45, 1 + 0.28 * force), (1, 1));
+                Cles(echelle, ScaleTransform.ScaleYProperty, element, duree * 1.5,
+                    (0, 1), (0.45, 1 + 0.28 * force), (1, 1));
+            }
+        }
+    }
+
     // -----------------------------------------------------------------
     // Lecture
     // -----------------------------------------------------------------
@@ -1075,6 +1695,22 @@ public static class Animations
             case "Underline": Souligner(element, duree, force); break;
             case "Brighten": Eclaircir(element, duree, force); break;
             case "CheckDraw": Crochet(element, duree, force); break;
+            case "RadioRing": AnneauRadio(element, duree, force); break;
+            case "StarCascade": CascadeEtoiles(element, duree, force); break;
+            case "ToastBounce": RebondToast(element, duree, force); break;
+            case "TabSlide": GlisseOnglet(element, duree, force); break;
+            case "PopupUnfold": DepliePopup(element, duree, force); break;
+            case "LiquidWave": VagueLiquide(element, duree, force); break;
+            case "CometTrail": Comete(element, duree, force); break;
+            case "PillSlide": Pastille(element, duree, force); break;
+            case "PagePop": PageActive(element, duree, force); break;
+            case "TagPop": Etiquette(element, duree, force); break;
+            case "SearchFocus": Loupe(element, duree, force, tenir); break;
+            case "ThumbGrow": Pouce(element, duree, force, tenir); break;
+            case "FieldFocus":
+                Souligner(element, duree, force);
+                Halo(element, duree, force, anneau: false);
+                break;
             case "Droplet": Goutte(element, duree, force); break;
             case "ElasticExpand": Depliage(element, duree, force); break;
             case "Tilt":
@@ -1214,6 +1850,24 @@ public static class Animations
             }
             if (etat.Rotation != null)
                 Animer(etat.Rotation, RotateTransform.AngleProperty, 0, duree, element);
+            // Parties tenues (ThumbGrow / SearchFocus) : retour doux.
+            foreach (string nomPartie in new[]
+                     { "PART_Thumb", "PART_LowerThumb", "PART_UpperThumb",
+                       "PART_SearchImage", "PART_SearchButton" })
+            {
+                FrameworkElement? partie = Partie(element, nomPartie);
+                if (partie?.RenderTransform is TransformGroup groupePartie)
+                    foreach (Transform transform in groupePartie.Children)
+                    {
+                        if (transform is ScaleTransform echellePartie)
+                        {
+                            Animer(echellePartie, ScaleTransform.ScaleXProperty, 1, duree, element);
+                            Animer(echellePartie, ScaleTransform.ScaleYProperty, 1, duree, element);
+                        }
+                        else if (transform is RotateTransform rotationPartie)
+                            Animer(rotationPartie, RotateTransform.AngleProperty, 0, duree, element);
+                    }
+            }
         }
         catch { /* élément détaché : rien à relâcher */ }
     }

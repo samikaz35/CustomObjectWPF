@@ -2223,6 +2223,10 @@ public class RichTextBoxCustom : Control
     /// <summary>RichTextBoxCustom().</summary>
     public RichTextBoxCustom()
     {
+        // Animations v0.2.1 (vague 2) : branchement du moteur
+        // partagé — aucun effet visuel tant que les animations
+        // sont éteintes (défaut) ou non demandées sur ce contrôle.
+        AnimationManager.Attach(this);
         // Le champ interne est l'arrêt Tab (pas le wrapper) : une
         // seule tabulation pour entrer dans le champ, comme un
         // RichTextBox normal. (Affectation directe : c'est du

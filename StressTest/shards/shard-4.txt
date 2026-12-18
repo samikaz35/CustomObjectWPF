@@ -1,4 +1,4 @@
-# Shard 4/4 — 113 scénarios (dénominateur 454, v0.2.0 ANIM-01..12)
+# Shard 4/4 — 115 scénarios (dénominateur 462, v0.2.1 ANIM-01..20)
 # Un ID par ligne ; l'ordre d'exécution suit le registre.
 UIA-07
 UIA-09
@@ -113,3 +113,5 @@ VALSTATE-15
 ANIM-10
 ANIM-11
 ANIM-12
+ANIM-16
+ANIM-20

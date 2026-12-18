@@ -866,6 +866,10 @@ public class SegmentedControlCustom : Control
     /// <summary>SegmentedControlCustom().</summary>
     public SegmentedControlCustom()
     {
+        // Animations v0.2.1 (vague 2) : branchement du moteur
+        // partagé — aucun effet visuel tant que les animations
+        // sont éteintes (défaut) ou non demandées sur ce contrôle.
+        AnimationManager.Attach(this);
         // Clavier : le contrôle doit pouvoir prendre le focus pour que
         // les flèches marchent après un clic (le clic donne aussi le
         // focus, voir le handler). Assignation directe : c'est un

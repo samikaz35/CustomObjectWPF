@@ -1128,6 +1128,10 @@ public class ColorPickerCustom : Control
     /// <summary>ColorPickerCustom().</summary>
     public ColorPickerCustom()
     {
+        // Animations v0.2.1 (vague 2) : branchement du moteur
+        // partagé — aucun effet visuel tant que les animations
+        // sont éteintes (défaut) ou non demandées sur ce contrôle.
+        AnimationManager.Attach(this);
         // Mêmes défauts classiques que les autres champs (fond blanc,
         // bordure grise, taille de base). Posés avec SetCurrentValue :
         // un Style ou une valeur en XAML reprend le dessus normalement.

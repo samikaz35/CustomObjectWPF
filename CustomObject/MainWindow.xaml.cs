@@ -174,7 +174,7 @@ namespace Vitrine
             Ajouter("Hover", "HoverBackground", "HoverBorderBrush", "ButtonHoverBackground", "ItemHoverBackground", "BorderHover", "HeaderHoverBackground", "HoverBrush", "ShowButtonsOnHover", "RevealOnHover", "PresetSwatchHoverBorderBrush", "SuggestionHoverBackground", "ToolbarButtonHoverBackground", "ScrollBarHoverBrush");
             Ajouter("Scrollbar", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
             Ajouter("ValidationState", "ValidationState", "ValidationMessage", "EffectiveValidationState", "ValidationMessagePosition", "ValidationMessageLines", "ValidationErrorBrush", "ValidationSuccessBrush", "ValidationMessageForeground", "ShowValidationIcon", "ShowNormalValidationMessage");
-            Ajouter("Animations", "Animations", "AnimationManager", "EnableDefaults", "IntensityLevel", "EntranceAnimation", "HoverAnimation", "PressAnimation", "FocusAnimation", "StateChangedAnimation", "AnimationDuration", "AnimationIntensity", "AnimationEasing", "AnimationEnabled", "CustomAnimation", "AnimationRegistry", "Catalogue", "Fade", "FadeUp", "SlideIn", "ZoomIn", "DropIn", "Lift", "Scale", "Glow", "Brighten", "Tilt", "Press", "Ripple", "Pulse", "Bounce", "Ring", "Underline", "Shake", "Pop", "Flip", "CheckDraw", "Droplet", "ElasticExpand", "TiltShine");
+            Ajouter("Animations", "Animations", "AnimationManager", "EnableDefaults", "IntensityLevel", "EntranceAnimation", "HoverAnimation", "PressAnimation", "FocusAnimation", "StateChangedAnimation", "AnimationDuration", "AnimationIntensity", "AnimationEasing", "AnimationEnabled", "CustomAnimation", "AnimationRegistry", "Catalogue", "Fade", "FadeUp", "SlideIn", "ZoomIn", "DropIn", "Lift", "Scale", "Glow", "Brighten", "Tilt", "Press", "Ripple", "Pulse", "Bounce", "Ring", "Underline", "Shake", "Pop", "Flip", "CheckDraw", "Droplet", "ElasticExpand", "TiltShine", "RadioRing", "StarCascade", "ToastBounce", "TabSlide", "PopupUnfold", "LiquidWave", "CometTrail", "PillSlide", "PagePop", "TagPop", "SearchFocus", "ThumbGrow", "FieldFocus");
             Ajouter("Generator", "XAML", "C#", "Properties", "Editor");
             // Exemples ajoutés au lot rapport 2026-12-16 : trouvables
             // par la recherche comme les autres cartes.
@@ -4953,6 +4953,13 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
         // ===== Page Animations (v0.2.0) =====
         private void InitialiserPageAnimations()
         {
+            // Démos v0.2.1 : items des contrôles à liste de la page.
+            if (animComboDemo != null && animComboDemo.ItemsSource == null)
+                animComboDemo.ItemsSource = new System.Collections.Generic.List<string> { "Alpha", "Beta", "Gamma" };
+            if (animSegmenteDemo != null && animSegmenteDemo.ItemsSource == null)
+                animSegmenteDemo.ItemsSource = new System.Collections.Generic.List<string> { "Alpha", "Beta", "Gamma" };
+            if (animCompletionDemo != null && animCompletionDemo.ItemsSource == null)
+                animCompletionDemo.ItemsSource = new System.Collections.Generic.List<string> { "Alpha", "Beta", "Gamma" };
             // Boutons du catalogue : un par nom, joue sur la cible.
             if (animCatalogueBoutons == null || animCatalogueBoutons.Children.Count > 0) return;
             foreach (string nom in AnimationManager.Catalogue)
@@ -4975,7 +4982,7 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             AnimationManager.EnableDefaults = actif;
             if (animDefaultsEtat != null)
                 animDefaultsEtat.Text = actif
-                    ? "EnableDefaults = True (défauts + signatures pilotes actifs partout)"
+                    ? "EnableDefaults = True (défauts + signatures de tous les contrôles actifs partout)"
                     : "EnableDefaults = False (défaut : rien ne bouge)";
         }
 
@@ -5018,6 +5025,23 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             if (sender is not Button bouton || bouton.Tag is not string courbe || animEasingCible == null) return;
             Animations.SetAnimationEasing(animEasingCible, courbe);
             AnimationManager.Play(animEasingCible, "Pop");
+        }
+
+        private void AnimToast_Click(object sender, RoutedEventArgs e)
+        {
+            if (animToastDemo != null) animToastDemo.IsOpen = true;
+        }
+
+        private void AnimBarre_Click(object sender, RoutedEventArgs e)
+        {
+            if (animBarreDemo != null)
+                animBarreDemo.Value = animBarreDemo.Value >= 90 ? 15 : animBarreDemo.Value + 25;
+        }
+
+        private void AnimAnneau_Click(object sender, RoutedEventArgs e)
+        {
+            if (animAnneauDemo != null)
+                animAnneauDemo.Value = animAnneauDemo.Value >= 90 ? 15 : animAnneauDemo.Value + 25;
         }
 
         private void AnimRegistre_Click(object sender, RoutedEventArgs e)

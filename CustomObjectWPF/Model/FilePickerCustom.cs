@@ -1295,6 +1295,10 @@ public class FilePickerCustom : Control
     /// <summary>FilePickerCustom().</summary>
     public FilePickerCustom()
     {
+        // Animations v0.2.1 (vague 2) : branchement du moteur
+        // partagé — aucun effet visuel tant que les animations
+        // sont éteintes (défaut) ou non demandées sur ce contrôle.
+        AnimationManager.Attach(this);
         // Défauts neutres posés avec SetCurrentValue (RA5.3) : un
         // Style qui définit Background ou BorderBrush reprend le
         // dessus normalement. Taille de base 200 x 32 (RA5.7),

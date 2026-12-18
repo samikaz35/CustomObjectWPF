@@ -126,7 +126,7 @@ public sealed class Anim02Catalogue : ScenarioBase
     public override string Titre => "Catalogue complet jouable partout, noms invalides sans effet";
     public override string Controle => "AnimationManager";
     public override string Description =>
-        "Les 23 noms du catalogue (19 génériques + 4 signatures) jouent sur un " +
+        "Les 36 noms du catalogue (19 génériques + 17 signatures) jouent sur un " +
         "ButtonCustom et se terminent ; inconnu/None/vide retournent false.";
     public override long SeuilLentMs => 6000; // 23 animations réelles enchaînées
 
@@ -137,8 +137,8 @@ public sealed class Anim02Catalogue : ScenarioBase
         Animations.SetAnimationDuration(bouton, 50);
         ctx.Zone.Children.Add(bouton);
         await ctx.PomperAsync();
-        ctx.Verifier(AnimationManager.Catalogue.Count == 23,
-            $"ANIM-02 : catalogue {AnimationManager.Catalogue.Count} noms, 23 attendus");
+        ctx.Verifier(AnimationManager.Catalogue.Count == 36,
+            $"ANIM-02 : catalogue {AnimationManager.Catalogue.Count} noms, 36 attendus");
         foreach (string nom in AnimationManager.Catalogue)
         {
             bool joue = AnimationManager.Play(bouton, nom);
@@ -151,7 +151,7 @@ public sealed class Anim02Catalogue : ScenarioBase
         ctx.Verifier(!AnimationManager.Play(bouton, ""), "ANIM-02 : nom vide joué");
         ctx.Verifier(!AnimationManager.Play(bouton, null), "ANIM-02 : nom null joué");
         ctx.Verifier(Math.Abs(bouton.Opacity - 1) < 0.001, "ANIM-02 : opacité non restaurée");
-        ctx.Journal("ANIM-02 : 23/23 noms joués et terminés, invalides refusés");
+        ctx.Journal("ANIM-02 : 36/36 noms joués et terminés, invalides refusés");
     }
 }
 
@@ -584,5 +584,496 @@ public sealed class Anim12ValeursHostiles : ScenarioBase
         ctx.Verifier(clics == 1, "ANIM-12 : bouton cassé après valeurs hostiles");
         ctx.Verifier(Math.Abs(bouton.Opacity - 1) < 0.001, "ANIM-12 : opacité non restaurée");
         ctx.Journal("ANIM-12 : valeurs hostiles bornées, fonction intacte");
+    }
+}
+
+
+// =====================================================================
+// Vague 2 (v0.2.1) — généralisation : signatures des autres
+// contrôles, éteint identique famille complète, exception/réduit,
+// interruption/désactivé/fluidité. Même contrat que la vague 1.
+// =====================================================================
+
+public sealed class Anim13RadioRating : ScenarioBase
+{
+    public override string Id => "ANIM-13";
+    public override string Groupe => "Animations v0.2.1";
+    public override string Titre => "Signatures RadioRing et StarCascade";
+    public override string Controle => "RadioButton/Rating";
+    public override string Description =>
+        "EnableDefaults=true : cocher le radio dessine l'anneau qui s'éloigne " +
+        "(adorner), changer la note lance la cascade d'étoiles + éclat.";
+    public override long SeuilLentMs => 8000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        AnimationManager.EnableDefaults = true;
+        var radio = new RadioButtonCustom { Content = "Choix A" };
+        Animations.SetEntranceAnimation(radio, "None");
+        Animations.SetAnimationDuration(radio, 900);
+        var note = new RatingCustom { Maximum = 5, Value = 1, Width = 220 };
+        Animations.SetEntranceAnimation(note, "None");
+        Animations.SetAnimationDuration(note, 900);
+        var panneau = new StackPanel();
+        panneau.Children.Add(radio); panneau.Children.Add(note);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+        radio.IsChecked = true;
+        bool anneau = await AnimAide.AttendreCondition(ctx,
+            () => AnimAide.Adorners(radio) > 0 || AnimationManager.IsAnimating(radio), 1500);
+        ctx.Verifier(anneau && radio.IsChecked == true,
+            "ANIM-13 : RadioRing non observé (ni adorner ni animation) ou état cassé");
+        note.Value = 4;
+        bool cascade = await AnimAide.AttendreCondition(ctx,
+            () => AnimationManager.IsAnimating(note) || AnimAide.Adorners(note) > 0, 1500);
+        ctx.Verifier(cascade && Math.Abs(note.Value - 4) < 0.001,
+            "ANIM-13 : StarCascade non observée ou valeur cassée");
+        await ctx.AttendreAsync(300);
+        AnimationManager.Stop(radio); AnimationManager.Stop(note);
+        ctx.Journal("ANIM-13 : anneau radio + cascade étoiles observés");
+    }
+}
+
+public sealed class Anim14ToastOnglets : ScenarioBase
+{
+    public override string Id => "ANIM-14";
+    public override string Groupe => "Animations v0.2.1";
+    public override string Titre => "Signatures ToastBounce et TabSlide (sens du changement)";
+    public override string Controle => "Toast/TabControl";
+    public override string Description =>
+        "EnableDefaults=true : ouvrir le toast joue l'entrée rebond sans toucher " +
+        "ZIndex ; changer d'onglet glisse le contenu, aller puis retour.";
+    public override long SeuilLentMs => 9000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        AnimationManager.EnableDefaults = true;
+        var toast = new ToastCustom { Title = "Info", Message = "Rebond", Duration = 0, Width = 300 };
+        Animations.SetAnimationDuration(toast, 900);
+        var onglets = new TabControlCustom { Width = 420, Height = 200 };
+        onglets.Items.Add(new TabItem { Header = "Un", Content = new TextBlock { Text = "Page 1" } });
+        onglets.Items.Add(new TabItem { Header = "Deux", Content = new TextBlock { Text = "Page 2" } });
+        onglets.Items.Add(new TabItem { Header = "Trois", Content = new TextBlock { Text = "Page 3" } });
+        Animations.SetEntranceAnimation(onglets, "None");
+        Animations.SetAnimationDuration(onglets, 900);
+        var panneau = new StackPanel();
+        panneau.Children.Add(toast); panneau.Children.Add(onglets);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+        int zAvant = Panel.GetZIndex(toast);
+        toast.IsOpen = true;
+        bool rebond = await AnimAide.AttendreCondition(ctx,
+            () => AnimationManager.IsAnimating(toast), 1500);
+        ctx.Verifier(rebond && toast.IsOpen, "ANIM-14 : ToastBounce non observé ou toast fermé");
+        ctx.Verifier(Panel.GetZIndex(toast) == zAvant, "ANIM-14 : ZIndex du toast modifié par l'animation");
+        onglets.SelectedIndex = 2;
+        bool glisse = await AnimAide.AttendreCondition(ctx,
+            () => AnimationManager.IsAnimating(onglets), 1500);
+        ctx.Verifier(glisse && onglets.SelectedIndex == 2, "ANIM-14 : TabSlide aller non observé");
+        await ctx.AttendreAsync(400);
+        onglets.SelectedIndex = 0;
+        bool retour = await AnimAide.AttendreCondition(ctx,
+            () => AnimationManager.IsAnimating(onglets), 1500);
+        ctx.Verifier(retour && onglets.SelectedIndex == 0, "ANIM-14 : TabSlide retour non observé");
+        toast.IsOpen = false;
+        AnimationManager.Stop(toast); AnimationManager.Stop(onglets);
+        ctx.Journal("ANIM-14 : rebond toast (ZIndex intact) + glissement onglets aller/retour");
+    }
+}
+
+public sealed class Anim15Popups : ScenarioBase
+{
+    public override string Id => "ANIM-15";
+    public override string Groupe => "Animations v0.2.1";
+    public override string Titre => "PopupUnfold : ComboBox, DatePicker, TimePicker, ColorPicker, AutoComplete";
+    public override string Controle => "ComboBox/DatePicker/TimePicker/ColorPicker/AutoComplete";
+    public override string Description =>
+        "Dépliage depuis le bouton joué sur les 5 contrôles à popup ; ouverture " +
+        "réelle du ComboBox (IsDropDownOpen) déclenche aussi la signature.";
+    public override long SeuilLentMs => 9000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        AnimationManager.EnableDefaults = true;
+        var combo = new ComboBoxCustom { Width = 260 };
+        combo.ItemsSource = new List<string> { "Alpha", "Beta", "Gamma" };
+        var date = new DatePickerCustom { Width = 260 };
+        var heure = new TimePickerCustom { Width = 260 };
+        var couleur = new ColorPickerCustom { Width = 260 };
+        var completion = new AutoCompleteBoxCustom { Width = 260 };
+        var controles = new FrameworkElement[] { combo, date, heure, couleur, completion };
+        var panneau = new StackPanel();
+        foreach (FrameworkElement c in controles)
+        {
+            Animations.SetEntranceAnimation(c, "None");
+            Animations.SetAnimationDuration(c, 900);
+            panneau.Children.Add(c);
+        }
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+        foreach (FrameworkElement c in controles)
+        {
+            ctx.Verifier(AnimationManager.Play(c, "PopupUnfold"),
+                $"ANIM-15 : PopupUnfold refusé sur {c.GetType().Name}");
+            await ctx.AttendreAsync(120);
+            AnimationManager.Stop(c);
+        }
+        combo.IsDropDownOpen = true;
+        bool deplie = await AnimAide.AttendreCondition(ctx,
+            () => AnimationManager.IsAnimating(combo), 2000);
+        ctx.Verifier(combo.IsDropDownOpen, "ANIM-15 : ComboBox non ouvert fonctionnellement");
+        ctx.Verifier(deplie, "ANIM-15 : ouverture réelle sans PopupUnfold observé");
+        combo.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+        AnimationManager.Stop(combo);
+        ctx.Journal("ANIM-15 : dépliage des 5 popups + ouverture réelle ComboBox");
+    }
+}
+
+public sealed class Anim16Progressions : ScenarioBase
+{
+    public override string Id => "ANIM-16";
+    public override string Groupe => "Animations v0.2.1";
+    public override string Titre => "LiquidWave et CometTrail, indéterminé intact";
+    public override string Controle => "ProgressBar/CircularProgressBar";
+    public override string Description =>
+        "EnableDefaults=true : changer la valeur joue rayures + tête liquide et " +
+        "tête comète + traînée (adorner) ; IsIndeterminate circulaire tourne " +
+        "toujours, aucun plafond d'images réintroduit par le moteur.";
+    public override long SeuilLentMs => 9000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        AnimationManager.EnableDefaults = true;
+        var barre = new ProgressBarCustom { Width = 320, Height = 22, Minimum = 0, Maximum = 100, Value = 20 };
+        Animations.SetEntranceAnimation(barre, "None");
+        Animations.SetAnimationDuration(barre, 900);
+        var anneau = new CircularProgressBarCustom { Width = 130, Height = 130, Minimum = 0, Maximum = 100, Value = 20 };
+        Animations.SetEntranceAnimation(anneau, "None");
+        Animations.SetAnimationDuration(anneau, 900);
+        var panneau = new StackPanel();
+        panneau.Children.Add(barre); panneau.Children.Add(anneau);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+        barre.Value = 65;
+        bool vague = await AnimAide.AttendreCondition(ctx,
+            () => AnimAide.Adorners(barre) > 0 || AnimationManager.IsAnimating(barre), 1500);
+        ctx.Verifier(vague && Math.Abs(barre.Value - 65) < 0.001,
+            "ANIM-16 : LiquidWave non observée ou valeur cassée");
+        anneau.Value = 65;
+        bool comete = await AnimAide.AttendreCondition(ctx,
+            () => AnimAide.Adorners(anneau) > 0 || AnimationManager.IsAnimating(anneau), 1500);
+        ctx.Verifier(comete && Math.Abs(anneau.Value - 65) < 0.001,
+            "ANIM-16 : CometTrail non observée ou valeur cassée");
+        await ctx.AttendreAsync(300);
+        AnimationManager.Stop(barre); AnimationManager.Stop(anneau);
+        anneau.IsIndeterminate = true;
+        await ctx.AttendreAsync(500);
+        ctx.Verifier(anneau.IsIndeterminate, "ANIM-16 : IsIndeterminate éteint par le moteur");
+        anneau.IsIndeterminate = false;
+        await ctx.PomperAsync();
+        ctx.Journal("ANIM-16 : vague liquide + comète observées, indéterminé intact");
+    }
+}
+
+public sealed class Anim17SegmentPageEtiquette : ScenarioBase
+{
+    public override string Id => "ANIM-17";
+    public override string Groupe => "Animations v0.2.1";
+    public override string Titre => "PillSlide, PagePop et TagPop (entrée/sortie)";
+    public override string Controle => "SegmentedControl/Pagination/TagBox";
+    public override string Description =>
+        "EnableDefaults=true : segment suivant = pastille qui glisse et s'étire ; " +
+        "page suivante = numéro actif pop ; étiquette ajoutée pop, retirée = resserrement.";
+    public override long SeuilLentMs => 9000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        AnimationManager.EnableDefaults = true;
+        var segmente = new SegmentedControlCustom { Width = 360 };
+        segmente.ItemsSource = new List<string> { "Alpha", "Beta", "Gamma" };
+        var pagination = new PaginationCustom { TotalPages = 10, CurrentPage = 3 };
+        var etiquettes = new TagBoxCustom { Width = 420 };
+        var controles = new FrameworkElement[] { segmente, pagination, etiquettes };
+        var panneau = new StackPanel();
+        foreach (FrameworkElement c in controles)
+        {
+            Animations.SetEntranceAnimation(c, "None");
+            Animations.SetAnimationDuration(c, 900);
+            panneau.Children.Add(c);
+        }
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+        segmente.SelectedIndex = 2;
+        bool pastille = await AnimAide.AttendreCondition(ctx,
+            () => AnimationManager.IsAnimating(segmente), 1500);
+        ctx.Verifier(pastille && segmente.SelectedIndex == 2,
+            "ANIM-17 : PillSlide non observé ou sélection cassée");
+        pagination.CurrentPage = 5;
+        bool page = await AnimAide.AttendreCondition(ctx,
+            () => AnimationManager.IsAnimating(pagination), 1500);
+        ctx.Verifier(page && pagination.CurrentPage == 5,
+            "ANIM-17 : PagePop non observé ou page cassée");
+        ctx.Verifier(etiquettes.TryAddTag("alpha"), "ANIM-17 : TryAddTag alpha refusé");
+        bool entree = await AnimAide.AttendreCondition(ctx,
+            () => AnimationManager.IsAnimating(etiquettes), 1500);
+        ctx.Verifier(entree, "ANIM-17 : TagPop entrée non observé");
+        await ctx.AttendreAsync(300);
+        AnimationManager.Stop(etiquettes);
+        ctx.Verifier(etiquettes.TryAddTag("beta"), "ANIM-17 : TryAddTag beta refusé");
+        await ctx.AttendreAsync(300);
+        AnimationManager.Stop(etiquettes);
+        etiquettes.Tags?.Remove("beta");
+        bool sortie = await AnimAide.AttendreCondition(ctx,
+            () => AnimationManager.IsAnimating(etiquettes), 1500);
+        ctx.Verifier(sortie, "ANIM-17 : TagPop sortie non observé");
+        foreach (FrameworkElement c in controles) AnimationManager.Stop(c);
+        ctx.Journal("ANIM-17 : pastille, page active, étiquettes entrée/sortie observées");
+    }
+}
+
+public sealed class Anim18RecherchePoucesChamps : ScenarioBase
+{
+    public override string Id => "ANIM-18";
+    public override string Groupe => "Animations v0.2.1";
+    public override string Titre => "SearchFocus, ThumbGrow et FieldFocus des champs";
+    public override string Controle => "SearchBox/Slider/RangeSlider/TextBox/PasswordBox/NumericUpDown/FilePicker";
+    public override string Description =>
+        "Loupe + élargissement au focus (transform), pouces qui grossissent, " +
+        "bordure focus fondu/Underline sur les champs — joués et mesurés.";
+    public override long SeuilLentMs => 9000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        AnimationManager.EnableDefaults = true;
+        var recherche = new SearchBoxCustom { Width = 320 };
+        var curseur = new SliderCustom { Width = 320, Minimum = 0, Maximum = 100, Value = 40 };
+        var plage = new RangeSliderCustom { Width = 320 };
+        var champs = new FrameworkElement[]
+        {
+            new TextBoxCustom { Width = 300, Text = "Texte" },
+            new PasswordBoxCustom { Width = 300 },
+            new PasswordRevealCustom { Width = 300 },
+            new NumericUpDownCustom { Width = 220 },
+            new FilePickerCustom { Width = 340 }
+        };
+        var panneau = new StackPanel();
+        foreach (FrameworkElement c in new FrameworkElement[] { recherche, curseur, plage }.Concat(champs))
+        {
+            Animations.SetEntranceAnimation(c, "None");
+            Animations.SetAnimationDuration(c, 900);
+            panneau.Children.Add(c);
+        }
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+        ctx.Verifier(AnimationManager.Play(recherche, "SearchFocus"), "ANIM-18 : SearchFocus refusé");
+        bool loupe = await AnimAide.AttendreCondition(ctx,
+            () => AnimationManager.IsAnimating(recherche) || AnimAide.Adorners(recherche) > 0, 1500);
+        ctx.Verifier(loupe, "ANIM-18 : SearchFocus non observé");
+        ctx.Verifier(AnimationManager.Play(curseur, "ThumbGrow"), "ANIM-18 : ThumbGrow Slider refusé");
+        ctx.Verifier(AnimationManager.Play(plage, "ThumbGrow"), "ANIM-18 : ThumbGrow RangeSlider refusé");
+        bool pouces = await AnimAide.AttendreCondition(ctx,
+            () => AnimationManager.IsAnimating(curseur) && AnimationManager.IsAnimating(plage), 1500);
+        ctx.Verifier(pouces, "ANIM-18 : pouces non observés en croissance");
+        foreach (FrameworkElement champ in champs)
+        {
+            ctx.Verifier(AnimationManager.Play(champ, "FieldFocus"),
+                $"ANIM-18 : FieldFocus refusé sur {champ.GetType().Name}");
+            await ctx.AttendreAsync(100);
+            ctx.Verifier(AnimAide.Adorners(champ) > 0 || AnimationManager.IsAnimating(champ),
+                $"ANIM-18 : FieldFocus sans adorner sur {champ.GetType().Name}");
+            AnimationManager.Stop(champ);
+        }
+        AnimationManager.Stop(recherche); AnimationManager.Stop(curseur); AnimationManager.Stop(plage);
+        ctx.Journal("ANIM-18 : loupe, pouces et bordures focus observés");
+    }
+}
+
+public sealed class Anim19EteintFamille : ScenarioBase
+{
+    public override string Id => "ANIM-19";
+    public override string Groupe => "Animations v0.2.1";
+    public override string Titre => "Éteint identique famille vague 2, exception et réduit gagnent";
+    public override string Controle => "Radio/Rating/Tab/Segmented/Pagination/TagBox/Progress/ListBox/Divider";
+    public override string Description =>
+        "EnableDefaults=false : changements fonctionnels partout, aucun adorner, " +
+        "aucune animation, transforms intacts. Puis global allumé mais " +
+        "StateChanged=None / AnimationEnabled=false / reduced motion = muets.";
+    public override long SeuilLentMs => 9000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var radio = new RadioButtonCustom { Content = "A" };
+        var note = new RatingCustom { Maximum = 5, Value = 1, Width = 220 };
+        var segmente = new SegmentedControlCustom { Width = 360 };
+        segmente.ItemsSource = new List<string> { "Alpha", "Beta", "Gamma" };
+        var pagination = new PaginationCustom { TotalPages = 10, CurrentPage = 3 };
+        var etiquettes = new TagBoxCustom { Width = 420 };
+        var barre = new ProgressBarCustom { Width = 320, Height = 22, Value = 20 };
+        var liste = new ListBoxCustom { Width = 260, Height = 110 };
+        liste.ItemsSource = new List<string> { "Un", "Deux", "Trois" };
+        var separateur = new DividerCustom { Width = 300 };
+        var defilement = new ScrollViewerCustom { Width = 300, Height = 90, Content = new TextBlock { Text = "Contenu" } };
+        var riche = new RichTextBoxCustom { Width = 360, Height = 120 };
+        var controles = new FrameworkElement[]
+            { radio, note, segmente, pagination, etiquettes, barre, liste, separateur, defilement, riche };
+        var panneau = new StackPanel();
+        foreach (FrameworkElement c in controles) panneau.Children.Add(c);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+        radio.IsChecked = true;
+        note.Value = 4;
+        segmente.SelectedIndex = 2;
+        pagination.CurrentPage = 6;
+        etiquettes.TryAddTag("alpha");
+        barre.Value = 80;
+        liste.SelectedIndex = 1;
+        await ctx.AttendreAsync(400);
+        ctx.Verifier(radio.IsChecked == true && Math.Abs(note.Value - 4) < 0.001
+            && segmente.SelectedIndex == 2 && pagination.CurrentPage == 6
+            && Math.Abs(barre.Value - 80) < 0.001 && liste.SelectedIndex == 1,
+            "ANIM-19 : états fonctionnels cassés animations éteintes");
+        foreach (FrameworkElement c in controles)
+        {
+            ctx.Verifier(!AnimationManager.IsAnimating(c),
+                $"ANIM-19 : {c.GetType().Name} animé alors que tout est éteint");
+            ctx.Verifier(AnimAide.Adorners(c) == 0,
+                $"ANIM-19 : adorner posé sur {c.GetType().Name} éteint");
+        }
+        // Exception par contrôle gagne sur le global allumé.
+        AnimationManager.EnableDefaults = true;
+        var muet = new RadioButtonCustom { Content = "None" };
+        Animations.SetStateChangedAnimation(muet, "None");
+        Animations.SetEntranceAnimation(muet, "None");
+        Animations.SetAnimationDuration(muet, 900);
+        var bloque = new RatingCustom { Maximum = 5, Value = 1, Width = 220 };
+        Animations.SetAnimationEnabled(bloque, false);
+        Animations.SetEntranceAnimation(bloque, "None");
+        Animations.SetAnimationDuration(bloque, 900);
+        panneau.Children.Add(muet); panneau.Children.Add(bloque);
+        await ctx.PomperAsync();
+        muet.IsChecked = true;
+        bloque.Value = 5;
+        await ctx.AttendreAsync(350);
+        ctx.Verifier(!AnimationManager.IsAnimating(muet) && AnimAide.Adorners(muet) == 0,
+            "ANIM-19 : StateChanged=None n'a pas gagné sur EnableDefaults");
+        ctx.Verifier(!AnimationManager.IsAnimating(bloque) && AnimAide.Adorners(bloque) == 0,
+            "ANIM-19 : AnimationEnabled=false n'a pas gagné sur EnableDefaults");
+        // Reduced motion : signature muette, fonction intacte.
+        AnimationManager.ForceReducedMotion = true;
+        var reduit = new RadioButtonCustom { Content = "Réduit" };
+        Animations.SetAnimationDuration(reduit, 900);
+        panneau.Children.Add(reduit);
+        await ctx.PomperAsync();
+        reduit.IsChecked = true;
+        await ctx.AttendreAsync(300);
+        ctx.Verifier(reduit.IsChecked == true && !AnimationManager.IsAnimating(reduit)
+            && AnimAide.Adorners(reduit) == 0,
+            "ANIM-19 : reduced motion non respecté sur RadioButton");
+        ctx.Journal("ANIM-19 : éteint identique, None/false/réduit gagnent");
+    }
+}
+
+public sealed class Anim20InterruptionFluidite : ScenarioBase
+{
+    public override string Id => "ANIM-20";
+    public override string Groupe => "Animations v0.2.1";
+    public override string Titre => "Interruption, désactivation en vol, 50 contrôles mixtes fluides";
+    public override string Controle => "Famille vague 2";
+    public override string Description =>
+        "StarCascade interrompue par Shake puis Stop, ToastBounce coupé par " +
+        "désactivation, 50 contrôles mixtes en signature simultanée sans " +
+        "layout thrash, filet Dispatcher à 0 (harnais).";
+    public override long SeuilLentMs => 10000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var note = new RatingCustom { Maximum = 5, Value = 3, Width = 240 };
+        Animations.SetAnimationDuration(note, 2000);
+        var toast = new ToastCustom { Title = "Info", Message = "Vol", Duration = 0, Width = 300 };
+        Animations.SetAnimationDuration(toast, 2000);
+        var panneau = new StackPanel();
+        panneau.Children.Add(note); panneau.Children.Add(toast);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+        ctx.Verifier(AnimationManager.Play(note, "StarCascade"), "ANIM-20 : StarCascade refusée");
+        await ctx.AttendreAsync(200);
+        ctx.Verifier(AnimationManager.Play(note, "Shake"), "ANIM-20 : Shake d'interruption refusé");
+        await ctx.AttendreAsync(150);
+        AnimationManager.Stop(note);
+        await ctx.PomperAsync();
+        ctx.Verifier(!AnimationManager.IsAnimating(note), "ANIM-20 : encore animé après interruption + Stop");
+        ctx.Verifier(AnimationManager.Play(toast, "ToastBounce"), "ANIM-20 : ToastBounce refusé");
+        await ctx.AttendreAsync(200);
+        ctx.Verifier(AnimationManager.IsAnimating(toast), "ANIM-20 : toast pas en vol avant désactivation");
+        toast.IsEnabled = false;
+        await ctx.PomperAsync();
+        ctx.Verifier(!AnimationManager.IsAnimating(toast), "ANIM-20 : animation survit à la désactivation");
+        ctx.Verifier(Math.Abs(toast.Opacity - 1) < 0.001, "ANIM-20 : opacité toast non restaurée");
+        toast.IsEnabled = true;
+
+        var melange = new WrapPanel { Width = 900 };
+        var controles = new List<FrameworkElement>();
+        for (int i = 0; i < 50; i++)
+        {
+            FrameworkElement c = (i % 5) switch
+            {
+                0 => new RadioButtonCustom { Content = $"R{i}" },
+                1 => new RatingCustom { Maximum = 5, Value = 3, Width = 150 },
+                2 => new ProgressBarCustom { Width = 160, Height = 18, Value = 50 },
+                3 => new CircularProgressBarCustom { Width = 70, Height = 70, Value = 50 },
+                _ => new SliderCustom { Width = 160, Minimum = 0, Maximum = 100, Value = 50 }
+            };
+            Animations.SetAnimationDuration(c, 1200);
+            controles.Add(c);
+            melange.Children.Add(c);
+        }
+        ctx.Zone.Children.Add(melange);
+        await ctx.PomperAsync();
+        melange.UpdateLayout();
+        await ctx.PomperAsync();
+        long layouts = 0;
+        EventHandler surLayout = (_, _) => layouts++;
+        ctx.Zone.LayoutUpdated += surLayout;
+        string[] signatures = { "RadioRing", "StarCascade", "LiquidWave", "CometTrail", "ThumbGrow" };
+        var chrono = Stopwatch.StartNew();
+        for (int i = 0; i < controles.Count; i++)
+            AnimationManager.Play(controles[i], signatures[i % 5]);
+        long demarrage = chrono.ElapsedMilliseconds;
+        await ctx.AttendreAsync(500);
+        ctx.Zone.LayoutUpdated -= surLayout;
+        int enCours = controles.Count(AnimationManager.IsAnimating);
+        ctx.Journal($"ANIM-20 : démarrage 50 signatures = {demarrage} ms, en cours = {enCours}/50, LayoutUpdated zone = {layouts}");
+        ctx.Verifier(demarrage < 2000, $"ANIM-20 : démarrage 50 signatures {demarrage} ms >= 2000");
+        ctx.Verifier(enCours >= 40, $"ANIM-20 : seulement {enCours}/50 animations en cours");
+        ctx.Verifier(layouts <= 3, $"ANIM-20 : layout thrash ({layouts} LayoutUpdated)");
+        foreach (FrameworkElement c in controles) AnimationManager.Stop(c);
+        await ctx.PomperAsync();
+        ctx.Verifier(controles.All(c => !AnimationManager.IsAnimating(c)),
+            "ANIM-20 : animations survivantes après Stop x50");
     }
 }

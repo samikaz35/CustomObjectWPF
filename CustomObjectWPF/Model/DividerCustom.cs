@@ -543,6 +543,10 @@ public class DividerCustom : Separator
     /// <summary>DividerCustom().</summary>
     public DividerCustom()
     {
+        // Animations v0.2.1 (vague 2) : branchement du moteur
+        // partagé — aucun effet visuel tant que les animations
+        // sont éteintes (défaut) ou non demandées sur ce contrôle.
+        AnimationManager.Attach(this);
         // Background = le fond de la pastille de texte (RA5.3 +
         // RA5.7) : blanc par défaut, comme le reste de la librairie.
         // SetCurrentValue (pas d'assignation directe) : un Style

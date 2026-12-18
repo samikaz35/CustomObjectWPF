@@ -1398,6 +1398,10 @@ public class TagBoxCustom : Control
     /// <summary>TagBoxCustom().</summary>
     public TagBoxCustom()
     {
+        // Animations v0.2.1 (vague 2) : branchement du moteur
+        // partagé — aucun effet visuel tant que les animations
+        // sont éteintes (défaut) ou non demandées sur ce contrôle.
+        AnimationManager.Attach(this);
         // Chaque contrôle a SA propre collection de tags (créée ici,
         // pas en défaut partagé du DP — un défaut partagé ferait que
         // tous les TagBox partageraient les mêmes tags).

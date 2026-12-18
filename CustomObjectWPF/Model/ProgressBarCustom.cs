@@ -786,6 +786,10 @@ public class ProgressBarCustom : Control
     /// <summary>ProgressBarCustom().</summary>
     public ProgressBarCustom()
     {
+        // Animations v0.2.1 (vague 2) : branchement du moteur
+        // partagé — aucun effet visuel tant que les animations
+        // sont éteintes (défaut) ou non demandées sur ce contrôle.
+        AnimationManager.Attach(this);
         // Fond blanc par défaut (cohérence avec les autres contrôles).
         // Le fond n'est pas visible (la piste le recouvre), mais il
         // garde le contrôle cohérent dans un Style sombre.
