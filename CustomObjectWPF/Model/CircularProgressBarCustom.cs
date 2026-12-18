@@ -1141,13 +1141,19 @@ public class CircularProgressBarCustom : Control
 
     // Point sur le cercle pour un angle en degrés, sens horaire,
     // 0 = à droite, -90 = en haut. En WPF, Y grandit vers le bas :
-    // x = cx + r * sin(a), y = cy - r * cos(a).
+    // x = cx + r * cos(a), y = cy + r * sin(a).
     private static Point PointOnCircle(double centreX, double centreY, double rayon, double angleDegres)
     {
         double angle = angleDegres * Math.PI / 180.0;
         return new Point(
-            centreX + rayon * Math.Sin(angle),
-            centreY - rayon * Math.Cos(angle));
+            // Convention StartAngle : -90 = en haut,
+            // 0 = à droite, 90 = en bas (sens horaire).
+            // L'ancienne formule (Sin/-Cos) décalait tout
+            // l'arc de -90 degrés : départ à gauche au
+            // défaut au lieu d'en haut (revérifié
+            // 2026-12-18, TPL-04 points exacts).
+            centreX + rayon * Math.Cos(angle),
+            centreY + rayon * Math.Sin(angle));
     }
 
     // Calcule l'arc de remplissage + le texte du pourcentage.
