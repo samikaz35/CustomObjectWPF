@@ -1109,12 +1109,12 @@ public static class ThemeManager
         return erreur;
     }
 
-    private static void InstallerRessources(Theme theme)
+    private static void InstallerRessources(Theme theme, bool forcer = false)
     {
         Application? app = Application.Current;
         if (app != null)
         {
-            InstallerDictionnaireTheme(app.Resources, theme);
+            InstallerDictionnaireTheme(app.Resources, theme, forcer: forcer);
             return;
         }
         PlanifierReessaiInstallation();
@@ -1201,7 +1201,7 @@ public static class ThemeManager
     // directes la gardaient avant). Personnaliser une couleur =
     // CloneTheme + RegisterTheme.
     private static void InstallerDictionnaireTheme(ResourceDictionary ressources, Theme theme,
-        ResourceDictionary? candidatPreconstruit = null)
+        ResourceDictionary? candidatPreconstruit = null, bool forcer = false)
     {
         ResourceDictionary candidat = candidatPreconstruit ?? ConstruireDictionnaireTheme(theme);
         var fusionnes = ressources.MergedDictionaries;
@@ -1232,7 +1232,7 @@ public static class ThemeManager
         // ressources (fond resté blanc, CI 373/375/376 ANIM-22 ;
         // les horloges WPF n'étaient pas le mécanisme). Forcer
         // l'installation du préconstruit.
-        if (candidatPreconstruit == null
+        if (!forcer && candidatPreconstruit == null
             && enPlace && !ombre && DictionnairesEquivalents(_dictionnaireTheme!, candidat))
             return;
 
@@ -1328,9 +1328,9 @@ public static class ThemeManager
     // que révéler. Interruption, redimensionnement ou échec de
     // capture retombent donc toujours sur un état déjà correct —
     // l'effet ne peut jamais empêcher le changement de thème.
-    // - Interpolation : pinceaux unis temporaires installés dans le
-    //   dictionnaire de thème, leur Color animée (aucune vague
-    //   d'invalidation de ressources par image, HORM-08 préservé) ;
+    // - Interpolation : entrée du dictionnaire de thème remplacée
+    //   par image par un pinceau gelé à la couleur interpolée
+    //   (un pinceau en ressources est gelé, CI 377) ;
     //   à la fin les pinceaux exacts du thème sont réinstallés.
     // - Vague : redessin adorner par image (une passe LayoutUpdated
     //   par image pendant ~500 ms, bornée par la cadence d'écran,
@@ -1758,9 +1758,12 @@ public static class ThemeManager
             // la réinstallation finale les remplace en bloc.
         }
         // État final exact : pinceaux du thème courant réinstallés
-        // (no-op par équivalence si déjà exacts, cas de la vague).
+        // en FORÇANT (CI 378 ANIM-22 : la dernière image posée
+        // arrondissait déjà aux couleurs d'arrivée, l'équivalence
+        // jugeait le dictionnaire temporaire identique et les
+        // pinceaux exacts n'étaient jamais réinstallés).
         if (finaliser && Current != null && Application.Current != null)
-            InstallerRessources(Current);
+            InstallerRessources(Current, forcer: true);
     }
 
     // Couche de la vague : image de l'ancien affichage, masque
