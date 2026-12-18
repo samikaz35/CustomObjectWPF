@@ -1341,7 +1341,7 @@ public static class ThemeManager
     {
         public int Jeton;
         public Theme Theme = null!;
-        public List<SolidColorBrush>? PinceauxAnimes;
+        public List<(SolidColorBrush Pinceau, Color Depart, Color Arrivee)>? PinceauxAnimes;
         public System.Windows.Threading.DispatcherTimer? Minuteur;
         public VagueAdorner? Adorner;
         public AdornerLayer? Couche;
@@ -1479,8 +1479,8 @@ public static class ThemeManager
     {
         Dictionary<string, Color?> affichees = CouleursAffichees();
         var dictionnaire = new ResourceDictionary();
-        var pinceauxAnimes = new List<SolidColorBrush>();
-        var animations = new List<(SolidColorBrush Pinceau, ColorAnimation Animation)>();
+        var pinceauxAnimes =
+            new List<(SolidColorBrush Pinceau, Color Depart, Color Arrivee)>();
         int animees = 0;
         foreach (string cle in ClesTheme)
         {
@@ -1494,13 +1494,7 @@ public static class ThemeManager
             {
                 var temporaire = new SolidColorBrush(depart);
                 dictionnaire[cle] = temporaire;
-                var animation = new ColorAnimation(depart, uniFinal.Color,
-                    new Duration(TimeSpan.FromMilliseconds(dureeMs)))
-                {
-                    EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
-                };
-                animations.Add((temporaire, animation));
-                pinceauxAnimes.Add(temporaire);
+                pinceauxAnimes.Add((temporaire, depart, uniFinal.Color));
                 animees++;
             }
             else
@@ -1526,24 +1520,44 @@ public static class ThemeManager
             PinceauxAnimes = pinceauxAnimes,
         };
         _transition = transition;
-        // BeginAnimation par pinceau, pas Storyboard.Begin() sans
-        // élément contenant : prouvé au CI 373 (ANIM-22, fond resté
-        // blanc en vol) — un Storyboard sans racine d'horloge
-        // n'avance pas sur des Freezables hors arbre visuel.
-        // BeginAnimation branche l'horloge du pinceau lui-même.
-        foreach ((SolidColorBrush pinceau, ColorAnimation animation) in animations)
-            pinceau.BeginAnimation(SolidColorBrush.ColorProperty, animation,
-                HandoffBehavior.SnapshotAndReplace);
+        // Interpolation manuelle par minuteur, pas d'horloge
+        // d'animation WPF : prouvé aux CI 373 ET 375 (ANIM-22,
+        // fond resté blanc en vol) — ni Storyboard.Begin() sans
+        // élément contenant ni BeginAnimation sur le pinceau
+        // n'avancent pour un Freezable qui ne vit que dans le
+        // dictionnaire de ressources, hors arbre visuel. Le
+        // minuteur pose Color directement : déterministe,
+        // mesurable, interruption depuis la couleur affichée.
+        var chrono = Stopwatch.StartNew();
         var minuteur = new System.Windows.Threading.DispatcherTimer
         {
-            Interval = TimeSpan.FromMilliseconds(dureeMs + 30),
+            Interval = TimeSpan.FromMilliseconds(16),
         };
         transition.Minuteur = minuteur;
         minuteur.Tick += (_, _) =>
         {
-            minuteur.Stop();
-            if (_transition?.Jeton == transition.Jeton)
+            if (_transition?.Jeton != transition.Jeton)
+            {
+                minuteur.Stop();
+                return;
+            }
+            double progression = Math.Min(1,
+                chrono.Elapsed.TotalMilliseconds / dureeMs);
+            double ease = 0.5 - 0.5 * Math.Cos(Math.PI * progression);
+            foreach ((SolidColorBrush pinceau, Color depart, Color arrivee)
+                     in pinceauxAnimes)
+            {
+                pinceau.Color = Color.FromArgb(
+                    (byte)Math.Round(depart.A + (arrivee.A - depart.A) * ease),
+                    (byte)Math.Round(depart.R + (arrivee.R - depart.R) * ease),
+                    (byte)Math.Round(depart.G + (arrivee.G - depart.G) * ease),
+                    (byte)Math.Round(depart.B + (arrivee.B - depart.B) * ease));
+            }
+            if (progression >= 1)
+            {
+                minuteur.Stop();
                 TerminerTransition(finaliser: true);
+            }
         };
         minuteur.Start();
     }
@@ -1729,14 +1743,8 @@ public static class ThemeManager
                 catch (InvalidOperationException) { }
             }
             transition.Minuteur?.Stop();
-            if (transition.PinceauxAnimes != null)
-            {
-                foreach (SolidColorBrush pinceau in transition.PinceauxAnimes)
-                {
-                    try { pinceau.BeginAnimation(SolidColorBrush.ColorProperty, null); }
-                    catch (InvalidOperationException) { }
-                }
-            }
+            // Pinceaux temporaires : le minuteur arrêté suffit,
+            // la réinstallation finale les remplace en bloc.
         }
         // État final exact : pinceaux du thème courant réinstallés
         // (no-op par équivalence si déjà exacts, cas de la vague).
