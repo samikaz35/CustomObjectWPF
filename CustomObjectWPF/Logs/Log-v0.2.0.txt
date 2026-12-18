@@ -11,3 +11,5 @@ Vagues 2-3 non lancees : extension catalogue/autres controles, transition + vagu
 CI en attente du journal (comparatif vs CI 367 : 441/442, Lent 0, Anomalie 1 MAX-09 1517/1500 nommee hors lot).
 
 Correction CI 368 : fusion incomplete 442/454, OK 442, Crash 0 Gel 0 Lent 0 Anomalie 0 sur les scenarios roules — les 12 ANIM n'etaient dans aucun shard (oubli du lot, mon erreur). Shards mis a jour : ANIM-01..12 repartis 3 par shard, denominateur 454 dans les en-tetes. Aucun scenario affaibli.
+
+Correction CI 369 : 452/454, Anomalie 2 = ANIM-11 (mon lot) + MAX-09 506/500 ms (+1,2 %, meme signature CI 367, hors lot nomme). ANIM-11 mecanisme nomme : le FadeUp d'entree par defaut (EnableDefaults, duree 900) encore en vol a la bascule, IsAnimating le voyait — pas le StateChanged=None en faute. Scenario corrige : Entrance=None pour isoler le moment juge, assertion inchangee. ANIM-01..10 et 12 OK au premier journal (pics ANIM-09 : Subtil 1,0449 / Normal 1,0900 / Marquant 1,1440 ; ANIM-06 : demarrage 7 ms, 31 images/600 ms, LayoutUpdated 1, 100/100). Console 402/402.

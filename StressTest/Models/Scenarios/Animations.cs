@@ -510,6 +510,13 @@ public sealed class Anim11ExceptionControle : ScenarioBase
         AnimationManager.EnableDefaults = true;
         var muette = new CheckBoxCustom { Content = "None" };
         Animations.SetStateChangedAnimation(muette, "None");
+        // Entrance=None aussi : sinon le FadeUp d'entrée (défaut
+        // EnableDefaults, durée 900 posée) est encore en vol au
+        // moment de la bascule et IsAnimating le voit — CI 369
+        // ANIM-11 Anomalie, mécanisme nommé : ce n'était pas le
+        // StateChanged qui jouait, c'était l'entrée. On isole le
+        // moment jugé, assertion inchangée.
+        Animations.SetEntranceAnimation(muette, "None");
         Animations.SetAnimationDuration(muette, 900);
         var bloquee = new ButtonCustom { Content = "Bloqué", Width = 180 };
         Animations.SetAnimationEnabled(bloquee, false);
@@ -527,6 +534,7 @@ public sealed class Anim11ExceptionControle : ScenarioBase
         AnimationManager.EnableDefaults = false;
         var forcee = new CheckBoxCustom { Content = "Forcée" };
         Animations.SetAnimationEnabled(forcee, true);
+        Animations.SetEntranceAnimation(forcee, "None"); // isoler la signature du FadeUp d'entrée
         Animations.SetAnimationDuration(forcee, 900);
         panneau.Children.Add(forcee);
         await ctx.PomperAsync();
