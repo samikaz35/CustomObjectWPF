@@ -1359,6 +1359,7 @@ public static class ThemeManager
         public FrameworkElement? Racine;
         public SizeChangedEventHandler? SurTaille;
         public EventHandler? SurRendu;
+        public System.Windows.Threading.DispatcherTimer? Minuteur;
     }
 
     private static TransitionEnCours? _transition;
@@ -1573,6 +1574,7 @@ public static class ThemeManager
                 TerminerTransition(finaliser: true);
         };
         CompositionTarget.Rendering += transition.SurRendu;
+        DemarrerFiletProgression(transition);
     }
 
     // Vague goutte d'eau : capture AVANT installation (ancien
@@ -1727,6 +1729,7 @@ public static class ThemeManager
                     TerminerTransition(finaliser: true);
             };
             CompositionTarget.Rendering += transition.SurRendu;
+            DemarrerFiletProgression(transition);
             couche.Add(adorner);
             return true;
         }
@@ -1743,6 +1746,25 @@ public static class ThemeManager
         }
     }
 
+    // Filet de progression (CI 386 ANIM-22) : CompositionTarget
+    // .Rendering peut ne jamais tirer (fenêtre occluse/minimisée,
+    // hôte sans rendu) — l'interpolation restait en cours sans
+    // aucune couleur intermédiaire, indéfiniment. Un minuteur
+    // 50 ms partage le même gestionnaire (idempotent, basé sur
+    // le chrono, couleurs inchangées non réinstallées) : le
+    // rendu donne la fluidité vsync quand il tire, le filet
+    // garantit progression et fin exacte sinon.
+    private static void DemarrerFiletProgression(TransitionEnCours transition)
+    {
+        var minuteur = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(50),
+        };
+        transition.Minuteur = minuteur;
+        minuteur.Tick += transition.SurRendu;
+        minuteur.Start();
+    }
+
     private static void TerminerTransition(bool finaliser)
     {
         TransitionEnCours? transition = _transition;
@@ -1751,6 +1773,7 @@ public static class ThemeManager
             _transition = null;
             if (transition.SurRendu != null)
                 CompositionTarget.Rendering -= transition.SurRendu;
+            transition.Minuteur?.Stop();
             if (transition.Racine != null && transition.SurTaille != null)
                 transition.Racine.SizeChanged -= transition.SurTaille;
             if (transition.Adorner != null && transition.Couche != null)
