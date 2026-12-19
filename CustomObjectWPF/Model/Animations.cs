@@ -125,7 +125,10 @@ public static class AnimationManager
     /// ElasticExpand / TiltShine (v0.2.0) et RadioRing /
     /// StarCascade / ToastBounce / TabSlide / PopupUnfold /
     /// LiquidWave / CometTrail / PillSlide / PagePop / TagPop /
-    /// SearchFocus / ThumbGrow / FieldFocus (v0.2.0).
+    /// SearchFocus / ThumbGrow / FieldFocus (v0.2.0) et
+    /// RippleOut (v0.2.2 : variante de Ripple qui se propage
+    /// hors du controle, bornee a son propre rayon ; nom a
+    /// valider par Samuel).
     /// </summary>
     public static IReadOnlyList<string> Catalogue => Animations.Names;
 
@@ -228,7 +231,7 @@ public static class Animations
     {
         "Fade", "FadeUp", "SlideIn", "ZoomIn", "DropIn",
         "Lift", "Scale", "Glow", "Brighten", "Tilt",
-        "Press", "Ripple", "Pulse", "Bounce",
+        "Press", "Ripple", "RippleOut", "Pulse", "Bounce",
         "Ring", "Underline", "Shake", "Pop", "Flip",
         "CheckDraw", "Droplet", "ElasticExpand", "TiltShine",
         "RadioRing", "StarCascade", "ToastBounce", "TabSlide",
@@ -349,9 +352,33 @@ public static class Animations
         public double? OpaciteBase;
         public string? SurvolActif;
         public string? FocusActif;
-        public Adorner? AdornerTenu;
+        // Deux emplacements tenus (v0.2.2) : avant, un seul
+        // adorner partage survol/focus, Brighten de survol
+        // ecrasait FieldFocus des que les defauts etaient actifs.
+        public Adorner? AdornerSurvol;
+        public Adorner? AdornerFocus;
+        public string? MomentEnCours;
         public int Sens = 1;
         public int DernierIndex = -1;
+        public int IndexPrecedent = -1;
+        // Suivis par image LiquidWave/CometTrail (v0.2.2) :
+        // adorner unique reutilise, tete collee a la valeur.
+        public double DerniereValeur = double.NaN;
+        public Adorner? AdornerVague;
+        public Action? SuiviVague;
+        public Adorner? AdornerComete;
+        public Action? SuiviComete;
+        public long DernierPopupMs;
+        // Tilt/TiltShine (v0.2.2) : cible souris + reflet tenu
+        // pilote par le meme lissage par image.
+        public double CibleRx;
+        public double CibleRy;
+        public bool SuiviTilt;
+        public TranslateTransform? RefletTenu;
+        public double RefletLargeur;
+        // Entrance differee jusqu'a visible (v0.2.2).
+        public bool EntreeMasquee;
+        public bool AttenteVisible;
         public readonly List<Adorner> Adorners = new();
         public AdornerLayer? Couche;
     }
@@ -377,6 +404,30 @@ public static class Animations
                 Survol(element, true);
             else if (e.Property == FocusAnimationProperty && element.IsKeyboardFocusWithin)
                 Focus(element, true);
+            else if (e.Property == EntranceAnimationProperty)
+            {
+                // Etat initial pose des l'attachement (v0.2.2) :
+                // sans lui, le controle flashait plein avant le
+                // fondu d'entree. Seulement si autorise et nom
+                // reel ; la base est capturee AVANT de masquer.
+                Etat etat = EtatDe(element);
+                string? nom = (e.NewValue as string)?.Trim();
+                bool valide = nom != null && nom.Length > 0
+                    && !nom.Equals("None", StringComparison.OrdinalIgnoreCase)
+                    && (Names.Any(n => n.Equals(nom, StringComparison.OrdinalIgnoreCase))
+                        || AnimationRegistry.Contains(nom));
+                if (valide && !element.IsLoaded && Autorise(element))
+                {
+                    etat.OpaciteBase ??= element.Opacity;
+                    element.Opacity = 0;
+                    etat.EntreeMasquee = true;
+                }
+                else if (!valide)
+                    RestaurerMasque(element, etat);
+            }
+            else if (e.Property == AnimationEnabledProperty
+                     && e.NewValue is false)
+                RestaurerMasque(element, EtatDe(element));
         }
         catch { /* élément détaché : rien */ }
     }
@@ -410,8 +461,31 @@ public static class Animations
         {
             Etat et = EtatDe(element);
             if (et.EntreeJouee) return;
+            // Page cachee au demarrage (vitrine) : l'entree
+            // jouait hors ecran. On attend la premiere
+            // visibilite reelle (v0.2.2).
+            if (!element.IsVisible)
+            {
+                if (et.AttenteVisible) return;
+                et.AttenteVisible = true;
+                DependencyPropertyChangedEventHandler? surVisible = null;
+                surVisible = (_, _) =>
+                {
+                    if (!element.IsVisible || et.EntreeJouee) return;
+                    element.IsVisibleChanged -= surVisible;
+                    et.AttenteVisible = false;
+                    if (MomentJoue(element, EntranceAnimationProperty, "Entrance", null))
+                        et.EntreeJouee = true;
+                    else
+                        RestaurerMasque(element, et);
+                };
+                element.IsVisibleChanged += surVisible;
+                return;
+            }
             if (MomentJoue(element, EntranceAnimationProperty, "Entrance", null))
                 et.EntreeJouee = true;
+            else
+                RestaurerMasque(element, et);
         };
         element.IsEnabledChanged += (_, e) =>
         {
@@ -460,6 +534,7 @@ public static class Animations
                     Etat et = EtatDe(element);
                     int index = segmente.SelectedIndex;
                     et.Sens = et.DernierIndex < 0 || index >= et.DernierIndex ? 1 : -1;
+                    et.IndexPrecedent = et.DernierIndex;
                     et.DernierIndex = index;
                     EtatChange(element);
                 };
@@ -473,8 +548,40 @@ public static class Animations
                 };
                 break;
             case TagBoxCustom etiquettes:
-                etiquettes.TagAdded += (_, _) => { EtatDe(element).Sens = 1; EtatChange(element); };
-                etiquettes.TagRemoved += (_, _) => { EtatDe(element).Sens = -1; EtatChange(element); };
+                // Differe d'un tour (v0.2.2) : TagAdded part avant
+                // la synchronisation des pastilles, TagPop visait
+                // le tag PRECEDENT (rapport Samuel).
+                etiquettes.TagAdded += (_, _) =>
+                {
+                    EtatDe(element).Sens = 1;
+                    element.Dispatcher.BeginInvoke(
+                        System.Windows.Threading.DispatcherPriority.Loaded,
+                        () => EtatChange(element));
+                };
+                etiquettes.TagRemoved += (_, _) =>
+                {
+                    EtatDe(element).Sens = -1;
+                    element.Dispatcher.BeginInvoke(
+                        System.Windows.Threading.DispatcherPriority.Loaded,
+                        () => EtatChange(element));
+                };
+                break;
+            case ListBoxCustom liste:
+                // Interaction = selection (v0.2.2, rapport Samuel :
+                // aucune animation a l'interaction, meme explicite).
+                liste.SelectionChanged += (_, e) =>
+                {
+                    if (!ReferenceEquals(e.OriginalSource, element)) return;
+                    EtatChange(element);
+                };
+                break;
+            case ScrollViewerCustom defilement:
+                // Defiler joue le moment StateChanged (v0.2.2 :
+                // ThumbGrow par defaut sur les pouces de barres).
+                defilement.ScrollChanged += (_, _) =>
+                {
+                    if (!IsAnimating(element)) EtatChange(element);
+                };
                 break;
             case RangeSliderCustom plage:
                 plage.LowerValueChanged += (_, _) => { if (!IsAnimating(element)) EtatChange(element); };
@@ -495,6 +602,25 @@ public static class Animations
         if (element == null || !ouvert) return;
         try
         {
+            Etat etat = EtatDe(element);
+            long maintenant = Environment.TickCount64;
+            if (maintenant - etat.DernierPopupMs < 120) return; // dedup
+            etat.DernierPopupMs = maintenant;
+            // Etat initial SYNCHRONE (v0.2.2) : avant, le popup
+            // etait rendu plein un tour de Dispatcher, puis
+            // ramene a 0.2/0.72 (spawn-disparait-reapparait).
+            if (Resoudre(element, StateChangedAnimationProperty, "StateChanged")
+                    == "PopupUnfold"
+                && EnfantPopup(element) is { } enfant)
+            {
+                (ScaleTransform echelle, TranslateTransform translation) =
+                    TransformPartie(enfant, new Point(0.5, 0));
+                double force = Force(element);
+                echelle.ScaleY = Math.Max(0.55, 1 - 0.28 * force);
+                echelle.ScaleX = Math.Max(0.8, 1 - 0.08 * force);
+                translation.Y = -8 * force;
+                enfant.Opacity = 0.2;
+            }
             // Le popup se pose après le changement : un tour de
             // Dispatcher pour que son enfant existe.
             element.Dispatcher.BeginInvoke(
@@ -506,7 +632,20 @@ public static class Animations
 
     internal static void SurValeurInterne(FrameworkElement? element)
     {
-        if (element != null && !IsAnimating(element)) EtatChange(element);
+        if (element == null) return;
+        // Barres : la signature suit la valeur en continu (tete
+        // LiquidWave/CometTrail), elle se reutilise au lieu de
+        // s'empiler ; les autres gardent la garde anti-empilement.
+        if (element is ProgressBarCustom or CircularProgressBarCustom
+            || !IsAnimating(element))
+            EtatChange(element);
+    }
+
+    private static void RestaurerMasque(FrameworkElement element, Etat etat)
+    {
+        if (!etat.EntreeMasquee) return;
+        etat.EntreeMasquee = false;
+        element.Opacity = etat.OpaciteBase ?? 1;
     }
 
     // -----------------------------------------------------------------
@@ -664,15 +803,16 @@ public static class Animations
         ListBoxCustom => cle switch
         {
             "Hover" => "Brighten", "Press" => "Press", "Focus" => "Glow",
-            "Entrance" => "FadeUp", _ => null
+            "Entrance" => "FadeUp", _ => "Pop"
         },
         ScrollViewerCustom => cle switch
         {
-            "Hover" => null, "Press" => null, "Focus" => "Glow",
-            "Entrance" => "Fade", _ => null
+            "Hover" => "Brighten", "Press" => null, "Focus" => "Ring",
+            "Entrance" => "FadeUp", _ => "ThumbGrow"
         },
         DividerCustom => cle switch
         {
+            "Hover" => "Underline", "Press" => null, "Focus" => null,
             "Entrance" => "SlideIn", _ => null
         },
         RichTextBoxCustom => cle switch
@@ -699,14 +839,24 @@ public static class Animations
         if (entre)
         {
             string? nom = Resoudre(element, HoverAnimationProperty, "Hover");
-            if (nom != null && Play(element, nom, null, tenir: true))
-                etat.SurvolActif = nom;
+            if (nom == null) return;
+            etat.MomentEnCours = "Hover";
+            try
+            {
+                if (Play(element, nom, null, tenir: true))
+                    etat.SurvolActif = nom;
+            }
+            finally { etat.MomentEnCours = null; }
         }
-        else if (etat.SurvolActif != null)
+        else
         {
+            // Deplacement entre enfants/popup : souris toujours
+            // dedans, ne rien relacher.
+            if (element.IsMouseOver) return;
+            if (etat.SurvolActif == null) return;
             string nom = etat.SurvolActif;
             etat.SurvolActif = null;
-            Relacher(element, nom);
+            Relacher(element, nom, focus: false);
         }
     }
 
@@ -715,15 +865,27 @@ public static class Animations
         Etat etat = EtatDe(element);
         if (gagne)
         {
+            if (etat.FocusActif != null) return; // deplacement interne
             string? nom = Resoudre(element, FocusAnimationProperty, "Focus");
-            if (nom != null && Play(element, nom, null, tenir: true))
-                etat.FocusActif = nom;
+            if (nom == null) return;
+            etat.MomentEnCours = "Focus";
+            try
+            {
+                if (Play(element, nom, null, tenir: true))
+                    etat.FocusActif = nom;
+            }
+            finally { etat.MomentEnCours = null; }
         }
-        else if (etat.FocusActif != null)
+        else
         {
+            // Focus toujours dans le controle composite (champ
+            // interne, bouton, toolbar) : ne rien relacher
+            // (v0.2.2, FieldFocus tue par le Lost interne).
+            if (element.IsKeyboardFocusWithin) return;
+            if (etat.FocusActif == null) return;
             string nom = etat.FocusActif;
             etat.FocusActif = null;
-            Relacher(element, nom);
+            Relacher(element, nom, focus: true);
         }
     }
 
@@ -746,26 +908,76 @@ public static class Animations
         if (etat.SurvolActif is not ("Tilt" or "TiltShine")) return;
         if (!Autorise(element) || element.ActualWidth <= 0 || element.ActualHeight <= 0) return;
         Point p = e.GetPosition(element);
-        double rx = Math.Clamp(p.X / element.ActualWidth, 0, 1) - 0.5;
-        double ry = Math.Clamp(p.Y / element.ActualHeight, 0, 1) - 0.5;
-        double force = Force(element);
+        // On ne stocke que la cible (v0.2.2) : le lissage tourne
+        // par image, pas par MouseMove — avant, souris arretee =
+        // cible jamais atteinte, vitesse dependante de la
+        // cadence souris, reflet desynchronise.
+        etat.CibleRx = Math.Clamp(p.X / element.ActualWidth, 0, 1) - 0.5;
+        etat.CibleRy = Math.Clamp(p.Y / element.ActualHeight, 0, 1) - 0.5;
         AssurerTransform(element, etat);
-        // Fluidité (rapport Samuel : Hover/Tilt saccadés) : relancer
-        // une animation de 90 ms à chaque MouseMove repartait
-        // l'easing en permanence (retard + à-coups). Pose directe
-        // lissée vers la cible, à la cadence de la souris.
-        Lisser(etat.Cisaillement!, SkewTransform.AngleXProperty, rx * 6 * force);
-        Lisser(etat.Cisaillement!, SkewTransform.AngleYProperty, -ry * 6 * force);
-        Lisser(etat.Echelle!, ScaleTransform.ScaleXProperty, 1 + 0.02 * force);
-        Lisser(etat.Echelle!, ScaleTransform.ScaleYProperty, 1 + 0.02 * force);
+        if (etat.SuiviTilt) return;
+        etat.SuiviTilt = true;
+        long dernier = Environment.TickCount64;
+        EventHandler? parImage = null;
+        parImage = (_, _) =>
+        {
+            if (!etat.SuiviTilt
+                || etat.SurvolActif is not ("Tilt" or "TiltShine")
+                || etat.Cisaillement == null)
+            {
+                System.Windows.Media.CompositionTarget.Rendering -= parImage;
+                etat.SuiviTilt = false;
+                return;
+            }
+            long maintenant = Environment.TickCount64;
+            double dt = Math.Clamp(maintenant - dernier, 1, 100);
+            dernier = maintenant;
+            double facteur = 1 - Math.Exp(-dt / 70.0);
+            double rx = etat.CibleRx, ry = etat.CibleRy;
+            double force = Force(element);
+            // Pseudo-perspective : cisaillement reduit, l'axe
+            // penche raccourcit, le controle regarde le curseur.
+            double ecart = 0;
+            ecart = Math.Max(ecart, Approcher(etat.Cisaillement!,
+                SkewTransform.AngleXProperty, rx * 4 * force, facteur));
+            ecart = Math.Max(ecart, Approcher(etat.Cisaillement!,
+                SkewTransform.AngleYProperty, -ry * 4 * force, facteur));
+            ecart = Math.Max(ecart, Approcher(etat.Echelle!,
+                ScaleTransform.ScaleXProperty,
+                1 + 0.02 * force - Math.Abs(rx) * 0.05 * force, facteur));
+            ecart = Math.Max(ecart, Approcher(etat.Echelle!,
+                ScaleTransform.ScaleYProperty,
+                1 + 0.02 * force - Math.Abs(ry) * 0.05 * force, facteur));
+            ecart = Math.Max(ecart, Approcher(etat.Translation!,
+                TranslateTransform.XProperty, rx * 4 * force, facteur));
+            ecart = Math.Max(ecart, Approcher(etat.Translation!,
+                TranslateTransform.YProperty, ry * 4 * force, facteur));
+            // Reflet TiltShine tenu, meme horloge : centre sur
+            // la souris, synchrone par construction.
+            if (etat.SurvolActif == "TiltShine" && etat.RefletTenu != null)
+                Approcher(etat.RefletTenu, TranslateTransform.XProperty,
+                    (rx + 0.5) * Math.Max(1, element.ActualWidth)
+                        - etat.RefletLargeur / 2, facteur);
+            if (ecart < 0.001)
+            {
+                System.Windows.Media.CompositionTarget.Rendering -= parImage;
+                etat.SuiviTilt = false;
+            }
+        };
+        System.Windows.Media.CompositionTarget.Rendering += parImage;
     }
 
-    private static void Lisser(DependencyObject cible, DependencyProperty propriete, double cibleValeur)
+    // Pose directe lisseee vers la cible ; retourne l'ecart
+    // restant (convergence Tilt).
+    private static double Approcher(DependencyObject cible,
+        DependencyProperty propriete, double cibleValeur, double facteur)
     {
         double actuel = cible.GetValue(propriete) is double d && double.IsFinite(d) ? d : 0;
         if (cible is Animatable animatable)
             animatable.BeginAnimation(propriete, null);
-        cible.SetValue(propriete, actuel + (cibleValeur - actuel) * 0.45);
+        double nouveau = actuel + (cibleValeur - actuel) * facteur;
+        cible.SetValue(propriete, nouveau);
+        return Math.Abs(cibleValeur - nouveau);
     }
 
     // -----------------------------------------------------------------
@@ -909,11 +1121,15 @@ public static class Animations
     private sealed class AdornerAnimation : Adorner
     {
         private readonly UIElement _enfant;
-        public AdornerAnimation(UIElement adorned, UIElement enfant) : base(adorned)
+        private readonly double _debord;
+        public AdornerAnimation(UIElement adorned, UIElement enfant, double debord = 0)
+            : base(adorned)
         {
             _enfant = enfant;
+            _debord = Math.Max(0, debord);
             IsHitTestVisible = false;
         }
+        internal UIElement Child => _enfant;
         protected override int VisualChildrenCount => 1;
         protected override Visual GetVisualChild(int index) => _enfant;
         // Borné à la taille de l'élément orné, JAMAIS à la
@@ -937,7 +1153,13 @@ public static class Animations
         protected override Size ArrangeOverride(Size finalSize)
         {
             Size taille = TailleOrnee();
-            Clip = new RectangleGeometry(new Rect(0, 0, taille.Width, taille.Height));
+            // Debord explicite par effet (halo flou, anneau
+            // radio, RippleOut) ; 0 = borne strict au controle
+            // (defaut, lecon rectangle neon : jamais la
+            // contrainte, le debord est un nombre fini calcule).
+            Clip = new RectangleGeometry(new Rect(
+                -_debord, -_debord,
+                taille.Width + 2 * _debord, taille.Height + 2 * _debord));
             _enfant.Arrange(new Rect(taille));
             return taille;
         }
@@ -953,13 +1175,14 @@ public static class Animations
         return element is Control c && c.Foreground != null ? c.Foreground : Brushes.DodgerBlue;
     }
 
-    private static AdornerAnimation? PoserAdorner(FrameworkElement element, UIElement enfant)
+    private static AdornerAnimation? PoserAdorner(FrameworkElement element,
+        UIElement enfant, double debord = 0)
     {
         try
         {
             AdornerLayer? couche = AdornerLayer.GetAdornerLayer(element);
             if (couche == null) return null;
-            var adorner = new AdornerAnimation(element, enfant);
+            var adorner = new AdornerAnimation(element, enfant, debord);
             couche.Add(adorner);
             Etat etat = EtatDe(element);
             etat.Couche = couche;
@@ -977,9 +1200,9 @@ public static class Animations
     }
 
     private static void AdornerEphemere(FrameworkElement element, UIElement enfant,
-        Action<UIElement> animer, double dureeMs)
+        Action<UIElement> animer, double dureeMs, double debord = 0)
     {
-        AdornerAnimation? adorner = PoserAdorner(element, enfant);
+        AdornerAnimation? adorner = PoserAdorner(element, enfant, debord);
         if (adorner == null) return;
         Etat etat = EtatDe(element);
         etat.Actives++;
@@ -997,21 +1220,34 @@ public static class Animations
         minuteur.Start();
     }
 
-    private static void Ripple(FrameworkElement element, Point? origine, double duree, double force)
+    private static void Ripple(FrameworkElement element, Point? origine,
+        double duree, double force, bool propage = false)
     {
         double w = Math.Max(1, element.ActualWidth), h = Math.Max(1, element.ActualHeight);
         Point centre = origine ?? new Point(w / 2, h / 2);
         // Anneau transparent, moins gros et moins bleu (Samuel :
         // « cercle trop bleu, trop gros, plus transparent, voir
         // même être un anneau ») : trait seul, aucun remplissage.
-        double rayon = Math.Sqrt(w * w + h * h) * (0.42 + 0.13 * Math.Min(force, 2));
+        // Ripple reste borne au controle ; RippleOut (v0.2.2,
+        // demande Samuel : garder le borne, dupliquer une
+        // propagation corrigee) couvre jusqu'au coin le plus
+        // loin et deborde hors du controle, borne a son propre
+        // rayon fini — jamais l'ecran.
+        double rayon = propage
+            ? Math.Max(
+                Math.Max((centre - new Point(0, 0)).Length,
+                         (centre - new Point(w, 0)).Length),
+                Math.Max((centre - new Point(0, h)).Length,
+                         (centre - new Point(w, h)).Length))
+            : Math.Sqrt(w * w + h * h) * (0.42 + 0.13 * Math.Min(force, 2));
+        double dureeEffet = duree * (propage ? 2.6 : 1.8);
         var pinceau = PinceauAccent(element).CloneCurrentValue();
         pinceau.Opacity = 0.55;
         var echelle = new ScaleTransform(0.12, 0.12);
         var ellipse = new Ellipse
         {
             Width = rayon * 2, Height = rayon * 2, Fill = null,
-            Stroke = pinceau, StrokeThickness = 2,
+            Stroke = pinceau, StrokeThickness = propage ? 3 : 2,
             RenderTransform = echelle, RenderTransformOrigin = new Point(0.5, 0.5),
             IsHitTestVisible = false
         };
@@ -1021,27 +1257,50 @@ public static class Animations
         toile.Children.Add(ellipse);
         AdornerEphemere(element, toile, _ =>
         {
-            Animer(echelle, ScaleTransform.ScaleXProperty, 1, duree * 1.8, element);
-            Animer(echelle, ScaleTransform.ScaleYProperty, 1, duree * 1.8, element);
-            Animer(ellipse, UIElement.OpacityProperty, 0, duree * 1.8, element);
-        }, duree * 1.8);
+            Animer(echelle, ScaleTransform.ScaleXProperty, 1, dureeEffet, element);
+            Animer(echelle, ScaleTransform.ScaleYProperty, 1, dureeEffet, element);
+            Animer(ellipse, UIElement.OpacityProperty, 0, dureeEffet, element);
+            if (propage)
+                Animer(ellipse, Shape.StrokeThicknessProperty, 1, dureeEffet, element);
+        }, dureeEffet, debord: propage ? rayon : 0);
     }
 
     private static System.Windows.Controls.Border BordHalo(FrameworkElement element, double force, bool anneau)
     {
         var pinceau = PinceauAccent(element).CloneCurrentValue();
-        var fond = PinceauAccent(element).CloneCurrentValue();
-        fond.Opacity = anneau ? 0.10 : 0.16;
+        if (anneau)
+        {
+            // Anneau DANS la boite (v0.2.2) : avant, Margin -4 +
+            // clip adorner le coupaient entierement (Glow/Ring/
+            // FieldFocus « morts », rapport Samuel).
+            var fond = PinceauAccent(element).CloneCurrentValue();
+            fond.Opacity = 0.08;
+            return new System.Windows.Controls.Border
+            {
+                Background = fond,
+                BorderBrush = pinceau,
+                BorderThickness = new Thickness(2.5),
+                CornerRadius = new CornerRadius(6),
+                Margin = new Thickness(1),
+                Opacity = 0,
+                IsHitTestVisible = false
+            };
+        }
+        // Glow : aucun fond (le fond teinte + flou tronque =
+        // le rectangle neon dur), bord hors boite floute, clip
+        // elargi par l'appelant (debord 16) : halo doux.
+        pinceau.Opacity = 0.55;
         return new System.Windows.Controls.Border
         {
-            Background = fond,
+            Background = null,
             BorderBrush = pinceau,
-            BorderThickness = new Thickness(anneau ? 2.5 : 3),
-            CornerRadius = new CornerRadius(6),
-            Margin = new Thickness(anneau ? -4 : -3),
+            BorderThickness = new Thickness(5),
+            CornerRadius = new CornerRadius(8),
+            Margin = new Thickness(-5),
             Opacity = 0,
             IsHitTestVisible = false,
-            Effect = anneau ? null : new System.Windows.Media.Effects.BlurEffect { Radius = 10 * Math.Max(0.4, force) }
+            Effect = new System.Windows.Media.Effects.BlurEffect
+                { Radius = 9 * Math.Max(0.4, force) }
         };
     }
 
@@ -1052,7 +1311,7 @@ public static class Animations
         {
             Cles(bord, UIElement.OpacityProperty, element, duree * 2.4,
                 (0, 0), (0.3, Math.Min(1, force)), (0.7, Math.Min(1, force)), (1, 0));
-        }, duree * 2.4);
+        }, duree * 2.4, debord: anneau ? 0 : 16);
     }
 
     // Version tenue (focus/survol) : l'effet reste visible tant
@@ -1060,33 +1319,57 @@ public static class Animations
     // Underline/Brighten/FieldFocus jouaient un éclair de ~300 ms
     // puis disparaissaient focus encore dedans : « ne fonctionne
     // absolument pas » (Samuel).
-    private static void AdornerTenu(FrameworkElement element, UIElement enfant, double duree)
+    private static void AdornerTenu(FrameworkElement element, UIElement enfant,
+        double duree, double debord = 0, double opaciteRepos = 1)
     {
         Etat etat = EtatDe(element);
-        if (etat.AdornerTenu != null)
+        // Emplacement selon le moment (v0.2.2) : survol et focus
+        // coexistent, l'un n'ecrase plus l'autre.
+        bool focus = etat.MomentEnCours == "Focus";
+        Adorner? ancien = focus ? etat.AdornerFocus : etat.AdornerSurvol;
+        if (ancien != null)
         {
-            RetirerAdorner(element, etat.AdornerTenu);
-            etat.AdornerTenu = null;
+            RetirerAdorner(element, ancien);
+            if (focus) etat.AdornerFocus = null; else etat.AdornerSurvol = null;
         }
-        AdornerAnimation? adorner = PoserAdorner(element, enfant);
+        AdornerAnimation? adorner = PoserAdorner(element, enfant, debord);
         if (adorner == null) return;
-        etat.AdornerTenu = adorner;
+        if (focus) etat.AdornerFocus = adorner; else etat.AdornerSurvol = adorner;
         etat.Actives++;
         Animer(enfant, UIElement.OpacityProperty, 1, Math.Max(60, duree), element);
+        // Retombee au repos (Glow/Ring tenus) : un controle
+        // clique ne garde pas un cadre plein en permanence
+        // (rectangle neon, rapport Samuel) ; FieldFocus garde
+        // son soulignement lisible (repos 1).
+        if (opaciteRepos < 1)
+            ClesDelai(enfant, UIElement.OpacityProperty, element,
+                duree, duree * 2, (0, 1), (1, opaciteRepos));
     }
 
-    private static void Souligner(FrameworkElement element, double duree, double force)
+    // Barre de soulignement rentree, bouts arrondis (v0.2.2) :
+    // avant, pleine largeur collee au bord bas exterieur, lue
+    // « sous le controle » (Underline/FieldFocus/SearchFocus).
+    private static Rectangle BarreSoulignement(FrameworkElement element, double force)
     {
-        var barre = new Rectangle
+        double h = 3 + Math.Min(force, 2);
+        return new Rectangle
         {
-            Height = 3 + force, Fill = PinceauAccent(element),
+            Height = h,
+            RadiusX = h / 2, RadiusY = h / 2,
+            Fill = PinceauAccent(element),
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Bottom,
-            Width = Math.Max(1, element.ActualWidth),
+            Margin = new Thickness(10, 0, 10, 3),
+            Width = Math.Max(1, element.ActualWidth - 20),
             RenderTransform = new ScaleTransform(0, 1),
             RenderTransformOrigin = new Point(0, 0.5),
             IsHitTestVisible = false
         };
+    }
+
+    private static void Souligner(FrameworkElement element, double duree, double force)
+    {
+        var barre = BarreSoulignement(element, force);
         var grille = new System.Windows.Controls.Grid { IsHitTestVisible = false };
         grille.Children.Add(barre);
         AdornerEphemere(element, grille, _ =>
@@ -1106,11 +1389,12 @@ public static class Animations
         AdornerEphemere(element, voile, _ =>
         {
             Cles(voile, UIElement.OpacityProperty, element, duree * 2.4,
-                (0, 0), (0.35, Math.Min(0.6, 0.38 * force)), (0.7, Math.Min(0.6, 0.38 * force)), (1, 0));
+                (0, 0), (0.35, Math.Min(0.75, 0.5 * force)), (0.7, Math.Min(0.75, 0.5 * force)), (1, 0));
         }, duree * 2.4);
     }
 
-    private static void Reflet(FrameworkElement element, double duree, double force)
+    private static void Reflet(FrameworkElement element, double duree, double force,
+        bool tenir = false)
     {
         var degrade = new LinearGradientBrush
         {
@@ -1134,6 +1418,20 @@ public static class Animations
         };
         var grille = new System.Windows.Controls.Grid { IsHitTestVisible = false };
         grille.Children.Add(voile);
+        if (tenir)
+        {
+            // Survol TiltShine (v0.2.2) : reflet tenu tant que
+            // la souris est la, position pilotee par Mouvement
+            // avec le meme lissage que l'inclinaison — avant,
+            // eclair unique de 360 ms, desynchronise ensuite.
+            var deplacement = (TranslateTransform)voile.RenderTransform;
+            deplacement.X = w / 2 - voile.Width / 2;
+            Etat etat = EtatDe(element);
+            etat.RefletTenu = deplacement;
+            etat.RefletLargeur = voile.Width;
+            AdornerTenu(element, grille, duree);
+            return;
+        }
         AdornerEphemere(element, grille, _ =>
         {
             Animer((TranslateTransform)voile.RenderTransform,
@@ -1167,10 +1465,14 @@ public static class Animations
 
     private static (ScaleTransform, TranslateTransform) TransformPartie(FrameworkElement partie, Point origine)
     {
+        // Notre groupe = echelle puis translation en DERNIERES
+        // positions, meme si un transform consommateur precede
+        // (v0.2.2 : avant, Count == 2 empilait un nouveau groupe
+        // a chaque ouverture de popup).
         if (partie.RenderTransform is TransformGroup groupe
-            && groupe.Children.OfType<ScaleTransform>().FirstOrDefault() is { } e0
-            && groupe.Children.OfType<TranslateTransform>().FirstOrDefault() is { } t0
-            && groupe.Children.Count == 2)
+            && groupe.Children.Count >= 2
+            && groupe.Children[^1] is TranslateTransform t0
+            && groupe.Children[^2] is ScaleTransform e0)
             return (e0, t0);
         var echelle = new ScaleTransform(1, 1);
         var translation = new TranslateTransform(0, 0);
@@ -1193,7 +1495,21 @@ public static class Animations
         bool coche = element is ToggleButton b && b.IsChecked == true;
         if (boite == null || !coche)
         {
-            // Décoché / indéterminé / template étranger : petit Pop.
+            // Decoche / indetermine : Pop sur la CASE seule
+            // (v0.2.2) — avant, echelle sur toute la ligne,
+            // origine centre : la case partait a droite
+            // (« rebond droite », rapport Samuel). Repli element
+            // entier seulement si template etranger.
+            if (boite != null)
+            {
+                (ScaleTransform echelleCase, _) =
+                    TransformPartie(boite, new Point(0.5, 0.5));
+                Cles(echelleCase, ScaleTransform.ScaleXProperty, element, duree,
+                    (0, 1), (0.4, 0.92), (1, 1));
+                Cles(echelleCase, ScaleTransform.ScaleYProperty, element, duree,
+                    (0, 1), (0.4, 0.92), (1, 1));
+                return;
+            }
             AssurerTransform(element, EtatDe(element));
             Etat et = EtatDe(element);
             Cles(et.Echelle!, ScaleTransform.ScaleXProperty, element, duree,
@@ -1226,8 +1542,9 @@ public static class Animations
             StrokeStartLineCap = PenLineCap.Round,
             StrokeEndLineCap = PenLineCap.Round,
             StrokeLineJoin = PenLineJoin.Round,
-            StrokeDashArray = new DoubleCollection { dash, dash },
-            StrokeDashOffset = dash,
+            StrokeDashArray = new DoubleCollection { dash + 0.5, dash + 0.5 },
+            StrokeDashOffset = dash + 0.5,
+            Opacity = 0,
             IsHitTestVisible = false
         };
         var toile = new System.Windows.Controls.Canvas { IsHitTestVisible = false };
@@ -1236,12 +1553,19 @@ public static class Animations
             Animer(marque, UIElement.OpacityProperty, 0, 1, element);
         AdornerEphemere(element, toile, _ =>
         {
-            Animer(chemin, Shape.StrokeDashOffsetProperty, 0, duree * 1.4, element);
-        }, duree * 1.4);
+            // Trace LINEAIRE (v0.2.2) : l'easing Quartic faisait
+            // 87 % du trace en moitie du temps (« pointes puis
+            // tout ») ; Power = 1 est l'identite. Opacite :
+            // masque le point du cap rond au depart.
+            Animer(chemin, Shape.StrokeDashOffsetProperty, 0, duree * 1.6, element,
+                new PowerEase { Power = 1, EasingMode = EasingMode.EaseOut });
+            Cles(chemin, UIElement.OpacityProperty, element, duree * 1.6,
+                (0, 0), (0.08, 1), (1, 1));
+        }, duree * 1.6);
         // La marque du template réapparaît à la fin du tracé.
         var minuteur = new System.Windows.Threading.DispatcherTimer
         {
-            Interval = TimeSpan.FromMilliseconds(duree * 1.4 + 20)
+            Interval = TimeSpan.FromMilliseconds(duree * 1.6 + 20)
         };
         minuteur.Tick += (_, _) =>
         {
@@ -1407,12 +1731,14 @@ public static class Animations
         toile.Children.Add(anneau);
         AdornerEphemere(element, toile, _ =>
         {
-            // Anneau contenu (Samuel : « il s'éloigne trop d'un coup »).
-            double cible = 1 + 0.45 * force;
+            // Anneau contenu (Samuel : « il s'éloigne trop d'un
+            // coup ») mais plus coupe par la boite (v0.2.2 :
+            // debord fini cote * 0.35, cible bornee).
+            double cible = 1 + 0.45 * Math.Min(force, 1.6);
             Animer((ScaleTransform)anneau.RenderTransform, ScaleTransform.ScaleXProperty, cible, duree * 1.8, element);
             Animer((ScaleTransform)anneau.RenderTransform, ScaleTransform.ScaleYProperty, cible, duree * 1.8, element);
             Animer(anneau, UIElement.OpacityProperty, 0, duree * 1.8, element);
-        }, duree * 1.8);
+        }, duree * 1.8, debord: cote * 0.35);
     }
 
     // Rating : étoiles en cascade une par une + éclat (mini onde).
@@ -1474,17 +1800,24 @@ public static class Animations
         }
     }
 
-    // Popups : dépliage depuis le bouton (échelle Y origine haut +
-    // translation + opacité sur l'enfant du Popup, aucun layout).
-    private static void DepliePopup(FrameworkElement element, double duree, double force)
+    private static FrameworkElement? EnfantPopup(FrameworkElement element)
     {
-        FrameworkElement? enfant = null;
         foreach (string nom in new[] { "PART_Popup", "PART_CalendarPopup", "PART_TimePopup", "PART_SuggestionPopup" })
         {
             if (Partie(element, nom) is System.Windows.Controls.Primitives.Popup popup
                 && popup.Child is FrameworkElement fe)
-            { enfant = fe; break; }
+                return fe;
         }
+        return null;
+    }
+
+    // Popups : dépliage depuis le bouton (échelle Y origine haut +
+    // translation + opacité sur l'enfant du Popup, aucun layout).
+    // L'état initial est posé en synchrone par SurOuvertureInterne
+    // (v0.2.2) : ces keyframes repartent des mêmes valeurs.
+    private static void DepliePopup(FrameworkElement element, double duree, double force)
+    {
+        FrameworkElement? enfant = EnfantPopup(element);
         if (enfant == null) { PopRepli(element, duree, force); return; }
         (ScaleTransform echelle, TranslateTransform translation) =
             TransformPartie(enfant, new Point(0.5, 0));
@@ -1498,149 +1831,291 @@ public static class Animations
             (0, 0.2), (1, 1));
     }
 
-    // ProgressBar : choix documenté = rayures défilantes dans le
-    // remplissage (adorner clippé à la barre) + tête liquide qui
-    // pulse au bout. Aucun layout, aucun plafond d'images.
+    // ProgressBar : rayures défilantes SEULEMENT sur la partie
+    // couleur + tête liquide collée au bout réel, suivie par
+    // image (v0.2.2, rapport Samuel : rayures dépassaient de
+    // ~5 px haut/bas et traversaient la piste vide, tête figée
+    // à l'ancienne valeur, recul à l'envers). Adorner unique
+    // réutilisé pendant le glissement. Aucun layout, aucun
+    // plafond d'images.
     private static void VagueLiquide(FrameworkElement element, double duree, double force)
     {
-        double w = Math.Max(1, element.ActualWidth), h = Math.Max(1, element.ActualHeight);
-        var toile = new System.Windows.Controls.Canvas { IsHitTestVisible = false };
-        // Couleur = FillBrush de la barre (Samuel : même couleur
-        // que la progression, suit le FillBrush choisi) ; rayures
-        // divisées par ~2 (Samuel : 2-3x trop grosses).
+        Etat etat = EtatDe(element);
+        FrameworkElement? remplissage = Partie(element, "PART_FillBorder");
+        FrameworkElement? piste = Partie(element, "PART_TrackBorder");
+        double w = Math.Max(1, element.ActualWidth);
+        double h = Math.Max(1, element.ActualHeight);
+        double barH = piste?.ActualHeight > 0 ? piste.ActualHeight
+            : element is ProgressBarCustom pb ? pb.BarHeight : h;
+        barH = Math.Max(1, barH);
+        double haut = (h - barH) / 2;
+        double valeur = element is ProgressBarCustom barre2 ? barre2.Value : 0;
+        int sens = double.IsNaN(etat.DerniereValeur) || valeur >= etat.DerniereValeur ? 1 : -1;
+        etat.DerniereValeur = valeur;
+        etat.Sens = sens;
+
+        // Déjà en vol : on met à jour sens + clip + tête, pas de
+        // second adorner (avant : garde IsAnimating = tête figée
+        // 360 ms puis saut).
+        if (etat.AdornerVague != null)
+        {
+            etat.SuiviVague?.Invoke();
+            return;
+        }
+
         Brush source = element is ProgressBarCustom barre && barre.FillBrush != null
             ? barre.FillBrush : PinceauAccent(element);
         var pinceau = source.CloneCurrentValue();
         pinceau.Opacity = 0.40;
-        double pas = Math.Max(9, h * 0.85);
+        double pas = Math.Max(9, barH * 0.85);
         var groupe = new System.Windows.Controls.Canvas { IsHitTestVisible = false };
         for (double x = -pas * 2; x < w + pas * 2; x += pas)
         {
             var rayure = new Rectangle
             {
-                Width = pas * 0.34, Height = h * 1.35, Fill = pinceau,
+                Width = pas * 0.34,
+                // Assez haute pour couvrir la barre une fois
+                // inclinée, mais le clip la borne à la barre
+                // couleur : plus aucun dépassement visible.
+                Height = barH * 1.8,
+                Fill = pinceau,
                 RenderTransform = new RotateTransform(24),
+                RenderTransformOrigin = new Point(0.5, 0.5),
                 IsHitTestVisible = false
             };
             System.Windows.Controls.Canvas.SetLeft(rayure, x);
-            System.Windows.Controls.Canvas.SetTop(rayure, -h * 0.18);
+            System.Windows.Controls.Canvas.SetTop(rayure, haut - barH * 0.4);
             groupe.Children.Add(rayure);
         }
-        groupe.RenderTransform = new TranslateTransform(-pas, 0);
-        toile.Children.Add(groupe);
-        FrameworkElement? remplissage = Partie(element, "PART_FillBorder");
-        double bout = remplissage != null && remplissage.ActualWidth > 0
-            ? Math.Min(w, remplissage.ActualWidth) : w * 0.5;
         var tete = new Ellipse
         {
-            Width = h * 0.72, Height = h * 0.72, Fill = source.CloneCurrentValue(),
+            Width = barH * 0.72, Height = barH * 0.72,
+            Fill = source.CloneCurrentValue(),
             RenderTransform = new ScaleTransform(1, 1),
             RenderTransformOrigin = new Point(0.5, 0.5),
             IsHitTestVisible = false
         };
-        System.Windows.Controls.Canvas.SetLeft(tete, bout - h * 0.36);
-        System.Windows.Controls.Canvas.SetTop(tete, (h - h * 0.72) / 2);
+        var toile = new System.Windows.Controls.Canvas { IsHitTestVisible = false };
+        toile.Children.Add(groupe);
         toile.Children.Add(tete);
-        AdornerEphemere(element, toile, _ =>
+
+        void Suivre()
         {
-            Animer((TranslateTransform)groupe.RenderTransform,
-                TranslateTransform.XProperty, pas, duree * 2.4, element,
-                new SineEase { EasingMode = EasingMode.EaseInOut });
-            Cles((ScaleTransform)tete.RenderTransform, ScaleTransform.ScaleXProperty, element, duree * 2.4,
-                (0, 1), (0.5, 1 + 0.35 * force), (1, 1));
-            Cles((ScaleTransform)tete.RenderTransform, ScaleTransform.ScaleYProperty, element, duree * 2.4,
-                (0, 1), (0.5, 1 + 0.35 * force), (1, 1));
-            Cles(toile, UIElement.OpacityProperty, element, duree * 2.4,
-                (0, 1), (0.75, 1), (1, 0));
-        }, duree * 2.4);
+            double bout = remplissage != null && remplissage.ActualWidth > 0
+                ? Math.Min(w, remplissage.ActualWidth) : w * 0.5;
+            // Rayures SEULEMENT sur la partie couleur (Samuel).
+            groupe.Clip = new RectangleGeometry(new Rect(0, haut, bout, barH));
+            System.Windows.Controls.Canvas.SetLeft(tete, bout - barH * 0.36);
+            System.Windows.Controls.Canvas.SetTop(tete, haut + (barH - barH * 0.72) / 2);
+        }
+        etat.SuiviVague = Suivre;
+        Suivre();
+
+        AdornerAnimation? adorner = PoserAdorner(element, toile);
+        if (adorner == null) { etat.SuiviVague = null; return; }
+        etat.AdornerVague = adorner;
+        etat.Actives++;
+        var debut = DateTime.UtcNow;
+        bool termine = false;
+        EventHandler? parImage = null;
+        parImage = (_, _) =>
+        {
+            if (termine) return;
+            double ecoule = (DateTime.UtcNow - debut).TotalMilliseconds;
+            if (etat.AdornerVague == null || ecoule > duree * 2.4)
+            {
+                termine = true;
+                System.Windows.Media.CompositionTarget.Rendering -= parImage;
+                if (etat.AdornerVague != null)
+                {
+                    etat.Actives = Math.Max(0, etat.Actives - 1);
+                    etat.AdornerVague = null;
+                    etat.SuiviVague = null;
+                    RetirerAdorner(element, adorner);
+                }
+                return;
+            }
+            Suivre(); // tête collée au bout réel, chaque image
+            double phase = (ecoule / Math.Max(60, duree * 2.4)) % 1.0;
+            groupe.RenderTransform = new TranslateTransform(
+                etat.Sens * (phase * pas - pas / 2), 0);
+        };
+        System.Windows.Media.CompositionTarget.Rendering += parImage;
+        Cles((ScaleTransform)tete.RenderTransform, ScaleTransform.ScaleXProperty,
+            element, duree * 2.4, (0, 1), (0.5, 1 + 0.35 * force), (1, 1));
+        Cles((ScaleTransform)tete.RenderTransform, ScaleTransform.ScaleYProperty,
+            element, duree * 2.4, (0, 1), (0.5, 1 + 0.35 * force), (1, 1));
+        Cles(toile, UIElement.OpacityProperty, element, duree * 2.4,
+            (0, 1), (0.8, 1), (1, 0));
     }
 
-    // CircularProgressBar : tête lumineuse + traînée en adorner.
-    // Géométrie/alignement v0.1.89 intouchés, aucun plafond
-    // d'images (leçon v0.1.90 : pas de DesiredFrameRate).
+    // CircularProgressBar : tête lumineuse + traînée en adorner,
+    // centrées sur le vrai trait (rayon = (min - 2 -
+    // RingThickness) / 2, épaisseur = RingThickness, couleur =
+    // FillBrush) et suivies par image pendant le glissement
+    // (v0.2.2, rapport Samuel : pas centré, tête à l'ancienne
+    // position). Géométrie/alignement v0.1.89 intouchés, aucun
+    // plafond d'images (leçon v0.1.90 : pas de DesiredFrameRate).
     private static void Comete(FrameworkElement element, double duree, double force)
     {
+        Etat etat = EtatDe(element);
         double w = Math.Max(1, element.ActualWidth), h = Math.Max(1, element.ActualHeight);
         double centreX = w / 2, centreY = h / 2;
-        // Hors CircularProgressBar (catalogue sur bouton), orbite
-        // elliptique au périmètre du contrôle, pas un point au
-        // centre (Samuel : « se fait en centre du bouton »).
         bool circulaireVrai = element is CircularProgressBarCustom;
-        double rayonX = circulaireVrai ? Math.Min(w, h) / 2 - 4 : Math.Max(6, w / 2 - 6);
+        var circulaire = element as CircularProgressBarCustom;
+        double epaisseur = circulaireVrai
+            ? Math.Clamp(circulaire!.RingThickness, 1, Math.Min(w, h) / 2) : 5;
+        double rayonX = circulaireVrai
+            ? Math.Max(1, (Math.Min(w, h) - 2 - circulaire!.RingThickness) / 2)
+            : Math.Max(6, w / 2 - 6);
         double rayonY = circulaireVrai ? rayonX : Math.Max(4, h / 2 - 4);
-        double fraction = 0.5, depart = -90;
-        if (element is CircularProgressBarCustom circulaire)
+        double valeur = circulaire?.Value ?? 0;
+        int sens = double.IsNaN(etat.DerniereValeur) || valeur >= etat.DerniereValeur ? 1 : -1;
+        etat.DerniereValeur = valeur;
+        etat.Sens = sens;
+
+        if (etat.AdornerComete != null)
         {
-            double plage = circulaire.Maximum - circulaire.Minimum;
-            if (double.IsFinite(plage) && plage > 0 && double.IsFinite(circulaire.Value))
-                fraction = Math.Clamp((circulaire.Value - circulaire.Minimum) / plage, 0, 1);
-            if (double.IsFinite(circulaire.StartAngle)) depart = circulaire.StartAngle;
+            etat.SuiviComete?.Invoke();
+            return;
         }
-        double angleTete = (depart + fraction * 360) * Math.PI / 180;
-        var toile = new System.Windows.Controls.Canvas { IsHitTestVisible = false };
-        // Traînée : arc derrière la tête, fondu.
-        double balayage = 55 * Math.Min(force, 2);
-        double a0 = angleTete - balayage * Math.PI / 180;
-        var p0 = new Point(centreX + rayonX * Math.Cos(a0), centreY + rayonY * Math.Sin(a0));
-        var p1 = new Point(centreX + rayonX * Math.Cos(angleTete), centreY + rayonY * Math.Sin(angleTete));
+
+        Brush source = circulaire?.FillBrush ?? PinceauAccent(element);
         var trainee = new Path
         {
-            Data = new PathGeometry(new[]
-            {
-                new PathFigure(p0, new PathSegment[]
-                {
-                    new ArcSegment(p1, new Size(rayonX, rayonY), 0, false,
-                        SweepDirection.Clockwise, true)
-                }, false)
-            }),
-            Stroke = PinceauAccent(element), StrokeThickness = 5,
+            Stroke = source.CloneCurrentValue(), StrokeThickness = epaisseur,
             StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
             Opacity = 0.55, IsHitTestVisible = false
         };
-        toile.Children.Add(trainee);
         double diametre = Math.Max(8, Math.Min(w, h) * 0.14);
         var tete = new Ellipse
         {
-            Width = diametre, Height = diametre, Fill = PinceauAccent(element),
+            Width = diametre, Height = diametre, Fill = source.CloneCurrentValue(),
             RenderTransform = new ScaleTransform(1, 1),
             RenderTransformOrigin = new Point(0.5, 0.5),
             Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 3 * force },
             IsHitTestVisible = false
         };
-        System.Windows.Controls.Canvas.SetLeft(tete, p1.X - diametre / 2);
-        System.Windows.Controls.Canvas.SetTop(tete, p1.Y - diametre / 2);
+        var toile = new System.Windows.Controls.Canvas { IsHitTestVisible = false };
+        toile.Children.Add(trainee);
         toile.Children.Add(tete);
-        AdornerEphemere(element, toile, _ =>
+
+        void Suivre()
         {
-            Cles((ScaleTransform)tete.RenderTransform, ScaleTransform.ScaleXProperty, element, duree * 2,
-                (0, 0.6), (0.45, 1 + 0.45 * force), (1, 1));
-            Cles((ScaleTransform)tete.RenderTransform, ScaleTransform.ScaleYProperty, element, duree * 2,
-                (0, 0.6), (0.45, 1 + 0.45 * force), (1, 1));
-            Cles(toile, UIElement.OpacityProperty, element, duree * 2,
-                (0, 1), (0.7, 1), (1, 0));
-        }, duree * 2);
+            double fraction = 0.5, depart = -90;
+            if (circulaire != null)
+            {
+                double plage = circulaire.Maximum - circulaire.Minimum;
+                if (double.IsFinite(plage) && plage > 0 && double.IsFinite(circulaire.Value))
+                    fraction = Math.Clamp((circulaire.Value - circulaire.Minimum) / plage, 0, 1);
+                if (double.IsFinite(circulaire.StartAngle)) depart = circulaire.StartAngle;
+            }
+            double angleTete = (depart + fraction * 360) * Math.PI / 180;
+            double balayage = 55 * Math.Min(force, 2) * Math.PI / 180;
+            // Traînée derrière la tête, du côté d'où elle vient :
+            // valeur qui recule = traînée de l'autre côté.
+            double a0 = angleTete - etat.Sens * balayage;
+            var p0 = new Point(centreX + rayonX * Math.Cos(a0), centreY + rayonY * Math.Sin(a0));
+            var p1 = new Point(centreX + rayonX * Math.Cos(angleTete), centreY + rayonY * Math.Sin(angleTete));
+            trainee.Data = new PathGeometry(new[]
+            {
+                new PathFigure(p0, new PathSegment[]
+                {
+                    new ArcSegment(p1, new Size(rayonX, rayonY), 0, false,
+                        etat.Sens >= 0 ? SweepDirection.Clockwise
+                                       : SweepDirection.Counterclockwise, true)
+                }, false)
+            });
+            System.Windows.Controls.Canvas.SetLeft(tete, p1.X - diametre / 2);
+            System.Windows.Controls.Canvas.SetTop(tete, p1.Y - diametre / 2);
+        }
+        etat.SuiviComete = Suivre;
+        Suivre();
+
+        AdornerAnimation? adorner = PoserAdorner(element, toile);
+        if (adorner == null) { etat.SuiviComete = null; return; }
+        etat.AdornerComete = adorner;
+        etat.Actives++;
+        var debut = DateTime.UtcNow;
+        bool termine = false;
+        EventHandler? parImage = null;
+        parImage = (_, _) =>
+        {
+            if (termine) return;
+            double ecoule = (DateTime.UtcNow - debut).TotalMilliseconds;
+            if (etat.AdornerComete == null || ecoule > duree * 2)
+            {
+                termine = true;
+                System.Windows.Media.CompositionTarget.Rendering -= parImage;
+                if (etat.AdornerComete != null)
+                {
+                    etat.Actives = Math.Max(0, etat.Actives - 1);
+                    etat.AdornerComete = null;
+                    etat.SuiviComete = null;
+                    RetirerAdorner(element, adorner);
+                }
+                return;
+            }
+            Suivre();
+        };
+        System.Windows.Media.CompositionTarget.Rendering += parImage;
+        Cles((ScaleTransform)tete.RenderTransform, ScaleTransform.ScaleXProperty,
+            element, duree * 2, (0, 0.6), (0.45, 1 + 0.45 * force), (1, 1));
+        Cles((ScaleTransform)tete.RenderTransform, ScaleTransform.ScaleYProperty,
+            element, duree * 2, (0, 0.6), (0.45, 1 + 0.45 * force), (1, 1));
+        Cles(toile, UIElement.OpacityProperty, element, duree * 2,
+            (0, 1), (0.7, 1), (1, 0));
     }
 
     // SegmentedControl : la pastille sélectionnée glisse depuis
-    // l'ancien segment et s'étire, puis se reforme.
+    // l'ancien segment (vrai trajet entre centres, v0.2.2) et
+    // s'étire, bornée aux extrémités du contrôle (avant, trajet
+    // fixe + dépassement sortaient du contrôle au premier/
+    // dernier segment, rapport Samuel).
     private static void Pastille(FrameworkElement element, double duree, double force)
     {
         List<FrameworkElement> segments = Enfants(Partie(element, "PART_SegmentsPanel"));
         int index = element is SegmentedControlCustom seg ? seg.SelectedIndex : -1;
         if (segments.Count == 0 || index < 0 || index >= segments.Count)
         { PopRepli(element, duree, force); return; }
-        int sens = EtatDe(element).Sens >= 0 ? 1 : -1;
+        Etat etat = EtatDe(element);
+        int sens = etat.Sens >= 0 ? 1 : -1;
         FrameworkElement actif = segments[index];
         (ScaleTransform echelle, TranslateTransform translation) =
             TransformPartie(actif, new Point(0.5, 0.5));
-        // Même trajet dans les deux sens, léger dépassement
-        // symétrique (Samuel : gauche->droite nickel,
-        // droite->gauche « weird »).
-        double trajet = Math.Max(10, actif.ActualWidth * 0.45) * Math.Min(force, 1.6);
+        Point coinActif;
+        try { coinActif = actif.TranslatePoint(new Point(0, 0), element); }
+        catch { coinActif = new Point(0, 0); }
+        double largeur = Math.Max(1, element.ActualWidth);
+        double decalageMin = -coinActif.X;
+        double decalageMax = largeur - (coinActif.X + actif.ActualWidth);
+        double depart;
+        int ancien = etat.IndexPrecedent;
+        if (ancien >= 0 && ancien < segments.Count && ancien != index)
+        {
+            // Vrai glissement depuis l'ancien segment.
+            Point coinAncien;
+            try { coinAncien = segments[ancien].TranslatePoint(new Point(0, 0), element); }
+            catch { coinAncien = coinActif; }
+            double centreActif = coinActif.X + actif.ActualWidth / 2;
+            double centreAncien = coinAncien.X + segments[ancien].ActualWidth / 2;
+            depart = centreAncien - centreActif;
+        }
+        else
+        {
+            double trajet = Math.Min(
+                Math.Max(10, actif.ActualWidth * 0.45) * Math.Min(force, 1.6),
+                sens > 0 ? coinActif.X : Math.Max(0, decalageMax));
+            depart = -sens * Math.Max(0, trajet);
+        }
+        depart = Math.Clamp(depart, decalageMin, Math.Max(decalageMin, decalageMax));
+        double depassement = Math.Clamp(sens * 3 * force,
+            decalageMin, Math.Max(decalageMin, decalageMax));
+        bool extremite = index == 0 || index == segments.Count - 1;
         Cles(translation, TranslateTransform.XProperty, element, duree * 1.6,
-            (0, -sens * trajet), (0.72, sens * 3 * force), (1, 0));
+            (0, depart), (0.72, depassement), (1, 0));
         Cles(echelle, ScaleTransform.ScaleXProperty, element, duree * 1.6,
-            (0, 1), (0.45, 1 + 0.16 * force), (1, 1));
+            (0, 1), (0.45, extremite ? 1.10 : 1 + 0.16 * force), (1, 1));
         Cles(echelle, ScaleTransform.ScaleYProperty, element, duree * 1.6,
             (0, 1), (0.45, Math.Max(0.7, 1 - 0.08 * force)), (1, 1));
     }
@@ -1714,36 +2189,54 @@ public static class Animations
                 if (rotation == null)
                 {
                     rotation = new RotateTransform(0);
-                    groupe.Children.Add(rotation);
+                    // En tete : TransformPartie reconnait notre
+                    // echelle/translation en dernieres positions.
+                    groupe.Children.Insert(0, rotation);
                 }
                 Cles(rotation, RotateTransform.AngleProperty, element, duree * 1.8,
                     (0, -22 * force), (0.6, 8 * force), (1, 0));
             }
         }
-        Souligner(element, duree, force);
+        // Pas de soulignement (v0.2.2) : parasite au focus
+        // (rapport Samuel) ; Underline/FieldFocus restent
+        // disponibles en posant FocusAnimation explicitement.
     }
 
     // Slider / RangeSlider : pouce(s) grossissent (survol tenu,
-    // glisser, ou pop ponctuel).
+    // glisser, ou pop ponctuel). ScrollViewer (v0.2.2) : pouces
+    // des barres, échelle sur l'axe transversal seulement pour
+    // ne pas déformer la longueur.
     private static void Pouce(FrameworkElement element, double duree, double force, bool tenir)
     {
-        var pouces = new List<FrameworkElement>();
+        var pouces = new List<(FrameworkElement Pouce, bool? Vertical)>();
         foreach (string nom in new[] { "PART_Thumb", "PART_LowerThumb", "PART_UpperThumb" })
-            if (Partie(element, nom) is { } pouce) pouces.Add(pouce);
+            if (Partie(element, nom) is { } pouce) pouces.Add((pouce, null));
+        if (pouces.Count == 0)
+        {
+            foreach ((string nom, bool vertical) in new[]
+                     { ("PART_VerticalScrollBar", true), ("PART_HorizontalScrollBar", false) })
+            {
+                FrameworkElement? barre = Partie(element, nom);
+                if (barre != null && Partie(barre, "thumbBorder") is { } pouceBarre)
+                    pouces.Add((pouceBarre, vertical));
+            }
+        }
         if (pouces.Count == 0) { PopRepli(element, duree, force); return; }
-        foreach (FrameworkElement pouce in pouces)
+        foreach ((FrameworkElement pouce, bool? vertical) in pouces)
         {
             (ScaleTransform echelle, _) = TransformPartie(pouce, new Point(0.5, 0.5));
+            bool axeX = vertical != false;
+            bool axeY = vertical != true;
             if (tenir)
             {
-                Animer(echelle, ScaleTransform.ScaleXProperty, 1 + 0.28 * force, duree, element);
-                Animer(echelle, ScaleTransform.ScaleYProperty, 1 + 0.28 * force, duree, element);
+                if (axeX) Animer(echelle, ScaleTransform.ScaleXProperty, 1 + 0.28 * force, duree, element);
+                if (axeY) Animer(echelle, ScaleTransform.ScaleYProperty, 1 + 0.28 * force, duree, element);
             }
             else
             {
-                Cles(echelle, ScaleTransform.ScaleXProperty, element, duree * 1.5,
+                if (axeX) Cles(echelle, ScaleTransform.ScaleXProperty, element, duree * 1.5,
                     (0, 1), (0.45, 1 + 0.28 * force), (1, 1));
-                Cles(echelle, ScaleTransform.ScaleYProperty, element, duree * 1.5,
+                if (axeY) Cles(echelle, ScaleTransform.ScaleYProperty, element, duree * 1.5,
                     (0, 1), (0.45, 1 + 0.28 * force), (1, 1));
             }
         }
@@ -1811,7 +2304,9 @@ public static class Animations
         switch (nom)
         {
             case "Ripple":
-                Ripple(element, origine, duree, force);
+            case "RippleOut":
+                Ripple(element, origine, duree, force,
+                    propage: nom == "RippleOut");
                 if (element is ButtonCustom)
                 {
                     // Signature Button : onde + enfoncement élastique.
@@ -1823,27 +2318,26 @@ public static class Animations
                 }
                 break;
             case "Glow":
-                if (tenir) AdornerTenu(element, BordHalo(element, force, anneau: false), duree);
+                if (tenir) AdornerTenu(element, BordHalo(element, force, anneau: false),
+                    duree, debord: 16, opaciteRepos: 0.45);
                 else Halo(element, duree, force, anneau: false);
                 break;
             case "Ring":
-                if (tenir) AdornerTenu(element, BordHalo(element, force, anneau: true), duree);
+                if (tenir) AdornerTenu(element, BordHalo(element, force, anneau: true),
+                    duree, opaciteRepos: 0.7);
                 else Halo(element, duree, force, anneau: true);
                 break;
             case "Underline":
                 if (tenir)
                 {
-                    var barreTenue = new Rectangle
-                    {
-                        Height = 3 + force, Fill = PinceauAccent(element),
-                        HorizontalAlignment = HorizontalAlignment.Left,
-                        VerticalAlignment = VerticalAlignment.Bottom,
-                        Width = Math.Max(1, element.ActualWidth),
-                        Opacity = 0, IsHitTestVisible = false
-                    };
+                    var barreTenue = BarreSoulignement(element, force);
                     var grilleTenue = new System.Windows.Controls.Grid { IsHitTestVisible = false };
                     grilleTenue.Children.Add(barreTenue);
                     AdornerTenu(element, grilleTenue, duree);
+                    // La ligne se dessine a la pose (avant : barre
+                    // pleine d'un coup, seul le conteneur fondait).
+                    Animer((ScaleTransform)barreTenue.RenderTransform,
+                        ScaleTransform.ScaleXProperty, 1, duree, element);
                 }
                 else Souligner(element, duree, force);
                 break;
@@ -1858,7 +2352,7 @@ public static class Animations
                     // Opacité cible discrète, pas 1 (AdornerTenu vise 1
                     // sur le conteneur ; ici le voile lui-même).
                     Animer(voileTenu, UIElement.OpacityProperty,
-                        Math.Min(0.45, 0.30 * force), duree, element);
+                        Math.Min(0.55, 0.4 * force), duree, element);
                 }
                 else Eclaircir(element, duree, force);
                 break;
@@ -1881,14 +2375,7 @@ public static class Animations
                 if (tenir)
                 {
                     var anneauFocus = BordHalo(element, force, anneau: true);
-                    var barreFocus = new Rectangle
-                    {
-                        Height = 3 + force, Fill = PinceauAccent(element),
-                        HorizontalAlignment = HorizontalAlignment.Left,
-                        VerticalAlignment = VerticalAlignment.Bottom,
-                        Width = Math.Max(1, element.ActualWidth),
-                        IsHitTestVisible = false
-                    };
+                    var barreFocus = BarreSoulignement(element, force);
                     var grilleFocus = new System.Windows.Controls.Grid
                     {
                         IsHitTestVisible = false, Opacity = 0
@@ -1897,6 +2384,8 @@ public static class Animations
                     grilleFocus.Children.Add(barreFocus);
                     anneauFocus.Opacity = 1;
                     AdornerTenu(element, grilleFocus, duree);
+                    Animer((ScaleTransform)barreFocus.RenderTransform,
+                        ScaleTransform.ScaleXProperty, 1, duree, element);
                 }
                 else
                 {
@@ -1919,15 +2408,15 @@ public static class Animations
                     // Play ponctuel (catalogue) : balayage visible,
                     // pas seulement une échelle de 2 %.
                     Cles(etat.Cisaillement!, SkewTransform.AngleXProperty, element, duree * 2.2,
-                        (0, 0), (0.3, 5 * force), (0.65, -5 * force), (1, 0));
+                        (0, 0), (0.3, 4 * force), (0.65, -4 * force), (1, 0));
                     Cles(etat.Cisaillement!, SkewTransform.AngleYProperty, element, duree * 2.2,
-                        (0, 0), (0.3, -3 * force), (0.65, 3 * force), (1, 0));
+                        (0, 0), (0.3, -2.4 * force), (0.65, 2.4 * force), (1, 0));
                     Cles(etat.Echelle!, ScaleTransform.ScaleXProperty, element, duree * 2.2,
                         (0, 1), (0.5, 1 + 0.03 * force), (1, 1));
                     Cles(etat.Echelle!, ScaleTransform.ScaleYProperty, element, duree * 2.2,
                         (0, 1), (0.5, 1 + 0.03 * force), (1, 1));
                 }
-                if (nom == "TiltShine") Reflet(element, duree, force);
+                if (nom == "TiltShine") Reflet(element, duree, force, tenir);
                 break;
             case "Fade":
                 Cles(element, UIElement.OpacityProperty, element, duree,
@@ -1941,6 +2430,34 @@ public static class Animations
                     (0, 12 * force), (1, 0));
                 break;
             case "SlideIn":
+                if (element is DividerCustom separateur
+                    && Partie(element, "PART_Line") is { } ligne)
+                {
+                    // Le trait se dessine depuis le centre, texte
+                    // en fondu (v0.2.2 : Divider « pas
+                    // d'animation », rapport Samuel).
+                    bool vertical = separateur.Orientation
+                        == System.Windows.Controls.Orientation.Vertical;
+                    foreach (string nomLigne in new[] { "PART_Line", "PART_Line2" })
+                    {
+                        FrameworkElement? trait = Partie(element, nomLigne);
+                        if (trait == null || trait.Visibility != Visibility.Visible)
+                            continue;
+                        (ScaleTransform echelleTrait, _) =
+                            TransformPartie(trait, new Point(0.5, 0.5));
+                        Cles(echelleTrait,
+                            vertical ? ScaleTransform.ScaleYProperty
+                                     : ScaleTransform.ScaleXProperty,
+                            element, duree * 1.8, (0, 0), (1, 1));
+                    }
+                    FrameworkElement? texte = Partie(element, "PART_TextBorder");
+                    if (texte != null)
+                        Cles(texte, UIElement.OpacityProperty, element,
+                            duree * 1.8, (0, 0), (1, 1));
+                    Cles(element, UIElement.OpacityProperty, element, duree,
+                        (0, 0), (1, baseOpacite));
+                    break;
+                }
                 AssurerTransform(element, etat);
                 Cles(element, UIElement.OpacityProperty, element, duree,
                     (0, 0), (1, baseOpacite));
@@ -2038,19 +2555,30 @@ public static class Animations
 
     // Fin de survol/focus : retour doux à l'identité depuis la
     // position actuelle (interruption propre).
-    private static void Relacher(FrameworkElement element, string nom)
+    private static void Relacher(FrameworkElement element, string nom, bool focus)
     {
         Etat etat = EtatDe(element);
         double duree = DureeMs(element);
         try
         {
-            if (etat.AdornerTenu != null)
+            // Emplacement du moment seulement (v0.2.2) : relacher
+            // le survol ne tue plus FieldFocus et inversement.
+            Adorner? tenu = focus ? etat.AdornerFocus : etat.AdornerSurvol;
+            if (tenu != null)
             {
-                Adorner tenu = etat.AdornerTenu;
-                etat.AdornerTenu = null;
+                if (focus) etat.AdornerFocus = null; else etat.AdornerSurvol = null;
                 etat.Actives = Math.Max(0, etat.Actives - 1);
                 RetirerAdorner(element, tenu);
             }
+            if (!focus)
+            {
+                etat.RefletTenu = null;
+                etat.SuiviTilt = false;
+            }
+            // L'autre moment tient encore : ne pas remettre les
+            // transforms a l'identite sous lui.
+            if (focus ? etat.SurvolActif != null : etat.FocusActif != null)
+                return;
             if (etat.Echelle != null)
             {
                 Animer(etat.Echelle, ScaleTransform.ScaleXProperty, 1, duree, element);
@@ -2069,11 +2597,19 @@ public static class Animations
             if (etat.Rotation != null)
                 Animer(etat.Rotation, RotateTransform.AngleProperty, 0, duree, element);
             // Parties tenues (ThumbGrow / SearchFocus) : retour doux.
+            var partiesTenues = new List<FrameworkElement?>();
             foreach (string nomPartie in new[]
                      { "PART_Thumb", "PART_LowerThumb", "PART_UpperThumb",
                        "PART_SearchImage", "PART_SearchButton" })
+                partiesTenues.Add(Partie(element, nomPartie));
+            foreach (string nomBarre in new[]
+                     { "PART_VerticalScrollBar", "PART_HorizontalScrollBar" })
             {
-                FrameworkElement? partie = Partie(element, nomPartie);
+                FrameworkElement? barre = Partie(element, nomBarre);
+                if (barre != null) partiesTenues.Add(Partie(barre, "thumbBorder"));
+            }
+            foreach (FrameworkElement? partie in partiesTenues)
+            {
                 if (partie?.RenderTransform is TransformGroup groupePartie)
                     foreach (Transform transform in groupePartie.Children)
                     {
@@ -2108,7 +2644,15 @@ public static class Animations
                 element.Opacity = etat.OpaciteBase.Value;
             foreach (Adorner adorner in etat.Adorners.ToArray())
                 RetirerAdorner(element, adorner);
-            etat.AdornerTenu = null;
+            etat.AdornerSurvol = null;
+            etat.AdornerFocus = null;
+            etat.RefletTenu = null;
+            etat.SuiviTilt = false;
+            etat.AdornerVague = null;
+            etat.SuiviVague = null;
+            etat.AdornerComete = null;
+            etat.SuiviComete = null;
+            etat.EntreeMasquee = false;
             if (etat.Groupe != null && ReferenceEquals(element.RenderTransform, etat.Groupe))
             {
                 element.RenderTransform = etat.TransformAvant ?? Transform.Identity;

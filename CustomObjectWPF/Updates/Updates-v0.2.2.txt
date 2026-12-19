@@ -1,0 +1,10 @@
+Updates v0.2.2 — 2026-12-19, corrections du rapport v0.2.1 de Samuel
+
+Glow/Ring/FieldFocus/FocusAnimation se voient enfin : l'anneau est dans le controle, le Glow est un halo doux sans fond, et le rectangle neon ne reste plus affiche sur le controle clique (le halo retombe au repos). Survol et focus peuvent tenir en meme temps sans s'ecraser.
+LiquidWave : rayures sur la barre couleur seulement, tete qui suit la valeur dans les deux sens. CometTrail centre sur l'anneau et suivi. CheckDraw trace regulier, decochage sans rebond a droite. PopupUnfold sans spawn. PillSlide borne aux extremites, TagPop sur le nouveau tag. SearchFocus sans soulignement parasite. Tilt retravaille, reflet TiltShine synchronise. Entrance joue quand le controle devient visible, rejeux immediats.
+ScrollViewer anime au defilement (pouce qui grossit), Divider trait qui se dessine, ListBox anime a la selection. Nouveau RippleOut (nom a valider) : Ripple borne garde, variante qui se propage hors du bouton bornee a son rayon. Catalogue 37 animations.
+FilePicker : champ editable par defaut comme les autres champs (IsEditable=False pour verrouiller). CheckBox/RadioButton : collision = contenu, plus toute la ligne. Expander : texte long en chaine passe a la ligne tout seul.
+Interpolation de theme : couleurs reparties egalement sur la duree (RGB lineaire demande), une seule vague par image, plus de latence puis saut. Vague goutte d'eau inchangee.
+Vitrine : EnableDefaults evident (temoins A/B/C), generateur complete (duree/intensite/courbe/activation), exemple IsThemeTransitionInProgress autonome, cartes RippleOut et Expander multiligne (834 cartes).
+StressTest : ANIM-37..48, denominateur 490, console 403. VAL-08/SEC-39 locaux : signatures documentees, seuils de reouverture nommes, aucun plafond touche.
+CI en attente du journal (vs CI 391 : 477/478, 99,8 %).

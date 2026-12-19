@@ -22,6 +22,7 @@
 // Extrait de ThemeManager.cs:921 le 2026-12-18 — adaptations : verbatim (émission isolée par handler).
 // Extrait de ThemeManager.cs:899 le 2026-12-18 — adaptations : verbatim (émission isolée ThemeChanging).
 // Extrait de ThemeManager.cs:792 le 2026-12-18 — adaptations : branche sans Application de la librairie : l'appel d'installation du dictionnaire fusionné (WPF, InstallerRessources/PlanifierReessaiInstallation) est retiré, le reste (file de réentrance bornée, Current, CurrentName, émission isolée) est verbatim.
+// Extrait de ThemeManager.cs:1512 le 2026-12-19 — adaptations : canal RGB linéaire v0.2.2 (demande Samuel : répartition équitable) ; verbatim sauf visibilité, aucun type WPF.
 
 #nullable enable
 
@@ -376,5 +377,12 @@ public static class ThemeManagerExtrait
         }
         erreurHandler?.Throw();
         return resultatInitial;
+    }
+
+    public static byte CanalInterpole(byte depart, int delta, double progression)
+    {
+        if (double.IsNaN(progression) || progression <= 0) return depart;
+        if (progression >= 1) return (byte)(depart + delta);
+        return (byte)Math.Round(depart + delta * progression);
     }
 }

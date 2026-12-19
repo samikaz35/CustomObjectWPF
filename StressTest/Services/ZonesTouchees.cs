@@ -31,12 +31,16 @@ internal static class ZonesTouchees
     internal const int PushVise = 282;
 
     /// <summary>
-    /// Zones du 2026-12-18 soir (v0.2.0 -> v0.2.1, rapport
-    /// Samuel « Go pour tout corriger ca » + journal local) :
+    /// Zones du 2026-12-19 (v0.2.1 -> v0.2.2, rapport v0.2.1
+    /// Samuel + journal local, « on corrige le plus possible ») :
     /// famille:ANIM = moteur + signatures 31 contrôles +
-    /// vague ThemeManager (ANIM-01..36, ANIM-32..36 nouveaux
-    /// v0.2.1 : aucune par défaut, focus tenu, easing/tailles/
-    /// couleurs, adorner borné, durées libres) ;
+    /// vague ThemeManager (ANIM-01..48, ANIM-37..48 nouveaux
+    /// v0.2.2 : halo dans la boîte, LiquidWave/CometTrail
+    /// suivis, tenus simultanés, ScrollViewer/Divider,
+    /// Entrance visible, Tilt, CheckDraw, PopupUnfold,
+    /// PillSlide/TagPop, RippleOut, contrôles lot B) ;
+    /// id:STY-15 = Lent connu documenté (journal local
+    /// 2026-12-19, signature dans les bornes) ;
     /// famille:VALSTATE = contrat Expander v0.1.89
     /// (VALSTATE-01 famille Height fixe +
     /// ShowPasswordStrength, VALSTATE-06 Normal sans
@@ -85,6 +89,7 @@ internal static class ZonesTouchees
         "id:VIE-15",
         "id:L5F-04",
         "id:PERF-02",
+        "id:STY-15",
     };
 
     /// <summary>

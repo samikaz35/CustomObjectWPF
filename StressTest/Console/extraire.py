@@ -2958,6 +2958,12 @@ travail("ThemeManager.g.cs", ["System", "System.Collections.Generic", "System.Co
      "InstallerRessources/PlanifierReessaiInstallation) est "
      "retiré, le reste (file de réentrance bornée, Current, "
      "CurrentName, émission isolée) est verbatim.", 4),
+    ("methode", "ThemeManager.cs",
+     "internal static byte CanalInterpole(byte depart, int delta, double progression)",
+     [("internal static byte CanalInterpole", "public static byte CanalInterpole")],
+     None,
+     "canal RGB linéaire v0.2.2 (demande Samuel : répartition "
+     "équitable) ; verbatim sauf visibilité, aucun type WPF.", 4),
     ("texte", "}\n"),
 ])
 

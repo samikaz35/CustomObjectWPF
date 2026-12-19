@@ -140,7 +140,17 @@
                                                           Content="{TemplateBinding Header}"
                                                           ContentTemplate="{TemplateBinding HeaderTemplate}"
                                                           ContentTemplateSelector="{TemplateBinding HeaderTemplateSelector}"
-                                                          ContentStringFormat="{TemplateBinding HeaderStringFormat}"/>
+                                                          ContentStringFormat="{TemplateBinding HeaderStringFormat}">
+                                            <!-- Texte multiligne (v0.2.2, rapport Samuel) : un
+                                                 Header en chaîne passe par un TextBlock implicite
+                                                 NoWrap. Ce style implicite ne touche que les
+                                                 TextBlock sans TextWrapping local. -->
+                                            <local:GuardedContentPresenter.Resources>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="TextWrapping" Value="Wrap"/>
+                                                </Style>
+                                            </local:GuardedContentPresenter.Resources>
+                                        </local:GuardedContentPresenter>
                                         <TextBlock x:Name="PART_ArrowText" Grid.Column="1"
                                                    VerticalAlignment="Center" Margin="8,0,0,0"
                                                    Text="▸"
@@ -178,7 +188,13 @@
                                               Content="{TemplateBinding Content}"
                                               ContentTemplate="{TemplateBinding ContentTemplate}"
                                               ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"
-                                              ContentStringFormat="{TemplateBinding ContentStringFormat}"/>
+                                              ContentStringFormat="{TemplateBinding ContentStringFormat}">
+                                <local:GuardedContentPresenter.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="TextWrapping" Value="Wrap"/>
+                                    </Style>
+                                </local:GuardedContentPresenter.Resources>
+                            </local:GuardedContentPresenter>
                         </Border>
                     </Grid>
                 </ControlTemplate>

@@ -416,6 +416,22 @@ Un Lent PERF-09 dont le piège nomme stalls + cpuThread quasi nul + pauses GC r�
   MAX-04 reconfirmé au même journal : bascule 21 955 ms, témoin natif
   ratio 2,15, pompe client 75,1 % ; VAL-57 ratio forme 1,06 reconfirmé.
 
+- **Mise à jour 2026-12-19 (journal local v0.2.1, lot v0.2.2)** : VAL-08
+  Anomalie 5 477/5 000 = 109,5 µs/item et SEC-39 Lent 44 755/2 000 =
+  ~111,9 µs/item, dans le quantum de référence documenté (105-117 µs/item),
+  SEC-39 à 24 ms du 44 731 du lot 266. Signature locale sous auditeur
+  exactement documentée, ni épisode hôte ni régression, aucun levier
+  librairie à contrat inchangé (leviers A/coalescence déjà réfutés par la
+  mesure), aucun plafond touché, défaut
+  `ExposeItemsToAutomationWhenClosed=true` non touché sans le mot de
+  Samuel (opt-in false disponible pour les grosses listes). Discriminants
+  déjà journalisés : `COUT-AUDITEUR` (auditeurs + µs/item), décomposition
+  pose sync / pompes, `PASSES-SEC39` par segment. **Seuils de réouverture**
+  (correctif d'abord, pas de reclassement) : pose VAL-08 ou segment SEC-39
+  > ~135 µs/item (> ~6 750 ms la pose), ou pose sync dominante, ou
+  conteneurs liste fermée >= 100, ou dépassement sans auditeur (CI), ou
+  assertion fonctionnelle touchée.
+
 ## VAL-57 — Lent OK documenté, segment TagBox = forme d'arbre (décision Samuel 2026-12-13, « tout ça »)
 
 - **Verdict** : Lent OK documenté. Aucun correctif librairie à chercher ; plafond absolu 4 500 ms, garde de segment « TagBox pose 6000 tags » 2 500 ms et assertions inchangés.

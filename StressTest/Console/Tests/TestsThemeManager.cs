@@ -335,4 +335,27 @@ public static class TestsThemeManager
             Nettoyer();
         }
     }
+
+    public static void Test_Theme_CanalInterpoleLineaire()
+    {
+        // v0.2.2 (demande Samuel : calcul RGB réparti
+        // équitablement) : pas égaux à ±1 d'arrondi, bornes
+        // hostiles contenues. 255 -> 33 en 4 quarts : pas 55-56.
+        Cadre.VerifierEgal((byte)255, ThemeManagerExtrait.CanalInterpole(255, -222, 0),
+            "CanalInterpole p=0 = départ");
+        Cadre.VerifierEgal((byte)200, ThemeManagerExtrait.CanalInterpole(255, -222, 0.25),
+            "CanalInterpole p=0.25");
+        Cadre.VerifierEgal((byte)144, ThemeManagerExtrait.CanalInterpole(255, -222, 0.5),
+            "CanalInterpole p=0.5");
+        Cadre.VerifierEgal((byte)88, ThemeManagerExtrait.CanalInterpole(255, -222, 0.75),
+            "CanalInterpole p=0.75 (arrondi bancaire 88.5 -> 88)");
+        Cadre.VerifierEgal((byte)33, ThemeManagerExtrait.CanalInterpole(255, -222, 1),
+            "CanalInterpole p=1 = arrivée");
+        Cadre.VerifierEgal((byte)255, ThemeManagerExtrait.CanalInterpole(255, -222, double.NaN),
+            "CanalInterpole NaN = départ");
+        Cadre.VerifierEgal((byte)255, ThemeManagerExtrait.CanalInterpole(255, -222, -1),
+            "CanalInterpole négatif = départ");
+        Cadre.VerifierEgal((byte)33, ThemeManagerExtrait.CanalInterpole(255, -222, 2),
+            "CanalInterpole > 1 = arrivée");
+    }
 }

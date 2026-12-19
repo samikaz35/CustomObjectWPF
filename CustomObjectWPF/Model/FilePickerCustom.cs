@@ -451,15 +451,16 @@ public class FilePickerCustom : Control
             new PropertyMetadata("", OnUiLanguageChanged, CoerceUiLanguage));
 
     /// <summary>
-    /// Vrai = l'utilisateur peut aussi taper / coller un chemin à la
-    /// main dans le champ (SelectedFilePath se met à jour à chaque
-    /// lettre). Faux (défaut) = le champ est en lecture seule, le
-    /// choix passe par la boîte de dialogue.
-    /// POURQUOI faux par défaut : un chemin tapé à la main peut ne
-    /// correspondre à aucun fichier (faute de frappe, dossier qui
-    /// n'existe pas) ; la boîte de dialogue, elle, ne rend que des
-    /// chemins valides. Mets IsEditable="True" seulement si tu veux
-    /// laisser coller un chemin (ex. : copié depuis l'explorateur).
+    /// Vrai (défaut, v0.2.2) = l'utilisateur peut aussi taper /
+    /// coller un chemin à la main dans le champ (SelectedFilePath
+    /// se met à jour à chaque lettre), comme les autres champs
+    /// de la librairie — le verrouillage par défaut était un bug
+    /// (rapport Samuel v0.2.1 : « texte impossible »). Faux = le
+    /// champ est en lecture seule, le choix passe par la boîte
+    /// de dialogue seulement : mets IsEditable="False" pour
+    /// verrouiller. Un chemin tapé peut ne correspondre à aucun
+    /// fichier ; la boîte de dialogue, elle, ne rend que des
+    /// chemins valides.
     /// NOTE : taper un chemin ne déclenche PAS FilePicked (cet
     /// événement, c'est « un fichier a été choisi dans la boîte de
     /// dialogue »). Pour réagir à un chemin tapé, observe
@@ -470,7 +471,7 @@ public class FilePickerCustom : Control
             nameof(IsEditable),
             typeof(bool),
             typeof(FilePickerCustom),
-            new PropertyMetadata(false, OnIsEditableChanged));
+            new PropertyMetadata(true, OnIsEditableChanged));
 
     // Coins sains (audit v59, harmonisation TagBoxCustom) :
     // chaque composante non finie ou négative devient 0,
@@ -1574,7 +1575,7 @@ public class FilePickerCustom : Control
 
     #region Champ et bouton
 
-    // Lecture seule sauf si IsEditable est vrai. Le champ interne est
+    // Lecture seule seulement si IsEditable est faux. Le champ interne est
     // un vrai TextBox : quand il est éditable, son texte est lié en
     // TwoWay à SelectedFilePath (chaque lettre met à jour la propriété).
     private void RefreshReadOnly()

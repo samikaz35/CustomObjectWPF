@@ -174,7 +174,7 @@ namespace Vitrine
             Ajouter("Hover", "HoverBackground", "HoverBorderBrush", "ButtonHoverBackground", "ItemHoverBackground", "BorderHover", "HeaderHoverBackground", "HoverBrush", "ShowButtonsOnHover", "RevealOnHover", "PresetSwatchHoverBorderBrush", "SuggestionHoverBackground", "ToolbarButtonHoverBackground", "ScrollBarHoverBrush");
             Ajouter("Scrollbar", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
             Ajouter("ValidationState", "ValidationState", "ValidationMessage", "EffectiveValidationState", "ValidationMessagePosition", "ValidationMessageLines", "ValidationErrorBrush", "ValidationSuccessBrush", "ValidationMessageForeground", "ShowValidationIcon", "ShowNormalValidationMessage");
-            Ajouter("Animations", "Animations", "AnimationManager", "EnableDefaults", "IntensityLevel", "EntranceAnimation", "HoverAnimation", "PressAnimation", "FocusAnimation", "StateChangedAnimation", "AnimationDuration", "AnimationIntensity", "AnimationEasing", "AnimationEnabled", "CustomAnimation", "AnimationRegistry", "Catalogue", "Fade", "FadeUp", "SlideIn", "ZoomIn", "DropIn", "Lift", "Scale", "Glow", "Brighten", "Tilt", "Press", "Ripple", "Pulse", "Bounce", "Ring", "Underline", "Shake", "Pop", "Flip", "CheckDraw", "Droplet", "ElasticExpand", "TiltShine", "RadioRing", "StarCascade", "ToastBounce", "TabSlide", "PopupUnfold", "LiquidWave", "CometTrail", "PillSlide", "PagePop", "TagPop", "SearchFocus", "ThumbGrow", "FieldFocus", "SlideIn", "ForceReducedMotion", "IsReducedMotion", "ReducedMotion", "Éteint", "TransitionMode", "ThemeTransitionDuration", "ThemeWaveDuration", "ThemeWaveOrigin", "ThemeWaveDistortion");
+            Ajouter("Animations", "Animations", "AnimationManager", "EnableDefaults", "IntensityLevel", "EntranceAnimation", "HoverAnimation", "PressAnimation", "FocusAnimation", "StateChangedAnimation", "AnimationDuration", "AnimationIntensity", "AnimationEasing", "AnimationEnabled", "CustomAnimation", "AnimationRegistry", "Catalogue", "Fade", "FadeUp", "SlideIn", "ZoomIn", "DropIn", "Lift", "Scale", "Glow", "Brighten", "Tilt", "Press", "Ripple", "RippleOut", "Pulse", "Bounce", "Ring", "Underline", "Shake", "Pop", "Flip", "CheckDraw", "Droplet", "ElasticExpand", "TiltShine", "RadioRing", "StarCascade", "ToastBounce", "TabSlide", "PopupUnfold", "LiquidWave", "CometTrail", "PillSlide", "PagePop", "TagPop", "SearchFocus", "ThumbGrow", "FieldFocus", "SlideIn", "ForceReducedMotion", "IsReducedMotion", "ReducedMotion", "Éteint", "TransitionMode", "ThemeTransitionDuration", "ThemeWaveDuration", "ThemeWaveOrigin", "ThemeWaveDistortion");
             Ajouter("Generator", "XAML", "C#", "Properties", "Editor");
             // Exemples ajoutés au lot rapport 2026-12-16 : trouvables
             // par la recherche comme les autres cartes.
@@ -2174,6 +2174,15 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 titreAnim.Margin = new Thickness(0, 14, 0, 4);
                 genEditeurs.Children.Add(titreAnim);
                 _genLignes.Add((string.Empty, titreAnim, "animations"));
+                // CustomAnimation (10e propriété attachée) est un
+                // délégué C# : non éditable ici, on le dit au lieu
+                // de le faire disparaître en silence (v0.2.2).
+                var noteCustom = TexteGen(
+                    "Animations.CustomAnimation : délégué C# libre (niveau 3), à poser en code — Animations.SetCustomAnimation(controle, (element, duree) => { /* ton effet */ });",
+                    taille: 12);
+                noteCustom.FontStyle = FontStyles.Italic;
+                genEditeurs.Children.Add(noteCustom);
+                _genLignes.Add((string.Empty, noteCustom, "animations"));
                 (string Nom, DependencyProperty Dp)[] proprietesAnim =
                 {
                     ("Animations.EntranceAnimation", Animations.EntranceAnimationProperty),
@@ -3016,6 +3025,15 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             {
                 object? actuel = _genDemo.GetValue(dp);
                 object? base_ = _genTemoin.GetValue(dp);
+                // Bornes moteur à la génération (v0.2.2) : le
+                // code copié dit la vérité effective (Duration
+                // 0-5000, Intensity 0-4), pas 9999.
+                if (actuel is double nombreGen
+                    && (nom == "Animations.AnimationDuration"
+                        || nom == "Animations.AnimationIntensity"))
+                    actuel = nom == "Animations.AnimationDuration"
+                        ? Math.Clamp(nombreGen, 0, 5000)
+                        : Math.Clamp(nombreGen, 0, 4);
                 string genre = GenrePourGen(nom, dp);
                 if (genre == string.Empty) continue;
                 if (genre == "lignes")
@@ -5227,6 +5245,18 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 };
                 animGenEffet.SelectedIndex = 0;
             }
+            if (animGenEasing != null && animGenEasing.ItemsSource == null)
+            {
+                animGenEasing.ItemsSource = new System.Collections.Generic.List<string>
+                    { "(aucune = EaseOut)", "EaseOut", "EaseIn", "EaseInOut", "Linear", "Bounce", "Elastic" };
+                animGenEasing.SelectedIndex = 0;
+            }
+            if (animGenEnabled != null && animGenEnabled.ItemsSource == null)
+            {
+                animGenEnabled.ItemsSource = new System.Collections.Generic.List<string>
+                    { "(non posé)", "True", "False" };
+                animGenEnabled.SelectedIndex = 0;
+            }
             RafraichirGenAnimation();
             // Catalogue : génériques jouées sur la cible, signatures
             // renvoyées à leur carte sur leur contrôle (sur un
@@ -5271,7 +5301,7 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             AnimationManager.EnableDefaults = actif;
             if (animDefaultsEtat != null)
                 animDefaultsEtat.Text = actif
-                    ? "EnableDefaults = True (les contrôles sans propriété ci-dessous bougent ; les exemples isolés de la page ne changent pas)"
+                    ? "EnableDefaults = True (B est complété : clique-le ; A sans propriété ne bouge toujours pas ; les exemples isolés de la page ne changent pas)"
                     : "EnableDefaults = False (défaut : rien ne bouge sans propriété explicite)";
         }
 
@@ -5299,19 +5329,13 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             if (animNiveauCible != null) AnimationManager.Play(animNiveauCible, "Pop");
         }
 
-        // Rejouer avec un court délai : le temps de remettre la
-        // souris où on veut regarder (rapport v0.2.0 : l'effet
-        // semblait s'arrêter parce que la souris n'était plus là).
+        // Rejouer tout de suite (v0.2.2, rapport Samuel :
+        // « après le clic, pas en même temps » — le délai de
+        // 400 ms se vivait comme un retard).
         private static void RejouerAvecDelai(FrameworkElement? cible, string nom)
         {
             if (cible == null) return;
-            var minuteur = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
-            minuteur.Tick += (_, _) =>
-            {
-                minuteur.Stop();
-                AnimationManager.Play(cible, nom);
-            };
-            minuteur.Start();
+            AnimationManager.Play(cible, nom);
         }
 
         private void AnimRejouer_Click(object sender, RoutedEventArgs e)
@@ -5337,10 +5361,10 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             => AnimationManager.Play(animEtatDemo, "Shake");
 
         private void AnimListeRejouer_Click(object sender, RoutedEventArgs e)
-            => RejouerAvecDelai(animListeDemo, "FadeUp");
+            => RejouerAvecDelai(animListeDemo, "Pop");
 
         private void AnimDefilementRejouer_Click(object sender, RoutedEventArgs e)
-            => RejouerAvecDelai(animDefilementDemo, "Fade");
+            => RejouerAvecDelai(animDefilementDemo, "ThumbGrow");
 
         private void AnimSeparateurRejouer_Click(object sender, RoutedEventArgs e)
             => RejouerAvecDelai(animSeparateurDemo, "SlideIn");
@@ -5456,11 +5480,45 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             string amp = amplitude.ToString("0.00", CultureInfo.InvariantCulture);
             if (animGenAmplitudeEtat != null)
                 animGenAmplitudeEtat.Text = amp;
+            // Les 4 réglages du générateur (v0.2.2) : seuls les
+            // non-défauts sont écrits dans le code généré.
+            double dureeGen = animGenDuree?.Value ?? 150;
+            double intensiteGen = animGenIntensite?.Value ?? 1;
+            string? easingGen = animGenEasing?.SelectedItem as string;
+            if (easingGen != null && easingGen.StartsWith("(", StringComparison.Ordinal)) easingGen = null;
+            string? enabledGen = animGenEnabled?.SelectedItem as string;
+            if (enabledGen != null && enabledGen.StartsWith("(", StringComparison.Ordinal)) enabledGen = null;
+            if (animGenDureeEtat != null) animGenDureeEtat.Text = dureeGen.ToString("0", CultureInfo.InvariantCulture);
+            if (animGenIntensiteEtat != null) animGenIntensiteEtat.Text = intensiteGen.ToString("0.00", CultureInfo.InvariantCulture);
+            var attrsSupp = new System.Collections.Generic.List<string>();
+            var lignesSupp = new System.Collections.Generic.List<string>();
+            if (Math.Abs(dureeGen - 150) > 0.5)
+            {
+                attrsSupp.Add($"custom:Animations.AnimationDuration=\"{dureeGen.ToString("0", CultureInfo.InvariantCulture)}\"");
+                lignesSupp.Add($"Animations.SetAnimationDuration(monBouton, {dureeGen.ToString("0", CultureInfo.InvariantCulture)});");
+            }
+            if (Math.Abs(intensiteGen - 1) > 0.005)
+            {
+                attrsSupp.Add($"custom:Animations.AnimationIntensity=\"{intensiteGen.ToString("0.00", CultureInfo.InvariantCulture)}\"");
+                lignesSupp.Add($"Animations.SetAnimationIntensity(monBouton, {intensiteGen.ToString("0.00", CultureInfo.InvariantCulture)});");
+            }
+            if (easingGen != null)
+            {
+                attrsSupp.Add($"custom:Animations.AnimationEasing=\"{easingGen}\"");
+                lignesSupp.Add($"Animations.SetAnimationEasing(monBouton, \"{easingGen}\");");
+            }
+            if (enabledGen != null)
+            {
+                attrsSupp.Add($"custom:Animations.AnimationEnabled=\"{enabledGen}\"");
+                lignesSupp.Add($"Animations.SetAnimationEnabled(monBouton, {enabledGen.ToLowerInvariant()});");
+            }
+            string attrsGen = attrsSupp.Count == 0 ? string.Empty
+                : "\n               " + string.Join("\n               ", attrsSupp);
             code_AnimationRegistry.Text =
                 $"<!-- Donner l'animation créée à un contrôle : un nom sur un moment.\n"
                 + $"     L'enregistrement (C# ci-dessous) doit passer avant, une fois. -->\n"
                 + $"<ButtonCustom Content=\"Envoyer\"\n"
-                + $"               custom:Animations.{moment}=\"{nom}\" />";
+                + $"               custom:Animations.{moment}=\"{nom}\"{attrsGen} />";
             string corps = effet switch
             {
                 "Fondu (Opacity)" =>
@@ -5492,6 +5550,8 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 + "{\n" + corps + "\n});\n"
                 + "// La donner à un contrôle, comme une préfaite :\n"
                 + $"Animations.Set{moment}(monBouton, \"{nom}\");\n"
+                + (lignesSupp.Count == 0 ? string.Empty
+                    : string.Join("\n", lignesSupp) + "\n")
                 + "// Ou la jouer tout de suite, par son nom :\n"
                 + $"AnimationManager.Play(monBouton, \"{nom}\");";
             if (animRegistreCible != null)
@@ -5561,7 +5621,19 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 }
             });
             if (animRegistreCible != null)
+            {
+                // L'aperçu applique les réglages du générateur
+                // (v0.2.2), sinon il ment. Enabled=False : Play
+                // retourne false, rien ne bouge, c'est voulu.
+                Animations.SetAnimationDuration(animRegistreCible, animGenDuree?.Value ?? 150);
+                Animations.SetAnimationIntensity(animRegistreCible, animGenIntensite?.Value ?? 1);
+                Animations.SetAnimationEasing(animRegistreCible,
+                    animGenEasing?.SelectedItem is string ez && !ez.StartsWith("(", StringComparison.Ordinal) ? ez : null);
+                Animations.SetAnimationEnabled(animRegistreCible,
+                    animGenEnabled?.SelectedItem is string en && en == "True" ? true
+                    : animGenEnabled?.SelectedItem is string en2 && en2 == "False" ? false : null);
                 AnimationManager.Play(animRegistreCible, nom);
+            }
         }
 
         private void AnimLibre_Click(object sender, RoutedEventArgs e)
@@ -5613,6 +5685,31 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             ThemeManager.ThemeWaveDuration = duree;
             ThemeManager.ApplyTheme(ThemeOpposeDemo());
             ApresTransitionDemo($"Vague centre {duree:F0} ms.");
+        }
+
+        private System.Windows.Threading.DispatcherTimer? _minuteurEtatTheme;
+
+        // Exemple autonome IsThemeTransitionInProgress (v0.2.2) :
+        // lance la vague lente et relit l'état toutes les 100 ms
+        // jusqu'à retombée des deux lectures à False.
+        private void AnimThemeEtatVague_Click(object sender, RoutedEventArgs e)
+        {
+            VagueLente_Click(sender, e);
+            _minuteurEtatTheme?.Stop();
+            var minuteur = new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(100)
+            };
+            _minuteurEtatTheme = minuteur;
+            minuteur.Tick += (_, _) =>
+            {
+                AnimThemeEtat_Click(sender, e);
+                if (!ThemeManager.IsThemeTransitionInProgress
+                    && !ThemeManager.IsThemeWaveInProgress)
+                    minuteur.Stop();
+            };
+            AnimThemeEtat_Click(sender, e);
+            minuteur.Start();
         }
 
         private void AnimThemeEtat_Click(object sender, RoutedEventArgs e)

@@ -1,0 +1,34 @@
+Log v0.2.2 — 2026-12-19, corrections du rapport v0.2.1 de Samuel (82 lignes : OK 39, Mineur 21, Majeur 9, sans verdict 6, ??? 1, Ne sais pas 1, Voir test local 5) + journal local (Crash 0, Gel 0, Lent 3, Anomalie 2, OK 473/478, 99,0 %). Mandat Samuel : corriger le plus possible, Anomalie d'abord. Patch suite a rapport = increment v0.2.2 ; correctifs de tentative sans increment.
+
+Mecanismes racine (3) : halo dessine hors boite puis clippe par la boite (Glow/Ring/FieldFocus/FocusAnimation morts, rectangle neon, RadioRing coupe) ; signatures sur instantane au declenchement sans suivi d'etat (LiquidWave, CometTrail, TagPop, PopupUnfold) ; un seul emplacement d'adorner tenu partage survol/focus (FieldFocus ecrase par Brighten).
+
+Animations (lot A, P1-P13) :
+- P1 clip adorner a debord explicite fini par effet (0 = borne strict) ; Ring/FieldFocus DANS la boite (Margin 1), Glow sans fond, bord hors boite floute debord 16, Brighten monte (ephemere 0,5/tenu 0,4), halo tenu retombe au repos (Glow 0,45, Ring 0,7) : plus de rectangle neon permanent sur le controle clique. Decision restante Samuel : halo focus doux+repos (applique) ou clavier seulement.
+- P2 LiquidWave : rayures clippees a la partie couleur seulement (BarHeight, piste), tete suivie par image collee au bout reel, sens par delta valeur (recul = envers corrige), adorner unique reutilise pendant le glissement.
+- P3 deux emplacements tenus survol/focus, garde focus-dedans composite (champ interne/bouton/toolbar), garde survol.
+- P4 defauts ScrollViewer (Hover Brighten, Focus Ring, Entrance FadeUp, StateChanged ThumbGrow au defilement, pouces axe transversal) et Divider (Hover Underline, SlideIn trait dessine depuis le centre) ; ListBox StateChanged Pop + crochet SelectionChanged (lot B).
+- P5 Entrance differee jusqu'a premiere visibilite, masque pose a l'attachement (aucun flash, aucun masquage sans propriete volontaire), rejeux vitrine immediats (plus de delai 400 ms).
+- P6 soulignement rentre bouts arrondis (fabrique unique Underline/FieldFocus), ligne dessinee a la pose tenue.
+- P7 Tilt pseudo-perspective (cisaillement reduit, raccourcissement, translation) lissage par image temporel, convergence souris arretee ; TiltShine reflet tenu pilote par le meme lissage (lot B, synchronise).
+- P8 CheckDraw trace lineaire 1,6x, anti-point de cap, decochage Pop sur la case seule (plus de rebond droite).
+- P9 PopupUnfold etat initial synchrone (plus de spawn-disparait-reapparait), dedup 120 ms, TransformPartie reconnait notre groupe en dernieres positions (plus d'empilement).
+- P10 CometTrail rayon vrai (min-2-RingThickness)/2, epaisseur RingThickness, couleur FillBrush, suivi par image, trainee du cote d'ou vient la tete.
+- P11 PillSlide vrai trajet depuis l'ancien segment borne aux extremites, echelle reduite aux bouts ; TagPop differe apres synchronisation des pastilles (nouveau tag, plus le precedent).
+- P12 SearchFocus sans soulignement parasite (Underline/FieldFocus restent posables explicitement ; decision Samuel a confirmer).
+- P13 Ripple borne garde + RippleOut nouveau (nom propose par l'analyse, Samuel oui au principe, nom a valider) : propagation hors controle bornee a son propre rayon fini, trait qui s'affine, catalogue 37 (20 generiques + 17 signatures), defauts inchanges (Button Press reste Ripple).
+
+Controles/vitrine (lot B, 8 items) :
+- FilePickerCustom.IsEditable defaut true (decision Samuel : champ verrouille = bug), IsEditable=False verrouille ; vitrine deux etats ; scenario TPL-08 retourne au nouveau contrat, intention preservee.
+- CheckBoxCustom + RadioButtonCustom (meme motif, famille) : HorizontalAlignment Left de style + grille racine Left, collision = contenu pas la ligne, valeur locale consommatrice gagnante.
+- ExpanderCustom Header/Content chaines multiligne (style implicite TextBlock Wrap dans les presentateurs, valeur locale gagnante) + carte vitrine chaine longue (834 cartes).
+- EnableDefaults vitrine evidente : temoins A (sans propriete, jamais), B (Hover Lift, complete par l'interrupteur), C (AnimationEnabled=True, signature sans interrupteur), texte d'etat corrige (il disait l'inverse du contrat).
+- Generateur complete : registre + AnimationDuration/Intensity/Easing/Enabled dans l'UI, le XAML/C# generes et l'apercu ; page Generator dit CustomAnimation (delegue C#) et clampe Duration 0-5000 / Intensity 0-4 a la generation.
+- IsThemeTransitionInProgress exemple autonome (vague lente + lecture vivante 100 ms).
+
+Themes/stress (lot C) :
+- Interpolation : une seule vague d'invalidation par image (candidat construit hors arbre, remplace en bloc, anti-patron HORM-08 retire), RGB lineaire reparti egalement sur la duree (demande Samuel, remplace l'ease cosinus), installation initiale a couleurs identiques supprimee, double vague finale supprimee, horloge ancree a la premiere image credit plafonne 20 ms (latence puis saut corrige). Diagnostics internes images/installations/premiere image, ANIM-22 invariant installations <= images + 1, console CanalInterpole 403/403. Vague goutte d'eau non touchee, defauts Subtle/anneaux/centre inchanges (aucun choix ecrit au rapport).
+- VAL-08 Anomalie locale 5 477/5 000 (109,5 us/item) et SEC-39 Lent 44 755/2 000 (~111,9 us/item) : signature locale sous auditeur documentee, aucun plafond touche, aucun levier librairie a contrat inchange, seuils de reouverture nommes (> ~135 us/item, pose sync dominante, conteneurs >= 100, depassement sans auditeur) dans LENTS-JUSTIFIES. MAX-04/STY-15/VAL-57 connus dans leurs signatures, non touches.
+
+StressTest : ANIM-37..48, denominateur 478 -> 490, shards 124/123/122/121 verifies un par un (shards = registre), zones famille:ANIM ANIM-01..48 + id:STY-15 (21 declarations), aucun scenario affaibli sauf contrat FilePicker change par decision Samuel.
+Base : CI 391 477/478, 99,8 %, Lent 1 STY-15 documente, Anomalie 0, console 402/402. CI v0.2.2 en attente du journal.
+Decisions restantes Samuel : nom RippleOut, halo focus tenu doux+repos ou clavier seulement, SearchFocus sans soulignement, PillSlide vrai trajet (applique), defauts vague Subtle/Strong + anneaux + origine inchanges, MAX-04/VAL-57 connus, GO/NO-GO stabilisation.

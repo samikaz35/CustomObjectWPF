@@ -3557,6 +3557,15 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="Header / Content (texte multiligne)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Quoi : un en-tête et un contenu en texte simple, sans TextBlock à poser soi-même. Avec quoi : rien d'autre, déplie et regarde les retours à la ligne. Exemple concret : les deux textes ci-dessous sont de simples chaînes (Header= et Content=) plus longues que la largeur de 320 : ils passent à la ligne tout seuls." Style="{StaticResource Description}" />
+                            <ExpanderCustom Width="320" IsExpanded="True"
+                                            Header="Un en-tête volontairement très long pour vérifier le retour à la ligne"
+                                            Content="Un contenu en chaîne simple, lui aussi volontairement long : il doit passer à la ligne dans la largeur du contrôle, sans TextBlock ni TextWrapping à poser à la main." />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="IsExpanded" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Déplié dès le départ. À lire ou à poser en code (monExpander.IsExpanded)." Style="{StaticResource Description}" />
                             <ExpanderCustom Header="Détails" Width="320" IsExpanded="True">
@@ -3965,8 +3974,9 @@
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="IsEditable" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Vrai = on peut aussi taper ou coller un chemin à la main dans le champ (SelectedFilePath se met à jour à chaque lettre). Faux (défaut) = lecture seule, le choix passe par la boîte de dialogue. Ici, essaie de coller un chemin copié depuis l'explorateur." Style="{StaticResource Description}" />
-                            <FilePickerCustom IsEditable="True" Watermark="Colle un chemin ici, ou parcours..." Width="320" Height="42" FontSize="16" />
+                            <TextBlock Text="Quoi : si le champ du chemin accepte la frappe. Avec quoi : rien d'autre, c'est visible tout de suite — clique dans le champ et tape. Exemple concret : le premier est au défaut (IsEditable=True, comme les autres champs) : colle un chemin copié depuis l'explorateur, SelectedFilePath se met à jour à chaque lettre. Le second pose IsEditable=False : champ verrouillé en lecture seule, le choix passe par la boîte de dialogue seulement." Style="{StaticResource Description}" />
+                            <FilePickerCustom Watermark="Colle un chemin ici, ou parcours..." Width="320" Height="42" FontSize="16" />
+                            <FilePickerCustom IsEditable="False" Watermark="Verrouillé : passe par Parcourir…" Width="320" Height="42" FontSize="16" Margin="0,10,0,0" />
                         </StackPanel>
                     </Border>
 <Border Style="{StaticResource CarteExemple}">
@@ -8393,12 +8403,15 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="EnableDefaults (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="L'interrupteur global opt-in, contrat corrigé v0.2.1 : EnableDefaults = true ne touche JAMAIS un contrôle sans propriété d'animation — aucune animation par défaut ni obligatoire. Il complète seulement les moments non posés des contrôles que tu as déjà marqués (une propriété de moment posée, ou AnimationEnabled=True). Vérifie : les deux contrôles « Sans propriété » ne bougent jamais, interrupteur allumé ou non. Le troisième a seulement HoverAnimation=Lift : éteint, seul le survol joue ; allumé, le global complète ses autres moments (clic = Ripple). Tous les autres exemples de la page sont isolés (un moment explicite, les autres à None) et ne changent pas quand tu bascules l'interrupteur." Style="{StaticResource Description}" />
+                            <TextBlock Text="Quoi : un interrupteur global qui complète les animations des contrôles que TU as déjà marqués — il n'impose jamais rien à un contrôle sans propriété d'animation. Avec quoi : bascule l'interrupteur, puis survole et clique les trois témoins A, B, C ci-dessous, dans les deux états. Exemple concret : A n'a aucune propriété → ne bouge jamais, interrupteur allumé ou non. B a seulement HoverAnimation=Lift → éteint, seul le survol joue ; allumé, le global complète ses autres moments (clic = Ripple, focus = Glow). C a AnimationEnabled=True sans aucun moment → il joue sa signature complète même interrupteur éteint (coche-le) : c'est le marquage explicite qui gagne toujours. Tous les autres exemples de la page sont isolés (un moment explicite, les autres à None) et ne changent pas quand tu bascules l'interrupteur. En code : AnimationManager.EnableDefaults = true; une seule fois au démarrage." Style="{StaticResource Description}" />
                             <ToggleSwitchCustom x:Name="animDefaultsDemo" Content="AnimationManager.EnableDefaults" Checked="AnimDefaults_Changed" Unchecked="AnimDefaults_Changed" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
                             <TextBlock x:Name="animDefaultsEtat" Text="EnableDefaults = False (défaut : rien ne bouge)" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,8,0,0" />
-                            <ButtonCustom Content="Sans propriété — survole et clique" Width="320" Height="44" Margin="0,12,0,0" HorizontalAlignment="Left" />
-                            <CheckBoxCustom Content="Sans propriété — coche-moi" Margin="0,12,0,0" />
-                            <ButtonCustom Content="Marqué HoverAnimation=Lift seulement — survole et clique" Width="420" Height="44" Margin="0,12,0,0" HorizontalAlignment="Left" custom:Animations.HoverAnimation="Lift" />
+                            <TextBlock Text="A — aucune propriété d'animation : ne bouge jamais, même interrupteur allumé." FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,14,0,4" />
+                            <ButtonCustom Content="A · Sans propriété — survole et clique" Width="320" Height="44" HorizontalAlignment="Left" />
+                            <TextBlock Text="B — marqué par une seule propriété (HoverAnimation=Lift) : l'interrupteur complète le reste." FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,14,0,4" />
+                            <ButtonCustom Content="B · HoverAnimation=Lift seulement — survole, puis clique" Width="460" Height="44" HorizontalAlignment="Left" custom:Animations.HoverAnimation="Lift" />
+                            <TextBlock Text="C — marqué par AnimationEnabled=True, aucun moment posé : signature complète même interrupteur éteint." FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,14,0,4" />
+                            <CheckBoxCustom Content="C · AnimationEnabled=True — coche-moi (CheckDraw)" custom:Animations.AnimationEnabled="True" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -8433,7 +8446,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="EntranceAnimation (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="L'animation à l'arrivée à l'écran (une fois, au Loaded). Ici FadeUp posé en XAML, et c'est la seule animation du bouton (les autres moments sont à None). Pour la revoir : clique directement le bouton FadeUp, ou le bouton Rejouer — l'effet part après un court délai, le temps de remettre la souris où tu veux regarder. Catalogue d'entrée : Fade, FadeUp, SlideIn, ZoomIn, DropIn — et en fait n'importe quel nom du catalogue, partout." Style="{StaticResource Description}" />
+                            <TextBlock Text="L'animation à l'arrivée à l'écran (une fois, au Loaded). Ici FadeUp posé en XAML, et c'est la seule animation du bouton (les autres moments sont à None). Pour la revoir : clique directement le bouton FadeUp, ou le bouton Rejouer — l'effet part tout de suite, en même temps que le clic. Catalogue d'entrée : Fade, FadeUp, SlideIn, ZoomIn, DropIn — et en fait n'importe quel nom du catalogue, partout." Style="{StaticResource Description}" />
                             <ButtonCustom x:Name="animEntreeDemo" Content="FadeUp — clique pour rejouer" Width="300" Height="44" HorizontalAlignment="Left" Click="AnimEntreeDemo_Click" custom:Animations.EntranceAnimation="FadeUp" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
                             <Button Content="Rejouer FadeUp" Width="160" Height="36" Margin="0,12,0,0" HorizontalAlignment="Left" Click="AnimRejouer_Click" Tag="FadeUp" />
                         </StackPanel>
@@ -8450,8 +8463,9 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="PressAnimation (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="L'animation au clic / à la pression, et elle seule : ici Ripple, posé explicitement sur PressAnimation, les autres moments à None. Clique le bouton : l'onde part du point de clic. Essaie aussi Press, Pulse et Bounce dans la carte Catalogue." Style="{StaticResource Description}" />
-                            <ButtonCustom Content="Clique-moi (Ripple seulement)" Width="300" Height="48" HorizontalAlignment="Left" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="Ripple" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <TextBlock Text="L'animation au clic / à la pression, et elle seule : ici Ripple, posé explicitement sur PressAnimation, les autres moments à None. Clique le premier bouton : l'onde part du point de clic et reste bornée au bouton. Le second pose RippleOut (nouveau v0.2.2, nom à valider) : même onde, mais elle se propage hors du bouton, bornée à son propre rayon. Essaie aussi Press, Pulse et Bounce dans la carte Catalogue." Style="{StaticResource Description}" />
+                            <ButtonCustom Content="Clique-moi (Ripple borné)" Width="300" Height="48" HorizontalAlignment="Left" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="Ripple" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <ButtonCustom Content="Clique-moi (RippleOut propagé)" Width="300" Height="48" Margin="0,10,0,0" HorizontalAlignment="Left" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="RippleOut" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -8518,7 +8532,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Catalogue (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les 19 animations génériques, disponibles partout : clique un nom, il joue seul sur le bouton cible (aucun moment actif sur la cible). Les 17 signatures sont faites pour un contrôle précis : clique un nom de signature pour aller à sa carte, sur son contrôle — pas sur un bouton, ça n'aurait aucun sens." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les 20 animations génériques, disponibles partout : clique un nom, il joue seul sur le bouton cible (aucun moment actif sur la cible). Les 17 signatures sont faites pour un contrôle précis : clique un nom de signature pour aller à sa carte, sur son contrôle — pas sur un bouton, ça n'aurait aucun sens." Style="{StaticResource Description}" />
                             <ButtonCustom x:Name="animCatalogueCible" Content="Cible" Width="260" Height="52" HorizontalAlignment="Left" custom:Animations.AnimationDuration="350" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
                             <TextBlock Text="Animations génériques" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,12,0,4" />
                             <WrapPanel x:Name="animCatalogueBoutons" />
@@ -8658,21 +8672,21 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ListBoxCustom / EntranceAnimation (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="ListBoxCustom n'a pas de signature : on lui donne une animation comme aux autres, ici EntranceAnimation=FadeUp, seule animation de la liste. Le bouton la rejoue pour la voir sans recharger la page." Style="{StaticResource Description}" />
-                            <ListBoxCustom x:Name="animListeDemo" Width="320" Height="140" FontSize="14" HorizontalAlignment="Left" custom:Animations.EntranceAnimation="FadeUp" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None">
+                            <TextBlock Text="ListBoxCustom / StateChangedAnimation (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Quoi : l'animation à l'interaction de la liste. Avec quoi : clique un item (ou flèches du clavier) — chaque changement de sélection joue. Exemple concret : StateChangedAnimation=Pop, seule animation de la liste, les autres moments à None. C'est aussi le défaut StateChanged de ListBoxCustom quand EnableDefaults complète un contrôle marqué." Style="{StaticResource Description}" />
+                            <ListBoxCustom x:Name="animListeDemo" Width="320" Height="140" FontSize="14" HorizontalAlignment="Left" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="Pop">
                                 <ListBoxItem Content="Alpha" />
                                 <ListBoxItem Content="Beta" />
                                 <ListBoxItem Content="Gamma" />
                             </ListBoxCustom>
-                            <Button Content="Rejouer FadeUp" Width="160" Height="36" Margin="0,12,0,0" HorizontalAlignment="Left" Click="AnimListeRejouer_Click" />
+                            <Button Content="Rejouer Pop" Width="160" Height="36" Margin="0,12,0,0" HorizontalAlignment="Left" Click="AnimListeRejouer_Click" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ScrollViewerCustom / EntranceAnimation (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="ScrollViewerCustom n'a pas de signature : ici EntranceAnimation=Fade, seule animation de la zone. Le bouton la rejoue. Fais défiler le contenu pour vérifier que le défilement reste normal." Style="{StaticResource Description}" />
-                            <ScrollViewerCustom x:Name="animDefilementDemo" Width="420" Height="140" HorizontalAlignment="Left" VerticalScrollBarVisibility="Auto" custom:Animations.EntranceAnimation="Fade" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None">
+                            <TextBlock Text="ScrollViewerCustom / StateChangedAnimation (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Quoi : l'animation quand tu défiles. Avec quoi : fais défiler la première zone (molette ou barre) — le pouce de la barre grossit pendant le défilement (StateChangedAnimation=ThumbGrow, seule animation de cette zone). Exemple concret : la seconde zone montre HoverAnimation=Brighten, seule animation au survol. Ce sont aussi les défauts de ScrollViewerCustom quand EnableDefaults complète un contrôle marqué." Style="{StaticResource Description}" />
+                            <ScrollViewerCustom x:Name="animDefilementDemo" Width="420" Height="140" HorizontalAlignment="Left" VerticalScrollBarVisibility="Auto" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="ThumbGrow">
                                 <StackPanel Margin="8">
                                     <TextBlock Text="Ligne 1" Margin="0,0,0,8" />
                                     <TextBlock Text="Ligne 2" Margin="0,0,0,8" />
@@ -8684,14 +8698,18 @@
                                     <TextBlock Text="Ligne 8" />
                                 </StackPanel>
                             </ScrollViewerCustom>
-                            <Button Content="Rejouer Fade" Width="160" Height="36" Margin="0,12,0,0" HorizontalAlignment="Left" Click="AnimDefilementRejouer_Click" />
+                            <ScrollViewerCustom Width="420" Height="80" Margin="0,12,0,0" HorizontalAlignment="Left" VerticalScrollBarVisibility="Auto" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="Brighten" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None">
+                                <TextBlock Text="Survole cette zone : Brighten seulement." Margin="8" />
+                            </ScrollViewerCustom>
+                            <Button Content="Rejouer ThumbGrow" Width="190" Height="36" Margin="0,12,0,0" HorizontalAlignment="Left" Click="AnimDefilementRejouer_Click" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}" x:Name="carteAnim_SlideIn">
                         <StackPanel>
                             <TextBlock Text="DividerCustom / SlideIn (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Signature DividerCustom, posée sur EntranceAnimation seulement : le trait glisse en entrant. Le bouton la rejoue." Style="{StaticResource Description}" />
+                            <TextBlock Text="Quoi : le trait qui se dessine depuis le centre. Avec quoi : clique Rejouer SlideIn (EntranceAnimation=SlideIn, seule animation du premier séparateur) et regarde le trait grandir. Exemple concret : le second séparateur montre HoverAnimation=Underline, seule animation au survol. Ce sont aussi les défauts de DividerCustom quand EnableDefaults complète un contrôle marqué." Style="{StaticResource Description}" />
                             <DividerCustom x:Name="animSeparateurDemo" Width="420" HorizontalAlignment="Left" custom:Animations.EntranceAnimation="SlideIn" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <DividerCustom Width="420" Margin="0,14,0,0" HorizontalAlignment="Left" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="Underline" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
                             <Button Content="Rejouer SlideIn" Width="170" Height="36" Margin="0,12,0,0" HorizontalAlignment="Left" Click="AnimSeparateurRejouer_Click" />
                         </StackPanel>
                     </Border>
@@ -8705,7 +8723,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="AnimationRegistry (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Créer ton animation, niveau 2 : définis-la une fois, donne-lui un nom, utilise-la comme une préfaite partout (HoverAnimation=MonNom). Elle hérite des protections du moteur : désactivé, reduced motion, exception contenue. Générateur ci-dessous : choisis le nom, le moment, l'effet et l'amplitude — le code XAML et C# se met à jour, prêt à copier. Enregistrer + jouer l'enregistre pour de vrai et la joue sur le bouton cible, seule animation de la cible." Style="{StaticResource Description}" />
+                            <TextBlock Text="Créer ton animation, niveau 2 : définis-la une fois, donne-lui un nom, utilise-la comme une préfaite partout (HoverAnimation=MonNom). Elle hérite des protections du moteur : désactivé, reduced motion, exception contenue. Générateur ci-dessous : choisis le nom, le moment, l'effet, l'amplitude, AnimationDuration, AnimationIntensity, AnimationEasing et AnimationEnabled — le code XAML et C# se met à jour, prêt à copier. Attention : AnimationEnabled=False bloque tout, l'aperçu ne joue pas, c'est voulu. Enregistrer + jouer l'enregistre pour de vrai et la joue sur le bouton cible, seule animation de la cible." Style="{StaticResource Description}" />
                             <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                                 <TextBlock Text="Nom" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource ThemeForegroundSecondary}" />
                                 <TextBoxCustom x:Name="animGenNom" Text="MonSoulèvement" Width="200" Height="36" TextChanged="AnimGen_Changed" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
@@ -8718,6 +8736,20 @@
                                 <TextBlock Text="Amplitude" FontSize="12" VerticalAlignment="Center" Margin="16,0,8,0" Foreground="{DynamicResource ThemeForegroundSecondary}" />
                                 <SliderCustom x:Name="animGenAmplitude" Width="180" Minimum="0.05" Maximum="0.6" Value="0.15" VerticalAlignment="Center" ValueChanged="AnimGenAmplitude_ValueChanged" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
                                 <TextBlock x:Name="animGenAmplitudeEtat" Text="0.15" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{DynamicResource ThemeForegroundSecondary}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <TextBlock Text="AnimationDuration (ms)" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource ThemeForegroundSecondary}" />
+                                <SliderCustom x:Name="animGenDuree" Width="160" Minimum="0" Maximum="2000" Value="150" VerticalAlignment="Center" ValueChanged="AnimGen_Changed" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                                <TextBlock x:Name="animGenDureeEtat" Text="150" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{DynamicResource ThemeForegroundSecondary}" />
+                                <TextBlock Text="AnimationIntensity" FontSize="12" VerticalAlignment="Center" Margin="16,0,8,0" Foreground="{DynamicResource ThemeForegroundSecondary}" />
+                                <SliderCustom x:Name="animGenIntensite" Width="140" Minimum="0" Maximum="4" Value="1" VerticalAlignment="Center" ValueChanged="AnimGen_Changed" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                                <TextBlock x:Name="animGenIntensiteEtat" Text="1.00" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{DynamicResource ThemeForegroundSecondary}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <TextBlock Text="AnimationEasing" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource ThemeForegroundSecondary}" />
+                                <ComboBoxCustom x:Name="animGenEasing" Width="200" Height="36" SelectionChanged="AnimGen_Changed" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                                <TextBlock Text="AnimationEnabled" FontSize="12" VerticalAlignment="Center" Margin="16,0,8,0" Foreground="{DynamicResource ThemeForegroundSecondary}" />
+                                <ComboBoxCustom x:Name="animGenEnabled" Width="200" Height="36" SelectionChanged="AnimGen_Changed" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
                             </StackPanel>
                             <ButtonCustom x:Name="animRegistreCible" Content="Cible" Width="260" Height="46" Margin="0,14,0,0" HorizontalAlignment="Left" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
                             <Button Content="Enregistrer + jouer" Width="190" Height="36" Margin="0,12,0,0" HorizontalAlignment="Left" Click="AnimRegistre_Click" />
@@ -8828,9 +8860,12 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="IsThemeTransitionInProgress / IsThemeWaveInProgress (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les lectures d'état : IsThemeTransitionInProgress = une transition animée joue (interpolation ou vague) ; IsThemeWaveInProgress = la vague goutte d'eau joue. Lance une vague lente ci-dessus, puis lis l'état pendant l'effet." Style="{StaticResource Description}" />
-                            <Button Content="Lire l'état" Width="160" Height="36" HorizontalAlignment="Left" Click="AnimThemeEtat_Click" />
-                            <TextBlock x:Name="animThemeEtat" Text="Aucune transition en cours." FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,8,0,0" />
+                            <TextBlock Text="Quoi : deux lectures d'état, en lecture seule. Avec quoi : clique « Vague lente + lire en direct » et regarde la ligne d'état pendant les 2 secondes d'effet — aucun autre bouton à synchroniser. Exemple concret : pendant la vague, IsThemeTransitionInProgress=True et IsThemeWaveInProgress=True ; à la fin, les deux retombent à False tout seuls. En interpolation (pas de vague), le premier serait True et le second False. En code : if (ThemeManager.IsThemeTransitionInProgress) { /* attendre ou StopThemeTransition() */ }" Style="{StaticResource Description}" />
+                            <WrapPanel Margin="0,8,0,0">
+                                <Button Content="Vague lente 2000 ms + lire en direct" Width="300" Height="36" Margin="0,0,8,8" Click="AnimThemeEtatVague_Click" />
+                                <Button Content="Lire l'état (une fois)" Width="190" Height="36" Margin="0,0,8,8" Click="AnimThemeEtat_Click" />
+                            </WrapPanel>
+                            <TextBlock x:Name="animThemeEtat" Text="IsThemeTransitionInProgress = False, IsThemeWaveInProgress = False." FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
                 </StackPanel>

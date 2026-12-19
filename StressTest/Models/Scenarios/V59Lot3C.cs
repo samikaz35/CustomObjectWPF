@@ -132,13 +132,16 @@ public sealed class Tpl08FilePickerTemplateXaml : ScenarioBase
         ctx.Journal("FilePicker : style, parties, liaisons et triggers conformes au template XAML.");
 
         // =============================================================
-        // 2) État initial FR : aide visible, bouton localisé, lecture seule.
+        // 2) État initial FR : aide visible, bouton localisé, champ
+        //    éditable par défaut (v0.2.2, décision Samuel : le
+        //    verrouillage par défaut était un bug).
         // =============================================================
         ctx.VerifierEgal("", picker.SelectedFilePath, "FilePicker initial : aucun fichier");
         ctx.VerifierEgal(Visibility.Visible, watermark!.Visibility, "FilePicker vide : texte d'aide visible");
         ctx.VerifierEgal("Aucun fichier choisi", watermark.Text, "FilePicker FR : texte d'aide");
         ctx.VerifierEgal("Parcourir…", browseButton!.Content as string, "FilePicker FR : bouton");
-        ctx.Verifier(pathTextBox!.IsReadOnly, "FilePicker IsEditable=false : champ en lecture seule");
+        ctx.Verifier(picker.IsEditable && !pathTextBox!.IsReadOnly,
+            "FilePicker défaut : IsEditable=true, champ éditable comme les autres champs");
         ctx.VerifierEgal("", pathTextBox.Text, "FilePicker initial : champ vide");
 
         // =============================================================

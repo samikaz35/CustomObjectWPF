@@ -1378,6 +1378,14 @@ public static class ThemeManager
     internal static double DiagnosticCaptureMs { get; private set; }
     internal static long DiagnosticCapturePixels { get; private set; }
     internal static string DiagnosticLastFallback { get; private set; } = string.Empty;
+    // Diagnostics interpolation (v0.2.2, rapport Samuel :
+    // saccade + latence) : images rendues, installations de
+    // dictionnaire (initiale + images, hors réinstallation
+    // finale exacte), attente avant la première image. Jamais
+    // une API publique ; lus par ANIM-22.
+    internal static int DiagnosticInterpolationFrames { get; private set; }
+    internal static int DiagnosticInterpolationInstallations { get; private set; }
+    internal static double DiagnosticInterpolationFirstFrameMs { get; private set; }
 
     private static double DureeInterpolationEffective()
     {
@@ -1495,13 +1503,25 @@ public static class ThemeManager
         _ => theme.Warning,
     };
 
+    // Canal RGB interpolé linéairement (demande Samuel,
+    // rapport v0.2.1 : « calcul RGB réparti équitablement sur
+    // la durée ») : pas constant par unité de temps, contre
+    // l'ancien ease cosinus (pas 2 -> 21 -> 2 sur un delta de
+    // 200 en 15 images : immobile aux bouts, saut au milieu).
+    // Fonction pure sans type WPF, extractible en console.
+    internal static byte CanalInterpole(byte depart, int delta, double progression)
+    {
+        if (double.IsNaN(progression) || progression <= 0) return depart;
+        if (progression >= 1) return (byte)(depart + delta);
+        return (byte)Math.Round(depart + delta * progression);
+    }
+
     private static void DemarrerInterpolation(Theme theme, double dureeMs)
     {
         Dictionary<string, Color?> affichees = CouleursAffichees();
-        var dictionnaire = new ResourceDictionary();
         var pinceauxAnimes =
             new List<(string Cle, Color Depart, Color Arrivee)>();
-        int animees = 0;
+        var pinceauxFixes = new List<(string Cle, Brush Pinceau)>();
         foreach (string cle in ClesTheme)
         {
             Brush final = PinceauHelper.Transfere(PinceauTheme(theme, cle))
@@ -1512,27 +1532,48 @@ public static class ThemeManager
                 && SansTransformation(uniFinal.Transform)
                 && SansTransformation(uniFinal.RelativeTransform))
             {
-                var temporaire = new SolidColorBrush(depart);
-                dictionnaire[cle] = temporaire;
                 pinceauxAnimes.Add((cle, depart, uniFinal.Color));
-                animees++;
             }
             else
             {
                 // Dégradé personnalisé / opacité / transformation /
                 // ancien affichage non uni : sec pour cette clé.
-                dictionnaire[cle] = final;
+                pinceauxFixes.Add((cle, final));
             }
         }
         TerminerTransition(finaliser: false);
-        if (animees == 0)
+        if (pinceauxAnimes.Count == 0)
         {
             DiagnosticLastFallback = "aucun pinceau interpolable";
             InstallerRessources(theme);
             return;
         }
         Application app = Application.Current!;
-        InstallerDictionnaireTheme(app.Resources, theme, dictionnaire);
+        DiagnosticInterpolationFrames = 0;
+        DiagnosticInterpolationInstallations = 0;
+        DiagnosticInterpolationFirstFrameMs = -1;
+        // Installation initiale seulement si une clé change sec
+        // (dégradé etc., ANIM-22 l'exige synchrone). Toutes clés
+        // animées : le dictionnaire temporaire porterait les
+        // couleurs de départ déjà affichées — une vague
+        // d'invalidation complète pour zéro changement visible,
+        // payée avant la première image (latence d'activation,
+        // rapport Samuel v0.2.1). La première image installe
+        // en bloc.
+        if (pinceauxFixes.Count > 0)
+        {
+            var initial = new ResourceDictionary();
+            foreach ((string cle, Color depart, _) in pinceauxAnimes)
+            {
+                var temporaire = new SolidColorBrush(depart);
+                temporaire.Freeze();
+                initial[cle] = temporaire;
+            }
+            foreach ((string cle, Brush pinceau) in pinceauxFixes)
+                initial[cle] = pinceau;
+            InstallerDictionnaireTheme(app.Resources, theme, initial);
+            DiagnosticInterpolationInstallations++;
+        }
         var transition = new TransitionEnCours
         {
             Jeton = ++_jetonTransition,
@@ -1540,44 +1581,91 @@ public static class ThemeManager
             PinceauxAnimes = pinceauxAnimes,
         };
         _transition = transition;
-        // Interpolation à la cadence d'affichage
-        // (CompositionTarget.Rendering, fluidité Samuel : le
-        // DispatcherTimer 16 ms saccadait, en concurrence avec le
-        // layout). À chaque image, un pinceau gelé neuf remplace
-        // l'entrée du dictionnaire — mécanisme prouvé CI 377 : un
-        // pinceau en ResourceDictionary est GELÉ par WPF, animer
-        // sa couleur en place est impossible. Une clé dont la
-        // couleur arrondie n'a pas changé n'est pas réinstallée
-        // (pas de notification DynamicResource inutile).
+        // Une seule vague d'invalidation par image (HORM-08,
+        // rapport Samuel v0.2.1 : saccade) : le candidat est
+        // construit hors arbre (poses sans notification) puis
+        // remplace le dictionnaire fusionné en bloc via
+        // InstallerDictionnaireTheme (BeginInit/EndInit = une
+        // notification). Avant : jusqu'à 10 poses
+        // _dictionnaireTheme[cle] par image, chacune notifiant
+        // et parcourant l'arbre. RGB linéaire (CanalInterpole).
+        // Une image dont aucune couleur arrondie n'a changé
+        // n'installe rien.
         var chrono = Stopwatch.StartNew();
-        var dernieres = new Dictionary<string, Color>();
+        bool premiereImage = true;
+        double creditMs = 0;
+        var dernieres = new Color?[pinceauxAnimes.Count];
         transition.SurRendu = (_, _) =>
         {
             if (_transition?.Jeton != transition.Jeton) return;
             if (!transition.ParFilet) transition.DernierRendu = Environment.TickCount64;
-            double progression = Math.Min(1,
-                chrono.Elapsed.TotalMilliseconds / dureeMs);
-            double ease = 0.5 - 0.5 * Math.Cos(Math.PI * progression);
-            if (_dictionnaireTheme == null) return;
-            foreach ((string cle, Color depart, Color arrivee) in pinceauxAnimes)
+            DiagnosticInterpolationFrames++;
+            if (premiereImage)
             {
+                // Ancrage à la première image : le travail
+                // synchrone du clic (handlers, layout) ne doit
+                // pas se convertir en saut de couleur. Crédit
+                // plafonné à ~une image : un blocage plus long
+                // allonge la transition au lieu de sauter.
+                premiereImage = false;
+                double attenteMs = chrono.Elapsed.TotalMilliseconds;
+                DiagnosticInterpolationFirstFrameMs = attenteMs;
+                creditMs = Math.Min(attenteMs, 20);
+                chrono.Restart();
+            }
+            double progression = Math.Min(1,
+                (creditMs + chrono.Elapsed.TotalMilliseconds) / dureeMs);
+            if (progression >= 1)
+            {
+                // Pas d'image aux couleurs d'arrivée avant la
+                // réinstallation exacte : une seule vague finale
+                // (contrat d'identité ANIM-22 préservé).
+                TerminerTransition(finaliser: true);
+                return;
+            }
+            ResourceDictionary? candidat = null;
+            for (int i = 0; i < pinceauxAnimes.Count; i++)
+            {
+                (string cle, Color depart, Color arrivee) = pinceauxAnimes[i];
                 var couleur = Color.FromArgb(
-                    (byte)Math.Round(depart.A + (arrivee.A - depart.A) * ease),
-                    (byte)Math.Round(depart.R + (arrivee.R - depart.R) * ease),
-                    (byte)Math.Round(depart.G + (arrivee.G - depart.G) * ease),
-                    (byte)Math.Round(depart.B + (arrivee.B - depart.B) * ease));
-                if (dernieres.TryGetValue(cle, out Color avant) && avant == couleur)
-                    continue;
-                dernieres[cle] = couleur;
+                    CanalInterpole(depart.A, arrivee.A - depart.A, progression),
+                    CanalInterpole(depart.R, arrivee.R - depart.R, progression),
+                    CanalInterpole(depart.G, arrivee.G - depart.G, progression),
+                    CanalInterpole(depart.B, arrivee.B - depart.B, progression));
+                if (dernieres[i] == couleur) continue;
+                dernieres[i] = couleur;
+                candidat ??= ConstruireCandidatInterpolation(pinceauxFixes);
                 var pinceau = new SolidColorBrush(couleur);
                 pinceau.Freeze();
-                _dictionnaireTheme[cle] = pinceau;
+                candidat[cle] = pinceau;
             }
-            if (progression >= 1)
-                TerminerTransition(finaliser: true);
+            if (candidat == null) return;
+            // Clés animées inchangées à cette image : leur
+            // couleur affichée doit rester dans le candidat,
+            // sinon la clé disparaîtrait du dictionnaire.
+            for (int i = 0; i < pinceauxAnimes.Count; i++)
+            {
+                string cle = pinceauxAnimes[i].Cle;
+                if (candidat.Contains(cle)) continue;
+                var pinceau = new SolidColorBrush(
+                    dernieres[i] ?? pinceauxAnimes[i].Depart);
+                pinceau.Freeze();
+                candidat[cle] = pinceau;
+            }
+            InstallerDictionnaireTheme(app.Resources, theme, candidat);
+            DiagnosticInterpolationInstallations++;
         };
         CompositionTarget.Rendering += transition.SurRendu;
         DemarrerFiletProgression(transition);
+    }
+
+    private static ResourceDictionary ConstruireCandidatInterpolation(
+        List<(string Cle, Brush Pinceau)> pinceauxFixes)
+    {
+        var candidat = new ResourceDictionary();
+        foreach ((string cle, Brush pinceau) in pinceauxFixes)
+            candidat[cle] = pinceau;
+        return candidat;
     }
 
     // Vague goutte d'eau : capture AVANT installation (ancien

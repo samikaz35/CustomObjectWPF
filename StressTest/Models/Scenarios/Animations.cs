@@ -82,6 +82,54 @@ internal static class AnimAide
         return couche?.GetAdorners(e)?.Length ?? 0;
     }
 
+    // Partie de template par nom (recherche bornée, v0.2.2).
+    public static FrameworkElement? Partie(FrameworkElement racine, string nom)
+    {
+        var pile = new Stack<DependencyObject>();
+        pile.Push(racine);
+        int budget = 600;
+        while (pile.Count > 0 && budget-- > 0)
+        {
+            DependencyObject courant = pile.Pop();
+            if (courant is FrameworkElement fe && fe.Name == nom
+                && !ReferenceEquals(fe, racine))
+                return fe;
+            int enfants = VisualTreeHelper.GetChildrenCount(courant);
+            for (int i = enfants - 1; i >= 0; i--)
+                pile.Push(VisualTreeHelper.GetChild(courant, i));
+        }
+        return null;
+    }
+
+    public static List<Visual> DescendantsAdorners(FrameworkElement e)
+    {
+        var liste = new List<Visual>();
+        Adorner[]? adorners = AdornerLayer.GetAdornerLayer(e)?.GetAdorners(e);
+        if (adorners != null)
+            foreach (Adorner a in adorners)
+                AjouterDescendants(a, liste);
+        return liste;
+    }
+
+    private static void AjouterDescendants(Visual racine, List<Visual> liste)
+    {
+        int n = VisualTreeHelper.GetChildrenCount(racine);
+        for (int i = 0; i < n; i++)
+        {
+            var enfant = (Visual)VisualTreeHelper.GetChild(racine, i);
+            liste.Add(enfant);
+            AjouterDescendants(enfant, liste);
+        }
+    }
+
+    // Rectangle de clip du premier adorner (Rect.Empty si aucun).
+    public static Rect ClipAdorner(FrameworkElement e)
+    {
+        Adorner[]? adorners = AdornerLayer.GetAdornerLayer(e)?.GetAdorners(e);
+        if (adorners == null || adorners.Length == 0) return Rect.Empty;
+        return adorners[0].Clip is RectangleGeometry geo ? geo.Rect : Rect.Empty;
+    }
+
     public static async Task<bool> AttendreCondition(ContexteScenario ctx,
         Func<bool> condition, int maxMs = 3000)
     {
@@ -147,7 +195,7 @@ public sealed class Anim02Catalogue : ScenarioBase
     public override string Titre => "Catalogue complet jouable partout, noms invalides sans effet";
     public override string Controle => "AnimationManager";
     public override string Description =>
-        "Les 36 noms du catalogue (19 génériques + 17 signatures) jouent sur un " +
+        "Les 37 noms du catalogue (20 génériques + 17 signatures) jouent sur un " +
         "ButtonCustom et se terminent ; inconnu/None/vide retournent false.";
     public override long SeuilLentMs => 6000; // 23 animations réelles enchaînées
 
@@ -158,8 +206,8 @@ public sealed class Anim02Catalogue : ScenarioBase
         Animations.SetAnimationDuration(bouton, 50);
         ctx.Zone.Children.Add(bouton);
         await ctx.PomperAsync();
-        ctx.Verifier(AnimationManager.Catalogue.Count == 36,
-            $"ANIM-02 : catalogue {AnimationManager.Catalogue.Count} noms, 36 attendus");
+        ctx.Verifier(AnimationManager.Catalogue.Count == 37,
+            $"ANIM-02 : catalogue {AnimationManager.Catalogue.Count} noms, 37 attendus (RippleOut v0.2.2)");
         foreach (string nom in AnimationManager.Catalogue)
         {
             bool joue = AnimationManager.Play(bouton, nom);
@@ -181,7 +229,7 @@ public sealed class Anim02Catalogue : ScenarioBase
         ctx.Verifier(!AnimationManager.Play(bouton, ""), "ANIM-02 : nom vide joué");
         ctx.Verifier(!AnimationManager.Play(bouton, null), "ANIM-02 : nom null joué");
         ctx.Verifier(Math.Abs(bouton.Opacity - 1) < 0.001, "ANIM-02 : opacité non restaurée");
-        ctx.Journal("ANIM-02 : 36/36 noms joués et terminés, invalides refusés");
+        ctx.Journal("ANIM-02 : 37/37 noms joués et terminés, invalides refusés");
     }
 }
 
@@ -1279,6 +1327,15 @@ public sealed class Anim22Interpolation : ScenarioBase
         ctx.Verifier(ReferenceEquals(ThemeAide.Ressource(ThemeManager.BackgroundKey),
                 ThemeManager.Dark.Background),
             "ANIM-22 : pinceau exact non réinstallé en fin d'interpolation");
+        // Invariant déterministe v0.2.2 (une vague par image) :
+        // installations <= images + 1, vrai même sous stall hôte.
+        int images = ThemeAide.Diagnostic("DiagnosticInterpolationFrames") is int fi ? fi : -1;
+        int installations = ThemeAide.Diagnostic("DiagnosticInterpolationInstallations") is int ii ? ii : -1;
+        double premiereImage = ThemeAide.DiagDouble("DiagnosticInterpolationFirstFrameMs");
+        ctx.Journal($"ANIM-22 : interpolation images={images} installations={installations} " +
+            $"première image={premiereImage:F0} ms");
+        ctx.Verifier(images >= 0 && installations >= 0 && installations <= images + 1,
+            $"ANIM-22 : {installations} installations pour {images} images (plus d'une vague par image)");
 
         Theme degrade = ThemeManager.CloneTheme("Green")!;
         degrade.Background = new LinearGradientBrush(
@@ -2252,3 +2309,817 @@ public sealed class Anim36AdornerBornePopup : ScenarioBase
     }
 }
 
+
+// =====================================================================
+// Scénarios ANIM-37..48 (v0.2.2, rapport v0.2.1 Samuel) — preuves
+// des correctifs : halo dans la boîte, LiquidWave/CometTrail suivis,
+// tenus survol+focus simultanés, ScrollViewer/Divider, Entrance
+// visible, Tilt convergent, CheckDraw linéaire, PopupUnfold sans
+// spawn, PillSlide borné + TagPop nouveau tag, Ripple/RippleOut,
+// contrôles lot B (FilePicker/CheckBox/RadioButton/Expander/
+// ListBox/TiltShine tenu). Assertions structurelles déterministes
+// (géométrie d'adorner, clip, échelles) plutôt que pixels.
+// =====================================================================
+
+public sealed class Anim37HaloDansBoite : ScenarioBase
+{
+    public override string Id => "ANIM-37";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "Ring/FieldFocus dans la boîte, Glow doux sans fond, RadioRing non coupé";
+    public override string Controle => "TextBox/RadioButton";
+    public override string Description =>
+        "Focus Ring : bordure Margin=1 dans le contrôle (avant Margin=-4 " +
+        "coupée par le clip). Glow : aucun fond, clip élargi fini de 16. " +
+        "FieldFocus : anneau + soulignement rentré. RadioRing : clip " +
+        "élargi, anneau non coupé par la boîte de collision.";
+    public override long SeuilLentMs => 10000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var panneau = new StackPanel();
+        var champs = new Dictionary<string, TextBoxCustom>();
+        foreach (string nom in new[] { "Ring", "Glow", "FieldFocus" })
+        {
+            var champ = new TextBoxCustom { Width = 320, Height = 42, Text = nom };
+            Animations.SetFocusAnimation(champ, nom);
+            Animations.SetAnimationDuration(champ, 300);
+            champs[nom] = champ;
+            panneau.Children.Add(champ);
+        }
+        var radio = new RadioButtonCustom { Content = "Radio" };
+        Animations.SetStateChangedAnimation(radio, "RadioRing");
+        Animations.SetAnimationDuration(radio, 1200);
+        panneau.Children.Add(radio);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+
+        champs["Ring"].Focus();
+        await ctx.PomperAsync();
+        var bordRing = AnimAide.DescendantsAdorners(champs["Ring"])
+            .OfType<Border>().FirstOrDefault();
+        ctx.Verifier(bordRing != null, "ANIM-37 : bordure Ring absente au focus");
+        ctx.Verifier(bordRing!.Margin.Left >= 0 && bordRing.BorderThickness.Left >= 2,
+            $"ANIM-37 : Ring hors boîte (Margin={bordRing.Margin.Left}) — coupé par le clip");
+
+        champs["Glow"].Focus();
+        await ctx.PomperAsync();
+        var bordGlow = AnimAide.DescendantsAdorners(champs["Glow"])
+            .OfType<Border>().FirstOrDefault();
+        ctx.Verifier(bordGlow != null, "ANIM-37 : bordure Glow absente au focus");
+        ctx.Verifier(bordGlow!.Background == null,
+            "ANIM-37 : Glow avec fond plein (rectangle néon)");
+        Rect clipGlow = AnimAide.ClipAdorner(champs["Glow"]);
+        ctx.Journal($"ANIM-37 : clip Glow = {clipGlow}");
+        ctx.Verifier(clipGlow.X <= -8 && clipGlow.Width <= champs["Glow"].ActualWidth + 40,
+            "ANIM-37 : clip Glow non élargi ou non borné");
+
+        champs["FieldFocus"].Focus();
+        await ctx.PomperAsync();
+        var barre = AnimAide.DescendantsAdorners(champs["FieldFocus"])
+            .OfType<System.Windows.Shapes.Rectangle>().FirstOrDefault();
+        ctx.Verifier(barre != null, "ANIM-37 : soulignement FieldFocus absent");
+        ctx.Verifier(barre!.Margin.Left >= 8 && barre.Margin.Bottom >= 2,
+            $"ANIM-37 : soulignement collé au bord (Margin={barre.Margin})");
+        var bordField = AnimAide.DescendantsAdorners(champs["FieldFocus"])
+            .OfType<Border>().FirstOrDefault();
+        ctx.Verifier(bordField != null && bordField.Margin.Left >= 0,
+            "ANIM-37 : anneau FieldFocus hors boîte");
+
+        radio.IsChecked = true;
+        bool anneau = await AnimAide.AttendreCondition(ctx,
+            () => AnimAide.Adorners(radio) > 0, 1500);
+        ctx.Verifier(anneau, "ANIM-37 : RadioRing sans adorner");
+        Rect clipRadio = AnimAide.ClipAdorner(radio);
+        ctx.Journal($"ANIM-37 : clip RadioRing = {clipRadio}, radio {radio.ActualWidth:F0}x{radio.ActualHeight:F0}");
+        ctx.Verifier(clipRadio.X < 0,
+            "ANIM-37 : RadioRing coupé par la boîte (clip non élargi)");
+        AnimationManager.Stop(radio);
+        ctx.Journal("ANIM-37 : halo dans la boîte, Glow sans fond, RadioRing libre");
+    }
+}
+
+public sealed class Anim38LiquidWaveSuivi : ScenarioBase
+{
+    public override string Id => "ANIM-38";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "LiquidWave : rayures sur la couleur seulement, tête suivie, adorner unique";
+    public override string Controle => "ProgressBar";
+    public override string Description =>
+        "Valeur 35->80->20 pendant l'effet : un seul adorner réutilisé, " +
+        "clip des rayures = partie couleur (hauteur BarHeight, largeur " +
+        "du remplissage), tête collée au bout réel à chaque pas.";
+    public override long SeuilLentMs => 10000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var barre = new ProgressBarCustom
+        {
+            Width = 420, Height = 24, Minimum = 0, Maximum = 100, Value = 35
+        };
+        Animations.SetStateChangedAnimation(barre, "LiquidWave");
+        Animations.SetAnimationDuration(barre, 2000);
+        ctx.Zone.Children.Add(barre);
+        await ctx.PomperAsync();
+        barre.UpdateLayout();
+        await ctx.PomperAsync();
+
+        Adorner? adornerInitial = null;
+        foreach (double valeur in new[] { 50.0, 80.0, 20.0 })
+        {
+            barre.Value = valeur;
+            await ctx.AttendreAsync(160);
+            ctx.Verifier(AnimAide.Adorners(barre) == 1,
+                $"ANIM-38 : {AnimAide.Adorners(barre)} adorners à Value={valeur} (unique attendu)");
+            Adorner adorner = AdornerLayer.GetAdornerLayer(barre)!.GetAdorners(barre)![0];
+            adornerInitial ??= adorner;
+            ctx.Verifier(ReferenceEquals(adornerInitial, adorner),
+                "ANIM-38 : adorner remplacé pendant le glissement (empilement)");
+            FrameworkElement? remplissage = AnimAide.Partie(barre, "PART_FillBorder");
+            FrameworkElement? piste = AnimAide.Partie(barre, "PART_TrackBorder");
+            var groupe = AnimAide.DescendantsAdorners(barre)
+                .OfType<Canvas>().FirstOrDefault(c => c.Clip is RectangleGeometry);
+            ctx.Verifier(groupe?.Clip is RectangleGeometry,
+                "ANIM-38 : rayures sans clip à la partie couleur");
+            Rect clip = ((RectangleGeometry)groupe!.Clip!).Rect;
+            double bout = remplissage?.ActualWidth ?? 0;
+            double barH = piste?.ActualHeight ?? barre.BarHeight;
+            ctx.Journal($"ANIM-38 : Value={valeur} clip={clip} bout={bout:F1} barH={barH:F1}");
+            ctx.Verifier(Math.Abs(clip.Height - barH) <= 1.5,
+                $"ANIM-38 : rayures hauteur {clip.Height:F1} != BarHeight {barH:F1} (dépassement)");
+            ctx.Verifier(Math.Abs(clip.Width - bout) <= 3,
+                $"ANIM-38 : rayures largeur {clip.Width:F1} != remplissage {bout:F1} (piste vide traversée)");
+            var tete = AnimAide.DescendantsAdorners(barre)
+                .OfType<System.Windows.Shapes.Ellipse>().FirstOrDefault();
+            ctx.Verifier(tete != null, "ANIM-38 : tête liquide absente");
+            double centreTete = Canvas.GetLeft(tete!) + tete!.Width / 2;
+            ctx.Verifier(Math.Abs(centreTete - bout) <= 3,
+                $"ANIM-38 : tête à {centreTete:F1}, bout réel {bout:F1} (ancienne position)");
+        }
+        AnimationManager.Stop(barre);
+        ctx.Journal("ANIM-38 : LiquidWave borné à la couleur, tête suivie");
+    }
+}
+
+public sealed class Anim39TenusSimultanes : ScenarioBase
+{
+    public override string Id => "ANIM-39";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "Survol + focus tenus simultanés, focus composite FilePicker";
+    public override string Controle => "TextBox/FilePicker";
+    public override string Description =>
+        "Défauts actifs (Brighten survol + FieldFocus focus) : deux " +
+        "adorners tenus coexistent, le départ de la souris garde " +
+        "FieldFocus. FilePicker : focus champ -> bouton interne garde " +
+        "l'effet, sortie réelle le retire.";
+    public override long SeuilLentMs => 10000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var champ = new TextBoxCustom { Width = 320, Height = 42, Text = "Champ" };
+        Animations.SetAnimationEnabled(champ, true);
+        Animations.SetEntranceAnimation(champ, "None");
+        Animations.SetAnimationDuration(champ, 300);
+        var picker = new FilePickerCustom { Width = 420 };
+        Animations.SetFocusAnimation(picker, "FieldFocus");
+        Animations.SetAnimationDuration(picker, 300);
+        var panneau = new StackPanel();
+        panneau.Children.Add(champ);
+        panneau.Children.Add(picker);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+
+        champ.Focus();
+        await ctx.PomperAsync();
+        ctx.Verifier(AnimAide.Adorners(champ) >= 1,
+            "ANIM-39 : FieldFocus absent au focus (défauts actifs)");
+        champ.RaiseEvent(new System.Windows.Input.MouseEventArgs(
+            System.Windows.Input.Mouse.PrimaryDevice, 0)
+            { RoutedEvent = System.Windows.Input.Mouse.MouseEnterEvent });
+        await ctx.PomperAsync();
+        ctx.Journal($"ANIM-39 : adorners focus+survol = {AnimAide.Adorners(champ)}");
+        ctx.Verifier(AnimAide.Adorners(champ) >= 2,
+            "ANIM-39 : Brighten de survol a écrasé FieldFocus (un seul emplacement)");
+        champ.RaiseEvent(new System.Windows.Input.MouseEventArgs(
+            System.Windows.Input.Mouse.PrimaryDevice, 0)
+            { RoutedEvent = System.Windows.Input.Mouse.MouseLeaveEvent });
+        await ctx.PomperAsync();
+        ctx.Verifier(AnimAide.Adorners(champ) >= 1,
+            "ANIM-39 : FieldFocus perdu au départ de la souris, focus encore dedans");
+        picker.Focus();
+        await ctx.PomperAsync();
+        ctx.Verifier(AnimAide.Adorners(champ) == 0,
+            "ANIM-39 : adorner champ survivant après perte de focus réelle");
+
+        FrameworkElement? champPicker = AnimAide.Partie(picker, "PART_PathTextBox");
+        FrameworkElement? boutonPicker = AnimAide.Partie(picker, "PART_BrowseButton");
+        ctx.Verifier(champPicker != null && boutonPicker != null,
+            "ANIM-39 : parties FilePicker introuvables");
+        champPicker!.Focus();
+        await ctx.PomperAsync();
+        ctx.Verifier(AnimAide.Adorners(picker) >= 1,
+            "ANIM-39 : FieldFocus FilePicker absent (champ interne)");
+        boutonPicker!.Focus();
+        await ctx.PomperAsync();
+        ctx.Verifier(AnimAide.Adorners(picker) >= 1,
+            "ANIM-39 : FieldFocus tué par le déplacement interne champ->bouton");
+        champ.Focus();
+        await ctx.PomperAsync();
+        ctx.Verifier(AnimAide.Adorners(picker) == 0,
+            "ANIM-39 : adorner FilePicker survivant après sortie du focus");
+        ctx.Journal("ANIM-39 : tenus simultanés + focus composite tenus");
+    }
+}
+
+public sealed class Anim40ScrollDivider : ScenarioBase
+{
+    public override string Id => "ANIM-40";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "ScrollViewer ThumbGrow au défilement, Divider trait qui se dessine";
+    public override string Controle => "ScrollViewer/Divider";
+    public override string Description =>
+        "Défilement réel : pouce vertical ScaleX > 1.05 en vol, retour " +
+        "à 1. Divider SlideIn : ScaleX du trait échantillonné entre " +
+        "0.05 et 0.95 en vol (le trait se dessine depuis le centre).";
+    public override long SeuilLentMs => 10000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var contenu = new StackPanel();
+        for (int i = 0; i < 30; i++)
+            contenu.Children.Add(new TextBlock { Text = $"Ligne {i}", Margin = new Thickness(8) });
+        var defilement = new ScrollViewerCustom
+        {
+            Width = 420, Height = 160, Content = contenu,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+        };
+        Animations.SetStateChangedAnimation(defilement, "ThumbGrow");
+        Animations.SetAnimationDuration(defilement, 1200);
+        var separateur = new DividerCustom { Width = 420 };
+        Animations.SetEntranceAnimation(separateur, "SlideIn");
+        Animations.SetAnimationDuration(separateur, 1200);
+        var panneau = new StackPanel();
+        panneau.Children.Add(defilement);
+        panneau.Children.Add(separateur);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+
+        defilement.ScrollToVerticalOffset(200);
+        double echelleMax = 1;
+        for (int i = 0; i < 25; i++)
+        {
+            await ctx.AttendreAsync(40);
+            FrameworkElement? barreV = AnimAide.Partie(defilement, "PART_VerticalScrollBar");
+            FrameworkElement? pouce = barreV != null
+                ? AnimAide.Partie(barreV, "thumbBorder") : null;
+            if (pouce?.RenderTransform is TransformGroup g)
+                echelleMax = Math.Max(echelleMax,
+                    g.Children.OfType<ScaleTransform>().FirstOrDefault()?.ScaleX ?? 1);
+        }
+        ctx.Journal($"ANIM-40 : pouce vertical ScaleX max = {echelleMax:F3}");
+        ctx.Verifier(echelleMax > 1.05,
+            "ANIM-40 : ThumbGrow absent au défilement (ScrollViewer sec)");
+
+        ctx.Verifier(AnimationManager.Play(separateur, "SlideIn"),
+            "ANIM-40 : SlideIn Divider refusé");
+        double echelleTrait = 1;
+        bool enVol = false;
+        for (int i = 0; i < 25 && !enVol; i++)
+        {
+            await ctx.AttendreAsync(40);
+            FrameworkElement? trait = AnimAide.Partie(separateur, "PART_Line");
+            if (trait?.RenderTransform is TransformGroup g)
+            {
+                echelleTrait = g.Children.OfType<ScaleTransform>()
+                    .FirstOrDefault()?.ScaleX ?? 1;
+                enVol = echelleTrait > 0.05 && echelleTrait < 0.95;
+            }
+        }
+        ctx.Journal($"ANIM-40 : trait Divider ScaleX en vol = {echelleTrait:F3}");
+        ctx.Verifier(enVol, "ANIM-40 : trait Divider ne se dessine pas (SlideIn générique)");
+        AnimationManager.Stop(defilement);
+        AnimationManager.Stop(separateur);
+    }
+}
+
+public sealed class Anim41EntranceVisible : ScenarioBase
+{
+    public override string Id => "ANIM-41";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "Entrance différée jusqu'à visible, aucun flash";
+    public override string Controle => "Button dans panneau Collapsed";
+    public override string Description =>
+        "Entrance=FadeUp dans un panneau Collapsed : opacité 0 tant " +
+        "que caché (masque posé à l'attachement), fondu à la première " +
+        "visibilité, opacité finale restaurée à 1.";
+    public override long SeuilLentMs => 8000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var bouton = new ButtonCustom { Content = "Entrée", Width = 220, Height = 44 };
+        Animations.SetEntranceAnimation(bouton, "FadeUp");
+        Animations.SetAnimationDuration(bouton, 1200);
+        var panneau = new StackPanel { Visibility = Visibility.Collapsed };
+        panneau.Children.Add(bouton);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(300);
+        ctx.Verifier(bouton.Opacity < 0.05,
+            $"ANIM-41 : flash avant visibilité (opacité {bouton.Opacity:F2} panneau caché)");
+        panneau.Visibility = Visibility.Visible;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(120);
+        ctx.Journal($"ANIM-41 : opacité après affichage = {bouton.Opacity:F2}");
+        ctx.Verifier(bouton.Opacity < 0.9,
+            "ANIM-41 : Entrance déjà finie à l'affichage (jouée hors écran)");
+        bool fini = await AnimAide.AttendreCondition(ctx,
+            () => Math.Abs(bouton.Opacity - 1) < 0.01, 3000);
+        ctx.Verifier(fini, "ANIM-41 : opacité finale non restaurée à 1");
+        ctx.Journal("ANIM-41 : Entrance à la visibilité, sans flash");
+    }
+}
+
+public sealed class Anim42TiltConvergence : ScenarioBase
+{
+    public override string Id => "ANIM-42";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "Tilt converge sans MouseMove, retour identité au départ";
+    public override string Controle => "Card";
+    public override string Description =>
+        "Curseur au bord droit de la carte, un MouseMove, puis plus " +
+        "aucun événement : le cisaillement converge vers la cible par " +
+        "image (avant : figé à 45 % du premier pas). MouseLeave : " +
+        "retour à l'identité.";
+    public override long SeuilLentMs => 10000;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetCursorPos(int x, int y);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out PointEcran point);
+    private struct PointEcran { public int X; public int Y; }
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var carte = new CardCustom { Content = "Tilt", Width = 320, Height = 140 };
+        Animations.SetHoverAnimation(carte, "Tilt");
+        ctx.Zone.Children.Add(carte);
+        await ctx.PomperAsync();
+        carte.UpdateLayout();
+        await ctx.PomperAsync();
+        GetCursorPos(out PointEcran curseurInitial);
+        try
+        {
+            Point ecran = carte.PointToScreen(
+                new Point(carte.ActualWidth * 0.92, carte.ActualHeight / 2));
+            SetCursorPos((int)Math.Round(ecran.X), (int)Math.Round(ecran.Y));
+            await ctx.AttendreAsync(150);
+            carte.RaiseEvent(new System.Windows.Input.MouseEventArgs(
+                System.Windows.Input.Mouse.PrimaryDevice, 0)
+                { RoutedEvent = System.Windows.Input.Mouse.MouseEnterEvent });
+            carte.RaiseEvent(new System.Windows.Input.MouseEventArgs(
+                System.Windows.Input.Mouse.PrimaryDevice, 0)
+                { RoutedEvent = System.Windows.Input.Mouse.MouseMoveEvent });
+            // Plus aucun événement : la convergence doit continuer
+            // par image jusqu'à la cible (rx ~0.42, SkewX ~1.7).
+            await ctx.AttendreAsync(600);
+            double cisaillement = carte.RenderTransform is TransformGroup g
+                ? g.Children.OfType<SkewTransform>().FirstOrDefault()?.AngleX ?? 0 : 0;
+            double echelleX = AnimAide.EchelleX(carte);
+            ctx.Journal($"ANIM-42 : SkewX convergé = {cisaillement:F2}, ScaleX = {echelleX:F3}");
+            ctx.Verifier(cisaillement > 1.0,
+                "ANIM-42 : Tilt figé avant la cible (lissage par MouseMove)");
+            SetCursorPos(curseurInitial.X, curseurInitial.Y);
+            carte.RaiseEvent(new System.Windows.Input.MouseEventArgs(
+                System.Windows.Input.Mouse.PrimaryDevice, 0)
+                { RoutedEvent = System.Windows.Input.Mouse.MouseLeaveEvent });
+            bool retour = await AnimAide.AttendreCondition(ctx, () =>
+            {
+                double s = carte.RenderTransform is TransformGroup gg
+                    ? gg.Children.OfType<SkewTransform>().FirstOrDefault()?.AngleX ?? 0 : 0;
+                return Math.Abs(s) < 0.05;
+            }, 2500);
+            ctx.Verifier(retour, "ANIM-42 : pas de retour identité après MouseLeave");
+        }
+        finally
+        {
+            SetCursorPos(curseurInitial.X, curseurInitial.Y);
+            AnimationManager.Stop(carte);
+        }
+        ctx.Journal("ANIM-42 : Tilt convergent par image");
+    }
+}
+
+public sealed class Anim43CheckDrawLineaire : ScenarioBase
+{
+    public override string Id => "ANIM-43";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "CheckDraw linéaire, case immobile au décochage";
+    public override string Controle => "CheckBox";
+    public override string Description =>
+        "Cochage : StrokeDashOffset à mi-durée ≈ dash/2 (linéaire, " +
+        "avant ~87 % du tracé en moitié du temps). Décochage : " +
+        "position X de la case constante, échelle de la case < 0.97 " +
+        "en vol (avant : rebond de toute la ligne vers la droite).";
+    public override long SeuilLentMs => 12000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var coche = new CheckBoxCustom
+        {
+            Content = "Libellé volontairement long pour la ligne complète"
+        };
+        Animations.SetStateChangedAnimation(coche, "CheckDraw");
+        Animations.SetAnimationDuration(coche, 1200);
+        ctx.Zone.Children.Add(coche);
+        await ctx.PomperAsync();
+        coche.UpdateLayout();
+        await ctx.PomperAsync();
+
+        coche.IsChecked = true;
+        await ctx.AttendreAsync(900); // ~mi-tracé (durée x1.6 = 1920 ms)
+        var chemin = AnimAide.DescendantsAdorners(coche)
+            .OfType<System.Windows.Shapes.Path>().FirstOrDefault();
+        ctx.Verifier(chemin != null, "ANIM-43 : chemin CheckDraw absent en vol");
+        double dash = chemin!.StrokeDashArray.Count > 0 ? chemin.StrokeDashArray[0] : 0;
+        double ratio = dash > 0 ? chemin.StrokeDashOffset / dash : 0;
+        ctx.Journal($"ANIM-43 : dash={dash:F2} offset={chemin.StrokeDashOffset:F2} ratio={ratio:F2}");
+        ctx.Verifier(ratio > 0.3 && ratio < 0.75,
+            $"ANIM-43 : tracé non linéaire (ratio {ratio:F2} à mi-durée)");
+        await AnimAide.AttendreCondition(ctx,
+            () => AnimAide.Adorners(coche) == 0, 2500);
+
+        FrameworkElement? boite = AnimAide.Partie(coche, "PART_CheckBoxBorder");
+        ctx.Verifier(boite != null, "ANIM-43 : PART_CheckBoxBorder introuvable");
+        double xInitial = boite!.TranslatePoint(new Point(0, 0), coche).X;
+        coche.IsChecked = false;
+        double ecartMax = 0;
+        double echelleMin = 1;
+        for (int i = 0; i < 20; i++)
+        {
+            await ctx.AttendreAsync(50);
+            double x = boite.TranslatePoint(new Point(0, 0), coche).X;
+            ecartMax = Math.Max(ecartMax, Math.Abs(x - xInitial));
+            if (boite.RenderTransform is TransformGroup g)
+                echelleMin = Math.Min(echelleMin,
+                    g.Children.OfType<ScaleTransform>().FirstOrDefault()?.ScaleX ?? 1);
+        }
+        ctx.Journal($"ANIM-43 : écart X case au décochage = {ecartMax:F2}, échelle min = {echelleMin:F3}");
+        ctx.Verifier(ecartMax <= 0.5,
+            "ANIM-43 : case déplacée au décochage (rebond droite)");
+        ctx.Verifier(echelleMin < 0.97,
+            "ANIM-43 : Pop de décochage absent sur la case");
+        AnimationManager.Stop(coche);
+    }
+}
+
+public sealed class Anim44PopupUnfoldSansSpawn : ScenarioBase
+{
+    public override string Id => "ANIM-44";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "PopupUnfold sans spawn, groupes de transform constants";
+    public override string Controle => "ComboBox";
+    public override string Description =>
+        "Ouverture : opacité de l'enfant popup <= 0.35 dès le premier " +
+        "échantillon (état initial synchrone), croissante ensuite. " +
+        "5 ouvertures : profondeur du TransformGroup constante.";
+    public override long SeuilLentMs => 12000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var combo = new ComboBoxCustom { Width = 300 };
+        combo.ItemsSource = new List<string> { "Alpha", "Beta", "Gamma" };
+        Animations.SetStateChangedAnimation(combo, "PopupUnfold");
+        Animations.SetAnimationDuration(combo, 900);
+        ctx.Zone.Children.Add(combo);
+        await ctx.PomperAsync();
+        combo.UpdateLayout();
+        await ctx.PomperAsync();
+
+        int profondeurInitiale = -1;
+        for (int cycle = 0; cycle < 5; cycle++)
+        {
+            combo.IsDropDownOpen = true;
+            await ctx.PomperAsync();
+            FrameworkElement? popup = AnimAide.Partie(combo, "PART_Popup");
+            FrameworkElement? enfant =
+                (popup as System.Windows.Controls.Primitives.Popup)?.Child as FrameworkElement;
+            ctx.Verifier(enfant != null, "ANIM-44 : enfant popup introuvable");
+            if (cycle == 0)
+            {
+                ctx.Journal($"ANIM-44 : opacité enfant à l'ouverture = {enfant!.Opacity:F2}");
+                ctx.Verifier(enfant.Opacity <= 0.35,
+                    "ANIM-44 : popup rendu plein avant l'animation (spawn)");
+            }
+            bool monte = await AnimAide.AttendreCondition(ctx,
+                () => enfant!.Opacity > 0.9, 3000);
+            ctx.Verifier(monte, "ANIM-44 : opacité popup jamais remontée");
+            int profondeur = enfant!.RenderTransform is TransformGroup g
+                ? g.Children.Count : 0;
+            if (profondeurInitiale < 0) profondeurInitiale = profondeur;
+            ctx.Verifier(profondeur == profondeurInitiale,
+                $"ANIM-44 : TransformGroup empilé (cycle {cycle}, {profondeur} != {profondeurInitiale})");
+            combo.IsDropDownOpen = false;
+            await ctx.AttendreAsync(200);
+        }
+        AnimationManager.Stop(combo);
+        ctx.Journal("ANIM-44 : PopupUnfold sans spawn, groupes constants");
+    }
+}
+
+public sealed class Anim45CometTrailSuivi : ScenarioBase
+{
+    public override string Id => "ANIM-45";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "CometTrail centré sur le trait, tête suivie";
+    public override string Controle => "CircularProgressBar";
+    public override string Description =>
+        "140x140 RingThickness=8 : centre de tête à rayon vrai 65 du " +
+        "centre, angle suivi pendant Value 35->75, adorner unique.";
+    public override long SeuilLentMs => 10000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var anneau = new CircularProgressBarCustom
+        {
+            Width = 140, Height = 140, Minimum = 0, Maximum = 100,
+            Value = 35, RingThickness = 8
+        };
+        Animations.SetStateChangedAnimation(anneau, "CometTrail");
+        Animations.SetAnimationDuration(anneau, 2000);
+        ctx.Zone.Children.Add(anneau);
+        await ctx.PomperAsync();
+        anneau.UpdateLayout();
+        await ctx.PomperAsync();
+
+        Adorner? adornerInitial = null;
+        foreach (double valeur in new[] { 55.0, 75.0 })
+        {
+            anneau.Value = valeur;
+            await ctx.AttendreAsync(200);
+            ctx.Verifier(AnimAide.Adorners(anneau) == 1,
+                $"ANIM-45 : {AnimAide.Adorners(anneau)} adorners à Value={valeur}");
+            Adorner adorner = AdornerLayer.GetAdornerLayer(anneau)!.GetAdorners(anneau)![0];
+            adornerInitial ??= adorner;
+            ctx.Verifier(ReferenceEquals(adornerInitial, adorner),
+                "ANIM-45 : adorner remplacé pendant le glissement");
+            var tete = AnimAide.DescendantsAdorners(anneau)
+                .OfType<System.Windows.Shapes.Ellipse>().FirstOrDefault();
+            ctx.Verifier(tete != null, "ANIM-45 : tête comète absente");
+            double cx = Canvas.GetLeft(tete!) + tete!.Width / 2;
+            double cy = Canvas.GetTop(tete) + tete.Height / 2;
+            double distance = Math.Sqrt((cx - 70) * (cx - 70) + (cy - 70) * (cy - 70));
+            double angle = Math.Atan2(cy - 70, cx - 70) * 180 / Math.PI;
+            double angleAttendu = -90 + valeur / 100 * 360;
+            if (angleAttendu > 180) angleAttendu -= 360;
+            ctx.Journal($"ANIM-45 : Value={valeur} distance={distance:F1} angle={angle:F0} attendu={angleAttendu:F0}");
+            ctx.Verifier(Math.Abs(distance - 65) <= 1.5,
+                $"ANIM-45 : tête hors trait (distance {distance:F1}, rayon vrai 65)");
+            ctx.Verifier(Math.Abs(angle - angleAttendu) <= 4,
+                $"ANIM-45 : tête à l'ancienne position (angle {angle:F0} != {angleAttendu:F0})");
+        }
+        AnimationManager.Stop(anneau);
+        ctx.Journal("ANIM-45 : CometTrail centré et suivi");
+    }
+}
+
+public sealed class Anim46PillSlideTagPop : ScenarioBase
+{
+    public override string Id => "ANIM-46";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "PillSlide borné aux extrémités, TagPop sur le nouveau tag";
+    public override string Controle => "SegmentedControl/TagBox";
+    public override string Description =>
+        "Sélection dernier puis premier segment : bord translaté de " +
+        "la pastille toujours dans [0, largeur]. TagBox : échelle " +
+        "> 1.05 sur la pastille B ajoutée, A à 1.";
+    public override long SeuilLentMs => 12000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var segmente = new SegmentedControlCustom { Width = 360 };
+        segmente.ItemsSource = new List<string> { "Alpha", "Beta", "Gamma" };
+        Animations.SetStateChangedAnimation(segmente, "PillSlide");
+        Animations.SetAnimationDuration(segmente, 1200);
+        var etiquettes = new TagBoxCustom { Width = 420 };
+        Animations.SetStateChangedAnimation(etiquettes, "TagPop");
+        Animations.SetAnimationDuration(etiquettes, 1200);
+        var panneau = new StackPanel();
+        panneau.Children.Add(segmente);
+        panneau.Children.Add(etiquettes);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+
+        foreach (int index in new[] { 2, 0 })
+        {
+            segmente.SelectedIndex = index;
+            for (int i = 0; i < 16; i++)
+            {
+                await ctx.AttendreAsync(50);
+                FrameworkElement? panneauSegments =
+                    AnimAide.Partie(segmente, "PART_SegmentsPanel");
+                var segments = new List<FrameworkElement>();
+                if (panneauSegments is Panel p)
+                    foreach (UIElement enfant in p.Children)
+                        if (enfant is FrameworkElement fe) segments.Add(fe);
+                if (index >= segments.Count) break;
+                FrameworkElement actif = segments[index];
+                double decalage = actif.RenderTransform is TransformGroup g
+                    ? g.Children.OfType<TranslateTransform>().FirstOrDefault()?.X ?? 0 : 0;
+                Point coin;
+                try { coin = actif.TranslatePoint(new Point(0, 0), segmente); }
+                catch { continue; }
+                double gauche = coin.X + decalage;
+                double droite = gauche + actif.ActualWidth;
+                ctx.Verifier(gauche >= -1 && droite <= segmente.ActualWidth + 1,
+                    $"ANIM-46 : pastille hors contrôle (index {index}, [{gauche:F0},{droite:F0}] / {segmente.ActualWidth:F0})");
+            }
+            await AnimAide.AttendreCondition(ctx,
+                () => !AnimationManager.IsAnimating(segmente), 2500);
+        }
+
+        ctx.Verifier(etiquettes.TryAddTag("A"), "ANIM-46 : TryAddTag A refusé");
+        await AnimAide.AttendreCondition(ctx,
+            () => !AnimationManager.IsAnimating(etiquettes), 3000);
+        AnimationManager.Stop(etiquettes);
+        ctx.Verifier(etiquettes.TryAddTag("B"), "ANIM-46 : TryAddTag B refusé");
+        double echelleB = 1, echelleA = 1;
+        for (int i = 0; i < 20; i++)
+        {
+            await ctx.AttendreAsync(50);
+            FrameworkElement? panneauTags = AnimAide.Partie(etiquettes, "PART_TagsPanel");
+            var pastilles = new List<FrameworkElement>();
+            if (panneauTags is Panel p)
+                foreach (UIElement enfant in p.Children)
+                    if (enfant is FrameworkElement fe && fe is not TextBox)
+                        pastilles.Add(fe);
+            if (pastilles.Count >= 2)
+            {
+                echelleA = pastilles[0].RenderTransform is TransformGroup ga
+                    ? ga.Children.OfType<ScaleTransform>().FirstOrDefault()?.ScaleX ?? 1 : 1;
+                echelleB = pastilles[^1].RenderTransform is TransformGroup gb
+                    ? gb.Children.OfType<ScaleTransform>().FirstOrDefault()?.ScaleX ?? 1 : 1;
+                if (echelleB > 1.05) break;
+            }
+        }
+        ctx.Journal($"ANIM-46 : échelles tags A={echelleA:F3} B={echelleB:F3}");
+        ctx.Verifier(echelleB > 1.05, "ANIM-46 : TagPop absent sur le nouveau tag B");
+        ctx.Verifier(Math.Abs(echelleA - 1) < 0.03,
+            "ANIM-46 : TagPop sur le tag précédent A");
+        AnimationManager.Stop(segmente);
+        AnimationManager.Stop(etiquettes);
+    }
+}
+
+public sealed class Anim47RippleOut : ScenarioBase
+{
+    public override string Id => "ANIM-47";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "Ripple borné au bouton, RippleOut propagé borné à son rayon";
+    public override string Controle => "Button dans ScrollViewer";
+    public override string Description =>
+        "Play Ripple : clip = bornes du bouton. Play RippleOut : clip " +
+        "élargi hors du bouton mais fini (rayon calculé), même dans " +
+        "un ScrollViewer — pas de rectangle plein écran. Adorner " +
+        "retiré en fin d'effet.";
+    public override long SeuilLentMs => 10000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var bouton = new ButtonCustom { Content = "Onde", Width = 260, Height = 52 };
+        Animations.SetAnimationDuration(bouton, 1200);
+        var contenu = new StackPanel { Height = 1200 };
+        contenu.Children.Add(bouton);
+        var defilement = new ScrollViewer { Height = 300, Content = contenu };
+        ctx.Zone.Children.Add(defilement);
+        await ctx.PomperAsync();
+        defilement.UpdateLayout();
+        await ctx.PomperAsync();
+
+        ctx.Verifier(AnimationManager.Play(bouton, "Ripple"), "ANIM-47 : Ripple refusé");
+        await ctx.PomperAsync();
+        Rect clipBorne = AnimAide.ClipAdorner(bouton);
+        ctx.Journal($"ANIM-47 : clip Ripple = {clipBorne}");
+        ctx.Verifier(clipBorne.X >= -0.5 && clipBorne.Width <= bouton.ActualWidth + 1,
+            "ANIM-47 : Ripple déborde du bouton");
+        AnimationManager.Stop(bouton);
+        await ctx.PomperAsync();
+
+        ctx.Verifier(AnimationManager.Play(bouton, "RippleOut"), "ANIM-47 : RippleOut refusé");
+        await ctx.PomperAsync();
+        Rect clipPropage = AnimAide.ClipAdorner(bouton);
+        ctx.Journal($"ANIM-47 : clip RippleOut = {clipPropage}");
+        ctx.Verifier(clipPropage.X < -20 && clipPropage.Width > bouton.ActualWidth + 40,
+            "ANIM-47 : RippleOut ne se propage pas hors du bouton");
+        ctx.Verifier(clipPropage.Width < bouton.ActualWidth * 3,
+            "ANIM-47 : RippleOut non borné (rectangle plein écran en ScrollViewer)");
+        bool retire = await AnimAide.AttendreCondition(ctx,
+            () => AnimAide.Adorners(bouton) == 0, 5000);
+        ctx.Verifier(retire, "ANIM-47 : adorner RippleOut survivant après l'effet");
+        ctx.Journal("ANIM-47 : Ripple borné, RippleOut propagé borné");
+    }
+}
+
+public sealed class Anim48ControlesLotB : ScenarioBase
+{
+    public override string Id => "ANIM-48";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "FilePicker éditable, collision contenu, Expander multiligne, ListBox, TiltShine tenu";
+    public override string Controle => "FilePicker/CheckBox/RadioButton/Expander/ListBox/Card";
+    public override string Description =>
+        "FilePicker défaut éditable, IsEditable=False verrouille. " +
+        "CheckBox/RadioButton dans StackPanel : largeur = contenu, " +
+        "pas la ligne. Expander chaînes longues : hauteur multiligne. " +
+        "ListBox sélection = Pop joué. TiltShine : reflet présent " +
+        "pendant tout le survol (> 600 ms).";
+    public override long SeuilLentMs => 14000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var picker = new FilePickerCustom { Width = 420 };
+        var coche = new CheckBoxCustom { Content = "Case" };
+        var radio = new RadioButtonCustom { Content = "Radio" };
+        var expander = new ExpanderCustom
+        {
+            Width = 320, IsExpanded = true,
+            Header = "Un en-tête volontairement très long pour vérifier le retour à la ligne",
+            Content = "Un contenu en chaîne simple, lui aussi volontairement long : " +
+                      "il doit passer à la ligne dans la largeur du contrôle."
+        };
+        var liste = new ListBoxCustom { Width = 320, Height = 140 };
+        liste.ItemsSource = new List<string> { "Alpha", "Beta", "Gamma" };
+        Animations.SetStateChangedAnimation(liste, "Pop");
+        Animations.SetAnimationDuration(liste, 900);
+        var carte = new CardCustom { Content = "TiltShine", Width = 320, Height = 120 };
+        Animations.SetHoverAnimation(carte, "TiltShine");
+        var panneau = new StackPanel { Width = 600 };
+        foreach (FrameworkElement c in new FrameworkElement[]
+                 { picker, coche, radio, expander, liste, carte })
+            panneau.Children.Add(c);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+
+        FrameworkElement? champPicker = AnimAide.Partie(picker, "PART_PathTextBox");
+        ctx.Verifier(champPicker is TextBox, "ANIM-48 : champ FilePicker introuvable");
+        ctx.Verifier(picker.IsEditable && !((TextBox)champPicker!).IsReadOnly,
+            "ANIM-48 : FilePicker verrouillé par défaut (texte impossible)");
+        picker.IsEditable = false;
+        await ctx.PomperAsync();
+        ctx.Verifier(((TextBox)champPicker).IsReadOnly,
+            "ANIM-48 : IsEditable=False ne verrouille pas");
+        picker.IsEditable = true;
+
+        ctx.Journal($"ANIM-48 : largeurs case={coche.ActualWidth:F0} radio={radio.ActualWidth:F0} panneau=600");
+        ctx.Verifier(coche.ActualWidth < 300,
+            "ANIM-48 : CheckBox pleine ligne (collision toute la largeur)");
+        ctx.Verifier(radio.ActualWidth < 300,
+            "ANIM-48 : RadioButton pleine ligne (collision toute la largeur)");
+
+        FrameworkElement? contenuExpander = AnimAide.Partie(expander, "PART_ContentPresenter");
+        ctx.Verifier(contenuExpander != null, "ANIM-48 : présentateur Expander introuvable");
+        ctx.Journal($"ANIM-48 : hauteur contenu Expander = {contenuExpander!.ActualHeight:F0}");
+        ctx.Verifier(contenuExpander.ActualHeight > 36,
+            "ANIM-48 : contenu Expander chaîne longue sur une ligne (pas multiligne)");
+
+        liste.SelectedIndex = 1;
+        bool pop = await AnimAide.AttendreCondition(ctx,
+            () => AnimationManager.IsAnimating(liste), 1500);
+        ctx.Verifier(pop, "ANIM-48 : ListBox sans animation à la sélection");
+        AnimationManager.Stop(liste);
+
+        carte.RaiseEvent(new System.Windows.Input.MouseEventArgs(
+            System.Windows.Input.Mouse.PrimaryDevice, 0)
+            { RoutedEvent = System.Windows.Input.Mouse.MouseEnterEvent });
+        await ctx.AttendreAsync(800);
+        ctx.Verifier(AnimAide.Adorners(carte) >= 1,
+            "ANIM-48 : reflet TiltShine disparu pendant le survol (éclair unique)");
+        carte.RaiseEvent(new System.Windows.Input.MouseEventArgs(
+            System.Windows.Input.Mouse.PrimaryDevice, 0)
+            { RoutedEvent = System.Windows.Input.Mouse.MouseLeaveEvent });
+        await ctx.PomperAsync();
+        ctx.Verifier(AnimAide.Adorners(carte) == 0,
+            "ANIM-48 : reflet TiltShine survivant après MouseLeave");
+        AnimationManager.Stop(carte);
+        ctx.Journal("ANIM-48 : contrôles lot B conformes");
+    }
+}
