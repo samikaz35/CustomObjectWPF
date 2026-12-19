@@ -31,3 +31,5 @@ CI 387 (7b2aa0e) : 474/478, Lent 3 (PERF-09 episode hote, SEC-23 2050/2000, STY-
 CI 388 (b0d8623) : 476/478, Lent 1 (FMT-17 2187/2000 nomme), Anomalie 1 = MAX-09 collage 88 XAML hostile 507/500 ms (+1,4 %, discriminant pasteSync 66 ms / pompe 441 ms, doc accumule 1 397 833 caracteres : drain layout, pas le collage ; signature episodique connue CI 367/local). ANIM-31 corrige OK (images 50, LayoutUpdated 51), ANIM-22 OK, console 402/402. Re-journal par ce push logs seuls, sans increment, aucun plafond touche.
 
 CI 389 (163dfa4) : 477/478, Lent 0, Anomalie 1 = ANIM-22 encore (aucun echantillon intermediaire en 2,5 s, stall UI plus long que la duree ; MAX-09 OK). Correctif scenario sans increment : un reessai frais discriminant + journal dernier echantillon/ecoule, deux echecs = vraie anomalie.
+
+CI 390 (bd47149) : 475/478, Lent 2 (DAT-04/DSG-01 nommes), Anomalie 1 = ANIM-22 deux tentatives sans intermediaire sonde (dernier Dark exact, ecoule 2,42 s). Correctif scenario sans increment : enregistreur Rendering + minuteur 25 ms, toute couleur intermediaire installee est vue.

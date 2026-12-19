@@ -1221,40 +1221,61 @@ public sealed class Anim22Interpolation : ScenarioBase
         // plus long que la durée, sondages exécutés en rafale
         // après déblocage). Un réessai frais prouve le mécanisme
         // sans juger la pompe ; deux échecs = vraie anomalie.
-        Color? milieu = null;
-        for (int tentative = 1; tentative <= 2 && milieu == null; tentative++)
+        // Enregistreur d'échantillons (CI 390 : deux tentatives
+        // sondées par AttendreAsync sans aucun intermédiaire,
+        // dernier = Dark exact — les sondages du scénario
+        // perdent la course contre le cycle layout/rendu).
+        // On enregistre à chaque image rendue ET par minuteur
+        // 25 ms : toute couleur intermédiaire installée est vue.
+        var echantillons = new List<Color>();
+        void Enregistrer(object? s, EventArgs e)
         {
-            ThemeManager.TransitionMode = ThemeTransitionMode.None;
-            ThemeManager.ApplyTheme("Light");
-            await ctx.PomperAsync();
-            ThemeManager.TransitionMode = ThemeTransitionMode.Interpolation;
-            ThemeManager.ThemeTransitionDuration = 2400;
-            var chrono = System.Diagnostics.Stopwatch.StartNew();
-            ThemeManager.ApplyTheme("Dark");
-            ctx.Verifier(ThemeManager.IsThemeTransitionInProgress,
-                "ANIM-22 : interpolation non démarrée");
-            ctx.Verifier(ThemeManager.CurrentName == "Dark",
-                "ANIM-22 : état réel != nouveau thème pendant l'interpolation");
-            Color? dernier = null;
-            for (int sondage = 0; sondage < 80
-                 && ThemeManager.IsThemeTransitionInProgress; sondage++)
+            if (ThemeAide.Couleur(ThemeManager.BackgroundKey) is Color c)
+                echantillons.Add(c);
+        }
+        var minuteurEchantillon = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(25),
+        };
+        minuteurEchantillon.Tick += Enregistrer;
+        System.Windows.Media.CompositionTarget.Rendering += Enregistrer;
+        Color? milieu = null;
+        try
+        {
+            for (int tentative = 1; tentative <= 2 && milieu == null; tentative++)
             {
-                await ctx.AttendreAsync(50);
-                dernier = ThemeAide.Couleur(ThemeManager.BackgroundKey);
-                if (dernier is Color c && c.R > 40 && c.R < 245)
-                {
-                    milieu = dernier;
-                    break;
-                }
+                ThemeManager.TransitionMode = ThemeTransitionMode.None;
+                ThemeManager.ApplyTheme("Light");
+                await ctx.PomperAsync();
+                echantillons.Clear();
+                ThemeManager.TransitionMode = ThemeTransitionMode.Interpolation;
+                ThemeManager.ThemeTransitionDuration = 2400;
+                var chrono = System.Diagnostics.Stopwatch.StartNew();
+                minuteurEchantillon.Start();
+                ThemeManager.ApplyTheme("Dark");
+                ctx.Verifier(ThemeManager.IsThemeTransitionInProgress,
+                    "ANIM-22 : interpolation non démarrée");
+                ctx.Verifier(ThemeManager.CurrentName == "Dark",
+                    "ANIM-22 : état réel != nouveau thème pendant l'interpolation");
+                ctx.Verifier(await ThemeAide.AttendreFinTransition(ctx),
+                    "ANIM-22 : interpolation jamais terminée");
+                minuteurEchantillon.Stop();
+                Enregistrer(null, EventArgs.Empty);
+                milieu = echantillons
+                    .Where(c => c.R > 40 && c.R < 245)
+                    .Select(c => (Color?)c).FirstOrDefault();
+                ctx.Journal($"ANIM-22 : tentative {tentative}, fond en vol = {milieu}, " +
+                    $"échantillons = {echantillons.Count}, distincts = {echantillons.Distinct().Count()}, " +
+                    $"écoulé = {chrono.ElapsedMilliseconds} ms");
             }
-            ctx.Journal($"ANIM-22 : tentative {tentative}, fond en vol = {milieu}, " +
-                $"dernier échantillon = {dernier}, écoulé = {chrono.ElapsedMilliseconds} ms, " +
-                $"en cours = {ThemeManager.IsThemeTransitionInProgress}");
-            ctx.Verifier(await ThemeAide.AttendreFinTransition(ctx),
-                "ANIM-22 : interpolation jamais terminée");
+        }
+        finally
+        {
+            minuteurEchantillon.Stop();
+            System.Windows.Media.CompositionTarget.Rendering -= Enregistrer;
         }
         ctx.Verifier(milieu is Color,
-            "ANIM-22 : couleur de fond non intermédiaire en vol (2 tentatives)");
+            "ANIM-22 : couleur de fond non intermédiaire en vol (2 tentatives, enregistreur)");
         ctx.Verifier(ReferenceEquals(ThemeAide.Ressource(ThemeManager.BackgroundKey),
                 ThemeManager.Dark.Background),
             "ANIM-22 : pinceau exact non réinstallé en fin d'interpolation");

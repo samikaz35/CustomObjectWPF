@@ -1,3 +1,5 @@
+CI 390 (bd47149) : 475/478, Lent 2 (DAT-04/DSG-01), Anomalie 1 = ANIM-22 (sondages perdant la course, 2 tentatives) — enregistreur Rendering + minuteur 25 ms au scénario, sans incrément. Console 402/402.
+
 CI 389 (163dfa4) : 477/478, Lent 0, Anomalie 1 = ANIM-22 (stall UI > durée, aucun échantillon intermédiaire ; MAX-09 OK) — réessai frais discriminant au scénario, sans incrément. Console 402/402.
 
 CI 388 (b0d8623) : 476/478, Lent 1 (FMT-17 2187/2000), Anomalie 1 = MAX-09 507/500 (pasteSync 66 / pompe 441, drain layout doc 1,4 M, signature épisodique connue) — re-journal logs seuls, sans incrément, plafond inchangé. ANIM-31/22 OK, console 402/402.
