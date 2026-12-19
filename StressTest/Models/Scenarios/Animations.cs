@@ -1629,7 +1629,8 @@ public sealed class Anim30ReplisCapture : ScenarioBase
     public override string Titre => "Replis : durée vague 0, couche adorner absente, fenêtre énorme";
     public override string Controle => "ThemeManager";
     public override string Description =>
-        "ThemeWaveDuration=0 replie sur l'interpolation ; une fenêtre " +
+        "ThemeWaveDuration=0 en mode Wave = changement classique sec " +
+        "(le mode décide, aucune animation imposée) ; une fenêtre " +
         "sans couche adorner replie sans " +
         "empêcher le thème ; fenêtre énorme capturée sous le plafond.";
     public override long SeuilLentMs => 12000;
@@ -1639,14 +1640,18 @@ public sealed class Anim30ReplisCapture : ScenarioBase
         using var etat = new AnimAide.EtatGlobal();
         ThemeManager.ApplyTheme("Light");
         await ctx.PomperAsync();
-        // a) Durée vague 0 : repli interpolation nommé.
+        // a) Durée vague 0 en mode Wave : classique sec (contrat
+        // v0.2.1, rapport Samuel : 0 ms = pas d'animation ; le
+        // mode décide seul, une durée d'interpolation posée sans
+        // mode Interpolation ne crée aucune animation).
         ThemeManager.TransitionMode = ThemeTransitionMode.Wave;
         ThemeManager.ThemeWaveDuration = 0;
         ThemeManager.ThemeTransitionDuration = 700;
         ThemeManager.ApplyTheme("Dark");
         ctx.Verifier(!ThemeManager.IsThemeWaveInProgress
-            && ThemeManager.IsThemeTransitionInProgress,
-            "ANIM-30 : durée vague 0 non repliée sur l'interpolation");
+            && !ThemeManager.IsThemeTransitionInProgress
+            && ThemeManager.CurrentName == "Dark",
+            "ANIM-30 : durée vague 0 en mode Wave != changement classique sec");
         ctx.Verifier((ThemeAide.Diagnostic("DiagnosticLastFallback") as string ?? "")
                 .Contains("ThemeWaveDuration=0"),
             "ANIM-30 : repli durée 0 non nommé");

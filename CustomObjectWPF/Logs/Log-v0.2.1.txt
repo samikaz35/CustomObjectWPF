@@ -19,3 +19,5 @@ StressTest : ANIM-32..36 nouveaux (aucune par defaut, focus tenu/catalogue, easi
 Template rapport vivant modifie en place : reset toutes cellules, orange 49 (43 non-OK + 3 reserves + 3 hors couleur demandes corriges), jaune 7 (generateur, explications, ANIM-32..36), bleu 26 (OK/sans reponse affectes), reponses videes, bilan propre, en-tetes 48/48, zero ligne mixte, OOXML strict (mc:Ignorable restaure, paraId uniques). Rapport rempli v0.2.0 de Samuel intact.
 
 CI en attente du journal (comparatif vs CI 381 : 471/473, 99,6 %, Lent 2, Anomalie 0, console 402/402). Decisions restantes : Subtle/Strong, anneaux, vague centre/point (sans reponse), MAX-04/VAL-57.
+
+CI 384 (af1424c) : 477/478, Crash 0, Gel 0, Lent 0, Anomalie 1 = ANIM-30 (scenario non aligne au contrat v0.2.1 : il attendait un repli interpolation en mode Wave duree 0 ; le mode decide, 0 ms = classique sec). ANIM-32..36 OK, ANIM-31 OK, ANIM-02 OK, console 402/402. Correctif scenario ANIM-30 seul, sans increment (patch d'une tentative de patch), assertion renforcee (sec + theme installe + repli nomme).

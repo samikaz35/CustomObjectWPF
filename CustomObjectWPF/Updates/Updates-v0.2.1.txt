@@ -6,3 +6,5 @@ Rectangle neon parasite ferme (adorner borne a l'element). Interpolation et vagu
 Vitrine : 1 animation par exemple, exemples ListBox/ScrollViewer/Divider/RichTextBox, Reduced motion et Eteint = identique trouvables, generateur d'animation avec code XAML + C# a copier, proprietes d'animation au generateur, explications donner/creer ton animation (833 cartes).
 StressTest : ANIM-32..36, denominateur 478, zones ANIM-01..36.
 CI en attente du journal (vs CI 381 : 471/473).
+
+CI 384 : 477/478, Anomalie 1 ANIM-30 (scenario aligne au contrat 0 ms = classique), correctif sans increment en attente du journal.
