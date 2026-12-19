@@ -656,7 +656,11 @@ public static class Animations
     {
         try
         {
-            return element.IsEnabled
+            // DividerCustom derive de Separator : WPF force
+            // IsEnabled=false, ce n'est pas un etat desactive
+            // utilisateur — sans cette exception Entrance/Play
+            // etaient morts sur Divider (CI 392 ANIM-40).
+            return (element.IsEnabled || element is DividerCustom)
                 && GetAnimationEnabled(element) != false
                 && !AnimationManager.IsReducedMotion;
         }
@@ -1128,6 +1132,14 @@ public static class Animations
             _enfant = enfant;
             _debord = Math.Max(0, debord);
             IsHitTestVisible = false;
+            // Clip pose des la construction (taille actuelle) :
+            // avant le premier arrange il etait null, donc aucun
+            // clip du tout pendant une image (CI 392 ANIM-37).
+            var fe = adorned as FrameworkElement;
+            double w0 = Math.Max(1, fe?.ActualWidth ?? 1);
+            double h0 = Math.Max(1, fe?.ActualHeight ?? 1);
+            Clip = new RectangleGeometry(new Rect(
+                -_debord, -_debord, w0 + 2 * _debord, h0 + 2 * _debord));
         }
         internal UIElement Child => _enfant;
         protected override int VisualChildrenCount => 1;
@@ -1887,26 +1899,36 @@ public static class Animations
             System.Windows.Controls.Canvas.SetTop(rayure, haut - barH * 0.4);
             groupe.Children.Add(rayure);
         }
+        var echelleTete = new ScaleTransform(1, 1);
+        var positionTete = new TranslateTransform(0, 0);
+        var groupeTete = new TransformGroup();
+        groupeTete.Children.Add(echelleTete);
+        groupeTete.Children.Add(positionTete);
         var tete = new Ellipse
         {
             Width = barH * 0.72, Height = barH * 0.72,
             Fill = source.CloneCurrentValue(),
-            RenderTransform = new ScaleTransform(1, 1),
+            RenderTransform = groupeTete,
             RenderTransformOrigin = new Point(0.5, 0.5),
             IsHitTestVisible = false
         };
         var toile = new System.Windows.Controls.Canvas { IsHitTestVisible = false };
         toile.Children.Add(groupe);
         toile.Children.Add(tete);
-
+        double dernierBout = double.NaN;
         void Suivre()
         {
             double bout = remplissage != null && remplissage.ActualWidth > 0
                 ? Math.Min(w, remplissage.ActualWidth) : w * 0.5;
+            if (Math.Abs(bout - dernierBout) < 0.01) return;
+            dernierBout = bout;
             // Rayures SEULEMENT sur la partie couleur (Samuel).
+            // Position par transform, clip seulement si le bout
+            // bouge : Canvas.SetLeft par image = layout thrash
+            // (CI 392 ANIM-20, 19 LayoutUpdated).
             groupe.Clip = new RectangleGeometry(new Rect(0, haut, bout, barH));
-            System.Windows.Controls.Canvas.SetLeft(tete, bout - barH * 0.36);
-            System.Windows.Controls.Canvas.SetTop(tete, haut + (barH - barH * 0.72) / 2);
+            positionTete.X = bout - barH * 0.36;
+            positionTete.Y = haut + (barH - barH * 0.72) / 2;
         }
         etat.SuiviVague = Suivre;
         Suivre();
@@ -1941,9 +1963,9 @@ public static class Animations
                 etat.Sens * (phase * pas - pas / 2), 0);
         };
         System.Windows.Media.CompositionTarget.Rendering += parImage;
-        Cles((ScaleTransform)tete.RenderTransform, ScaleTransform.ScaleXProperty,
+        Cles(echelleTete, ScaleTransform.ScaleXProperty,
             element, duree * 2.4, (0, 1), (0.5, 1 + 0.35 * force), (1, 1));
-        Cles((ScaleTransform)tete.RenderTransform, ScaleTransform.ScaleYProperty,
+        Cles(echelleTete, ScaleTransform.ScaleYProperty,
             element, duree * 2.4, (0, 1), (0.5, 1 + 0.35 * force), (1, 1));
         Cles(toile, UIElement.OpacityProperty, element, duree * 2.4,
             (0, 1), (0.8, 1), (1, 0));
@@ -1988,10 +2010,15 @@ public static class Animations
             Opacity = 0.55, IsHitTestVisible = false
         };
         double diametre = Math.Max(8, Math.Min(w, h) * 0.14);
+        var echelleTete = new ScaleTransform(1, 1);
+        var positionTete = new TranslateTransform(0, 0);
+        var groupeTete = new TransformGroup();
+        groupeTete.Children.Add(echelleTete);
+        groupeTete.Children.Add(positionTete);
         var tete = new Ellipse
         {
             Width = diametre, Height = diametre, Fill = source.CloneCurrentValue(),
-            RenderTransform = new ScaleTransform(1, 1),
+            RenderTransform = groupeTete,
             RenderTransformOrigin = new Point(0.5, 0.5),
             Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 3 * force },
             IsHitTestVisible = false
@@ -1999,6 +2026,7 @@ public static class Animations
         var toile = new System.Windows.Controls.Canvas { IsHitTestVisible = false };
         toile.Children.Add(trainee);
         toile.Children.Add(tete);
+        double dernierAngle = double.NaN;
 
         void Suivre()
         {
@@ -2011,6 +2039,11 @@ public static class Animations
                 if (double.IsFinite(circulaire.StartAngle)) depart = circulaire.StartAngle;
             }
             double angleTete = (depart + fraction * 360) * Math.PI / 180;
+            // Geometrie/position seulement si l'angle bouge :
+            // Path.Data + Canvas.SetLeft par image = layout
+            // thrash (CI 392 ANIM-20).
+            if (Math.Abs(angleTete - dernierAngle) < 0.0001) return;
+            dernierAngle = angleTete;
             double balayage = 55 * Math.Min(force, 2) * Math.PI / 180;
             // Traînée derrière la tête, du côté d'où elle vient :
             // valeur qui recule = traînée de l'autre côté.
@@ -2026,8 +2059,8 @@ public static class Animations
                                        : SweepDirection.Counterclockwise, true)
                 }, false)
             });
-            System.Windows.Controls.Canvas.SetLeft(tete, p1.X - diametre / 2);
-            System.Windows.Controls.Canvas.SetTop(tete, p1.Y - diametre / 2);
+            positionTete.X = p1.X - diametre / 2;
+            positionTete.Y = p1.Y - diametre / 2;
         }
         etat.SuiviComete = Suivre;
         Suivre();
@@ -2059,9 +2092,9 @@ public static class Animations
             Suivre();
         };
         System.Windows.Media.CompositionTarget.Rendering += parImage;
-        Cles((ScaleTransform)tete.RenderTransform, ScaleTransform.ScaleXProperty,
+        Cles(echelleTete, ScaleTransform.ScaleXProperty,
             element, duree * 2, (0, 0.6), (0.45, 1 + 0.45 * force), (1, 1));
-        Cles((ScaleTransform)tete.RenderTransform, ScaleTransform.ScaleYProperty,
+        Cles(echelleTete, ScaleTransform.ScaleYProperty,
             element, duree * 2, (0, 0.6), (0.45, 1 + 0.45 * force), (1, 1));
         Cles(toile, UIElement.OpacityProperty, element, duree * 2,
             (0, 1), (0.7, 1), (1, 0));

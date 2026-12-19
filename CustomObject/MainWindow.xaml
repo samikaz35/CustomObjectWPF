@@ -8707,9 +8707,9 @@
                     <Border Style="{StaticResource CarteExemple}" x:Name="carteAnim_SlideIn">
                         <StackPanel>
                             <TextBlock Text="DividerCustom / SlideIn (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Quoi : le trait qui se dessine depuis le centre. Avec quoi : clique Rejouer SlideIn (EntranceAnimation=SlideIn, seule animation du premier séparateur) et regarde le trait grandir. Exemple concret : le second séparateur montre HoverAnimation=Underline, seule animation au survol. Ce sont aussi les défauts de DividerCustom quand EnableDefaults complète un contrôle marqué." Style="{StaticResource Description}" />
+                            <TextBlock Text="Quoi : le trait qui se dessine depuis le centre. Avec quoi : clique Rejouer SlideIn (EntranceAnimation=SlideIn, seule animation du premier séparateur) et regarde le trait grandir. Exemple concret : le second séparateur montre AnimationEnabled=True, la signature SlideIn joue sans interrupteur global (un Separator est désactivé par nature, le survol ne le touche pas). Ce sont aussi les défauts de DividerCustom quand EnableDefaults complète un contrôle marqué." Style="{StaticResource Description}" />
                             <DividerCustom x:Name="animSeparateurDemo" Width="420" HorizontalAlignment="Left" custom:Animations.EntranceAnimation="SlideIn" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
-                            <DividerCustom Width="420" Margin="0,14,0,0" HorizontalAlignment="Left" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="Underline" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <DividerCustom Width="420" Margin="0,14,0,0" HorizontalAlignment="Left" custom:Animations.AnimationEnabled="True" />
                             <Button Content="Rejouer SlideIn" Width="170" Height="36" Margin="0,12,0,0" HorizontalAlignment="Left" Click="AnimSeparateurRejouer_Click" />
                         </StackPanel>
                     </Border>

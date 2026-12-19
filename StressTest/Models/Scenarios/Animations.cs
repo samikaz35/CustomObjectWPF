@@ -2237,10 +2237,32 @@ public sealed class Anim35DureesThemeLibres : ScenarioBase
         ctx.Verifier(vite, "ANIM-35 : vague 120 ms non terminée vite (plancher imposé ?)");
         ThemeManager.TransitionMode = ThemeTransitionMode.Interpolation;
         ThemeManager.ThemeTransitionDuration = 6000;
+        var chronoInterp = Stopwatch.StartNew();
         ThemeManager.ApplyTheme("Light");
         await ctx.AttendreAsync(500);
-        ctx.Verifier(ThemeManager.IsThemeTransitionInProgress,
-            "ANIM-35 : interpolation 6000 ms terminée trop tôt (plafond imposé ?)");
+        long ecouleInterp = chronoInterp.ElapsedMilliseconds;
+        ctx.Journal($"ANIM-35 : interpolation 6000, écoulé réel = {ecouleInterp} ms, en cours = {ThemeManager.IsThemeTransitionInProgress}");
+        if (!ThemeManager.IsThemeTransitionInProgress && ecouleInterp >= 5500)
+        {
+            // Stall hôte : l'attente de 500 ms a duré plus que la
+            // transition, finir est légitime (horloge murale).
+            // Rejuger frais : plafond imposé seulement si une
+            // interpolation 6000 finit avant ~5,5 s réelles.
+            ThemeManager.ApplyTheme("Dark");
+            await ctx.AttendreAsync(300);
+            ctx.Verifier(ThemeManager.IsThemeTransitionInProgress,
+                "ANIM-35 : interpolation 6000 ms terminée trop tôt (plafond imposé ?)");
+            ThemeManager.StopThemeTransition();
+            await ctx.PomperAsync();
+            ThemeManager.ThemeTransitionDuration = 0;
+            ThemeManager.ApplyTheme("Light");
+            await ctx.PomperAsync();
+        }
+        else
+        {
+            ctx.Verifier(ThemeManager.IsThemeTransitionInProgress,
+                "ANIM-35 : interpolation 6000 ms terminée trop tôt (plafond imposé ?)");
+        }
         ThemeManager.StopThemeTransition();
         await ctx.PomperAsync();
         ctx.Verifier(ReferenceEquals(ThemeAide.Ressource(ThemeManager.BackgroundKey),
@@ -2392,6 +2414,7 @@ public sealed class Anim37HaloDansBoite : ScenarioBase
         bool anneau = await AnimAide.AttendreCondition(ctx,
             () => AnimAide.Adorners(radio) > 0, 1500);
         ctx.Verifier(anneau, "ANIM-37 : RadioRing sans adorner");
+        await ctx.PomperAsync(); // arrange adorner avant lecture du clip (CI 392)
         Rect clipRadio = AnimAide.ClipAdorner(radio);
         ctx.Journal($"ANIM-37 : clip RadioRing = {clipRadio}, radio {radio.ActualWidth:F0}x{radio.ActualHeight:F0}");
         ctx.Verifier(clipRadio.X < 0,
@@ -2762,14 +2785,18 @@ public sealed class Anim43CheckDrawLineaire : ScenarioBase
 
         FrameworkElement? boite = AnimAide.Partie(coche, "PART_CheckBoxBorder");
         ctx.Verifier(boite != null, "ANIM-43 : PART_CheckBoxBorder introuvable");
-        double xInitial = boite!.TranslatePoint(new Point(0, 0), coche).X;
+        // Centre de la case : l'echelle centree deplace le COIN
+        // de (1-0,92)*cote/2 = 0,56, ce n'est pas un rebond.
+        double xInitial = boite!.TranslatePoint(
+            new Point(boite.ActualWidth / 2, 0), coche).X;
         coche.IsChecked = false;
         double ecartMax = 0;
         double echelleMin = 1;
         for (int i = 0; i < 20; i++)
         {
             await ctx.AttendreAsync(50);
-            double x = boite.TranslatePoint(new Point(0, 0), coche).X;
+            double x = boite.TranslatePoint(
+                new Point(boite.ActualWidth / 2, 0), coche).X;
             ecartMax = Math.Max(ecartMax, Math.Abs(x - xInitial));
             if (boite.RenderTransform is TransformGroup g)
                 echelleMin = Math.Min(echelleMin,
@@ -2945,7 +2972,10 @@ public sealed class Anim46PillSlideTagPop : ScenarioBase
                 Point coin;
                 try { coin = actif.TranslatePoint(new Point(0, 0), segmente); }
                 catch { continue; }
-                double gauche = coin.X + decalage;
+                // TranslatePoint inclut deja le RenderTransform :
+                // ajouter decalage comptait double (CI 392, -179).
+                ctx.Journal($"ANIM-46 : index {index} coin={coin.X:F0} decalage={decalage:F0}");
+                double gauche = coin.X;
                 double droite = gauche + actif.ActualWidth;
                 ctx.Verifier(gauche >= -1 && droite <= segmente.ActualWidth + 1,
                     $"ANIM-46 : pastille hors contrôle (index {index}, [{gauche:F0},{droite:F0}] / {segmente.ActualWidth:F0})");
