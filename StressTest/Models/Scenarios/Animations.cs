@@ -1202,7 +1202,7 @@ public sealed class Anim22Interpolation : ScenarioBase
     public override string Titre => "Interpolation des pinceaux, dégradé personnalisé sec";
     public override string Controle => "ThemeManager";
     public override string Description =>
-        "Mode Interpolation 900 ms Light->Dark : couleur de fond " +
+        "Mode Interpolation 2400 ms Light->Dark : couleur de fond " +
         "intermédiaire mesurée en vol, pinceau exact réinstallé à la " +
         "fin. Thème à fond dégradé : ce pinceau change sec pendant " +
         "que l'accent uni glisse.";
@@ -1214,16 +1214,31 @@ public sealed class Anim22Interpolation : ScenarioBase
         ThemeManager.ApplyTheme("Light");
         await ctx.PomperAsync();
         ThemeManager.TransitionMode = ThemeTransitionMode.Interpolation;
-        ThemeManager.ThemeTransitionDuration = 900;
+        // Durée longue + sondage : CI 385, l'attente fixe 350 ms a
+        // duré ~1 007 ms (stall hôte), l'interpolation 900 ms était
+        // finie à l'échantillon (fond exact Dark) — l'assertion
+        // jugeait la pompe, pas la librairie. On sonde la couleur
+        // en vol jusqu'à une valeur intermédiaire prouvée.
+        ThemeManager.ThemeTransitionDuration = 2400;
         ThemeManager.ApplyTheme("Dark");
         ctx.Verifier(ThemeManager.IsThemeTransitionInProgress,
             "ANIM-22 : interpolation non démarrée");
         ctx.Verifier(ThemeManager.CurrentName == "Dark",
             "ANIM-22 : état réel != nouveau thème pendant l'interpolation");
-        await ctx.AttendreAsync(350);
-        Color? milieu = ThemeAide.Couleur(ThemeManager.BackgroundKey);
+        Color? milieu = null;
+        for (int sondage = 0; sondage < 60
+             && ThemeManager.IsThemeTransitionInProgress; sondage++)
+        {
+            await ctx.AttendreAsync(50);
+            Color? echantillon = ThemeAide.Couleur(ThemeManager.BackgroundKey);
+            if (echantillon is Color c && c.R > 40 && c.R < 245)
+            {
+                milieu = echantillon;
+                break;
+            }
+        }
         ctx.Journal($"ANIM-22 : fond en vol = {milieu}");
-        ctx.Verifier(milieu is Color c && c.R > 40 && c.R < 245,
+        ctx.Verifier(milieu is Color,
             "ANIM-22 : couleur de fond non intermédiaire en vol");
         ctx.Verifier(await ThemeAide.AttendreFinTransition(ctx),
             "ANIM-22 : interpolation jamais terminée");

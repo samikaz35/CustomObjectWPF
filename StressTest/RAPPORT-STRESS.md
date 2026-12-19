@@ -1,3 +1,5 @@
+CI 385 (b87e118) : 475/478, Lent 2 (DRP-10 2391/2000 ; PERF-09 segment 60460/8000, épisode hôte nommé), Anomalie 1 = ANIM-22 (échantillon après stall hôte, interpolation finie) — scénario corrigé par sondage en vol 2400 ms, sans incrément. ANIM-30/32..36 OK, console 402/402.
+
 CI 384 (af1424c) : 477/478, Lent 0, Anomalie 1 = ANIM-30 non aligné au contrat v0.2.1 (repli interpolation attendu en mode Wave durée 0 ; corrigé : sec classique, thème installé, repli nommé, sans incrément). ANIM-32..36/31/02 OK, console 402/402.
 
 ## État v0.2.1 (2026-12-18 soir, rapport v0.2.0 Samuel + journal local)
