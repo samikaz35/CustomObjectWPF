@@ -123,6 +123,23 @@ internal static class AnimAide
     }
 
     // Rectangle de clip du premier adorner (Rect.Empty si aucun).
+    // Centre d'une ellipse d'adorner positionnee par transform
+    // (Canvas.GetLeft = NaN depuis le correctif layout CI 392).
+    public static Point CentreEllipse(System.Windows.Shapes.Ellipse e)
+    {
+        double x = 0, y = 0;
+        if (e.RenderTransform is TransformGroup g)
+        {
+            TranslateTransform? t = g.Children.OfType<TranslateTransform>().FirstOrDefault();
+            if (t != null) { x = t.X; y = t.Y; }
+        }
+        double gauche = Canvas.GetLeft(e);
+        double haut = Canvas.GetTop(e);
+        if (!double.IsNaN(gauche)) x += gauche;
+        if (!double.IsNaN(haut)) y += haut;
+        return new Point(x + e.Width / 2, y + e.Height / 2);
+    }
+
     public static Rect ClipAdorner(FrameworkElement e)
     {
         Adorner[]? adorners = AdornerLayer.GetAdornerLayer(e)?.GetAdorners(e);
@@ -2478,7 +2495,7 @@ public sealed class Anim38LiquidWaveSuivi : ScenarioBase
             var tete = AnimAide.DescendantsAdorners(barre)
                 .OfType<System.Windows.Shapes.Ellipse>().FirstOrDefault();
             ctx.Verifier(tete != null, "ANIM-38 : tête liquide absente");
-            double centreTete = Canvas.GetLeft(tete!) + tete!.Width / 2;
+            double centreTete = AnimAide.CentreEllipse(tete!).X;
             ctx.Verifier(Math.Abs(centreTete - bout) <= 3,
                 $"ANIM-38 : tête à {centreTete:F1}, bout réel {bout:F1} (ancienne position)");
         }
@@ -2906,8 +2923,9 @@ public sealed class Anim45CometTrailSuivi : ScenarioBase
             var tete = AnimAide.DescendantsAdorners(anneau)
                 .OfType<System.Windows.Shapes.Ellipse>().FirstOrDefault();
             ctx.Verifier(tete != null, "ANIM-45 : tête comète absente");
-            double cx = Canvas.GetLeft(tete!) + tete!.Width / 2;
-            double cy = Canvas.GetTop(tete) + tete.Height / 2;
+            Point centre = AnimAide.CentreEllipse(tete!);
+            double cx = centre.X;
+            double cy = centre.Y;
             double distance = Math.Sqrt((cx - 70) * (cx - 70) + (cy - 70) * (cy - 70));
             double angle = Math.Atan2(cy - 70, cx - 70) * 180 / Math.PI;
             double angleAttendu = -90 + valeur / 100 * 360;

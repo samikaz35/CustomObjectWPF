@@ -1169,9 +1169,11 @@ public static class Animations
             // radio, RippleOut) ; 0 = borne strict au controle
             // (defaut, lecon rectangle neon : jamais la
             // contrainte, le debord est un nombre fini calcule).
-            Clip = new RectangleGeometry(new Rect(
+            var rectClip = new Rect(
                 -_debord, -_debord,
-                taille.Width + 2 * _debord, taille.Height + 2 * _debord));
+                taille.Width + 2 * _debord, taille.Height + 2 * _debord);
+            if (Clip is not RectangleGeometry geo || geo.Rect != rectClip)
+                Clip = new RectangleGeometry(rectClip);
             _enfant.Arrange(new Rect(taille));
             return taille;
         }
@@ -1915,6 +1917,8 @@ public static class Animations
         var toile = new System.Windows.Controls.Canvas { IsHitTestVisible = false };
         toile.Children.Add(groupe);
         toile.Children.Add(tete);
+        var defilementRayures = new TranslateTransform(0, 0);
+        groupe.RenderTransform = defilementRayures;
         double dernierBout = double.NaN;
         void Suivre()
         {
@@ -1959,8 +1963,10 @@ public static class Animations
             }
             Suivre(); // tête collée au bout réel, chaque image
             double phase = (ecoule / Math.Max(60, duree * 2.4)) % 1.0;
-            groupe.RenderTransform = new TranslateTransform(
-                etat.Sens * (phase * pas - pas / 2), 0);
+            // Muter le transform existant : un nouvel objet par
+            // image re-arrangeait l'adorner (layout thrash
+            // CI 392/393 ANIM-20, 19 LayoutUpdated).
+            defilementRayures.X = etat.Sens * (phase * pas - pas / 2);
         };
         System.Windows.Media.CompositionTarget.Rendering += parImage;
         Cles(echelleTete, ScaleTransform.ScaleXProperty,
