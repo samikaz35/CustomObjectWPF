@@ -1887,6 +1887,22 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
         anneau.IsIndeterminate = true;
         await ctx.PomperAsync();
         anneau.UpdateLayout();
+        // Stabilisation avant comptage (journal local
+        // 2026-12-18 : 1 LayoutUpdated isolé sur 18
+        // échantillons/2 s, rendu bridé ~9 ips) : une passe
+        // en attente d'avant l'échantillonnage (pose
+        // IsIndeterminate/UpdateLayout ci-dessus, layout
+        // voisin) ne doit pas être comptée comme un layout
+        // du spin. Fenêtre de stabilisation exclue comme la
+        // fenêtre d'observation ; l'assertion 0 pendant le
+        // spin échantillonné est inchangée.
+        var chronoStabilisationSpin = System.Diagnostics.Stopwatch.StartNew();
+        await ctx.AttendreAsync(300);
+        await ctx.PomperAsync();
+        anneau.UpdateLayout();
+        chronoStabilisationSpin.Stop();
+        ctx.ExclureTempsJournalSeul(chronoStabilisationSpin.ElapsedMilliseconds,
+            "TPL-04 stabilisation avant echantillonnage fluidite IsIndeterminate");
         var rotationSpin = arc.RenderTransform as RotateTransform;
         ctx.Verifier(rotationSpin != null, "Circular fluidité : rotation absente avant échantillonnage");
         Geometry? geometrieSpin = arc.Data;

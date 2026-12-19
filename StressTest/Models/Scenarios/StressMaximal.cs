@@ -2062,10 +2062,24 @@ public sealed class MaxCollageMassif : ScenarioBase
                 // est encore là au collage 4 — l'assertion XAML
                 // porte sur le DELTA du collage (constat round 3).
                 int conteneursAvant = CompterConteneurs(interne.Document);
+                // Discriminant MAX-09 (journal local
+                // 2026-12-18 : collage XAML 563 puis 598 ms
+                // >= 500, alors que le refus XAML est un
+                // chemin court) : le chrono total inclut la
+                // pompe Background, qui draine aussi le
+                // layout du document accumulé (RTF + texte
+                // 500k des collages précédents, reset tous
+                // les 10) et le backlog auditeur. Paste
+                // synchrone et pompe journalisés séparément ;
+                // le plafond par collage reste jugé sur le
+                // total, inchangé.
                 var sw = Stopwatch.StartNew();
                 interne.Paste();
+                long msPasteSync = sw.ElapsedMilliseconds;
                 await ctx.PomperAsync();
                 sw.Stop();
+                if (sw.ElapsedMilliseconds >= 500)
+                    ctx.Journal($"MAX-09 discriminant collage {i} ({nomCharge}) : pasteSync={msPasteSync} ms pompe={sw.ElapsedMilliseconds - msPasteSync} ms total={sw.ElapsedMilliseconds} ms longueurDoc={new TextRange(interne.Document.ContentStart, interne.Document.ContentEnd).Text.Length}");
                 maxDuree = Math.Max(maxDuree, sw.ElapsedMilliseconds);
                 maxParCharge[nomCharge] = Math.Max(
                     maxParCharge.TryGetValue(nomCharge, out long maxCharge) ? maxCharge : 0,

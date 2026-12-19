@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.1.90
+// VERSION : 0.2.1
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -1268,6 +1268,30 @@
 //        Pourquoi : fiche design sections 6-7 + décisions Samuel
 //        (origine au choix, distorsion forte ET subtile à tester,
 //        anneaux oui) ; rien imposé par défaut.
+//   v0.2.1 — patch suite au rapport v0.2.0 de Samuel (2026-12-18,
+//        « Go pour tout corriger ca », incrément selon sa règle :
+//        patch de correction suite à un rapport). Aucune animation
+//        par défaut/obligatoire : EnableDefaults ne complète que les
+//        contrôles marqués volontairement (propriété de moment,
+//        CustomAnimation ou AnimationEnabled=true), un réglage seul
+//        ne marque pas. Famille focus/glow tenue (adorner tant que
+//        focus/survol dure), Tilt/Droplet visibles, Flip 360°,
+//        TiltShine borné, ElasticExpand prononcé, signatures
+//        adoucies (CheckBox/Toggle/Toast/Radio/Rating/Segmented),
+//        LiquidWave rayures ~/2 + couleur FillBrush, Ripple anneau
+//        transparent, CometTrail orbite au périmètre, adorner borné
+//        à l'élément (rectangle néon PopupUnfold fermé), fluidité
+//        interpolation vsync + vague masque pair-impair 56 segments
+//        + stylos anneaux gelés, ThemeTransitionDuration défaut 250
+//        et 0 = classique sec, ThemeWaveDuration sans plafond,
+//        AnimationEasing appliquée aux images-clés. Vitrine : 1
+//        animation par exemple, exemples ListBox/ScrollViewer/
+//        Divider/RichTextBox, Reduced motion et Éteint trouvables,
+//        générateur d'animation AnimationRegistry (code XAML + C#),
+//        propriétés d'animation au générateur, explications
+//        donner/créer son animation. StressTest : ANIM-32..36,
+//        dénominateur 478, harnais journal local (auditeurs,
+//        ANIM-02/31, DLY-06, TPL-04, SEC-25, MAX-09 discriminants).
 //   RÈGLE VERSION (Samuel, 2026-12-18 15:30) : les vagues dev
 //        animations restent v0.2.0 tant que la v0.2.0 n'est pas
 //        stable et testée par Samuel — aucun incrément 0.2.1/
@@ -1285,6 +1309,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.2.0";
+    public const string Version = "0.2.1";
 }
 

@@ -31,11 +31,12 @@ internal static class ZonesTouchees
     internal const int PushVise = 282;
 
     /// <summary>
-    /// Zones du 2026-12-18 (v0.1.88 -> v0.2.0, demande
-    /// Samuel avant son run local) : tout ce qui a été
-    /// demandé et touché aujourd'hui, resserré aux preuves.
+    /// Zones du 2026-12-18 soir (v0.2.0 -> v0.2.1, rapport
+    /// Samuel « Go pour tout corriger ca » + journal local) :
     /// famille:ANIM = moteur + signatures 31 contrôles +
-    /// vague ThemeManager (ANIM-01..31, nouveaux v0.2.0) ;
+    /// vague ThemeManager (ANIM-01..36, ANIM-32..36 nouveaux
+    /// v0.2.1 : aucune par défaut, focus tenu, easing/tailles/
+    /// couleurs, adorner borné, durées libres) ;
     /// famille:VALSTATE = contrat Expander v0.1.89
     /// (VALSTATE-01 famille Height fixe +
     /// ShowPasswordStrength, VALSTATE-06 Normal sans
@@ -46,14 +47,17 @@ internal static class ZonesTouchees
     /// id:THM-01 = thèmes/ThemeManager (adjacent vague) ;
     /// pas-OK récents : id:PERF-09 (Lent CI 380, segment
     /// texte), id:MAX-09 (Anomalie CI 367, collage 500k),
-    /// id:DAT-05 et id:STY-02 (Lent CI 365) ; connus
+    /// id:DAT-05 et id:STY-02 (Lent CI 365) ; journal local
+    /// 2026-12-18 : id:SEC-39 (Gel auditeurs), id:UIA-19,
+    /// id:DLY-06, id:SEC-25, id:TPL-04 (déjà), id:VAL-08,
+    /// id:VALSTATE-03, id:VIE-15, id:L5F-04, id:PERF-02
+    /// (famille auditeurs/discriminants harnais) ; connus
     /// locaux : id:MAX-04 et id:VAL-57 (Lent/Anomalie
     /// locaux documentés, décision Samuel en attente —
     /// inclus nommés : s'ils ressortent Lent chez lui, le
     /// verdict « essentiels OK » est inatteignable par eux
     /// seuls, ce sont des connus, pas une régression du
-    /// lot). 11 déclarations, 55 scénarios par les zones
-    /// seules ; l'union ajoute les pas-OK et signes de
+    /// lot). L'union ajoute les pas-OK et signes de
     /// l'historique local de Samuel. Le reste v0.1.88
     /// (visuel/exemples) est couvert par le rapport
     /// visuel, déjà validé au rapport v0.1.89 sauf le
@@ -72,6 +76,15 @@ internal static class ZonesTouchees
         "id:VAL-57",
         "id:DAT-05",
         "id:STY-02",
+        "id:SEC-39",
+        "id:UIA-19",
+        "id:DLY-06",
+        "id:SEC-25",
+        "id:VAL-08",
+        "id:VALSTATE-03",
+        "id:VIE-15",
+        "id:L5F-04",
+        "id:PERF-02",
     };
 
     /// <summary>

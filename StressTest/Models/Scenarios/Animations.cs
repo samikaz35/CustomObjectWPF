@@ -164,7 +164,16 @@ public sealed class Anim02Catalogue : ScenarioBase
         {
             bool joue = AnimationManager.Play(bouton, nom);
             ctx.Verifier(joue, $"ANIM-02 : Play({nom}) a retourné false");
-            await ctx.AttendreAsync(140);
+            // Journal local 2026-12-18 : 36 x attente fixe
+            // 140 ms = 5 040 ms structurels -> Lent 7 604/6 000
+            // alors que la durée posée est 50 ms. Fin réelle
+            // sondée et assertée : plus fort, plus court.
+            for (int sondage = 0;
+                 sondage < 50 && AnimationManager.IsAnimating(bouton);
+                 sondage++)
+                await ctx.AttendreAsync(10);
+            ctx.Verifier(!AnimationManager.IsAnimating(bouton),
+                $"ANIM-02 : Play({nom}) toujours en cours après 500 ms (durée posée 50 ms)");
             AnimationManager.Stop(bouton);
         }
         ctx.Verifier(!AnimationManager.Play(bouton, "Inexistante"), "ANIM-02 : nom inconnu joué");
@@ -462,7 +471,8 @@ public sealed class Anim10SignaturesPilotes : ScenarioBase
     public override string Titre => "Signatures pilotes : Ripple, crochet, goutte, dépliage, tilt+reflet";
     public override string Controle => "Button/CheckBox/ToggleSwitch/Expander/Card";
     public override string Description =>
-        "EnableDefaults=true : chaque pilote joue sa signature (adorner onde, " +
+        "Marquage volontaire (AnimationEnabled=true) + EnableDefaults : " +
+        "chaque pilote joue sa signature (adorner onde, " +
         "tracé crochet, pastille étirée, contenu déplié élastique, reflet carte).";
     public override long SeuilLentMs => 9000; // 5 signatures observées en réel
 
@@ -476,7 +486,12 @@ public sealed class Anim10SignaturesPilotes : ScenarioBase
         var expander = new ExpanderCustom { Header = "Élastique", Content = "Contenu déplié", Width = 260 };
         var carte = new CardCustom { Content = "Tilt", Width = 260, Height = 100 };
         foreach (FrameworkElement e in new FrameworkElement[] { bouton, coche, bascule, expander, carte })
+        {
+            // Contrat corrigé 2026-12-18 : signature seulement sur
+            // marquage volontaire, jamais par défaut.
+            Animations.SetAnimationEnabled(e, true);
             Animations.SetAnimationDuration(e, 900);
+        }
         var panneau = new StackPanel();
         panneau.Children.Add(bouton); panneau.Children.Add(coche);
         panneau.Children.Add(bascule); panneau.Children.Add(expander);
@@ -665,7 +680,7 @@ public sealed class Anim14ToastOnglets : ScenarioBase
     public override string Titre => "Signatures ToastBounce et TabSlide (sens du changement)";
     public override string Controle => "Toast/TabControl";
     public override string Description =>
-        "EnableDefaults=true : ouvrir le toast joue l'entrée rebond sans toucher " +
+        "Toast marqué volontairement : ouvrir joue l'entrée rebond sans toucher " +
         "ZIndex ; changer d'onglet glisse le contenu, aller puis retour.";
     public override long SeuilLentMs => 9000;
 
@@ -674,6 +689,7 @@ public sealed class Anim14ToastOnglets : ScenarioBase
         using var etat = new AnimAide.EtatGlobal();
         AnimationManager.EnableDefaults = true;
         var toast = new ToastCustom { Title = "Info", Message = "Rebond", Duration = 0, Width = 300 };
+        Animations.SetAnimationEnabled(toast, true); // marquage volontaire
         Animations.SetAnimationDuration(toast, 900);
         var onglets = new TabControlCustom { Width = 420, Height = 200 };
         onglets.Items.Add(new TabItem { Header = "Un", Content = new TextBlock { Text = "Page 1" } });
@@ -1731,8 +1747,8 @@ public sealed class Anim31FluiditeValeursHostiles : ScenarioBase
     public override string Controle => "ThemeManager";
     public override string Description =>
         "Vague 600 ms : images de rendu comptées, capture mesurée, " +
-        "aucun layout thrash. Durées NaN/1e308/négatives et enums " +
-        "invalides bornés sans exception, état final exact.";
+        "aucun layout thrash. Durées NaN/énormes/négatives et enums " +
+        "invalides sans exception ni plafond imposé, état final exact.";
     public override long SeuilLentMs => 12000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -1784,12 +1800,14 @@ public sealed class Anim31FluiditeValeursHostiles : ScenarioBase
         ThemeManager.ThemeTransitionDuration = 1e308;
         ThemeManager.ApplyTheme("Light");
         ctx.Verifier(ThemeManager.IsThemeTransitionInProgress,
-            "ANIM-31 : durée 1e308 non bornée en interpolation");
+            "ANIM-31 : durée énorme non honorée en interpolation (aucun plafond imposé)");
         ThemeManager.StopThemeTransition();
         ThemeManager.ThemeTransitionDuration = double.NaN;
         ThemeManager.ApplyTheme("Dark");
-        ctx.Verifier(ThemeManager.IsThemeTransitionInProgress,
-            "ANIM-31 : durée NaN en mode Interpolation != défaut 250 ms");
+        ctx.Verifier(!ThemeManager.IsThemeTransitionInProgress
+            && ReferenceEquals(ThemeAide.Ressource(ThemeManager.BackgroundKey),
+                ThemeManager.Dark.Background),
+            "ANIM-31 : durée NaN en mode Interpolation != sec classique");
         ThemeManager.StopThemeTransition();
         ThemeManager.TransitionMode = ThemeTransitionMode.Wave;
         ThemeManager.ThemeWaveDuration = -5;
@@ -1804,3 +1822,379 @@ public sealed class Anim31FluiditeValeursHostiles : ScenarioBase
         ctx.Journal("ANIM-31 : fluidité mesurée, hostiles bornées");
     }
 }
+
+// =====================================================================
+// Rapport v0.2.0 Samuel (2026-12-18) — corrections librairie :
+// aucune animation par défaut/obligatoire, famille focus/glow
+// tenue, catalogue visible, adorner borné, durées libres.
+// =====================================================================
+
+public sealed class Anim32AucuneParDefaut : ScenarioBase
+{
+    public override string Id => "ANIM-32";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "Aucune animation par défaut : EnableDefaults ne touche que les marqués";
+    public override string Controle => "CheckBox/Toggle/Rating/Segmented/Pagination/TagBox/Button";
+    public override string Description =>
+        "EnableDefaults=true mais aucune propriété d'animation posée : " +
+        "bascules, note, segment, page, étiquette = fonctionnels, zéro " +
+        "animation, zéro adorner. Un réglage seul (durée) ne marque pas. " +
+        "Le contrôle marqué (AnimationEnabled=true) joue sa signature.";
+    public override long SeuilLentMs => 9000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        AnimationManager.EnableDefaults = true;
+        var coche = new CheckBoxCustom { Content = "Sans propriété" };
+        var bascule = new ToggleSwitchCustom { Content = "Sans propriété" };
+        var note = new RatingCustom { Maximum = 5, Value = 1, Width = 220 };
+        var segmente = new SegmentedControlCustom { Width = 360 };
+        segmente.ItemsSource = new List<string> { "Alpha", "Beta", "Gamma" };
+        var pagination = new PaginationCustom { TotalPages = 10, CurrentPage = 3 };
+        var etiquettes = new TagBoxCustom { Width = 420 };
+        var reglageSeul = new CheckBoxCustom { Content = "Durée seule" };
+        Animations.SetAnimationDuration(reglageSeul, 900);
+        var controles = new FrameworkElement[]
+            { coche, bascule, note, segmente, pagination, etiquettes, reglageSeul };
+        var panneau = new StackPanel();
+        foreach (FrameworkElement c in controles) panneau.Children.Add(c);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+        coche.IsChecked = true;
+        bascule.IsChecked = true;
+        note.Value = 4;
+        segmente.SelectedIndex = 2;
+        pagination.CurrentPage = 6;
+        etiquettes.TryAddTag("alpha");
+        reglageSeul.IsChecked = true;
+        await ctx.AttendreAsync(450);
+        ctx.Verifier(coche.IsChecked == true && bascule.IsChecked == true
+            && Math.Abs(note.Value - 4) < 0.001 && segmente.SelectedIndex == 2
+            && pagination.CurrentPage == 6 && reglageSeul.IsChecked == true,
+            "ANIM-32 : états fonctionnels cassés sans propriété");
+        foreach (FrameworkElement c in controles)
+        {
+            ctx.Verifier(!AnimationManager.IsAnimating(c),
+                $"ANIM-32 : {c.GetType().Name} animé sans propriété volontaire (EnableDefaults allumé)");
+            ctx.Verifier(AnimAide.Adorners(c) == 0,
+                $"ANIM-32 : adorner sur {c.GetType().Name} sans propriété volontaire");
+        }
+        // Marqué volontairement : la signature joue, global allumé.
+        var marque = new CheckBoxCustom { Content = "Marqué" };
+        Animations.SetAnimationEnabled(marque, true);
+        Animations.SetEntranceAnimation(marque, "None");
+        Animations.SetAnimationDuration(marque, 900);
+        panneau.Children.Add(marque);
+        await ctx.PomperAsync();
+        marque.IsChecked = true;
+        bool joue = await AnimAide.AttendreCondition(ctx,
+            () => AnimationManager.IsAnimating(marque) || AnimAide.Adorners(marque) > 0, 1500);
+        ctx.Verifier(joue, "ANIM-32 : contrôle marqué sans signature sous EnableDefaults");
+        AnimationManager.Stop(marque);
+        ctx.Journal("ANIM-32 : sans propriété = rien, marqué = signature");
+    }
+}
+
+public sealed class Anim33FocusTenuCatalogue : ScenarioBase
+{
+    public override string Id => "ANIM-33";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "FocusAnimation/FieldFocus/Glow/Ring/Underline/Brighten tenus, Droplet/Tilt/Flip visibles";
+    public override string Controle => "TextBox/Button";
+    public override string Description =>
+        "Chaque effet focus posé volontairement reste visible (adorner " +
+        "tenu) plus de 600 ms focus dedans, retiré à la perte de focus. " +
+        "Droplet sur bouton joue son repli, Tilt ponctuel cisaille, " +
+        "Flip tourne au-delà de 180 degrés en vol.";
+    public override long SeuilLentMs => 14000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var panneau = new StackPanel();
+        var champs = new List<TextBoxCustom>();
+        foreach (string nom in new[] { "Glow", "Ring", "Underline", "Brighten", "FieldFocus" })
+        {
+            var champ = new TextBoxCustom { Width = 320, Text = nom };
+            Animations.SetFocusAnimation(champ, nom);
+            Animations.SetAnimationDuration(champ, 300);
+            champs.Add(champ);
+            panneau.Children.Add(champ);
+        }
+        var bouton = new ButtonCustom { Content = "Catalogue", Width = 220, Height = 46 };
+        Animations.SetAnimationDuration(bouton, 900);
+        panneau.Children.Add(bouton);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+        foreach (TextBoxCustom champ in champs)
+        {
+            champ.Focus();
+            await ctx.PomperAsync();
+            bool tenu = await AnimAide.AttendreCondition(ctx,
+                () => AnimAide.Adorners(champ) > 0, 1200);
+            ctx.Verifier(tenu,
+                $"ANIM-33 : {Animations.GetFocusAnimation(champ)} sans adorner au focus");
+            await ctx.AttendreAsync(650);
+            ctx.Verifier(AnimAide.Adorners(champ) > 0,
+                $"ANIM-33 : {Animations.GetFocusAnimation(champ)} disparu focus encore dedans (éclair)");
+        }
+        bouton.Focus();
+        await ctx.PomperAsync();
+        foreach (TextBoxCustom champ in champs)
+            ctx.Verifier(AnimAide.Adorners(champ) == 0,
+                $"ANIM-33 : adorner {Animations.GetFocusAnimation(champ)} survivant après perte de focus");
+        ctx.Verifier(AnimationManager.Play(bouton, "Droplet"), "ANIM-33 : Droplet refusé");
+        bool goutte = await AnimAide.AttendreCondition(ctx,
+            () => AnimationManager.IsAnimating(bouton), 1000);
+        ctx.Verifier(goutte, "ANIM-33 : Droplet sur bouton sans repli visible");
+        AnimationManager.Stop(bouton);
+        ctx.Verifier(AnimationManager.Play(bouton, "Tilt"), "ANIM-33 : Tilt refusé");
+        await ctx.AttendreAsync(350);
+        double cisaillement = bouton.RenderTransform is TransformGroup g
+            ? g.Children.OfType<SkewTransform>().FirstOrDefault()?.AngleX ?? 0 : 0;
+        ctx.Journal($"ANIM-33 : cisaillement Tilt en vol = {cisaillement:F2}");
+        ctx.Verifier(Math.Abs(cisaillement) > 0.5, "ANIM-33 : Tilt ponctuel sans cisaillement mesurable");
+        AnimationManager.Stop(bouton);
+        ctx.Verifier(AnimationManager.Play(bouton, "Flip"), "ANIM-33 : Flip refusé");
+        double angleMax = 0;
+        for (int i = 0; i < 40 && AnimationManager.IsAnimating(bouton); i++)
+        {
+            await ctx.AttendreAsync(60);
+            if (bouton.RenderTransform is TransformGroup groupe)
+                angleMax = Math.Max(angleMax,
+                    groupe.Children.OfType<RotateTransform>().FirstOrDefault()?.Angle ?? 0);
+        }
+        ctx.Journal($"ANIM-33 : angle Flip max échantillonné = {angleMax:F0}");
+        ctx.Verifier(angleMax > 180, "ANIM-33 : Flip ne fait pas son tour complet 360");
+        AnimationManager.Stop(bouton);
+    }
+}
+
+public sealed class Anim34EasingTaillesCouleurs : ScenarioBase
+{
+    public override string Id => "ANIM-34";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "AnimationEasing visible, Ripple anneau, LiquidWave FillBrush, reflet étroit";
+    public override string Controle => "Button/ProgressBar/Card";
+    public override string Description =>
+        "Même Pop en Linear vs EaseIn vs Bounce : échelles mesurées " +
+        "différentes à mi-course. Ripple = anneau sans remplissage, " +
+        "rayon contenu. LiquidWave suit FillBrush rouge, rayures " +
+        "bornées. Reflet TiltShine étroit et borné à la hauteur.";
+    public override long SeuilLentMs => 12000;
+
+    private static IEnumerable<Visual> Descendants(Visual racine)
+    {
+        int n = VisualTreeHelper.GetChildrenCount(racine);
+        for (int i = 0; i < n; i++)
+        {
+            var enfant = (Visual)VisualTreeHelper.GetChild(racine, i);
+            yield return enfant;
+            foreach (Visual d in Descendants(enfant)) yield return d;
+        }
+    }
+
+    private static List<Visual> VisuelsAdorners(FrameworkElement e)
+    {
+        var liste = new List<Visual>();
+        Adorner[]? adorners = AdornerLayer.GetAdornerLayer(e)?.GetAdorners(e);
+        if (adorners != null)
+            foreach (Adorner a in adorners)
+                liste.AddRange(Descendants(a));
+        return liste;
+    }
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var bouton = new ButtonCustom { Content = "Easing", Width = 220, Height = 46 };
+        var barre = new ProgressBarCustom
+        {
+            Width = 320, Height = 22, Minimum = 0, Maximum = 100, Value = 60,
+            FillBrush = new SolidColorBrush(Colors.Red)
+        };
+        var carte = new CardCustom { Content = "Reflet", Width = 280, Height = 110 };
+        var panneau = new StackPanel();
+        panneau.Children.Add(bouton); panneau.Children.Add(barre); panneau.Children.Add(carte);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+
+        var echelles = new Dictionary<string, double>();
+        foreach (string courbe in new[] { "Linear", "EaseIn", "Bounce" })
+        {
+            Animations.SetAnimationDuration(bouton, 1200);
+            Animations.SetAnimationEasing(bouton, courbe);
+            ctx.Verifier(AnimationManager.Play(bouton, "Pop"), $"ANIM-34 : Pop {courbe} refusé");
+            await ctx.AttendreAsync(430);
+            echelles[courbe] = AnimAide.EchelleX(bouton);
+            AnimationManager.Stop(bouton);
+            await ctx.PomperAsync();
+        }
+        ctx.Journal($"ANIM-34 : échelles Pop à ~430 ms Linear={echelles["Linear"]:F4} " +
+            $"EaseIn={echelles["EaseIn"]:F4} Bounce={echelles["Bounce"]:F4}");
+        ctx.Verifier(Math.Abs(echelles["Linear"] - echelles["EaseIn"]) > 0.01,
+            "ANIM-34 : Linear et EaseIn indiscernables");
+        ctx.Verifier(Math.Abs(echelles["Bounce"] - echelles["Linear"]) > 0.005
+            || Math.Abs(echelles["Bounce"] - echelles["EaseIn"]) > 0.005,
+            "ANIM-34 : Bounce indiscernable des autres courbes");
+
+        Animations.SetAnimationDuration(bouton, 1200);
+        Animations.SetAnimationEasing(bouton, "EaseOut");
+        ctx.Verifier(AnimationManager.Play(bouton, "Ripple", new Point(110, 23)),
+            "ANIM-34 : Ripple refusé");
+        await ctx.PomperAsync();
+        var anneaux = VisuelsAdorners(bouton).OfType<System.Windows.Shapes.Ellipse>().ToList();
+        ctx.Verifier(anneaux.Count > 0, "ANIM-34 : Ripple sans anneau adorner");
+        ctx.Verifier(anneaux.All(a => a.Fill == null && a.Stroke != null),
+            "ANIM-34 : Ripple rempli (anneau transparent attendu)");
+        double diagonale = Math.Sqrt(220 * 220 + 46 * 46);
+        ctx.Verifier(anneaux.All(a => a.Width < diagonale * 1.3),
+            "ANIM-34 : anneau Ripple encore trop gros");
+        AnimationManager.Stop(bouton);
+
+        Animations.SetAnimationDuration(barre, 1200);
+        ctx.Verifier(AnimationManager.Play(barre, "LiquidWave"), "ANIM-34 : LiquidWave refusé");
+        await ctx.PomperAsync();
+        var visuelsBarre = VisuelsAdorners(barre);
+        var rayures = visuelsBarre.OfType<System.Windows.Shapes.Rectangle>().ToList();
+        ctx.Verifier(rayures.Count > 0, "ANIM-34 : LiquidWave sans rayures");
+        ctx.Verifier(rayures.All(r => r.Height <= barre.ActualHeight * 1.6),
+            "ANIM-34 : rayures LiquidWave encore trop grosses");
+        bool rouge = visuelsBarre.OfType<System.Windows.Shapes.Shape>().Any(f =>
+            (f.Fill as SolidColorBrush)?.Color is Color c && c.R > 200 && c.G < 80 && c.B < 80);
+        ctx.Verifier(rouge, "ANIM-34 : LiquidWave ne suit pas FillBrush (rouge absent)");
+        AnimationManager.Stop(barre);
+
+        Animations.SetAnimationDuration(carte, 1200);
+        ctx.Verifier(AnimationManager.Play(carte, "TiltShine"), "ANIM-34 : TiltShine refusé");
+        await ctx.PomperAsync();
+        var reflets = VisuelsAdorners(carte).OfType<System.Windows.Shapes.Rectangle>().ToList();
+        ctx.Verifier(reflets.Count > 0, "ANIM-34 : TiltShine sans reflet");
+        ctx.Verifier(reflets.All(r => r.Width <= carte.ActualWidth * 0.3
+            && r.Height <= carte.ActualHeight + 2),
+            "ANIM-34 : reflet encore trop grand ou non borné en hauteur");
+        AnimationManager.Stop(carte);
+        ctx.Journal("ANIM-34 : easing visible, anneau, FillBrush, reflet bornés");
+    }
+}
+
+public sealed class Anim35DureesThemeLibres : ScenarioBase
+{
+    public override string Id => "ANIM-35";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "ThemeTransitionDuration 0 = classique, vitesses sans plafond";
+    public override string Controle => "ThemeManager";
+    public override string Description =>
+        "Mode Interpolation + durée 0 : sec classique exact, aucune " +
+        "transition. Vague 5000 ms encore en cours après 700 ms " +
+        "(vitesse lente honorée), vague 120 ms terminée vite " +
+        "(vitesse rapide honorée), interpolation 6000 ms en cours.";
+    public override long SeuilLentMs => 12000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        ThemeManager.ApplyTheme("Light");
+        await ctx.PomperAsync();
+        ThemeManager.TransitionMode = ThemeTransitionMode.Interpolation;
+        ThemeManager.ThemeTransitionDuration = 0;
+        ThemeManager.ApplyTheme("Dark");
+        ctx.Verifier(!ThemeManager.IsThemeTransitionInProgress,
+            "ANIM-35 : durée 0 en mode Interpolation a animé (classique sec attendu)");
+        ctx.Verifier(ReferenceEquals(ThemeAide.Ressource(ThemeManager.BackgroundKey),
+                ThemeManager.Dark.Background),
+            "ANIM-35 : durée 0 non sèche exacte");
+        ThemeManager.TransitionMode = ThemeTransitionMode.Wave;
+        ThemeManager.ThemeWaveDuration = 5000;
+        ThemeManager.ApplyTheme("Light");
+        ctx.Verifier(ThemeManager.IsThemeWaveInProgress, "ANIM-35 : vague lente non démarrée");
+        await ctx.AttendreAsync(700);
+        ctx.Verifier(ThemeManager.IsThemeWaveInProgress,
+            "ANIM-35 : vague 5000 ms terminée trop tôt (plafond imposé ?)");
+        ThemeManager.StopThemeTransition();
+        await ctx.PomperAsync();
+        ThemeManager.ThemeWaveDuration = 120;
+        ThemeManager.ApplyTheme("Dark");
+        bool vite = await ThemeAide.AttendreFinTransition(ctx, 2500);
+        ctx.Verifier(vite, "ANIM-35 : vague 120 ms non terminée vite (plancher imposé ?)");
+        ThemeManager.TransitionMode = ThemeTransitionMode.Interpolation;
+        ThemeManager.ThemeTransitionDuration = 6000;
+        ThemeManager.ApplyTheme("Light");
+        await ctx.AttendreAsync(500);
+        ctx.Verifier(ThemeManager.IsThemeTransitionInProgress,
+            "ANIM-35 : interpolation 6000 ms terminée trop tôt (plafond imposé ?)");
+        ThemeManager.StopThemeTransition();
+        await ctx.PomperAsync();
+        ctx.Verifier(ReferenceEquals(ThemeAide.Ressource(ThemeManager.BackgroundKey),
+                ThemeManager.Light.Background),
+            "ANIM-35 : état final exact non installé");
+        ctx.Journal("ANIM-35 : 0 = classique, vitesses libres honorées");
+    }
+}
+
+public sealed class Anim36AdornerBornePopup : ScenarioBase
+{
+    public override string Id => "ANIM-36";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "Adorner borné au contrôle (pas de rectangle néon), PopupUnfold sans adorner";
+    public override string Controle => "Button/ComboBox dans ScrollViewer";
+    public override string Description =>
+        "Glow tenu dans un ScrollViewer : l'adorner mesure la taille " +
+        "du bouton, pas celle de l'écran. ComboBox marqué " +
+        "StateChanged=PopupUnfold ouvert : dépliage sans aucun " +
+        "adorner rectangle parasite.";
+    public override long SeuilLentMs => 10000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var bouton = new ButtonCustom { Content = "Glow borné", Width = 220, Height = 46 };
+        Animations.SetFocusAnimation(bouton, "Glow");
+        Animations.SetAnimationDuration(bouton, 300);
+        var combo = new ComboBoxCustom { Width = 280 };
+        combo.ItemsSource = new List<string> { "Alpha", "Beta", "Gamma" };
+        Animations.SetStateChangedAnimation(combo, "PopupUnfold");
+        Animations.SetAnimationDuration(combo, 900);
+        var contenu = new StackPanel { Height = 1600 };
+        contenu.Children.Add(bouton);
+        contenu.Children.Add(combo);
+        var defilement = new ScrollViewer { Height = 320, Content = contenu };
+        ctx.Zone.Children.Add(defilement);
+        await ctx.PomperAsync();
+        defilement.UpdateLayout();
+        await ctx.PomperAsync();
+        bouton.Focus();
+        bool tenu = await AnimAide.AttendreCondition(ctx,
+            () => AnimAide.Adorners(bouton) > 0, 1200);
+        ctx.Verifier(tenu, "ANIM-36 : Glow tenu absent");
+        Adorner[]? adorners = AdornerLayer.GetAdornerLayer(bouton)?.GetAdorners(bouton);
+        ctx.Verifier(adorners != null && adorners.Length > 0, "ANIM-36 : adorner Glow introuvable");
+        foreach (Adorner adorner in adorners!)
+        {
+            ctx.Journal($"ANIM-36 : adorner {adorner.DesiredSize.Width:F0}x" +
+                $"{adorner.DesiredSize.Height:F0}, bouton {bouton.ActualWidth:F0}x{bouton.ActualHeight:F0}");
+            ctx.Verifier(adorner.DesiredSize.Width <= bouton.ActualWidth + 12
+                && adorner.DesiredSize.Height <= bouton.ActualHeight + 12,
+                "ANIM-36 : adorner plus grand que le contrôle (rectangle parasite)");
+        }
+        combo.IsDropDownOpen = true;
+        bool deplie = await AnimAide.AttendreCondition(ctx,
+            () => AnimationManager.IsAnimating(combo), 2000);
+        ctx.Verifier(combo.IsDropDownOpen, "ANIM-36 : ComboBox non ouvert");
+        ctx.Verifier(deplie, "ANIM-36 : PopupUnfold non joué à l'ouverture");
+        ctx.Verifier(AnimAide.Adorners(combo) == 0,
+            "ANIM-36 : adorner rectangle parasite sur PopupUnfold");
+        combo.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+        AnimationManager.Stop(combo);
+        ctx.Journal("ANIM-36 : adorner borné, popup sans rectangle");
+    }
+}
+

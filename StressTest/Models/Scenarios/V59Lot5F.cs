@@ -614,7 +614,20 @@ public sealed class L5f04PopupsAncrees : ScenarioBase
             object? focusActuel = System.Windows.Input.Keyboard.FocusedElement;
             ctx.Journal(
                 $"L5F-04 {etiquette} : établissement {ecouleMs} ms = {reellesAvant - reellesAvantEtablissement} passes réelles (borné, non asserté) ; focus={(focusActuel == null ? "(null)" : focusActuel.GetType().Name)}");
+            // Fenêtre d'observation assertée exclue de la
+            // durée jugée (même mécanisme que TPL-04,
+            // journal local 2026-12-18 : L5F-04 Lent
+            // 16 275/15 000 avec 4 x 1 500 ms d'observation
+            // voulue + témoin 1 500 ms = 7 500 ms
+            // structurels ; attendre pour prouver l'absence
+            // de boucle n'est pas une lenteur du contrôle).
+            // L'établissement (750 ms de constance) reste
+            // jugé, les assertions 1 500 ms inchangées.
+            var chronoObservation = System.Diagnostics.Stopwatch.StartNew();
             await ctx.AttendreAsync(1500);
+            chronoObservation.Stop();
+            ctx.ExclureTempsJournalSeul(chronoObservation.ElapsedMilliseconds,
+                $"L5F-04 fenetre observation stabilite ({etiquette})");
             Exiger(passesReelles == reellesAvant,
                 $"{etiquette} : passes de layout réelles {reellesAvant} -> {passesReelles} sur les 1500 dernières ms à géométrie constante (boucle de layout).");
             Exiger(layouts - brutAvant <= 20,

@@ -6051,7 +6051,13 @@ public sealed class UiaBadgeLangue : ScenarioBase
         // calme/burst >= 2000 ms -> ré-ajouter les bras
         // livraison (historique git).
         ctx.Journal("UIA-19 nettoyage lot 272 : PIEGE-LIVRAISON-UIA 4 bras retiré (preuve fermée, A 2/3 ms, B 2/3 ms, C 1/0 ms, D 1/356 ms, livraison saine) ; réouverture si événement jugé perdu ou latence calme/burst >= 2000 ms.");
-        await PiegePortesUia.PiegeLatenceUiaAsync(ctx);
+        // PIEGE-LATENCE-UIA déplacé APRÈS les phases jugées
+        // ColorPicker/FilePicker (journal local 2026-12-18) :
+        // son bras 2-burst (200 enfants) a saturé le cœur UIA
+        // (aucune arrivée en 20 s, Remove 3 985 ms) et les
+        // événements jugés suivants sont arrivés 0/0 alors que
+        // le RichTextBox jugé avant le piège rendait 2/2 — le
+        // piège journal-seul empoisonnait le jugé.
 
         // --- ColorPicker : UiLanguage fr -> de, badge point.
         var couleur = new ColorPickerCustom { UiLanguage = "fr", BadgeText = "" };
@@ -6129,6 +6135,7 @@ public sealed class UiaBadgeLangue : ScenarioBase
         ctx.Zone.Children.Remove(fichier);
         ChronoAudit("FilePicker langue badge");
 
+        await PiegePortesUia.PiegeLatenceUiaAsync(ctx);
         ctx.Verifier(fautes.Count == 0, string.Join(" ; ", fautes));
     }
 }

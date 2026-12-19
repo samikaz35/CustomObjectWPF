@@ -1,0 +1,8 @@
+Updates v0.2.1 — 2026-12-18, corrections du rapport v0.2.0 de Samuel
+
+Aucune animation par defaut ni obligatoire : sans propriete d'animation posee, un controle ne bouge jamais, meme EnableDefaults allume. Le global complete seulement les moments non poses des controles deja marques volontairement.
+Focus/FieldFocus/Glow/Ring/Underline/Brighten : visibles et tenus tant que le focus/survol dure. Catalogue corrige : Flip 360 degres, TiltShine borne, ElasticExpand prononce, LiquidWave ~2x plus petit et couleur FillBrush, Ripple anneau transparent, CometTrail au perimetre. Signatures adoucies, plus de glitch Collision, titre Toast dans sa boite.
+Rectangle neon parasite ferme (adorner borne a l'element). Interpolation et vague plus fluides. ThemeTransitionDuration : 0 ms = changement classique sec. ThemeWaveDuration : ta vitesse, aucun plafond.
+Vitrine : 1 animation par exemple, exemples ListBox/ScrollViewer/Divider/RichTextBox, Reduced motion et Eteint = identique trouvables, generateur d'animation avec code XAML + C# a copier, proprietes d'animation au generateur, explications donner/creer ton animation (833 cartes).
+StressTest : ANIM-32..36, denominateur 478, zones ANIM-01..36.
+CI en attente du journal (vs CI 381 : 471/473).

@@ -1026,7 +1026,29 @@ public sealed class Sec25PlafondsCollage : ScenarioBase
             ctx.Zone.Children.Add(champPlain);
             await ctx.PomperAsync();
             champPlain.Focus();
-            await SecEAide.PoserPressePapiersAsync(ctx, geant);
+            await ctx.PomperAsync();
+            // Journal local 2026-12-18 : 0 PasteRefused ici
+            // alors que le même refus RichTextBox rendait 1
+            // plus haut et que le partiel était OK. Deux
+            // prémisses non prouvées : le DataObject « geant »
+            // réutilisé après ~10 poses au presse-papiers
+            // (propriétaire OLE déjà remplacé) et le Focus
+            // non vérifié (Paste sans focus clavier = no-op
+            // silencieux). Objet frais + focus/clipboard
+            // journalisés en discriminant ; assertion
+            // inchangée (exactement 1, GlobalLimit).
+            var geantPlain = new DataObject();
+            geantPlain.SetData(DataFormats.UnicodeText, new string('a', 10_000_001));
+            await SecEAide.PoserPressePapiersAsync(ctx, geantPlain);
+            var reluPlain = SecEAide.RelirePressePapiers(DataFormats.UnicodeText);
+            ctx.Journal($"SEC-25 plain discriminant : focusClavier={champPlain.IsKeyboardFocused} focusLogique={champPlain.IsFocused} pressePapiers(lisible={reluPlain.Lisible} longueur={reluPlain.Longueur} erreur=[{reluPlain.Erreur}]) seq={SecEAide.SequencePressePapiers()}");
+            if (!champPlain.IsKeyboardFocused)
+            {
+                champPlain.Focus();
+                System.Windows.Input.Keyboard.Focus(champPlain);
+                await ctx.PomperAsync();
+                ctx.Journal($"SEC-25 plain discriminant apres re-focus : focusClavier={champPlain.IsKeyboardFocused}");
+            }
             champPlain.Paste();
             await ctx.PomperAsync();
             ctx.VerifierEgal(1, refusPlain.Count,

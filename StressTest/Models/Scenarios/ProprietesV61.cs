@@ -964,7 +964,10 @@ public sealed class Dly06ChangementEnAttente : ScenarioBase
     public override string Controle => "SearchBoxCustom";
     public override string Description =>
         "Attente armée à 5 000 ms : passer SearchDelay à 0 refiltre tout de suite. Réarmé à " +
-        "5 000 puis ramené à 150 : le refiltrage part au nouveau délai, pas à l'ancien.";
+        "5 000 puis ramené à 600 : le refiltrage part au nouveau délai, pas à l'ancien (600 et non " +
+        "150 depuis le journal local 2026-12-18 : attente 60 ms + pompe Background pouvaient " +
+        "dépasser 150 ms sous charge, le minuteur tirait à temps et l'assertion « pas encore » " +
+        "jugeait la pompe, pas le délai).";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -984,16 +987,16 @@ public sealed class Dly06ChangementEnAttente : ScenarioBase
         box.SearchDelay = 5000;
         box.Text = "ab";
         int avant2 = compteur.Resets;
-        box.SearchDelay = 150;
+        box.SearchDelay = 600;
         await Task.Delay(60);
         await ctx.PomperAsync();
         ctx.Verifier(compteur.Resets == avant2,
-            "DLY-06 : refiltrage avant le nouveau délai de 150 ms");
-        await Task.Delay(300);
+            "DLY-06 : refiltrage avant le nouveau délai de 600 ms");
+        await Task.Delay(700);
         await ctx.PomperAsync();
         await ctx.PomperAsync();
         ctx.Verifier(compteur.Resets == avant2 + 1,
-            "DLY-06 : le nouveau délai de 150 ms n'a pas été respecté");
+            "DLY-06 : le nouveau délai de 600 ms n'a pas été respecté");
         ctx.Journal("DLY-06 : → 0 immédiat, nouveau délai respecté.");
     }
 }

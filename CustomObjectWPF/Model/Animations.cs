@@ -61,14 +61,17 @@ public enum AnimationIntensityLevel
 
 /// <summary>
 /// Interrupteur global et réglages partagés des animations
-/// (v0.2.0). Défaut : tout éteint, comportement actuel exact.
-/// <c>AnimationManager.EnableDefaults = true</c> au démarrage
-/// active des défauts sensés (et les animations signature des
-/// contrôles pilotes Button / CheckBox / ToggleSwitch / Expander /
-/// Card) sans écrire les effets contrôle par contrôle. Une
-/// exception posée sur un contrôle précis gagne toujours sur le
-/// global : <c>Animations.AnimationEnabled="False"</c> ou un nom
-/// explicite <c>"None"</c> sur le moment visé.
+/// (v0.2.0, contrat corrigé rapport Samuel 2026-12-18). AUCUNE
+/// animation n'est obligatoire ni par défaut : une signature ne
+/// joue jamais sur un contrôle qui n'a reçu aucune propriété
+/// d'animation volontaire. <c>EnableDefaults = true</c> ne fait
+/// que compléter les moments non posés des contrôles que
+/// l'utilisateur a déjà marqués (une propriété de moment,
+/// CustomAnimation, ou AnimationEnabled = true) ; un contrôle
+/// sans propriété ne bouge jamais, global allumé ou non. Une
+/// exception posée sur un contrôle précis gagne toujours :
+/// <c>Animations.AnimationEnabled="False"</c> ou un nom explicite
+/// <c>"None"</c> sur le moment visé.
 /// </summary>
 public static class AnimationManager
 {
@@ -76,9 +79,11 @@ public static class AnimationManager
     private static AnimationIntensityLevel _intensityLevel = AnimationIntensityLevel.Normal;
 
     /// <summary>
-    /// Active les animations par défaut partout (opt-in, défaut
-    /// false). Le passer à false arrête immédiatement les
-    /// animations en cours et restaure l'état de base.
+    /// Complète les moments non posés des seuls contrôles déjà
+    /// marqués par une propriété d'animation volontaire (défaut
+    /// false ; sans propriété posée, aucun effet, jamais). Le
+    /// passer à false arrête immédiatement les animations en
+    /// cours et restaure l'état de base.
     /// </summary>
     public static bool EnableDefaults
     {
@@ -126,7 +131,8 @@ public static class AnimationManager
 
     /// <summary>
     /// Branche le moteur sur un élément qui n'est pas un contrôle
-    /// de la librairie (pour qu'EnableDefaults s'y applique). Tous
+    /// de la librairie. Le branchement seul n'active rien : sans
+    /// propriété d'animation volontaire, aucune animation. Tous
     /// les contrôles Custom se branchent tout seuls (v0.2.0) ;
     /// poser une propriété attachée
     /// branche aussi automatiquement. Sans effet visuel tant que
@@ -206,8 +212,12 @@ public static class AnimationRegistry
 /// tout FrameworkElement, ex. :
 /// <c>&lt;ButtonCustom custom:Animations.HoverAnimation="Lift"
 /// custom:Animations.PressAnimation="Ripple" /&gt;</c>.
-/// Défaut null partout = aucune animation (sauf défauts globaux
-/// si AnimationManager.EnableDefaults). La valeur explicite
+/// Défaut null partout = aucune animation. Les défauts ne
+/// complètent que les contrôles déjà marqués par une propriété
+/// volontaire (moment posé, CustomAnimation ou
+/// AnimationEnabled = true), et seulement si
+/// AnimationManager.EnableDefaults est allumé — jamais un
+/// contrôle sans propriété. La valeur explicite
 /// "None" bloque le défaut global pour ce moment ; la propriété
 /// AnimationEnabled = false bloque tout sur l'élément, = true
 /// force les défauts/signature même sans EnableDefaults.
@@ -339,6 +349,7 @@ public static class Animations
         public double? OpaciteBase;
         public string? SurvolActif;
         public string? FocusActif;
+        public Adorner? AdornerTenu;
         public int Sens = 1;
         public int DernierIndex = -1;
         public readonly List<Adorner> Adorners = new();
@@ -353,7 +364,21 @@ public static class Animations
 
     private static void OnAttachedChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is FrameworkElement element) Attach(element);
+        if (d is not FrameworkElement element) return;
+        Attach(element);
+        // Propriété posée pendant que la souris est déjà dessus ou
+        // que le focus est déjà dedans (catalogue vitrine : Tilt
+        // « 1 fois sur 10 », FocusAnimation « mort ») : MouseEnter /
+        // GotKeyboardFocus ne se redéclenchent pas, on joue le
+        // moment tout de suite si l'état est déjà là.
+        try
+        {
+            if (e.Property == HoverAnimationProperty && element.IsMouseOver)
+                Survol(element, true);
+            else if (e.Property == FocusAnimationProperty && element.IsKeyboardFocusWithin)
+                Focus(element, true);
+        }
+        catch { /* élément détaché : rien */ }
     }
 
     internal static void Attach(FrameworkElement element)
@@ -509,12 +534,37 @@ public static class Animations
             return nom.Length == 0 || nom.Equals("None", StringComparison.OrdinalIgnoreCase)
                 ? null : nom;
         }
-        bool defauts = AnimationManager.EnableDefaults || GetAnimationEnabled(element) == true;
-        if (!defauts) return null;
+        // Aucune animation par défaut/obligatoire (Samuel,
+        // 2026-12-18) : les défauts/signature ne complètent que
+        // les contrôles marqués volontairement par l'utilisateur.
+        // AnimationEnabled = true est ce marquage explicite (vaut
+        // même sans global) ; EnableDefaults seul ne touche jamais
+        // un contrôle sans propriété d'animation posée. Un simple
+        // réglage (durée/intensité/easing) ne marque pas.
+        bool marque = GetAnimationEnabled(element) == true
+            || (AnimationManager.EnableDefaults && AProprieteVolontaire(element));
+        if (!marque) return null;
         return DefautPour(element, cle);
     }
 
-    // Défauts EnableDefaults par contrôle (v0.2.0 : tous les
+    // Vrai si l'utilisateur a posé volontairement une propriété
+    // d'animation sur l'élément (valeur locale d'un moment ou du
+    // délégué libre). ReadLocalValue distingue « posé » de
+    // « défaut du moteur » : c'est la frontière du contrat.
+    private static bool AProprieteVolontaire(FrameworkElement element)
+    {
+        foreach (DependencyProperty propriete in new[]
+                 {
+                     EntranceAnimationProperty, HoverAnimationProperty,
+                     PressAnimationProperty, FocusAnimationProperty,
+                     StateChangedAnimationProperty, CustomAnimationProperty
+                 })
+            if (element.ReadLocalValue(propriete) != DependencyProperty.UnsetValue)
+                return true;
+        return false;
+    }
+
+    // Défauts par contrôle marqué volontairement (v0.2.0 : tous les
     // contrôles). null = aucun défaut sensé pour ce moment (ex.
     // Press sur une barre de progression) : rien ne bouge.
     private static string? DefautPour(FrameworkElement element, string cle) => element switch
@@ -700,10 +750,22 @@ public static class Animations
         double ry = Math.Clamp(p.Y / element.ActualHeight, 0, 1) - 0.5;
         double force = Force(element);
         AssurerTransform(element, etat);
-        Animer(etat.Cisaillement!, SkewTransform.AngleXProperty, rx * 6 * force, 90, element);
-        Animer(etat.Cisaillement!, SkewTransform.AngleYProperty, -ry * 6 * force, 90, element);
-        Animer(etat.Echelle!, ScaleTransform.ScaleXProperty, 1 + 0.02 * force, 90, element);
-        Animer(etat.Echelle!, ScaleTransform.ScaleYProperty, 1 + 0.02 * force, 90, element);
+        // Fluidité (rapport Samuel : Hover/Tilt saccadés) : relancer
+        // une animation de 90 ms à chaque MouseMove repartait
+        // l'easing en permanence (retard + à-coups). Pose directe
+        // lissée vers la cible, à la cadence de la souris.
+        Lisser(etat.Cisaillement!, SkewTransform.AngleXProperty, rx * 6 * force);
+        Lisser(etat.Cisaillement!, SkewTransform.AngleYProperty, -ry * 6 * force);
+        Lisser(etat.Echelle!, ScaleTransform.ScaleXProperty, 1 + 0.02 * force);
+        Lisser(etat.Echelle!, ScaleTransform.ScaleYProperty, 1 + 0.02 * force);
+    }
+
+    private static void Lisser(DependencyObject cible, DependencyProperty propriete, double cibleValeur)
+    {
+        double actuel = cible.GetValue(propriete) is double d && double.IsFinite(d) ? d : 0;
+        if (cible is Animatable animatable)
+            animatable.BeginAnimation(propriete, null);
+        cible.SetValue(propriete, actuel + (cibleValeur - actuel) * 0.45);
     }
 
     // -----------------------------------------------------------------
@@ -735,15 +797,19 @@ public static class Animations
         return Math.Clamp(brut, 0, 4) * niveau;
     }
 
+    // Courbes volontairement très différentes (rapport Samuel :
+    // « j'ai du mal a voir la différence ») : Quartic franche,
+    // Bounce/Elastic marqués, Linear = aucune courbe. Insensible
+    // à la casse ; inconnue = EaseOut.
     private static IEasingFunction? Easing(FrameworkElement element) =>
-        (GetAnimationEasing(element)?.Trim()) switch
+        (GetAnimationEasing(element)?.Trim().ToLowerInvariant()) switch
         {
-            "Linear" => null,
-            "EaseIn" => new CubicEase { EasingMode = EasingMode.EaseIn },
-            "EaseInOut" => new CubicEase { EasingMode = EasingMode.EaseInOut },
-            "Bounce" => new BounceEase { EasingMode = EasingMode.EaseOut, Bounces = 3, Bounciness = 2 },
-            "Elastic" => new ElasticEase { EasingMode = EasingMode.EaseOut, Oscillations = 2, Springiness = 4 },
-            _ => new CubicEase { EasingMode = EasingMode.EaseOut }
+            "linear" => null,
+            "easein" => new QuarticEase { EasingMode = EasingMode.EaseIn },
+            "easeinout" => new QuarticEase { EasingMode = EasingMode.EaseInOut },
+            "bounce" => new BounceEase { EasingMode = EasingMode.EaseOut, Bounces = 4, Bounciness = 2.5 },
+            "elastic" => new ElasticEase { EasingMode = EasingMode.EaseOut, Oscillations = 3, Springiness = 3 },
+            _ => new QuarticEase { EasingMode = EasingMode.EaseOut }
         };
 
     // -----------------------------------------------------------------
@@ -822,10 +888,13 @@ public static class Animations
             BeginTime = TimeSpan.FromMilliseconds(Math.Max(0, delaiMs)),
             FillBehavior = FillBehavior.HoldEnd
         };
+        // La courbe choisie (AnimationEasing) s'applique aussi aux
+        // images-clés : avant, CubicEaseOut codé en dur rendait
+        // AnimationEasing invisible sur la plupart des effets.
+        IEasingFunction? courbe = Easing(element);
         foreach ((double temps, double valeur) in cles)
             anim.KeyFrames.Add(new EasingDoubleKeyFrame(valeur,
-                KeyTime.FromPercent(Math.Clamp(temps, 0, 1)),
-                new CubicEase { EasingMode = EasingMode.EaseOut }));
+                KeyTime.FromPercent(Math.Clamp(temps, 0, 1)), courbe));
         etat.Actives++;
         anim.Completed += (_, _) => etat.Actives = Math.Max(0, etat.Actives - 1);
         if (cible is UIElement ui)
@@ -844,21 +913,33 @@ public static class Animations
         {
             _enfant = enfant;
             IsHitTestVisible = false;
-            Clip = new RectangleGeometry(new Rect(0, 0,
-                Math.Max(1, (adorned as FrameworkElement)?.ActualWidth ?? 1),
-                Math.Max(1, (adorned as FrameworkElement)?.ActualHeight ?? 1)));
         }
         protected override int VisualChildrenCount => 1;
         protected override Visual GetVisualChild(int index) => _enfant;
+        // Borné à la taille de l'élément orné, JAMAIS à la
+        // contrainte reçue : dans un ScrollViewer elle est infinie
+        // et l'enfant (bordure Glow/Ring, voile Brighten, reflet)
+        // était arrangé à la taille de l'écran — le « gros
+        // rectangle néon au centre en bas / blanc en scroll » du
+        // rapport Samuel, et le reflet TiltShine « trop bas ».
+        private Size TailleOrnee()
+        {
+            var fe = AdornedElement as FrameworkElement;
+            return new Size(Math.Max(1, fe?.ActualWidth ?? 1),
+                            Math.Max(1, fe?.ActualHeight ?? 1));
+        }
         protected override Size MeasureOverride(Size constraint)
         {
-            _enfant.Measure(constraint);
-            return constraint;
+            Size taille = TailleOrnee();
+            _enfant.Measure(taille);
+            return taille;
         }
         protected override Size ArrangeOverride(Size finalSize)
         {
-            _enfant.Arrange(new Rect(finalSize));
-            return finalSize;
+            Size taille = TailleOrnee();
+            Clip = new RectangleGeometry(new Rect(0, 0, taille.Width, taille.Height));
+            _enfant.Arrange(new Rect(taille));
+            return taille;
         }
     }
 
@@ -920,13 +1001,17 @@ public static class Animations
     {
         double w = Math.Max(1, element.ActualWidth), h = Math.Max(1, element.ActualHeight);
         Point centre = origine ?? new Point(w / 2, h / 2);
-        double rayon = Math.Sqrt(w * w + h * h) * (0.75 + 0.25 * Math.Min(force, 2));
+        // Anneau transparent, moins gros et moins bleu (Samuel :
+        // « cercle trop bleu, trop gros, plus transparent, voir
+        // même être un anneau ») : trait seul, aucun remplissage.
+        double rayon = Math.Sqrt(w * w + h * h) * (0.42 + 0.13 * Math.Min(force, 2));
         var pinceau = PinceauAccent(element).CloneCurrentValue();
-        pinceau.Opacity = 0.35;
-        var echelle = new ScaleTransform(0, 0);
+        pinceau.Opacity = 0.55;
+        var echelle = new ScaleTransform(0.12, 0.12);
         var ellipse = new Ellipse
         {
-            Width = rayon * 2, Height = rayon * 2, Fill = pinceau,
+            Width = rayon * 2, Height = rayon * 2, Fill = null,
+            Stroke = pinceau, StrokeThickness = 2,
             RenderTransform = echelle, RenderTransformOrigin = new Point(0.5, 0.5),
             IsHitTestVisible = false
         };
@@ -942,31 +1027,59 @@ public static class Animations
         }, duree * 1.8);
     }
 
-    private static void Halo(FrameworkElement element, double duree, double force, bool anneau)
+    private static System.Windows.Controls.Border BordHalo(FrameworkElement element, double force, bool anneau)
     {
         var pinceau = PinceauAccent(element).CloneCurrentValue();
-        var bord = new System.Windows.Controls.Border
+        var fond = PinceauAccent(element).CloneCurrentValue();
+        fond.Opacity = anneau ? 0.10 : 0.16;
+        return new System.Windows.Controls.Border
         {
+            Background = fond,
             BorderBrush = pinceau,
-            BorderThickness = new Thickness(anneau ? 2 : 3),
+            BorderThickness = new Thickness(anneau ? 2.5 : 3),
             CornerRadius = new CornerRadius(6),
-            Margin = new Thickness(anneau ? -3 : -2),
+            Margin = new Thickness(anneau ? -4 : -3),
             Opacity = 0,
             IsHitTestVisible = false,
-            Effect = anneau ? null : new System.Windows.Media.Effects.BlurEffect { Radius = 6 * force }
+            Effect = anneau ? null : new System.Windows.Media.Effects.BlurEffect { Radius = 10 * Math.Max(0.4, force) }
         };
+    }
+
+    private static void Halo(FrameworkElement element, double duree, double force, bool anneau)
+    {
+        var bord = BordHalo(element, force, anneau);
         AdornerEphemere(element, bord, _ =>
         {
-            Cles(bord, UIElement.OpacityProperty, element, duree * 2,
-                (0, 0), (0.35, Math.Min(1, 0.85 * force)), (1, 0));
-        }, duree * 2);
+            Cles(bord, UIElement.OpacityProperty, element, duree * 2.4,
+                (0, 0), (0.3, Math.Min(1, force)), (0.7, Math.Min(1, force)), (1, 0));
+        }, duree * 2.4);
+    }
+
+    // Version tenue (focus/survol) : l'effet reste visible tant
+    // que l'état dure, retiré par Relacher. Avant, Glow/Ring/
+    // Underline/Brighten/FieldFocus jouaient un éclair de ~300 ms
+    // puis disparaissaient focus encore dedans : « ne fonctionne
+    // absolument pas » (Samuel).
+    private static void AdornerTenu(FrameworkElement element, UIElement enfant, double duree)
+    {
+        Etat etat = EtatDe(element);
+        if (etat.AdornerTenu != null)
+        {
+            RetirerAdorner(element, etat.AdornerTenu);
+            etat.AdornerTenu = null;
+        }
+        AdornerAnimation? adorner = PoserAdorner(element, enfant);
+        if (adorner == null) return;
+        etat.AdornerTenu = adorner;
+        etat.Actives++;
+        Animer(enfant, UIElement.OpacityProperty, 1, Math.Max(60, duree), element);
     }
 
     private static void Souligner(FrameworkElement element, double duree, double force)
     {
         var barre = new Rectangle
         {
-            Height = 2 + force, Fill = PinceauAccent(element),
+            Height = 3 + force, Fill = PinceauAccent(element),
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Bottom,
             Width = Math.Max(1, element.ActualWidth),
@@ -992,9 +1105,9 @@ public static class Animations
         };
         AdornerEphemere(element, voile, _ =>
         {
-            Cles(voile, UIElement.OpacityProperty, element, duree * 2,
-                (0, 0), (0.4, Math.Min(0.5, 0.22 * force)), (1, 0));
-        }, duree * 2);
+            Cles(voile, UIElement.OpacityProperty, element, duree * 2.4,
+                (0, 0), (0.35, Math.Min(0.6, 0.38 * force)), (0.7, Math.Min(0.6, 0.38 * force)), (1, 0));
+        }, duree * 2.4);
     }
 
     private static void Reflet(FrameworkElement element, double duree, double force)
@@ -1007,12 +1120,16 @@ public static class Animations
         degrade.GradientStops.Add(new GradientStop(
             Color.FromArgb((byte)Math.Clamp(90 * force, 0, 200), 255, 255, 255), 0.5));
         degrade.GradientStops.Add(new GradientStop(Colors.Transparent, 1));
+        // Reflet étroit et borné à la hauteur du contrôle (Samuel :
+        // « trop bas », « probable 5x trop grand »).
         double w = Math.Max(1, element.ActualWidth);
+        double h = Math.Max(1, element.ActualHeight);
         var voile = new Rectangle
         {
-            Fill = degrade, Width = w * 0.6,
+            Fill = degrade, Width = Math.Max(8, w * 0.16), Height = h,
             HorizontalAlignment = HorizontalAlignment.Left,
-            RenderTransform = new TranslateTransform(-w * 0.7, 0),
+            VerticalAlignment = VerticalAlignment.Top,
+            RenderTransform = new TranslateTransform(-w * 0.25, 0),
             IsHitTestVisible = false
         };
         var grille = new System.Windows.Controls.Grid { IsHitTestVisible = false };
@@ -1020,7 +1137,7 @@ public static class Animations
         AdornerEphemere(element, grille, _ =>
         {
             Animer((TranslateTransform)voile.RenderTransform,
-                TranslateTransform.XProperty, w * 1.1, duree * 2.4, element);
+                TranslateTransform.XProperty, w * 1.05, duree * 2.4, element);
         }, duree * 2.4);
     }
 
@@ -1132,12 +1249,15 @@ public static class Animations
             if (marque != null) marque.BeginAnimation(UIElement.OpacityProperty, null);
         };
         minuteur.Start();
+        // Rebond discret, aucune onde pleine largeur : Samuel,
+        // « beaucoup trop prononcé, part trop à gauche, glitch de
+        // Collision » — le Ripple centré case mais rayonné à tout
+        // le contrôle (libellé compris) était le coupable.
         (ScaleTransform echelleBoite, _) = TransformPartie(boite, new Point(0.5, 0.5));
         Cles(echelleBoite, ScaleTransform.ScaleXProperty, element, duree * 1.6,
-            (0, 1), (0.45, 1 + 0.14 * force), (0.75, 1 - 0.05 * force), (1, 1));
+            (0, 1), (0.45, 1 + 0.06 * force), (0.75, 1 - 0.02 * force), (1, 1));
         Cles(echelleBoite, ScaleTransform.ScaleYProperty, element, duree * 1.6,
-            (0, 1), (0.45, 1 + 0.14 * force), (0.75, 1 - 0.05 * force), (1, 1));
-        Ripple(element, new Point(coin.X + cote / 2, coin.Y + cote / 2), duree * 0.8, force * 0.6);
+            (0, 1), (0.45, 1 + 0.06 * force), (0.75, 1 - 0.02 * force), (1, 1));
     }
 
     // Signature ToggleSwitch : la pastille s'étire comme une
@@ -1146,12 +1266,25 @@ public static class Animations
     private static void Goutte(FrameworkElement element, double duree, double force)
     {
         FrameworkElement? pastille = Partie(element, "PART_Thumb");
-        if (pastille == null) return;
+        if (pastille == null)
+        {
+            // Repli catalogue (bouton cible) : étirement goutte de
+            // l'élément entier, visible — avant, rien du tout.
+            AssurerTransform(element, EtatDe(element));
+            Etat et = EtatDe(element);
+            Cles(et.Echelle!, ScaleTransform.ScaleXProperty, element, duree * 1.6,
+                (0, 1), (0.45, 1 + 0.10 * force), (1, 1));
+            Cles(et.Echelle!, ScaleTransform.ScaleYProperty, element, duree * 1.6,
+                (0, 1), (0.45, Math.Max(0.8, 1 - 0.08 * force)), (1, 1));
+            return;
+        }
+        // Étirement contenu (Samuel : trop prononcé, part trop à
+        // gauche) : la pastille reste dans sa piste.
         (ScaleTransform echelle, _) = TransformPartie(pastille, new Point(0.5, 0.5));
         Cles(echelle, ScaleTransform.ScaleXProperty, element, duree,
-            (0, 1), (0.45, 1 + 0.38 * force), (1, 1));
+            (0, 1), (0.45, 1 + 0.16 * force), (1, 1));
         Cles(echelle, ScaleTransform.ScaleYProperty, element, duree,
-            (0, 1), (0.45, Math.Max(0.5, 1 - 0.20 * force)), (1, 1));
+            (0, 1), (0.45, Math.Max(0.75, 1 - 0.10 * force)), (1, 1));
     }
 
     // Signature Expander : dépliage élastique (échelle Y +
@@ -1165,20 +1298,23 @@ public static class Animations
         {
             AssurerTransform(element, EtatDe(element));
             Etat et = EtatDe(element);
-            Cles(et.Echelle!, ScaleTransform.ScaleYProperty, element, duree,
-                (0, 1), (0.4, 1 - 0.03 * force), (1, 1));
+            Cles(et.Echelle!, ScaleTransform.ScaleYProperty, element, duree * 1.6,
+                (0, Math.Max(0.6, 1 - 0.16 * force)), (0.6, 1 + 0.05 * force), (1, 1));
             return;
         }
         bool versHaut = element is ExpanderCustom e2 && e2.ExpandDirection == ExpandDirection.Up;
         (ScaleTransform echelle, TranslateTransform translation) =
             TransformPartie(contenu, new Point(0.5, versHaut ? 1 : 0));
         double signe = versHaut ? 1 : -1;
+        // Plus prononcé (Samuel : « l'effet n'est pas assez
+        // prononcé ») : départ compressé, dépassement net.
         Cles(echelle, ScaleTransform.ScaleYProperty, element, duree * 1.8,
-            (0, Math.Max(0.6, 1 - 0.10 * force)), (0.65, 1 + 0.025 * force), (1, 1));
+            (0, Math.Max(0.45, 1 - 0.24 * force)), (0.6, 1 + 0.06 * force),
+            (0.82, 1 - 0.02 * force), (1, 1));
         Cles(translation, TranslateTransform.YProperty, element, duree * 1.8,
-            (0, signe * 8 * force), (0.65, -signe * 2 * force), (1, 0));
+            (0, signe * 16 * force), (0.6, -signe * 4 * force), (1, 0));
         Cles(contenu, UIElement.OpacityProperty, element, duree * 1.8,
-            (0, 0.25), (1, 1));
+            (0, 0.1), (1, 1));
     }
 
 
@@ -1240,9 +1376,9 @@ public static class Animations
             if (coche)
             {
                 Cles(echelle, ScaleTransform.ScaleXProperty, element, duree * 1.5,
-                    (0, 0.1), (0.6, 1 + 0.35 * force), (1, 1));
+                    (0, 0.1), (0.6, 1 + 0.16 * force), (1, 1));
                 Cles(echelle, ScaleTransform.ScaleYProperty, element, duree * 1.5,
-                    (0, 0.1), (0.6, 1 + 0.35 * force), (1, 1));
+                    (0, 0.1), (0.6, 1 + 0.16 * force), (1, 1));
             }
             else
             {
@@ -1271,7 +1407,8 @@ public static class Animations
         toile.Children.Add(anneau);
         AdornerEphemere(element, toile, _ =>
         {
-            double cible = 1 + 0.9 * force;
+            // Anneau contenu (Samuel : « il s'éloigne trop d'un coup »).
+            double cible = 1 + 0.45 * force;
             Animer((ScaleTransform)anneau.RenderTransform, ScaleTransform.ScaleXProperty, cible, duree * 1.8, element);
             Animer((ScaleTransform)anneau.RenderTransform, ScaleTransform.ScaleYProperty, cible, duree * 1.8, element);
             Animer(anneau, UIElement.OpacityProperty, 0, duree * 1.8, element);
@@ -1286,7 +1423,7 @@ public static class Animations
         double pas = duree * 0.45;
         for (int i = 0; i < etoiles.Count; i++)
             PopPartie(element, etoiles[i], duree * 1.3, force, i * pas, 0.30);
-        Ripple(element, null, duree * 0.9, force * 0.7);
+        // Aucun Ripple (Samuel : « retirer le ripple »).
     }
 
     // Toast : entrée rebond + titre/icône qui pop. Ne touche ni
@@ -1296,7 +1433,7 @@ public static class Animations
         AssurerTransform(element, EtatDe(element));
         Etat et = EtatDe(element);
         Cles(et.Translation!, TranslateTransform.YProperty, element, duree * 2.2,
-            (0, 26 * force), (0.55, -6 * force), (0.78, 3 * force), (1, 0));
+            (0, 14 * force), (0.55, -4 * force), (0.78, 2 * force), (1, 0));
         Cles(et.Echelle!, ScaleTransform.ScaleXProperty, element, duree * 2.2,
             (0, Math.Max(0.7, 1 - 0.06 * force)), (0.6, 1 + 0.025 * force), (1, 1));
         Cles(et.Echelle!, ScaleTransform.ScaleYProperty, element, duree * 2.2,
@@ -1304,7 +1441,16 @@ public static class Animations
         Cles(element, UIElement.OpacityProperty, element, duree * 1.2,
             (0, 0), (1, OpaciteBase(element, et)));
         FrameworkElement? titre = Partie(element, "PART_TitleText");
-        if (titre != null) PopPartie(element, titre, duree * 1.4, force, duree * 0.35, 0.22);
+        if (titre != null)
+        {
+            // Titre ancré à gauche et pop discret : avant, échelle
+            // 1,22 centrée, le titre sortait de la boîte (Samuel).
+            (ScaleTransform echelleTitre, _) = TransformPartie(titre, new Point(0, 0.5));
+            ClesDelai(echelleTitre, ScaleTransform.ScaleXProperty, element, duree * 1.4,
+                duree * 0.35, (0, 1), (0.45, 1 + 0.06 * force), (1, 1));
+            ClesDelai(echelleTitre, ScaleTransform.ScaleYProperty, element, duree * 1.4,
+                duree * 0.35, (0, 1), (0.45, 1 + 0.06 * force), (1, 1));
+        }
     }
 
     // TabControl : contenu glisse latéralement dans le sens du
@@ -1359,20 +1505,25 @@ public static class Animations
     {
         double w = Math.Max(1, element.ActualWidth), h = Math.Max(1, element.ActualHeight);
         var toile = new System.Windows.Controls.Canvas { IsHitTestVisible = false };
-        var pinceau = PinceauAccent(element).CloneCurrentValue();
-        pinceau.Opacity = 0.45;
-        double pas = Math.Max(14, h * 1.6);
+        // Couleur = FillBrush de la barre (Samuel : même couleur
+        // que la progression, suit le FillBrush choisi) ; rayures
+        // divisées par ~2 (Samuel : 2-3x trop grosses).
+        Brush source = element is ProgressBarCustom barre && barre.FillBrush != null
+            ? barre.FillBrush : PinceauAccent(element);
+        var pinceau = source.CloneCurrentValue();
+        pinceau.Opacity = 0.40;
+        double pas = Math.Max(9, h * 0.85);
         var groupe = new System.Windows.Controls.Canvas { IsHitTestVisible = false };
         for (double x = -pas * 2; x < w + pas * 2; x += pas)
         {
             var rayure = new Rectangle
             {
-                Width = pas * 0.45, Height = h * 2.2, Fill = pinceau,
+                Width = pas * 0.34, Height = h * 1.35, Fill = pinceau,
                 RenderTransform = new RotateTransform(24),
                 IsHitTestVisible = false
             };
             System.Windows.Controls.Canvas.SetLeft(rayure, x);
-            System.Windows.Controls.Canvas.SetTop(rayure, -h * 0.6);
+            System.Windows.Controls.Canvas.SetTop(rayure, -h * 0.18);
             groupe.Children.Add(rayure);
         }
         groupe.RenderTransform = new TranslateTransform(-pas, 0);
@@ -1382,13 +1533,13 @@ public static class Animations
             ? Math.Min(w, remplissage.ActualWidth) : w * 0.5;
         var tete = new Ellipse
         {
-            Width = h * 1.15, Height = h * 1.15, Fill = PinceauAccent(element),
+            Width = h * 0.72, Height = h * 0.72, Fill = source.CloneCurrentValue(),
             RenderTransform = new ScaleTransform(1, 1),
             RenderTransformOrigin = new Point(0.5, 0.5),
             IsHitTestVisible = false
         };
-        System.Windows.Controls.Canvas.SetLeft(tete, bout - h * 0.57);
-        System.Windows.Controls.Canvas.SetTop(tete, (h - h * 1.15) / 2);
+        System.Windows.Controls.Canvas.SetLeft(tete, bout - h * 0.36);
+        System.Windows.Controls.Canvas.SetTop(tete, (h - h * 0.72) / 2);
         toile.Children.Add(tete);
         AdornerEphemere(element, toile, _ =>
         {
@@ -1411,7 +1562,12 @@ public static class Animations
     {
         double w = Math.Max(1, element.ActualWidth), h = Math.Max(1, element.ActualHeight);
         double centreX = w / 2, centreY = h / 2;
-        double rayon = Math.Min(w, h) / 2 - 4;
+        // Hors CircularProgressBar (catalogue sur bouton), orbite
+        // elliptique au périmètre du contrôle, pas un point au
+        // centre (Samuel : « se fait en centre du bouton »).
+        bool circulaireVrai = element is CircularProgressBarCustom;
+        double rayonX = circulaireVrai ? Math.Min(w, h) / 2 - 4 : Math.Max(6, w / 2 - 6);
+        double rayonY = circulaireVrai ? rayonX : Math.Max(4, h / 2 - 4);
         double fraction = 0.5, depart = -90;
         if (element is CircularProgressBarCustom circulaire)
         {
@@ -1425,15 +1581,15 @@ public static class Animations
         // Traînée : arc derrière la tête, fondu.
         double balayage = 55 * Math.Min(force, 2);
         double a0 = angleTete - balayage * Math.PI / 180;
-        var p0 = new Point(centreX + rayon * Math.Cos(a0), centreY + rayon * Math.Sin(a0));
-        var p1 = new Point(centreX + rayon * Math.Cos(angleTete), centreY + rayon * Math.Sin(angleTete));
+        var p0 = new Point(centreX + rayonX * Math.Cos(a0), centreY + rayonY * Math.Sin(a0));
+        var p1 = new Point(centreX + rayonX * Math.Cos(angleTete), centreY + rayonY * Math.Sin(angleTete));
         var trainee = new Path
         {
             Data = new PathGeometry(new[]
             {
                 new PathFigure(p0, new PathSegment[]
                 {
-                    new ArcSegment(p1, new Size(rayon, rayon), 0, false,
+                    new ArcSegment(p1, new Size(rayonX, rayonY), 0, false,
                         SweepDirection.Clockwise, true)
                 }, false)
             }),
@@ -1477,8 +1633,12 @@ public static class Animations
         FrameworkElement actif = segments[index];
         (ScaleTransform echelle, TranslateTransform translation) =
             TransformPartie(actif, new Point(0.5, 0.5));
+        // Même trajet dans les deux sens, léger dépassement
+        // symétrique (Samuel : gauche->droite nickel,
+        // droite->gauche « weird »).
+        double trajet = Math.Max(10, actif.ActualWidth * 0.45) * Math.Min(force, 1.6);
         Cles(translation, TranslateTransform.XProperty, element, duree * 1.6,
-            (0, -sens * Math.Max(10, actif.ActualWidth * 0.45) * Math.Min(force, 1.6)), (1, 0));
+            (0, -sens * trajet), (0.72, sens * 3 * force), (1, 0));
         Cles(echelle, ScaleTransform.ScaleXProperty, element, duree * 1.6,
             (0, 1), (0.45, 1 + 0.16 * force), (1, 1));
         Cles(echelle, ScaleTransform.ScaleYProperty, element, duree * 1.6,
@@ -1662,10 +1822,46 @@ public static class Animations
                         (0, 1), (0.35, 1 - 0.045 * force), (0.7, 1 + 0.02 * force), (1, 1));
                 }
                 break;
-            case "Glow": Halo(element, duree, force, anneau: false); break;
-            case "Ring": Halo(element, duree, force, anneau: true); break;
-            case "Underline": Souligner(element, duree, force); break;
-            case "Brighten": Eclaircir(element, duree, force); break;
+            case "Glow":
+                if (tenir) AdornerTenu(element, BordHalo(element, force, anneau: false), duree);
+                else Halo(element, duree, force, anneau: false);
+                break;
+            case "Ring":
+                if (tenir) AdornerTenu(element, BordHalo(element, force, anneau: true), duree);
+                else Halo(element, duree, force, anneau: true);
+                break;
+            case "Underline":
+                if (tenir)
+                {
+                    var barreTenue = new Rectangle
+                    {
+                        Height = 3 + force, Fill = PinceauAccent(element),
+                        HorizontalAlignment = HorizontalAlignment.Left,
+                        VerticalAlignment = VerticalAlignment.Bottom,
+                        Width = Math.Max(1, element.ActualWidth),
+                        Opacity = 0, IsHitTestVisible = false
+                    };
+                    var grilleTenue = new System.Windows.Controls.Grid { IsHitTestVisible = false };
+                    grilleTenue.Children.Add(barreTenue);
+                    AdornerTenu(element, grilleTenue, duree);
+                }
+                else Souligner(element, duree, force);
+                break;
+            case "Brighten":
+                if (tenir)
+                {
+                    var voileTenu = new Rectangle
+                    {
+                        Fill = Brushes.White, Opacity = 0, IsHitTestVisible = false
+                    };
+                    AdornerTenu(element, voileTenu, duree);
+                    // Opacité cible discrète, pas 1 (AdornerTenu vise 1
+                    // sur le conteneur ; ici le voile lui-même).
+                    Animer(voileTenu, UIElement.OpacityProperty,
+                        Math.Min(0.45, 0.30 * force), duree, element);
+                }
+                else Eclaircir(element, duree, force);
+                break;
             case "CheckDraw": Crochet(element, duree, force); break;
             case "RadioRing": AnneauRadio(element, duree, force); break;
             case "StarCascade": CascadeEtoiles(element, duree, force); break;
@@ -1680,16 +1876,57 @@ public static class Animations
             case "SearchFocus": Loupe(element, duree, force, tenir); break;
             case "ThumbGrow": Pouce(element, duree, force, tenir); break;
             case "FieldFocus":
-                Souligner(element, duree, force);
-                Halo(element, duree, force, anneau: false);
+                // Tenu au focus : anneau + soulignement restent
+                // visibles tant que le champ a le focus.
+                if (tenir)
+                {
+                    var anneauFocus = BordHalo(element, force, anneau: true);
+                    var barreFocus = new Rectangle
+                    {
+                        Height = 3 + force, Fill = PinceauAccent(element),
+                        HorizontalAlignment = HorizontalAlignment.Left,
+                        VerticalAlignment = VerticalAlignment.Bottom,
+                        Width = Math.Max(1, element.ActualWidth),
+                        IsHitTestVisible = false
+                    };
+                    var grilleFocus = new System.Windows.Controls.Grid
+                    {
+                        IsHitTestVisible = false, Opacity = 0
+                    };
+                    grilleFocus.Children.Add(anneauFocus);
+                    grilleFocus.Children.Add(barreFocus);
+                    anneauFocus.Opacity = 1;
+                    AdornerTenu(element, grilleFocus, duree);
+                }
+                else
+                {
+                    Souligner(element, duree, force);
+                    Halo(element, duree, force, anneau: true);
+                }
                 break;
             case "Droplet": Goutte(element, duree, force); break;
             case "ElasticExpand": Depliage(element, duree, force); break;
             case "Tilt":
             case "TiltShine":
                 AssurerTransform(element, etat);
-                Animer(etat.Echelle!, ScaleTransform.ScaleXProperty, 1 + 0.02 * force, duree, element);
-                Animer(etat.Echelle!, ScaleTransform.ScaleYProperty, 1 + 0.02 * force, duree, element);
+                if (tenir)
+                {
+                    Animer(etat.Echelle!, ScaleTransform.ScaleXProperty, 1 + 0.02 * force, duree, element);
+                    Animer(etat.Echelle!, ScaleTransform.ScaleYProperty, 1 + 0.02 * force, duree, element);
+                }
+                else
+                {
+                    // Play ponctuel (catalogue) : balayage visible,
+                    // pas seulement une échelle de 2 %.
+                    Cles(etat.Cisaillement!, SkewTransform.AngleXProperty, element, duree * 2.2,
+                        (0, 0), (0.3, 5 * force), (0.65, -5 * force), (1, 0));
+                    Cles(etat.Cisaillement!, SkewTransform.AngleYProperty, element, duree * 2.2,
+                        (0, 0), (0.3, -3 * force), (0.65, 3 * force), (1, 0));
+                    Cles(etat.Echelle!, ScaleTransform.ScaleXProperty, element, duree * 2.2,
+                        (0, 1), (0.5, 1 + 0.03 * force), (1, 1));
+                    Cles(etat.Echelle!, ScaleTransform.ScaleYProperty, element, duree * 2.2,
+                        (0, 1), (0.5, 1 + 0.03 * force), (1, 1));
+                }
                 if (nom == "TiltShine") Reflet(element, duree, force);
                 break;
             case "Fade":
@@ -1788,11 +2025,13 @@ public static class Animations
                     (0, 1), (0.45, 1 + 0.09 * force), (1, 1));
                 break;
             case "Flip":
+                // Tour complet 360° (Samuel), compression aux
+                // quarts de tour pour l'illusion de tranche.
                 AssurerTransform(element, etat);
-                Cles(etat.Echelle!, ScaleTransform.ScaleXProperty, element, duree * 2,
-                    (0, 1), (0.5, 0.02), (1, 1));
-                Cles(etat.Rotation!, RotateTransform.AngleProperty, element, duree * 2,
-                    (0, 0), (0.5, 4 * force), (1, 0));
+                Cles(etat.Rotation!, RotateTransform.AngleProperty, element, duree * 2.6,
+                    (0, 0), (1, 360));
+                Cles(etat.Echelle!, ScaleTransform.ScaleXProperty, element, duree * 2.6,
+                    (0, 1), (0.25, 0.15), (0.5, 1), (0.75, 0.15), (1, 1));
                 break;
         }
     }
@@ -1805,6 +2044,13 @@ public static class Animations
         double duree = DureeMs(element);
         try
         {
+            if (etat.AdornerTenu != null)
+            {
+                Adorner tenu = etat.AdornerTenu;
+                etat.AdornerTenu = null;
+                etat.Actives = Math.Max(0, etat.Actives - 1);
+                RetirerAdorner(element, tenu);
+            }
             if (etat.Echelle != null)
             {
                 Animer(etat.Echelle, ScaleTransform.ScaleXProperty, 1, duree, element);
@@ -1862,6 +2108,7 @@ public static class Animations
                 element.Opacity = etat.OpaciteBase.Value;
             foreach (Adorner adorner in etat.Adorners.ToArray())
                 RetirerAdorner(element, adorner);
+            etat.AdornerTenu = null;
             if (etat.Groupe != null && ReferenceEquals(element.RenderTransform, etat.Groupe))
             {
                 element.RenderTransform = etat.TransformAvant ?? Transform.Identity;

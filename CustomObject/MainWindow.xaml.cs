@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Collections.ObjectModel;
@@ -174,7 +174,7 @@ namespace Vitrine
             Ajouter("Hover", "HoverBackground", "HoverBorderBrush", "ButtonHoverBackground", "ItemHoverBackground", "BorderHover", "HeaderHoverBackground", "HoverBrush", "ShowButtonsOnHover", "RevealOnHover", "PresetSwatchHoverBorderBrush", "SuggestionHoverBackground", "ToolbarButtonHoverBackground", "ScrollBarHoverBrush");
             Ajouter("Scrollbar", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
             Ajouter("ValidationState", "ValidationState", "ValidationMessage", "EffectiveValidationState", "ValidationMessagePosition", "ValidationMessageLines", "ValidationErrorBrush", "ValidationSuccessBrush", "ValidationMessageForeground", "ShowValidationIcon", "ShowNormalValidationMessage");
-            Ajouter("Animations", "Animations", "AnimationManager", "EnableDefaults", "IntensityLevel", "EntranceAnimation", "HoverAnimation", "PressAnimation", "FocusAnimation", "StateChangedAnimation", "AnimationDuration", "AnimationIntensity", "AnimationEasing", "AnimationEnabled", "CustomAnimation", "AnimationRegistry", "Catalogue", "Fade", "FadeUp", "SlideIn", "ZoomIn", "DropIn", "Lift", "Scale", "Glow", "Brighten", "Tilt", "Press", "Ripple", "Pulse", "Bounce", "Ring", "Underline", "Shake", "Pop", "Flip", "CheckDraw", "Droplet", "ElasticExpand", "TiltShine", "RadioRing", "StarCascade", "ToastBounce", "TabSlide", "PopupUnfold", "LiquidWave", "CometTrail", "PillSlide", "PagePop", "TagPop", "SearchFocus", "ThumbGrow", "FieldFocus", "TransitionMode", "ThemeTransitionDuration", "ThemeWaveDuration", "ThemeWaveOrigin", "ThemeWaveDistortion");
+            Ajouter("Animations", "Animations", "AnimationManager", "EnableDefaults", "IntensityLevel", "EntranceAnimation", "HoverAnimation", "PressAnimation", "FocusAnimation", "StateChangedAnimation", "AnimationDuration", "AnimationIntensity", "AnimationEasing", "AnimationEnabled", "CustomAnimation", "AnimationRegistry", "Catalogue", "Fade", "FadeUp", "SlideIn", "ZoomIn", "DropIn", "Lift", "Scale", "Glow", "Brighten", "Tilt", "Press", "Ripple", "Pulse", "Bounce", "Ring", "Underline", "Shake", "Pop", "Flip", "CheckDraw", "Droplet", "ElasticExpand", "TiltShine", "RadioRing", "StarCascade", "ToastBounce", "TabSlide", "PopupUnfold", "LiquidWave", "CometTrail", "PillSlide", "PagePop", "TagPop", "SearchFocus", "ThumbGrow", "FieldFocus", "SlideIn", "ForceReducedMotion", "IsReducedMotion", "ReducedMotion", "Éteint", "TransitionMode", "ThemeTransitionDuration", "ThemeWaveDuration", "ThemeWaveOrigin", "ThemeWaveDistortion");
             Ajouter("Generator", "XAML", "C#", "Properties", "Editor");
             // Exemples ajoutés au lot rapport 2026-12-16 : trouvables
             // par la recherche comme les autres cartes.
@@ -836,8 +836,8 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                     codeCS_ValidationState.Text = "monChamp.ValidationState = ValidationState.Error;\nmonChamp.ValidationMessage = \"Ce champ est requis.\";\nmonChamp.ValidationState = ValidationState.Success;\nmonChamp.ValidationState = null; // éteint : plus aucun espace\n// Le verdict final, erreur interne comprise (lecture seule) :\nValidationState? effectif = monChamp.EffectiveValidationState;\n// Suivre le thème, si TU le veux (aucun câblage automatique) :\nmonChamp.SetResourceReference(TextBoxCustom.ValidationErrorBrushProperty, \"ThemeError\");";
                     break;
                 case "Animations":
-                    code_Animations.Text = "<ButtonCustom Content=\"Envoyer\"\n               custom:Animations.HoverAnimation=\"Lift\"\n               custom:Animations.PressAnimation=\"Ripple\"\n               custom:Animations.FocusAnimation=\"Glow\"\n               custom:Animations.EntranceAnimation=\"FadeUp\"\n               custom:Animations.AnimationDuration=\"150\"\n               custom:Animations.AnimationIntensity=\"1\" />\n<!-- Défaut null partout = aucune animation. None bloque un moment,\n     AnimationEnabled=False bloque tout sur le contrôle. -->";
-                    codeCS_Animations.Text = "// Tout d'un coup (opt-in, défaut false) :\nAnimationManager.EnableDefaults = true;\nAnimationManager.IntensityLevel = AnimationIntensityLevel.Marquant; // Subtil / Normal / Marquant\n// Par contrôle, en code :\nAnimations.SetHoverAnimation(monBouton, \"Lift\");\nAnimations.SetAnimationDuration(monBouton, 200);\nAnimations.SetAnimationEnabled(monBouton, false); // exception : gagne sur le global\n// Jouer tout de suite :\nAnimationManager.Play(monBouton, \"Ripple\");\n// Ton animation à toi, réutilisable comme une préfaite (niveau 2) :\nAnimationRegistry.Register(\"MonSoulèvement\", (element, duree) => { /* ton effet */ });\nAnimations.SetHoverAnimation(maCarte, \"MonSoulèvement\");\n// Transition de theme (vague 3, page Themes) :\nThemeManager.TransitionMode = ThemeTransitionMode.Wave;\nThemeManager.ApplyTheme(\"Dark\"); // goutte d eau depuis le centre";
+                    code_Animations.Text = "<!-- 1) Donner une animation : un nom sur un moment.\n     L'animation posée explicitement joue, rien d'autre\n     à activer. Défaut null partout = aucune animation. -->\n<ButtonCustom Content=\"Envoyer\"\n               custom:Animations.HoverAnimation=\"Lift\"\n               custom:Animations.PressAnimation=\"Ripple\"\n               custom:Animations.FocusAnimation=\"Glow\"\n               custom:Animations.EntranceAnimation=\"FadeUp\"\n               custom:Animations.AnimationDuration=\"150\"\n               custom:Animations.AnimationIntensity=\"1\" />\n<!-- Bloquer un moment : custom:Animations.PressAnimation=\"None\"\n     Tout bloquer sur un contrôle :\n     custom:Animations.AnimationEnabled=\"False\"\n     Ton animation créée (AnimationRegistry, en C# ci-contre)\n     se donne pareil : custom:Animations.HoverAnimation=\"MonSoulèvement\" -->";
+                    codeCS_Animations.Text = "// 1) Donner une animation, en code (même effet que le XAML) :\nAnimations.SetHoverAnimation(monBouton, \"Lift\");\nAnimations.SetPressAnimation(monBouton, \"Ripple\");\nAnimations.SetAnimationDuration(monBouton, 200);\nAnimations.SetAnimationEnabled(monBouton, false); // exception : gagne sur le global\n// Compléter les moments non posés des contrôles déjà marqués\n// (opt-in, défaut false ; sans propriété = jamais touché) :\nAnimationManager.EnableDefaults = true;\nAnimationManager.IntensityLevel = AnimationIntensityLevel.Marquant; // Subtil / Normal / Marquant\n// Jouer tout de suite, par nom :\nAnimationManager.Play(monBouton, \"Ripple\");\n// 2) Créer ton animation, la nommer, la donner comme une préfaite :\nAnimationRegistry.Register(\"MonSoulèvement\", (element, duree) =>\n{\n    var echelle = new ScaleTransform(1, 1);\n    element.RenderTransformOrigin = new Point(0.5, 0.5);\n    element.RenderTransform = echelle;\n    var anim = new DoubleAnimation { From = 1, To = 1.15, Duration = duree, AutoReverse = true };\n    echelle.BeginAnimation(ScaleTransform.ScaleXProperty, anim);\n    echelle.BeginAnimation(ScaleTransform.ScaleYProperty, anim);\n});\nAnimations.SetHoverAnimation(maCarte, \"MonSoulèvement\");\n// Ou un délégué libre sur un contrôle précis (niveau 3) :\nAnimations.SetCustomAnimation(monBouton, (element, duree) => { /* ton effet */ });\n// Reduced motion :\nAnimationManager.ForceReducedMotion = true; // null = suivre Windows\nbool reduit = AnimationManager.IsReducedMotion;\n// Transition de thème (page ThemeManager) :\nThemeManager.TransitionMode = ThemeTransitionMode.Wave;\nThemeManager.ThemeWaveDuration = 500; // ta vitesse, aucun plafond imposé\nThemeManager.ApplyTheme(\"Dark\"); // goutte d'eau depuis le centre";
                     break;
                 case "Generator":
                     // Zone « Code à copier-coller » retirée du
@@ -941,6 +941,9 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 liens.Add(("Hover", "Hover"));
             if (APresenceDP(nom, "ScrollBarThumbBrush")) liens.Add(("Scrollbar", "ScrollBarThumbBrush / ScrollBarTrackBrush"));
             if (APresenceDP(nom, "ValidationState")) liens.Add(("ValidationState", "ValidationState"));
+            // Animations : propriétés attachées, disponibles sur
+            // tous les contrôles, donc lien sur toutes les pages.
+            liens.Add(("Animations", "Animations"));
             return liens;
         }
 
@@ -2065,10 +2068,37 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
         // l'éditeur « lignes » (une ligne par rangée) au lieu du
         // champ une-ligne « object ».
         private string GenrePourGen(string nom, DependencyProperty dp) =>
-            nom == "Content" && _genType != null
+            // Propriétés d'animation attachées (rapport v0.2.0 :
+            // absentes du générateur) : éditeurs dédiés.
+            nom.StartsWith("Animations.", StringComparison.Ordinal)
+                ? nom switch
+                {
+                    "Animations.AnimationEasing" => "easing",
+                    "Animations.AnimationEnabled" => "boolNullable",
+                    "Animations.AnimationDuration" or "Animations.AnimationIntensity" => "double",
+                    _ => "animation",
+                }
+                : nom == "Content" && _genType != null
                 && (_genType.Name == "CardCustom" || _genType.Name == "ScrollViewerCustom")
                 ? "lignes"
                 : GenreEditeurGen(dp.PropertyType);
+
+        // Texte du générateur bindé au thème (rapport v0.2.0 :
+        // « le texte des propriétés ne sont pas binder ») :
+        // SetResourceReference suit les bascules de thème, un
+        // Foreground figé par TryFindResource ne suivait pas.
+        private static TextBlock TexteGen(string texte, double taille = 12, bool gras = false)
+        {
+            var bloc = new TextBlock
+            {
+                Text = texte,
+                FontSize = taille,
+                FontWeight = gras ? FontWeights.Bold : FontWeights.Normal,
+                TextWrapping = TextWrapping.Wrap,
+            };
+            bloc.SetResourceReference(TextBlock.ForegroundProperty, "ThemeForeground");
+            return bloc;
+        }
 
         private void ConstruireEditeursGen()
         {
@@ -2122,14 +2152,10 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 if (section != sectionCourante)
                 {
                     sectionCourante = section;
-                    var titre = new TextBlock
-                    {
-                        Text = section == "own" ? "Propriétés du contrôle" : "Propriétés héritées de WPF",
-                        FontWeight = FontWeights.Bold,
-                        FontSize = 15,
-                        Foreground = TryFindResource("ThemeForeground") as Brush ?? Brushes.Black,
-                        Margin = new Thickness(0, 14, 0, 4),
-                    };
+                    var titre = TexteGen(
+                        section == "own" ? "Propriétés du contrôle" : "Propriétés héritées de WPF",
+                        taille: 15, gras: true);
+                    titre.Margin = new Thickness(0, 14, 0, 4);
                     genEditeurs.Children.Add(titre);
                     _genLignes.Add((string.Empty, titre, section));
                 }
@@ -2139,17 +2165,44 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 _genLignes.Add((nom, ligne, section));
                 _genDps.Add((nom, dp));
             }
+            // Propriétés d'animation attachées (Animations.*) :
+            // présentes sur tous les contrôles, donc toujours dans
+            // le générateur, dans leur propre section. Le code
+            // généré les écrit en custom:Animations.* / Set*.
+            {
+                var titreAnim = TexteGen("Propriétés d'animation (Animations)", taille: 15, gras: true);
+                titreAnim.Margin = new Thickness(0, 14, 0, 4);
+                genEditeurs.Children.Add(titreAnim);
+                _genLignes.Add((string.Empty, titreAnim, "animations"));
+                (string Nom, DependencyProperty Dp)[] proprietesAnim =
+                {
+                    ("Animations.EntranceAnimation", Animations.EntranceAnimationProperty),
+                    ("Animations.HoverAnimation", Animations.HoverAnimationProperty),
+                    ("Animations.PressAnimation", Animations.PressAnimationProperty),
+                    ("Animations.FocusAnimation", Animations.FocusAnimationProperty),
+                    ("Animations.StateChangedAnimation", Animations.StateChangedAnimationProperty),
+                    ("Animations.AnimationDuration", Animations.AnimationDurationProperty),
+                    ("Animations.AnimationIntensity", Animations.AnimationIntensityProperty),
+                    ("Animations.AnimationEasing", Animations.AnimationEasingProperty),
+                    ("Animations.AnimationEnabled", Animations.AnimationEnabledProperty),
+                };
+                foreach (var (nomAnim, dpAnim) in proprietesAnim)
+                {
+                    string genreAnim = GenrePourGen(nomAnim, dpAnim);
+                    UIElement? ligneAnim = LigneEditeurGen(nomAnim, dpAnim, genreAnim);
+                    if (ligneAnim == null) continue;
+                    genEditeurs.Children.Add(ligneAnim);
+                    _genLignes.Add((nomAnim, ligneAnim, "animations"));
+                    _genDps.Add((nomAnim, dpAnim));
+                }
+            }
             if (ignores > 0)
             {
-                genEditeurs.Children.Add(new TextBlock
-                {
-                    Text = string.Format("{0} propriété(s) non éditables ici (listes, images, valeurs calculées...) — à régler en code.", ignores),
-                    FontSize = 12,
-                    FontStyle = FontStyles.Italic,
-                    Foreground = TryFindResource("ThemeForeground") as Brush ?? Brushes.Black,
-                    TextWrapping = TextWrapping.Wrap,
-                    Margin = new Thickness(0, 14, 0, 0),
-                });
+                var note = TexteGen(string.Format(
+                    "{0} propriété(s) non éditables ici (listes, images, valeurs calculées...) — à régler en code.", ignores));
+                note.FontStyle = FontStyles.Italic;
+                note.Margin = new Thickness(0, 14, 0, 0);
+                genEditeurs.Children.Add(note);
             }
             // v58 : abonnement aux changements de la démo — un
             // descripteur par DP éditée, désabonné à la
@@ -2245,16 +2298,11 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             if (_genDemo == null) return null;
             object? courant = _genDemo.GetValue(dp);
             var grille = new Grid { Margin = new Thickness(0, 0, 0, 6) };
-            grille.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
+            grille.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(260) });
             grille.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var etiquette = new TextBlock
-            {
-                Text = nom,
-                FontFamily = new FontFamily("Consolas"),
-                FontSize = 13,
-                VerticalAlignment = VerticalAlignment.Center,
-                Foreground = TryFindResource("ThemeForeground") as Brush ?? Brushes.Black,
-            };
+            var etiquette = TexteGen(nom, taille: 13);
+            etiquette.FontFamily = new FontFamily("Consolas");
+            etiquette.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(etiquette, 0);
             grille.Children.Add(etiquette);
             UIElement? editeur = CreerEditeurGen(nom, dp, genre, courant);
@@ -2350,14 +2398,10 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                     double[] valeurs = ValeursCoinsGen(courant, genre);
                     for (int i = 0; i < 4; i++)
                     {
-                        rangee.Children.Add(new TextBlock
-                        {
-                            Text = etiquettes[i],
-                            FontSize = 12,
-                            VerticalAlignment = VerticalAlignment.Center,
-                            Foreground = TryFindResource("ThemeForeground") as Brush ?? Brushes.Black,
-                            Margin = new Thickness(0, 0, 4, 0),
-                        });
+                        var etiquetteCoin = TexteGen(etiquettes[i]);
+                        etiquetteCoin.VerticalAlignment = VerticalAlignment.Center;
+                        etiquetteCoin.Margin = new Thickness(0, 0, 4, 0);
+                        rangee.Children.Add(etiquetteCoin);
                         var nombre = new NumericUpDownCustom
                         {
                             Width = 80, Height = 36, Minimum = -10000, Maximum = 10000,
@@ -2370,14 +2414,10 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                     }
                     bool differents = valeurs.Distinct().Count() > 1;
                     var panneauUniforme = new StackPanel { Orientation = Orientation.Horizontal };
-                    panneauUniforme.Children.Add(new TextBlock
-                    {
-                        Text = "Valeur unique",
-                        FontSize = 12,
-                        VerticalAlignment = VerticalAlignment.Center,
-                        Foreground = TryFindResource("ThemeForeground") as Brush ?? Brushes.Black,
-                        Margin = new Thickness(0, 0, 4, 0),
-                    });
+                    var etiquetteUniforme = TexteGen("Valeur unique");
+                    etiquetteUniforme.VerticalAlignment = VerticalAlignment.Center;
+                    etiquetteUniforme.Margin = new Thickness(0, 0, 4, 0);
+                    panneauUniforme.Children.Add(etiquetteUniforme);
                     var uniforme = new NumericUpDownCustom
                     {
                         Width = 80, Height = 36, Minimum = -10000, Maximum = 10000,
@@ -2413,14 +2453,10 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                     var enveloppe = new StackPanel();
                     var ligneBascule = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
                     ligneBascule.Children.Add(bascule);
-                    ligneBascule.Children.Add(new TextBlock
-                    {
-                        Text = "Valeurs différentes",
-                        FontSize = 12,
-                        VerticalAlignment = VerticalAlignment.Center,
-                        Foreground = TryFindResource("ThemeForeground") as Brush ?? Brushes.Black,
-                        Margin = new Thickness(8, 0, 0, 0),
-                    });
+                    var etiquetteDifferentes = TexteGen("Valeurs différentes");
+                    etiquetteDifferentes.VerticalAlignment = VerticalAlignment.Center;
+                    etiquetteDifferentes.Margin = new Thickness(8, 0, 0, 0);
+                    ligneBascule.Children.Add(etiquetteDifferentes);
                     enveloppe.Children.Add(ligneBascule);
                     enveloppe.Children.Add(panneauUniforme);
                     enveloppe.Children.Add(rangee);
@@ -2618,6 +2654,41 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                     _genRafraichisseurs[dp] = v =>
                     {
                         string nv = (v as FontFamily)?.Source ?? "Segoe UI";
+                        if (!Equals(combo.SelectedItem, nv)) combo.SelectedItem = nv;
+                    };
+                    return combo;
+                }
+                case "animation":
+                case "easing":
+                case "boolNullable":
+                {
+                    // Moments d'animation : catalogue + None
+                    // (bloquer) + (aucune) ; easing : les courbes ;
+                    // AnimationEnabled : non posé / True / False.
+                    string[] choix = genre switch
+                    {
+                        "easing" => new[] { "(aucune)", "EaseOut", "EaseIn", "EaseInOut", "Linear", "Bounce", "Elastic" },
+                        "boolNullable" => new[] { "(non posé)", "True", "False" },
+                        _ => new[] { "(aucune)", "None" }
+                            .Concat(AnimationManager.Catalogue).ToArray(),
+                    };
+                    string actuel = genre == "boolNullable"
+                        ? courant is bool b ? b ? "True" : "False" : "(non posé)"
+                        : courant is string s && s.Length > 0 ? s : "(aucune)";
+                    var combo = new ComboBoxCustom
+                    {
+                        Width = 240, Height = 36, HorizontalAlignment = HorizontalAlignment.Left,
+                        ItemsSource = choix,
+                        SelectedItem = choix.Contains(actuel) ? actuel : choix[0],
+                    };
+                    combo.Tag = (dp, genre);
+                    combo.SelectionChanged += GenSelection_Changed;
+                    _genDesabonnements.Add(() => combo.SelectionChanged -= GenSelection_Changed);
+                    _genRafraichisseurs[dp] = v =>
+                    {
+                        string nv = genre == "boolNullable"
+                            ? v is bool bb ? bb ? "True" : "False" : "(non posé)"
+                            : v is string ss && ss.Length > 0 ? ss : "(aucune)";
                         if (!Equals(combo.SelectedItem, nv)) combo.SelectedItem = nv;
                     };
                     return combo;
@@ -2884,6 +2955,18 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             if (sender is not ComboBoxCustom combo || combo.Tag is not (DependencyProperty dp, string genre)) return;
             if (combo.SelectedItem is not string nom) return;
             Type typeEnum = Nullable.GetUnderlyingType(dp.PropertyType) ?? dp.PropertyType;
+            // Genres où « aucune / non posé » est une vraie valeur
+            // (null) : on l'applique, pas seulement les non-null.
+            if (genre is "animation" or "easing")
+            {
+                AppliquerGen(dp, nom == "(aucune)" ? null : nom);
+                return;
+            }
+            if (genre == "boolNullable")
+            {
+                AppliquerGen(dp, nom == "(non posé)" ? null : nom == "True");
+                return;
+            }
             object? valeur = genre switch
             {
                 "enum" => Enum.Parse(typeEnum, nom),
@@ -2947,8 +3030,19 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 if (ValeursEgalesGen(actuel, base_)) continue;
                 string? xaml = FormaterXamlGen(actuel, genre);
                 string? cs = FormaterCSharpGen(actuel, dp.PropertyType, genre);
-                if (xaml != null) attrsXaml.Add($"{nom}=\"{xaml}\"");
-                if (cs != null) lignesCs.Add($"controle.{nom} = {cs};");
+                if (nom.StartsWith("Animations.", StringComparison.Ordinal))
+                {
+                    // Propriété attachée : custom:Animations.* en
+                    // XAML, Animations.Set* en C#.
+                    string court = nom["Animations.".Length..];
+                    if (xaml != null) attrsXaml.Add($"custom:{nom}=\"{xaml}\"");
+                    if (cs != null) lignesCs.Add($"Animations.Set{court}(controle, {cs});");
+                }
+                else
+                {
+                    if (xaml != null) attrsXaml.Add($"{nom}=\"{xaml}\"");
+                    if (cs != null) lignesCs.Add($"controle.{nom} = {cs};");
+                }
             }
             string nomType = _genType.Name;
             if (lignesContenu == null)
@@ -3035,6 +3129,8 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             return genre switch
             {
                 "bool" => (bool)valeur ? "True" : "False",
+                "boolNullable" => valeur is bool bn ? bn ? "True" : "False" : null,
+                "animation" or "easing" => XmlAttr(valeur.ToString() ?? string.Empty),
                 "double" => FormaterNombreGen((double)valeur),
                 "int" => ((int)valeur).ToString(CultureInfo.InvariantCulture),
                 "string" => XmlAttr((string)valeur),
@@ -3061,6 +3157,8 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             return genre switch
             {
                 "bool" => (bool)valeur ? "true" : "false",
+                "boolNullable" => valeur is bool bn ? bn ? "true" : "false" : null,
+                "animation" or "easing" => "\"" + EchappementCSharpGen(valeur.ToString() ?? string.Empty) + "\"",
                 "double" => FormaterNombreGen((double)valeur, csharp: true),
                 "int" => ((int)valeur).ToString(CultureInfo.InvariantCulture),
                 "string" => "\"" + EchappementCSharpGen((string)valeur) + "\"",
@@ -4870,12 +4968,20 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             if (txtTransitionMode != null)
                 txtTransitionMode.Text = message
                     + $" Thème actif : {ThemeManager.CurrentName}.";
+            string etatTransition = ThemeManager.IsThemeWaveInProgress
+                ? "Vague en cours (clics traversent, redimensionner annule)."
+                : ThemeManager.IsThemeTransitionInProgress
+                    ? "Interpolation en cours."
+                    : "Aucune transition en cours.";
             if (txtStopTransition != null)
-                txtStopTransition.Text = ThemeManager.IsThemeWaveInProgress
-                    ? "Vague en cours (clics traversent, redimensionner annule)."
-                    : ThemeManager.IsThemeTransitionInProgress
-                        ? "Interpolation en cours."
-                        : "Aucune transition en cours.";
+                txtStopTransition.Text = etatTransition;
+            if (animThemeEtat != null)
+                animThemeEtat.Text = etatTransition
+                    + $" IsThemeTransitionInProgress = {ThemeManager.IsThemeTransitionInProgress},"
+                    + $" IsThemeWaveInProgress = {ThemeManager.IsThemeWaveInProgress}.";
+            if (animThemeModeEtat != null)
+                animThemeModeEtat.Text =
+                    $"Mode actuel : {ThemeManager.TransitionMode}. Thème actif : {ThemeManager.CurrentName}.";
             ApresChangementTheme();
         }
 
@@ -4906,11 +5012,15 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
         {
             if (sender is not Button bouton || bouton.Tag is not string texte
                 || !double.TryParse(texte, out double duree)) return;
-            ThemeManager.TransitionMode = ThemeTransitionMode.Interpolation;
+            // 0 ms = changement de thème classique, aucune
+            // animation (Samuel, rapport v0.2.0) : mode None.
+            ThemeManager.TransitionMode = duree == 0
+                ? ThemeTransitionMode.None
+                : ThemeTransitionMode.Interpolation;
             ThemeManager.ThemeTransitionDuration = duree;
             ThemeManager.ApplyTheme(ThemeOpposeDemo());
             ApresTransitionDemo(duree == 0
-                ? "Interpolation 0 ms : sec (défaut du mode = 250 ms)."
+                ? "0 ms : changement de thème classique, sec."
                 : $"Interpolation {duree:F0} ms.");
         }
 
@@ -5075,6 +5185,19 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
         // G6 (v53) : les boutons « Copier » sous les blocs de code —
         // le Tag porte le x:Name du TextBox à copier.
         // ===== Page Animations (v0.2.0) =====
+        // Rapport v0.2.0 (Samuel) : 1 animation par exemple.
+        // Chaque contrôle de démo porte un moment explicite, les
+        // autres à None dans le XAML ; les cibles jouées par
+        // AnimationManager.Play n'ont aucun moment actif.
+        private static readonly string[] _signaturesAnim =
+        {
+            "CheckDraw", "Droplet", "ElasticExpand", "TiltShine",
+            "RadioRing", "StarCascade", "ToastBounce", "TabSlide",
+            "PopupUnfold", "LiquidWave", "CometTrail", "PillSlide",
+            "PagePop", "TagPop", "SearchFocus", "ThumbGrow",
+            "FieldFocus", "SlideIn"
+        };
+
         private void InitialiserPageAnimations()
         {
             // Démos v0.2.0 : items des contrôles à liste de la page.
@@ -5084,13 +5207,44 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 animSegmenteDemo.ItemsSource = new System.Collections.Generic.List<string> { "Alpha", "Beta", "Gamma" };
             if (animCompletionDemo != null && animCompletionDemo.ItemsSource == null)
                 animCompletionDemo.ItemsSource = new System.Collections.Generic.List<string> { "Alpha", "Beta", "Gamma" };
-            // Boutons du catalogue : un par nom, joue sur la cible.
+            // Générateur AnimationRegistry : moments et effets.
+            if (animGenMoment != null && animGenMoment.ItemsSource == null)
+            {
+                animGenMoment.ItemsSource = new System.Collections.Generic.List<string>
+                {
+                    "EntranceAnimation", "HoverAnimation", "PressAnimation",
+                    "FocusAnimation", "StateChangedAnimation"
+                };
+                animGenMoment.SelectedItem = "HoverAnimation";
+            }
+            if (animGenEffet != null && animGenEffet.ItemsSource == null)
+            {
+                animGenEffet.ItemsSource = new System.Collections.Generic.List<string>
+                {
+                    "Échelle (ScaleTransform)", "Fondu (Opacity)",
+                    "Glissement vertical (TranslateTransform)",
+                    "Rotation (RotateTransform)"
+                };
+                animGenEffet.SelectedIndex = 0;
+            }
+            RafraichirGenAnimation();
+            // Catalogue : génériques jouées sur la cible, signatures
+            // renvoyées à leur carte sur leur contrôle (sur un
+            // bouton, elles n'ont aucun sens — rapport v0.2.0).
             if (animCatalogueBoutons == null || animCatalogueBoutons.Children.Count > 0) return;
             foreach (string nom in AnimationManager.Catalogue)
             {
                 var bouton = new Button { Content = nom, Width = 118, Height = 34, Margin = new Thickness(0, 0, 8, 8), Tag = nom };
-                bouton.Click += AnimCatalogue_Click;
-                animCatalogueBoutons.Children.Add(bouton);
+                if (_signaturesAnim.Contains(nom))
+                {
+                    bouton.Click += AnimCatalogueSignature_Click;
+                    animCatalogueSignatures?.Children.Add(bouton);
+                }
+                else
+                {
+                    bouton.Click += AnimCatalogue_Click;
+                    animCatalogueBoutons.Children.Add(bouton);
+                }
             }
         }
 
@@ -5100,14 +5254,37 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 AnimationManager.Play(animCatalogueCible, nom);
         }
 
+        private void AnimCatalogueSignature_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton || bouton.Tag is not string nom) return;
+            // Les 5 pilotes partagent une carte, les autres ont la
+            // leur : on amène la carte à l'écran.
+            string cible = nom is "CheckDraw" or "Droplet" or "ElasticExpand" or "TiltShine"
+                ? "carteAnim_Pilotes" : "carteAnim_" + nom;
+            if (FindName(cible) is FrameworkElement carte)
+                carte.BringIntoView();
+        }
+
         private void AnimDefaults_Changed(object sender, RoutedEventArgs e)
         {
             bool actif = animDefaultsDemo?.IsChecked == true;
             AnimationManager.EnableDefaults = actif;
             if (animDefaultsEtat != null)
                 animDefaultsEtat.Text = actif
-                    ? "EnableDefaults = True (défauts + signatures de tous les contrôles actifs partout)"
-                    : "EnableDefaults = False (défaut : rien ne bouge)";
+                    ? "EnableDefaults = True (les contrôles sans propriété ci-dessous bougent ; les exemples isolés de la page ne changent pas)"
+                    : "EnableDefaults = False (défaut : rien ne bouge sans propriété explicite)";
+        }
+
+        private void AnimReduit_Changed(object sender, RoutedEventArgs e)
+        {
+            bool actif = animReduitDemo?.IsChecked == true;
+            // Éteint = retour au réglage Windows (null), pas un
+            // forçage inverse.
+            AnimationManager.ForceReducedMotion = actif ? true : null;
+            if (animReduitEtat != null)
+                animReduitEtat.Text = actif
+                    ? "ForceReducedMotion = true : IsReducedMotion = True, aucune animation ne joue"
+                    : $"ForceReducedMotion = null (Windows) : IsReducedMotion = {AnimationManager.IsReducedMotion}";
         }
 
         private void AnimNiveau_Click(object sender, RoutedEventArgs e)
@@ -5122,11 +5299,51 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             if (animNiveauCible != null) AnimationManager.Play(animNiveauCible, "Pop");
         }
 
+        // Rejouer avec un court délai : le temps de remettre la
+        // souris où on veut regarder (rapport v0.2.0 : l'effet
+        // semblait s'arrêter parce que la souris n'était plus là).
+        private static void RejouerAvecDelai(FrameworkElement? cible, string nom)
+        {
+            if (cible == null) return;
+            var minuteur = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            minuteur.Tick += (_, _) =>
+            {
+                minuteur.Stop();
+                AnimationManager.Play(cible, nom);
+            };
+            minuteur.Start();
+        }
+
         private void AnimRejouer_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is Button bouton && bouton.Tag is string nom && animEntreeDemo != null)
-                AnimationManager.Play(animEntreeDemo, nom);
+            if (sender is Button bouton && bouton.Tag is string nom)
+                RejouerAvecDelai(animEntreeDemo, nom);
         }
+
+        private void AnimEntreeDemo_Click(object sender, RoutedEventArgs e)
+            => RejouerAvecDelai(animEntreeDemo, "FadeUp");
+
+        private int _animLiftClics;
+        private void AnimLift_Click(object sender, RoutedEventArgs e)
+        {
+            // Lift est un effet de survol seulement : le clic doit
+            // répondre normalement, on le prouve en le comptant.
+            _animLiftClics++;
+            if (animLiftEtat != null)
+                animLiftEtat.Text = $"Clics reçus : {_animLiftClics}";
+        }
+
+        private void AnimEtatShake_Click(object sender, RoutedEventArgs e)
+            => AnimationManager.Play(animEtatDemo, "Shake");
+
+        private void AnimListeRejouer_Click(object sender, RoutedEventArgs e)
+            => RejouerAvecDelai(animListeDemo, "FadeUp");
+
+        private void AnimDefilementRejouer_Click(object sender, RoutedEventArgs e)
+            => RejouerAvecDelai(animDefilementDemo, "Fade");
+
+        private void AnimSeparateurRejouer_Click(object sender, RoutedEventArgs e)
+            => RejouerAvecDelai(animSeparateurDemo, "SlideIn");
 
         private void AnimDuree_Click(object sender, RoutedEventArgs e)
         {
@@ -5156,41 +5373,201 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             if (animToastDemo != null) animToastDemo.IsOpen = true;
         }
 
+        // Valeur jouable (rapport v0.2.0) : curseur + pas, état
+        // affiché, curseur et barre toujours synchronisés.
+        private bool _animValeurSync;
+        private void AnimBarreCurseur_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (_animValeurSync || animBarreDemo == null) return;
+            animBarreDemo.Value = e.NewValue;
+            if (animBarreEtat != null)
+                animBarreEtat.Text = $"Value = {animBarreDemo.Value:F0}";
+        }
+
         private void AnimBarre_Click(object sender, RoutedEventArgs e)
         {
-            if (animBarreDemo != null)
-                animBarreDemo.Value = animBarreDemo.Value >= 90 ? 15 : animBarreDemo.Value + 25;
+            if (animBarreDemo == null || sender is not Button bouton
+                || bouton.Tag is not string texte
+                || !double.TryParse(texte, CultureInfo.InvariantCulture, out double pas)) return;
+            double valeur = Math.Clamp(animBarreDemo.Value + pas, 0, 100);
+            animBarreDemo.Value = valeur;
+            _animValeurSync = true;
+            try { if (animBarreCurseur != null) animBarreCurseur.Value = valeur; }
+            finally { _animValeurSync = false; }
+            if (animBarreEtat != null)
+                animBarreEtat.Text = $"Value = {valeur:F0}";
+        }
+
+        private void AnimAnneauCurseur_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (_animValeurSync || animAnneauDemo == null) return;
+            animAnneauDemo.Value = e.NewValue;
+            if (animAnneauEtat != null)
+                animAnneauEtat.Text = e.NewValue > 100
+                    ? $"Value = {animAnneauDemo.Value:F0} (demandé {e.NewValue:F0}, borné à Maximum = 100)"
+                    : $"Value = {animAnneauDemo.Value:F0}";
         }
 
         private void AnimAnneau_Click(object sender, RoutedEventArgs e)
         {
-            if (animAnneauDemo != null)
-                animAnneauDemo.Value = animAnneauDemo.Value >= 90 ? 15 : animAnneauDemo.Value + 25;
+            if (animAnneauDemo == null || sender is not Button bouton
+                || bouton.Tag is not string texte
+                || !double.TryParse(texte, CultureInfo.InvariantCulture, out double pas)) return;
+            double demandee = Math.Clamp((animAnneauCurseur?.Value ?? animAnneauDemo.Value) + pas, 0, 150);
+            animAnneauDemo.Value = demandee;
+            _animValeurSync = true;
+            try { if (animAnneauCurseur != null) animAnneauCurseur.Value = demandee; }
+            finally { _animValeurSync = false; }
+            if (animAnneauEtat != null)
+                animAnneauEtat.Text = demandee > 100
+                    ? $"Value = {animAnneauDemo.Value:F0} (demandé {demandee:F0}, borné à Maximum = 100)"
+                    : $"Value = {animAnneauDemo.Value:F0}";
+        }
+
+        // ----- Générateur AnimationRegistry -----
+        private string AnimGenNom()
+        {
+            string nom = (animGenNom?.Text ?? string.Empty).Trim();
+            return nom.Length == 0 ? "MonAnimation" : nom;
+        }
+
+        private string AnimGenMoment()
+            => animGenMoment?.SelectedItem as string ?? "HoverAnimation";
+
+        private string AnimGenEffet()
+            => animGenEffet?.SelectedItem as string ?? "Échelle (ScaleTransform)";
+
+        private double AnimGenAmplitudeValeur()
+            => animGenAmplitude?.Value ?? 0.15;
+
+        private void AnimGen_Changed(object sender, RoutedEventArgs e)
+            => RafraichirGenAnimation();
+
+        private void AnimGenAmplitude_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+            => RafraichirGenAnimation();
+
+        private void RafraichirGenAnimation()
+        {
+            if (code_AnimationRegistry == null || codeCS_AnimationRegistry == null) return;
+            string nom = AnimGenNom();
+            string moment = AnimGenMoment();
+            string effet = AnimGenEffet();
+            double amplitude = AnimGenAmplitudeValeur();
+            string amp = amplitude.ToString("0.00", CultureInfo.InvariantCulture);
+            if (animGenAmplitudeEtat != null)
+                animGenAmplitudeEtat.Text = amp;
+            code_AnimationRegistry.Text =
+                $"<!-- Donner l'animation créée à un contrôle : un nom sur un moment.\n"
+                + $"     L'enregistrement (C# ci-dessous) doit passer avant, une fois. -->\n"
+                + $"<ButtonCustom Content=\"Envoyer\"\n"
+                + $"               custom:Animations.{moment}=\"{nom}\" />";
+            string corps = effet switch
+            {
+                "Fondu (Opacity)" =>
+                    $"    var anim = new DoubleAnimation {{ From = 1, To = {Math.Max(0, 1 - amplitude * 2).ToString("0.00", CultureInfo.InvariantCulture)}, Duration = duree, AutoReverse = true }};\n"
+                    + "    element.BeginAnimation(UIElement.OpacityProperty, anim);",
+                "Glissement vertical (TranslateTransform)" =>
+                    "    var deplacement = new TranslateTransform();\n"
+                    + "    element.RenderTransform = deplacement;\n"
+                    + $"    var anim = new DoubleAnimation {{ From = 0, To = {(-amplitude * 100).ToString("0", CultureInfo.InvariantCulture)}, Duration = duree, AutoReverse = true }};\n"
+                    + "    deplacement.BeginAnimation(TranslateTransform.YProperty, anim);",
+                "Rotation (RotateTransform)" =>
+                    "    var rotation = new RotateTransform();\n"
+                    + "    element.RenderTransformOrigin = new Point(0.5, 0.5);\n"
+                    + "    element.RenderTransform = rotation;\n"
+                    + $"    var anim = new DoubleAnimation {{ From = 0, To = {(amplitude * 100).ToString("0", CultureInfo.InvariantCulture)}, Duration = duree, AutoReverse = true }};\n"
+                    + "    rotation.BeginAnimation(RotateTransform.AngleProperty, anim);",
+                _ =>
+                    "    var echelle = new ScaleTransform(1, 1);\n"
+                    + "    element.RenderTransformOrigin = new Point(0.5, 0.5);\n"
+                    + "    element.RenderTransform = echelle;\n"
+                    + $"    var anim = new DoubleAnimation {{ From = 1, To = {(1 + amplitude).ToString("0.00", CultureInfo.InvariantCulture)}, Duration = duree, AutoReverse = true }};\n"
+                    + "    echelle.BeginAnimation(ScaleTransform.ScaleXProperty, anim);\n"
+                    + "    echelle.BeginAnimation(ScaleTransform.ScaleYProperty, anim);",
+            };
+            codeCS_AnimationRegistry.Text =
+                "// Créer l'animation : la définir une fois, sous un nom.\n"
+                + "// (using System.Windows.Media; using System.Windows.Media.Animation;)\n"
+                + $"AnimationRegistry.Register(\"{nom}\", (element, duree) =>\n"
+                + "{\n" + corps + "\n});\n"
+                + "// La donner à un contrôle, comme une préfaite :\n"
+                + $"Animations.Set{moment}(monBouton, \"{nom}\");\n"
+                + "// Ou la jouer tout de suite, par son nom :\n"
+                + $"AnimationManager.Play(monBouton, \"{nom}\");";
+            if (animRegistreCible != null)
+                animRegistreCible.Content = nom;
         }
 
         private void AnimRegistre_Click(object sender, RoutedEventArgs e)
         {
-            // Niveau 2 : définie une fois, jouée par son nom.
-            AnimationRegistry.Register("MonSoulèvement", (element, duree) =>
+            // Enregistre pour de vrai l'animation du générateur,
+            // puis la joue seule sur la cible.
+            string nom = AnimGenNom();
+            string effet = AnimGenEffet();
+            double amplitude = AnimGenAmplitudeValeur();
+            AnimationRegistry.Register(nom, (element, duree) =>
             {
-                var echelle = new System.Windows.Media.ScaleTransform(1, 1);
-                element.RenderTransformOrigin = new Point(0.5, 0.5);
-                element.RenderTransform = echelle;
-                var anim = new System.Windows.Media.Animation.DoubleAnimation
+                switch (effet)
                 {
-                    From = 1, To = 1.12,
-                    Duration = duree, AutoReverse = true
-                };
-                echelle.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleXProperty, anim);
-                echelle.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleYProperty, anim);
+                    case "Fondu (Opacity)":
+                    {
+                        var anim = new System.Windows.Media.Animation.DoubleAnimation
+                        {
+                            From = 1, To = Math.Max(0, 1 - amplitude * 2),
+                            Duration = duree, AutoReverse = true
+                        };
+                        element.BeginAnimation(UIElement.OpacityProperty, anim);
+                        break;
+                    }
+                    case "Glissement vertical (TranslateTransform)":
+                    {
+                        var deplacement = new TranslateTransform();
+                        element.RenderTransform = deplacement;
+                        var anim = new System.Windows.Media.Animation.DoubleAnimation
+                        {
+                            From = 0, To = -amplitude * 100,
+                            Duration = duree, AutoReverse = true
+                        };
+                        deplacement.BeginAnimation(TranslateTransform.YProperty, anim);
+                        break;
+                    }
+                    case "Rotation (RotateTransform)":
+                    {
+                        var rotation = new RotateTransform();
+                        element.RenderTransformOrigin = new Point(0.5, 0.5);
+                        element.RenderTransform = rotation;
+                        var anim = new System.Windows.Media.Animation.DoubleAnimation
+                        {
+                            From = 0, To = amplitude * 100,
+                            Duration = duree, AutoReverse = true
+                        };
+                        rotation.BeginAnimation(RotateTransform.AngleProperty, anim);
+                        break;
+                    }
+                    default:
+                    {
+                        var echelle = new ScaleTransform(1, 1);
+                        element.RenderTransformOrigin = new Point(0.5, 0.5);
+                        element.RenderTransform = echelle;
+                        var anim = new System.Windows.Media.Animation.DoubleAnimation
+                        {
+                            From = 1, To = 1 + amplitude,
+                            Duration = duree, AutoReverse = true
+                        };
+                        echelle.BeginAnimation(ScaleTransform.ScaleXProperty, anim);
+                        echelle.BeginAnimation(ScaleTransform.ScaleYProperty, anim);
+                        break;
+                    }
+                }
             });
             if (animRegistreCible != null)
-                AnimationManager.Play(animRegistreCible, "MonSoulèvement");
+                AnimationManager.Play(animRegistreCible, nom);
         }
 
         private void AnimLibre_Click(object sender, RoutedEventArgs e)
         {
-            // Niveau 3 : délégué libre sous les protections du moteur.
+            // Niveau 3 : un délégué, un effet (fondu), sur la
+            // cible nommée — rien d'autre ne bouge.
             if (animLibreCible == null) return;
             AnimationManager.PlayCustom(animLibreCible, (element, duree) =>
             {
@@ -5200,6 +5577,50 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 };
                 element.BeginAnimation(UIElement.OpacityProperty, anim);
             });
+        }
+
+        // ----- Tableau animations de thèmes (page Animations) -----
+        private void AnimThemeMode_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton || bouton.Tag is not string mode) return;
+            ThemeManager.TransitionMode = mode switch
+            {
+                "Interpolation" => ThemeTransitionMode.Interpolation,
+                "Wave" => ThemeTransitionMode.Wave,
+                _ => ThemeTransitionMode.None,
+            };
+            if (ThemeManager.TransitionMode == ThemeTransitionMode.Interpolation
+                && ThemeManager.ThemeTransitionDuration == 0)
+                ThemeManager.ThemeTransitionDuration = 250;
+            if (ThemeManager.TransitionMode == ThemeTransitionMode.Wave
+                && ThemeManager.ThemeWaveDuration == 0)
+                ThemeManager.ThemeWaveDuration = 500;
+            ThemeManager.ApplyTheme(ThemeOpposeDemo());
+            ApresTransitionDemo($"Mode {ThemeManager.TransitionMode} appliqué.");
+        }
+
+        private void AnimVagueDureeCurseur_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (animVagueDureeEtat != null)
+                animVagueDureeEtat.Text = $"ThemeWaveDuration = {e.NewValue:F0} ms";
+        }
+
+        private void AnimVagueDuree_Click(object sender, RoutedEventArgs e)
+        {
+            double duree = animVagueDureeCurseur?.Value ?? 500;
+            ThemeManager.TransitionMode = ThemeTransitionMode.Wave;
+            ThemeManager.ThemeWaveOrigin = ThemeWaveOrigin.Center;
+            ThemeManager.ThemeWaveDuration = duree;
+            ThemeManager.ApplyTheme(ThemeOpposeDemo());
+            ApresTransitionDemo($"Vague centre {duree:F0} ms.");
+        }
+
+        private void AnimThemeEtat_Click(object sender, RoutedEventArgs e)
+        {
+            if (animThemeEtat != null)
+                animThemeEtat.Text =
+                    $"IsThemeTransitionInProgress = {ThemeManager.IsThemeTransitionInProgress}, "
+                    + $"IsThemeWaveInProgress = {ThemeManager.IsThemeWaveInProgress}.";
         }
 
         private void CopierCode_Click(object sender, RoutedEventArgs e)

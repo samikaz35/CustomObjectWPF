@@ -3126,6 +3126,7 @@ public sealed class VieScrollViewerTailleEtPopup : ScenarioBase
         ctx.Journal($"Molette normale : offset {viewer.VerticalOffset:0.0}");
         Exiger(viewer.VerticalOffset > 0, $"Contrôle : offset {viewer.VerticalOffset:0.0}, attendu > 0 (molette normale toujours active)");
 
+        ctx.Etape("VIE-15 : popup ComboBox au bout");
         // --- Popup ComboBoxCustom au bout : la page ne défile pas.
         var combo = new ComboBoxCustom { Width = 240, ItemsSource = items };
         var panneauPage = new StackPanel();
@@ -3187,6 +3188,7 @@ public sealed class VieScrollViewerTailleEtPopup : ScenarioBase
         combo.IsDropDownOpen = false;
         await ctx.PomperAsync();
 
+        ctx.Etape("VIE-15 : mutation pendant ouverture");
         // Mutation pendant l'ouverture (triage run 97c6278) :
         // la séquence qui levait InsertContainer —
         // ouverture (Refresh Reset), ScrollToEnd, retrait

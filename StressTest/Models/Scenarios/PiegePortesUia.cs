@@ -250,6 +250,19 @@ internal static class PiegePortesUia
             }
             catch { sources = -1; }
             journal($"PIEGE-AUDITEURS-UIA point={point} heure={DateTime.Now:HH:mm:ss.fff} tickMsDepuisDebutRun={Environment.TickCount64 - AuditeursTickDebutRun} total={total} baseParCle={baseParCle} surplus20004={surplus20004} deltaTotal={deltaTotal} deltaBase={deltaBase} clients={clients} sourcesPresentation={sources} dump=[{dump}]");
+            // Journal local 2026-12-18 : partiel « À
+            // regarder » (base 1 -> 656) puis complet dans le
+            // MÊME processus (début base 657, fin ~3 464) :
+            // SEC-39 Gel (segments ~59-62 s), VAL-08/PERF-02
+            // pompe 30-36 s, VALSTATE-03 0 événement avec
+            // témoin natif aussi à 0. Les avis par HWND
+            // popup ne sont jamais décrémentés : un 2e run
+            // dans le même processus n'est pas comparable.
+            // Avertissement seulement, aucun verdict touché :
+            // redémarrer StressTest entre partiel et complet
+            // (et hors débogueur si possible).
+            if (point == "debut-run" && baseParCle > 100)
+                journal($"⚠ AUDITEURS-UIA base={baseParCle} au début du run (> 100) : processus déjà chargé d'avis UIA (run précédent dans la même session ?) — SEC-39/VAL-08/PERF-02/UIA-19/VALSTATE-03/MAX-04 ne seront pas comparables ; redémarrer StressTest avant un run complet.");
             // PIEGE-SAUTS-UIA (lot 264, journal-seul) : les
             // quatre sauts du journal local 2026-12-13
             // 16 h 21 (HORM-01 +637/clé pour 637 cycles à

@@ -600,11 +600,13 @@ public static class ThemeManager
 
     /// <summary>
     /// Durée de l'interpolation des pinceaux, en millisecondes
-    /// (nouveau v0.2.0). Défaut 0 = sec exact quand TransitionMode
-    /// vaut None ; poser une durée &gt; 0 seule (mode None) active
-    /// l'interpolation à cette durée. En mode Interpolation,
-    /// 0 = défaut 250 ms. Bornée à [16, 5000] ms ; NaN, infini ou
-    /// négatif retombent sur 0. Interruption : un nouveau
+    /// (nouveau v0.2.0, corrigé rapport Samuel 2026-12-18).
+    /// Défaut 250. <b>0 = changement de thème classique, sec,
+    /// sans animation</b>, même en mode Interpolation. Le mode
+    /// décide (TransitionMode), la durée ne fait que régler la
+    /// vitesse : aucune borne imposée, la valeur posée est
+    /// honorée telle quelle ; NaN, infini ou négatif = sec (0).
+    /// Interruption : un nouveau
     /// ApplyTheme repart des couleurs affichées à cet instant,
     /// sans saut. Un pinceau non uni (dégradé personnalisé,
     /// opacité ou transformation) change sec pendant que les
@@ -612,14 +614,16 @@ public static class ThemeManager
     /// fin, les pinceaux exacts du thème sont réinstallés
     /// (identité ressource == pinceau du thème restaurée).
     /// </summary>
-    public static double ThemeTransitionDuration { get; set; }
+    public static double ThemeTransitionDuration { get; set; } = 250;
 
     /// <summary>
     /// Durée de la vague goutte d'eau, en millisecondes (nouveau
-    /// v0.2.0). Défaut 500 ms (plage visée 400-600), bornée à
-    /// [50, 3000]. 0 = pas de vague : repli sur l'interpolation si
-    /// ThemeTransitionDuration &gt; 0, sinon sec. NaN, infini ou
-    /// négatif retombent sur le défaut 500.
+    /// v0.2.0, corrigé rapport Samuel 2026-12-18 : « on puisse
+    /// choisir sa vitesse », aucun plafond imposé). Défaut 500 ;
+    /// toute valeur &gt; 0 est honorée telle quelle, rapide ou
+    /// lente. 0 = pas de vague : repli sur l'interpolation si
+    /// mode Interpolation et ThemeTransitionDuration &gt; 0, sinon
+    /// sec. NaN, infini ou négatif retombent sur le défaut 500.
     /// </summary>
     public static double ThemeWaveDuration { get; set; } = 500;
 
@@ -1350,7 +1354,6 @@ public static class ThemeManager
         public int Jeton;
         public Theme Theme = null!;
         public List<(string Cle, Color Depart, Color Arrivee)>? PinceauxAnimes;
-        public System.Windows.Threading.DispatcherTimer? Minuteur;
         public VagueAdorner? Adorner;
         public AdornerLayer? Couche;
         public FrameworkElement? Racine;
@@ -1375,19 +1378,20 @@ public static class ThemeManager
 
     private static double DureeInterpolationEffective()
     {
+        // 0 ms = thème classique sec (Samuel), aucune borne :
+        // la vitesse posée est honorée telle quelle.
         double d = ThemeTransitionDuration;
-        if (double.IsNaN(d) || double.IsInfinity(d) || d < 0) d = 0;
-        if (d == 0)
-            return _transitionMode == ThemeTransitionMode.Interpolation ? 250 : 0;
-        return Math.Clamp(d, 16, 5000);
+        if (double.IsNaN(d) || double.IsInfinity(d) || d <= 0) return 0;
+        return d;
     }
 
     private static double DureeVagueEffective()
     {
+        // Aucun plafond imposé (Samuel) : toute vitesse > 0 est
+        // honorée ; 0 = pas de vague ; hostile = défaut 500.
         double d = ThemeWaveDuration;
         if (double.IsNaN(d) || double.IsInfinity(d) || d < 0) d = 500;
-        if (d == 0) return 0;
-        return Math.Clamp(d, 50, 3000);
+        return d;
     }
 
     // Installe le thème demandé, avec l'effet opt-in si applicable.
@@ -1410,8 +1414,11 @@ public static class ThemeManager
             && !AnimationManager.IsReducedMotion;
         ThemeTransitionMode mode = _transitionMode;
         double dureeInterpolation = DureeInterpolationEffective();
-        if (mode == ThemeTransitionMode.None && dureeInterpolation > 0)
-            mode = ThemeTransitionMode.Interpolation;
+        // Le mode décide seul : une durée posée sans mode ne crée
+        // plus d'animation (design law, rien d'imposé), et
+        // durée 0 en mode Interpolation = sec classique.
+        if (mode == ThemeTransitionMode.Interpolation && dureeInterpolation <= 0)
+            mode = ThemeTransitionMode.None;
         // Bascule en file de réentrance : pas de capture par
         // bascule (un handler ping-pong capturerait 100 fois la
         // fenêtre) — interpolation ou sec, nommé ici.
@@ -1433,11 +1440,13 @@ public static class ThemeManager
                 return;
             if (dureeVague == 0)
                 DiagnosticLastFallback = "ThemeWaveDuration=0";
-            // Repli : interpolation si demandée, sinon sec. Le
+            // Repli : interpolation seulement si le mode l'a
+            // demandée et durée > 0, sinon sec. Le
             // thème n'est pas encore installé à ce stade (la
             // capture précède l'installation), le repli est donc
             // sans flash.
-            if (dureeInterpolation <= 0)
+            if (_transitionMode != ThemeTransitionMode.Interpolation
+                || dureeInterpolation <= 0)
             {
                 TerminerTransition(finaliser: false);
                 InstallerRessources(theme);
@@ -1528,49 +1537,42 @@ public static class ThemeManager
             PinceauxAnimes = pinceauxAnimes,
         };
         _transition = transition;
-        // Interpolation manuelle par minuteur : à chaque image,
-        // un pinceau gelé neuf à la couleur interpolée remplace
-        // l'entrée du dictionnaire de thème. Mécanisme prouvé au
-        // CI 377 : un pinceau posé dans un ResourceDictionary est
-        // GELÉ par WPF (exception Dispatcher « read-only state »
-        // en posant Color) — animer sa couleur en place est
-        // impossible, Storyboard/BeginAnimation compris. Le
-        // remplacement d'entrée notifie les DynamicResource ;
-        // borné à la durée (250 ms défaut, ~15 images).
+        // Interpolation à la cadence d'affichage
+        // (CompositionTarget.Rendering, fluidité Samuel : le
+        // DispatcherTimer 16 ms saccadait, en concurrence avec le
+        // layout). À chaque image, un pinceau gelé neuf remplace
+        // l'entrée du dictionnaire — mécanisme prouvé CI 377 : un
+        // pinceau en ResourceDictionary est GELÉ par WPF, animer
+        // sa couleur en place est impossible. Une clé dont la
+        // couleur arrondie n'a pas changé n'est pas réinstallée
+        // (pas de notification DynamicResource inutile).
         var chrono = Stopwatch.StartNew();
-        var minuteur = new System.Windows.Threading.DispatcherTimer
+        var dernieres = new Dictionary<string, Color>();
+        transition.SurRendu = (_, _) =>
         {
-            Interval = TimeSpan.FromMilliseconds(16),
-        };
-        transition.Minuteur = minuteur;
-        minuteur.Tick += (_, _) =>
-        {
-            if (_transition?.Jeton != transition.Jeton)
-            {
-                minuteur.Stop();
-                return;
-            }
+            if (_transition?.Jeton != transition.Jeton) return;
             double progression = Math.Min(1,
                 chrono.Elapsed.TotalMilliseconds / dureeMs);
             double ease = 0.5 - 0.5 * Math.Cos(Math.PI * progression);
             if (_dictionnaireTheme == null) return;
             foreach ((string cle, Color depart, Color arrivee) in pinceauxAnimes)
             {
-                var pinceau = new SolidColorBrush(Color.FromArgb(
+                var couleur = Color.FromArgb(
                     (byte)Math.Round(depart.A + (arrivee.A - depart.A) * ease),
                     (byte)Math.Round(depart.R + (arrivee.R - depart.R) * ease),
                     (byte)Math.Round(depart.G + (arrivee.G - depart.G) * ease),
-                    (byte)Math.Round(depart.B + (arrivee.B - depart.B) * ease)));
+                    (byte)Math.Round(depart.B + (arrivee.B - depart.B) * ease));
+                if (dernieres.TryGetValue(cle, out Color avant) && avant == couleur)
+                    continue;
+                dernieres[cle] = couleur;
+                var pinceau = new SolidColorBrush(couleur);
                 pinceau.Freeze();
                 _dictionnaireTheme[cle] = pinceau;
             }
             if (progression >= 1)
-            {
-                minuteur.Stop();
                 TerminerTransition(finaliser: true);
-            }
         };
-        minuteur.Start();
+        CompositionTarget.Rendering += transition.SurRendu;
     }
 
     // Vague goutte d'eau : capture AVANT installation (ancien
@@ -1620,7 +1622,7 @@ public static class ThemeManager
             // Capture plafonnée : 8,4 Mpx max, résolution réduite
             // au-delà (pendant ~500 ms de mouvement, le léger flou
             // passe ; la mémoire et le coût restent bornés).
-            const double plafondPixels = 8388608;
+            const double plafondPixels = 4194304;
             double echelle = VisualTreeHelper.GetDpi(racine).DpiScaleX;
             if (double.IsNaN(echelle) || echelle <= 0) echelle = 1;
             echelle = Math.Min(echelle,
@@ -1713,9 +1715,12 @@ public static class ThemeManager
                 if (_transition?.Jeton != transition.Jeton) return;
                 double progression = Math.Min(1,
                     depart.Elapsed.TotalMilliseconds / dureeMs);
-                double ease = 1 - Math.Pow(1 - progression, 3);
+                // Mouvement légèrement fluidifié (Samuel, distorsion
+                // « géniale » à fluidifier un peu) : départ moins
+                // brutal, ondulation plus lente.
+                double ease = 1 - Math.Pow(1 - progression, 2.2);
                 adorner.Rayon = rayonMax * ease;
-                adorner.Phase = depart.Elapsed.TotalMilliseconds * 0.012;
+                adorner.Phase = depart.Elapsed.TotalMilliseconds * 0.007;
                 DiagnosticWaveRadius = adorner.Rayon;
                 adorner.InvalidateVisual();
                 if (progression >= 1)
@@ -1753,7 +1758,6 @@ public static class ThemeManager
                 try { transition.Couche.Remove(transition.Adorner); }
                 catch (InvalidOperationException) { }
             }
-            transition.Minuteur?.Stop();
             // Pinceaux temporaires : le minuteur arrêté suffit,
             // la réinstallation finale les remplace en bloc.
         }
@@ -1788,6 +1792,21 @@ public static class ThemeManager
             Origine = origine;
             Amplitude = amplitude;
             IsHitTestVisible = false;
+            // Intégration v0.2.1 : stylos des anneaux créés une
+            // fois et gelés (équipe stress, ANIM-31) + masque
+            // pair-impair 56 segments (équipe librairie) —
+            // meilleur des deux mécanismes, même rendu.
+            _stylosAnneaux = new Pen[Anneaux];
+            for (int i = 0; i < Anneaux; i++)
+            {
+                byte alpha = (byte)Math.Max(30, 175 - i * 50);
+                var pinceau = new SolidColorBrush(
+                    Color.FromArgb(alpha, _accent.R, _accent.G, _accent.B));
+                pinceau.Freeze();
+                double epaisseur = i == 0 ? 2.5 + Amplitude * 0.12 : 1.8;
+                _stylosAnneaux[i] = new Pen(pinceau, epaisseur);
+                _stylosAnneaux[i].Freeze();
+            }
         }
 
         public Point Origine { get; }
@@ -1795,6 +1814,7 @@ public static class ThemeManager
         public double Rayon { get; set; }
         public double Phase { get; set; }
         public int Anneaux => 3;
+        private readonly Pen[] _stylosAnneaux;
         // Écart radial maximal du bord ondulé (mesurable).
         public double EcartMax => Amplitude * 1.35;
 
@@ -1805,10 +1825,19 @@ public static class ThemeManager
             var rect = new Rect(0, 0, taille.Width, taille.Height);
             if (Rayon > 0)
             {
-                var masque = new CombinedGeometry(
-                    GeometryCombineMode.Exclude,
-                    new RectangleGeometry(rect),
-                    GeometrieOndulee(Origine, Rayon, Amplitude, Phase));
+                // Masque pair-impair (rect + bord ondulé) : bien
+                // moins cher que CombinedGeometry Exclude à chaque
+                // image (fluidité ANIM-31, 8 images/600 ms en local).
+                var masque = new StreamGeometry { FillRule = FillRule.EvenOdd };
+                using (StreamGeometryContext contexte = masque.Open())
+                {
+                    contexte.BeginFigure(new Point(rect.Left, rect.Top), true, true);
+                    contexte.LineTo(new Point(rect.Right, rect.Top), true, false);
+                    contexte.LineTo(new Point(rect.Right, rect.Bottom), true, false);
+                    contexte.LineTo(new Point(rect.Left, rect.Bottom), true, false);
+                    FigureOndulee(contexte, Origine, Rayon, Amplitude, Phase);
+                }
+                masque.Freeze();
                 dc.PushClip(masque);
                 dc.DrawRectangle(_fondAncien, null, rect);
                 dc.DrawImage(_image, rect);
@@ -1823,13 +1852,27 @@ public static class ThemeManager
             {
                 double rayon = Rayon - i * 22;
                 if (rayon <= 4) continue;
-                byte alpha = (byte)Math.Max(30, 175 - i * 50);
-                var pinceau = new SolidColorBrush(
-                    Color.FromArgb(alpha, _accent.R, _accent.G, _accent.B));
-                double epaisseur = i == 0 ? 2.5 + Amplitude * 0.12 : 1.8;
-                dc.DrawGeometry(null, new Pen(pinceau, epaisseur),
+                dc.DrawGeometry(null, _stylosAnneaux[i],
                     GeometrieOndulee(Origine, rayon,
                         Amplitude * (1 - i * 0.25), Phase - i * 0.7));
+            }
+        }
+
+        private static void FigureOndulee(StreamGeometryContext contexte,
+            Point centre, double rayon, double amplitude, double phase)
+        {
+            const int segments = 56;
+            for (int i = 0; i <= segments; i++)
+            {
+                double angle = i * 2 * Math.PI / segments;
+                double r = rayon
+                    + amplitude * Math.Sin(9 * angle + phase)
+                    + amplitude * 0.35 * Math.Sin(17 * angle - phase * 1.3);
+                var point = new Point(
+                    centre.X + r * Math.Cos(angle),
+                    centre.Y + r * Math.Sin(angle));
+                if (i == 0) contexte.BeginFigure(point, true, true);
+                else contexte.LineTo(point, true, false);
             }
         }
 
@@ -1838,21 +1881,7 @@ public static class ThemeManager
         {
             var geometrie = new StreamGeometry();
             using (StreamGeometryContext contexte = geometrie.Open())
-            {
-                const int segments = 96;
-                for (int i = 0; i <= segments; i++)
-                {
-                    double angle = i * 2 * Math.PI / segments;
-                    double r = rayon
-                        + amplitude * Math.Sin(9 * angle + phase)
-                        + amplitude * 0.35 * Math.Sin(17 * angle - phase * 1.3);
-                    var point = new Point(
-                        centre.X + r * Math.Cos(angle),
-                        centre.Y + r * Math.Sin(angle));
-                    if (i == 0) contexte.BeginFigure(point, true, true);
-                    else contexte.LineTo(point, true, false);
-                }
-            }
+                FigureOndulee(contexte, centre, rayon, amplitude, phase);
             geometrie.Freeze();
             return geometrie;
         }
