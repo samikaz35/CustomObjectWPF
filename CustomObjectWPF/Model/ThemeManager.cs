@@ -1360,6 +1360,8 @@ public static class ThemeManager
         public SizeChangedEventHandler? SurTaille;
         public EventHandler? SurRendu;
         public System.Windows.Threading.DispatcherTimer? Minuteur;
+        public long DernierRendu;
+        public bool ParFilet;
     }
 
     private static TransitionEnCours? _transition;
@@ -1552,6 +1554,7 @@ public static class ThemeManager
         transition.SurRendu = (_, _) =>
         {
             if (_transition?.Jeton != transition.Jeton) return;
+            if (!transition.ParFilet) transition.DernierRendu = Environment.TickCount64;
             double progression = Math.Min(1,
                 chrono.Elapsed.TotalMilliseconds / dureeMs);
             double ease = 0.5 - 0.5 * Math.Cos(Math.PI * progression);
@@ -1715,6 +1718,7 @@ public static class ThemeManager
             transition.SurRendu = (_, _) =>
             {
                 if (_transition?.Jeton != transition.Jeton) return;
+                if (!transition.ParFilet) transition.DernierRendu = Environment.TickCount64;
                 double progression = Math.Min(1,
                     depart.Elapsed.TotalMilliseconds / dureeMs);
                 // Mouvement légèrement fluidifié (Samuel, distorsion
@@ -1761,7 +1765,19 @@ public static class ThemeManager
             Interval = TimeSpan.FromMilliseconds(50),
         };
         transition.Minuteur = minuteur;
-        minuteur.Tick += transition.SurRendu;
+        transition.DernierRendu = Environment.TickCount64;
+        minuteur.Tick += (_, _) =>
+        {
+            // CI 387 ANIM-31 : le filet ne doit pas doubler les
+            // images quand le rendu tire (LayoutUpdated 66 >
+            // images 57+5). Il n'agit que si aucun rendu réel
+            // depuis 120 ms.
+            if (Environment.TickCount64 - transition.DernierRendu < 120)
+                return;
+            transition.ParFilet = true;
+            try { transition.SurRendu?.Invoke(null, EventArgs.Empty); }
+            finally { transition.ParFilet = false; }
+        };
         minuteur.Start();
     }
 

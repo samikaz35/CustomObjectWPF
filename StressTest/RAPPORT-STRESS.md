@@ -1,3 +1,5 @@
+CI 387 (7b2aa0e) : 474/478, Lent 3 (PERF-09 hôte, SEC-23 2050/2000, STY-15 Lent OK), Anomalie 1 = ANIM-31 (filet doublant les images, LayoutUpdated 66 > 57+5) — filet rendu inactif si rendu réel récent (<120 ms), sans incrément. ANIM-22 OK, console 402/402.
+
 CI 386 (4d29e1e) : 476/478, Lent 1 (DRP-10 2307/2000), Anomalie 1 = ANIM-22 (Rendering jamais tiré dans le shard, interpolation stallée) — correctif librairie filet minuteur 50 ms partagé, sans incrément. Console 402/402.
 
 CI 385 (b87e118) : 475/478, Lent 2 (DRP-10 2391/2000 ; PERF-09 segment 60460/8000, épisode hôte nommé), Anomalie 1 = ANIM-22 (échantillon après stall hôte, interpolation finie) — scénario corrigé par sondage en vol 2400 ms, sans incrément. ANIM-30/32..36 OK, console 402/402.
