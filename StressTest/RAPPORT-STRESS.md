@@ -1,3 +1,5 @@
+CI 389 (163dfa4) : 477/478, Lent 0, Anomalie 1 = ANIM-22 (stall UI > durée, aucun échantillon intermédiaire ; MAX-09 OK) — réessai frais discriminant au scénario, sans incrément. Console 402/402.
+
 CI 388 (b0d8623) : 476/478, Lent 1 (FMT-17 2187/2000), Anomalie 1 = MAX-09 507/500 (pasteSync 66 / pompe 441, drain layout doc 1,4 M, signature épisodique connue) — re-journal logs seuls, sans incrément, plafond inchangé. ANIM-31/22 OK, console 402/402.
 
 CI 387 (7b2aa0e) : 474/478, Lent 3 (PERF-09 hôte, SEC-23 2050/2000, STY-15 Lent OK), Anomalie 1 = ANIM-31 (filet doublant les images, LayoutUpdated 66 > 57+5) — filet rendu inactif si rendu réel récent (<120 ms), sans incrément. ANIM-22 OK, console 402/402.

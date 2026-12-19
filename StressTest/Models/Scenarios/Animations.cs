@@ -1214,34 +1214,47 @@ public sealed class Anim22Interpolation : ScenarioBase
         ThemeManager.ApplyTheme("Light");
         await ctx.PomperAsync();
         ThemeManager.TransitionMode = ThemeTransitionMode.Interpolation;
-        // Durée longue + sondage : CI 385, l'attente fixe 350 ms a
-        // duré ~1 007 ms (stall hôte), l'interpolation 900 ms était
-        // finie à l'échantillon (fond exact Dark) — l'assertion
-        // jugeait la pompe, pas la librairie. On sonde la couleur
-        // en vol jusqu'à une valeur intermédiaire prouvée.
-        ThemeManager.ThemeTransitionDuration = 2400;
-        ThemeManager.ApplyTheme("Dark");
-        ctx.Verifier(ThemeManager.IsThemeTransitionInProgress,
-            "ANIM-22 : interpolation non démarrée");
-        ctx.Verifier(ThemeManager.CurrentName == "Dark",
-            "ANIM-22 : état réel != nouveau thème pendant l'interpolation");
+        // Durée longue + sondage + un réessai discriminant :
+        // CI 385, l'attente fixe 350 ms a duré ~1 007 ms (stall
+        // hôte), interpolation finie à l'échantillon ; CI 389,
+        // aucun échantillon intermédiaire en 2,5 s (stall UI
+        // plus long que la durée, sondages exécutés en rafale
+        // après déblocage). Un réessai frais prouve le mécanisme
+        // sans juger la pompe ; deux échecs = vraie anomalie.
         Color? milieu = null;
-        for (int sondage = 0; sondage < 60
-             && ThemeManager.IsThemeTransitionInProgress; sondage++)
+        for (int tentative = 1; tentative <= 2 && milieu == null; tentative++)
         {
-            await ctx.AttendreAsync(50);
-            Color? echantillon = ThemeAide.Couleur(ThemeManager.BackgroundKey);
-            if (echantillon is Color c && c.R > 40 && c.R < 245)
+            ThemeManager.TransitionMode = ThemeTransitionMode.None;
+            ThemeManager.ApplyTheme("Light");
+            await ctx.PomperAsync();
+            ThemeManager.TransitionMode = ThemeTransitionMode.Interpolation;
+            ThemeManager.ThemeTransitionDuration = 2400;
+            var chrono = System.Diagnostics.Stopwatch.StartNew();
+            ThemeManager.ApplyTheme("Dark");
+            ctx.Verifier(ThemeManager.IsThemeTransitionInProgress,
+                "ANIM-22 : interpolation non démarrée");
+            ctx.Verifier(ThemeManager.CurrentName == "Dark",
+                "ANIM-22 : état réel != nouveau thème pendant l'interpolation");
+            Color? dernier = null;
+            for (int sondage = 0; sondage < 80
+                 && ThemeManager.IsThemeTransitionInProgress; sondage++)
             {
-                milieu = echantillon;
-                break;
+                await ctx.AttendreAsync(50);
+                dernier = ThemeAide.Couleur(ThemeManager.BackgroundKey);
+                if (dernier is Color c && c.R > 40 && c.R < 245)
+                {
+                    milieu = dernier;
+                    break;
+                }
             }
+            ctx.Journal($"ANIM-22 : tentative {tentative}, fond en vol = {milieu}, " +
+                $"dernier échantillon = {dernier}, écoulé = {chrono.ElapsedMilliseconds} ms, " +
+                $"en cours = {ThemeManager.IsThemeTransitionInProgress}");
+            ctx.Verifier(await ThemeAide.AttendreFinTransition(ctx),
+                "ANIM-22 : interpolation jamais terminée");
         }
-        ctx.Journal($"ANIM-22 : fond en vol = {milieu}");
         ctx.Verifier(milieu is Color,
-            "ANIM-22 : couleur de fond non intermédiaire en vol");
-        ctx.Verifier(await ThemeAide.AttendreFinTransition(ctx),
-            "ANIM-22 : interpolation jamais terminée");
+            "ANIM-22 : couleur de fond non intermédiaire en vol (2 tentatives)");
         ctx.Verifier(ReferenceEquals(ThemeAide.Ressource(ThemeManager.BackgroundKey),
                 ThemeManager.Dark.Background),
             "ANIM-22 : pinceau exact non réinstallé en fin d'interpolation");
