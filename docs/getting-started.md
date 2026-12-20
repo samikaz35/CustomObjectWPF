@@ -87,4 +87,4 @@ The showcase is dressed in dark (that's its decor), but **the library's default 
 
 ---
 
-[← Documentation index](../README.md) · [Project README](../README.md)
+[← Documentation index](README.md) · [Project README](../README.md)

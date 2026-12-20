@@ -243,4 +243,4 @@ The magnifier shows a “hand” cursor when the mouse hovers it: you can see it
 
 ---
 
-[← Documentation index](../README.md) · [Project README](../README.md)
+[← Documentation index](README.md) · [Project README](../README.md)

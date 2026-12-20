@@ -36,4 +36,4 @@ These behaviors were reviewed against the code and settled as contracts on 2026-
 
 ---
 
-[← Documentation index](../README.md) · [Project README](../README.md)
+[← Documentation index](README.md) · [Project README](../README.md)

@@ -38,4 +38,4 @@ Each [control page](controls/README.md) is the reference. The showcase also show
 
 ---
 
-[← Documentation index](../README.md) · [Project README](../README.md)
+[← Documentation index](README.md) · [Project README](../README.md)

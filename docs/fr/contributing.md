@@ -42,4 +42,4 @@ La librairie cible à la fois `net6.0-windows`, `net8.0-windows` et `net10.0-win
 
 ---
 
-[← Index de la documentation](../../README.fr.md) · [README du projet](../../README.fr.md)
+[← Index de la documentation](README.md) · [README du projet](../../README.fr.md)

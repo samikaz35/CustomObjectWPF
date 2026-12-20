@@ -89,4 +89,4 @@ La vitrine est habillée en sombre (c'est son décor), mais **l'apparence par d�
 
 ---
 
-[← Index de la documentation](../../README.fr.md) · [README du projet](../../README.fr.md)
+[← Index de la documentation](README.md) · [README du projet](../../README.fr.md)

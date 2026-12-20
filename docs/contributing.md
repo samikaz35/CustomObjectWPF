@@ -42,4 +42,4 @@ The library multi-targets `net6.0-windows`, `net8.0-windows`, and `net10.0-windo
 
 ---
 
-[← Documentation index](../README.md) · [Project README](../README.md)
+[← Documentation index](README.md) · [Project README](../README.md)

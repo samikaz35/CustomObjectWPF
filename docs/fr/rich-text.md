@@ -23,4 +23,4 @@ Commencer par la [référence de RichTextBoxCustom](controls/RichTextBoxCustom.m
 
 ---
 
-[← Index de la documentation](../../README.fr.md) · [README du projet](../../README.fr.md)
+[← Index de la documentation](README.md) · [README du projet](../../README.fr.md)

@@ -23,4 +23,4 @@ Start with the [RichTextBoxCustom reference](controls/RichTextBoxCustom.md). Thi
 
 ---
 
-[← Documentation index](../README.md) · [Project README](../README.md)
+[← Documentation index](README.md) · [Project README](../README.md)

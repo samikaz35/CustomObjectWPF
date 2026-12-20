@@ -38,4 +38,4 @@ Chaque [page de contrôle](controls/README.md) est la référence. La vitrine mo
 
 ---
 
-[← Index de la documentation](../../README.fr.md) · [README du projet](../../README.fr.md)
+[← Index de la documentation](README.md) · [README du projet](../../README.fr.md)

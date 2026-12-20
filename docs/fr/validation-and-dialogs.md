@@ -245,4 +245,4 @@ La loupe affiche un curseur « main » quand la souris la survole : on voit qu'e
 
 ---
 
-[← Index de la documentation](../../README.fr.md) · [README du projet](../../README.fr.md)
+[← Index de la documentation](README.md) · [README du projet](../../README.fr.md)

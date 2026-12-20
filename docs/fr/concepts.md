@@ -189,4 +189,4 @@ DataHelper.FindByData(maFenetre, "groupe", "menu");  // every object in the grou
 
 ---
 
-[← Index de la documentation](../../README.fr.md) · [README du projet](../../README.fr.md)
+[← Index de la documentation](README.md) · [README du projet](../../README.fr.md)

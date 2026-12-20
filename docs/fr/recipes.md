@@ -74,4 +74,4 @@ if (motDePasse.Strength >= PasswordStrength.Good)
 
 ---
 
-[← Index de la documentation](../../README.fr.md) · [README du projet](../../README.fr.md)
+[← Index de la documentation](README.md) · [README du projet](../../README.fr.md)

@@ -27,4 +27,4 @@ New in v0.2.0, corrected in v0.2.1 and v0.2.2 after the author's reports (wave 3
 
 ---
 
-[← Documentation index](../README.md) · [Project README](../README.md)
+[← Documentation index](README.md) · [Project README](../README.md)

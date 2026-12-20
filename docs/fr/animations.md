@@ -27,4 +27,4 @@ Nouveau en v0.2.0, corrigé en v0.2.1 et v0.2.2 après les rapports de l'auteur 
 
 ---
 
-[← Index de la documentation](../../README.fr.md) · [README du projet](../../README.fr.md)
+[← Index de la documentation](README.md) · [README du projet](../../README.fr.md)

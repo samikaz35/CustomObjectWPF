@@ -87,4 +87,4 @@ Notes de version et historique du projet. Version documentée actuelle : **v0.2.
 
 ---
 
-[← Index de la documentation](../../README.fr.md) · [README du projet](../../README.fr.md)
+[← Index de la documentation](README.md) · [README du projet](../../README.fr.md)

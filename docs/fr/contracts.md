@@ -36,4 +36,4 @@ Ces comportements ont été revus contre le code et établis comme contrats le 2
 
 ---
 
-[← Index de la documentation](../../README.fr.md) · [README du projet](../../README.fr.md)
+[← Index de la documentation](README.md) · [README du projet](../../README.fr.md)

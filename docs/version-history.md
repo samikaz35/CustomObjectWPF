@@ -87,4 +87,4 @@ Release notes and project history. Current documented version: **v0.2.2**.
 
 ---
 
-[← Documentation index](../README.md) · [Project README](../README.md)
+[← Documentation index](README.md) · [Project README](../README.md)
