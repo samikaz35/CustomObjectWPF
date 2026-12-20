@@ -228,10 +228,10 @@ public static partial class Animations
         public bool BorduresEnPanneau;
         public Point Position;
         public bool Visible;
-        // Sortie explicite (MouseLeave) : un MouseMove seul ne
-        // reaffiche pas le halo, seul MouseEnter (ou la
-        // reactivation de CursorSpotlight) leve le verrou
-        // (CI405 ANIM-52/54).
+        // Sortie explicite (MouseLeave) : halo cache. Leve par
+        // MouseEnter, par un MouseMove leve sur l'element
+        // (survol prouve par l'evenement, CI406 ANIM-54) ou par
+        // la reactivation de CursorSpotlight.
         public bool Sorti;
         public bool RenduPlanifie;
         public bool CacheSale = true;
@@ -1439,7 +1439,18 @@ public static partial class Animations
             {
                 // Activation explicite : leve le verrou de sortie.
                 etat.Sorti = false;
-                if (element.IsLoaded) SpotlightInstaller(element, etat);
+                if (element.IsLoaded)
+                {
+                    SpotlightInstaller(element, etat);
+                    // Souris deja sur la zone a l'activation :
+                    // aucun MouseEnter ne viendra, afficher tout
+                    // de suite a la position du curseur.
+                    if (element.IsMouseOver && Autorise(element))
+                    {
+                        etat.Position = Mouse.GetPosition(element);
+                        SpotlightAfficher(element, etat);
+                    }
+                }
             }
             else
                 SpotlightDesinstaller(element, etat);
@@ -1453,9 +1464,25 @@ public static partial class Animations
         if (d is not FrameworkElement element) return;
         try
         {
-            if (EtatsSpot.TryGetValue(element, out SpotEtat? etat)
-                && etat.Visible)
-                SpotlightPlanifier(element, etat);
+            if (!EtatsSpot.TryGetValue(element, out SpotEtat? etat)) return;
+            if (etat.Visible)
+            {
+                // Reglage a chaud : rendu synchrone, le halo
+                // reflete le nouveau rayon/opacite/pinceau des
+                // le retour (retour sain apres valeurs
+                // hostiles, CI406 ANIM-54).
+                SpotlightRendre(element, etat);
+            }
+            else if (GetCursorSpotlight(element) && Autorise(element)
+                     && element.IsLoaded && element.IsMouseOver)
+            {
+                // Halo cache mais souris reellement sur la zone
+                // (Leave en file, activation pendant le survol) :
+                // le reglage reaffiche a la position du curseur.
+                etat.Sorti = false;
+                etat.Position = Mouse.GetPosition(element);
+                SpotlightAfficher(element, etat);
+            }
         }
         catch { /* rien */ }
     }
@@ -1481,9 +1508,9 @@ public static partial class Animations
         {
             if (EtatsSpot.TryGetValue(element, out SpotEtat? s))
             {
-                // Verrou de sortie : un MouseMove seul apres le
-                // Leave ne reaffiche pas le halo ; MouseEnter
-                // (re-entree reelle) leve le verrou.
+                // Sortie : halo cache tout de suite. Le verrou
+                // est leve par le prochain Enter ou Move leve
+                // sur l'element (survol prouve par l'evenement).
                 s.Sorti = true;
                 SpotlightCacher(s);
             }
@@ -1497,6 +1524,15 @@ public static partial class Animations
                 {
                     s.CacheSale = true;
                     SpotlightInstaller(element, s);
+                    // Zone chargee sous le curseur : aucun
+                    // MouseEnter ne viendra, afficher tout de
+                    // suite si la souris est deja dessus.
+                    if (element.IsMouseOver && Autorise(element))
+                    {
+                        s.Sorti = false;
+                        s.Position = Mouse.GetPosition(element);
+                        SpotlightAfficher(element, s);
+                    }
                 }
             }
             catch { /* rien */ }
@@ -1583,23 +1619,29 @@ public static partial class Animations
     // adorner, c'est le parent visuel de l'ADORNER qui compte :
     // la couche garde l'adorner detache comme parent, donc
     // Couche.Parent != null ne prouve rien apres un Stop
-    // (CI405 ANIM-52/54 : halo jamais reinstalle).
+    // (CI405 ANIM-52/54 : halo jamais reinstalle). Les DEUX
+    // couches sont exigees : fond absent + bordures presentes
+    // n'est pas un halo, l'accepter comme « intact » laissait
+    // le fond absent a vie (CI406 ANIM-52/54).
     private static bool SpotlightCouchesIntactes(SpotEtat etat)
     {
         try
         {
-            if (etat.Fond == null && etat.Bordures == null) return false;
-            // Installation partielle stable acceptee (une couche
-            // posee, l'autre impossible) : pas de reinstallation
-            // a chaque mouvement.
-            bool fondOk = etat.Fond == null || (etat.FondEnAdorner
+            if (etat.Fond == null || etat.Bordures == null) return false;
+            bool fondOk = etat.FondEnAdorner
                 ? etat.AdornerFond != null
-                    && VisualTreeHelper.GetParent(etat.AdornerFond) != null
-                : VisualTreeHelper.GetParent(etat.Fond) != null);
-            bool borduresOk = etat.Bordures == null || (etat.BorduresEnPanneau
-                ? VisualTreeHelper.GetParent(etat.Bordures) != null
+                    && VisualTreeHelper.GetParent(etat.AdornerFond)
+                        is AdornerLayer
+                : etat.HoteFond != null
+                    && ReferenceEquals(
+                        VisualTreeHelper.GetParent(etat.Fond), etat.HoteFond);
+            bool borduresOk = etat.BorduresEnPanneau
+                ? etat.HoteFond != null
+                    && ReferenceEquals(
+                        VisualTreeHelper.GetParent(etat.Bordures), etat.HoteFond)
                 : etat.AdornerBordures != null
-                    && VisualTreeHelper.GetParent(etat.AdornerBordures) != null);
+                    && VisualTreeHelper.GetParent(etat.AdornerBordures)
+                        is AdornerLayer;
             return fondOk && borduresOk;
         }
         catch { return false; }
@@ -1607,9 +1649,17 @@ public static partial class Animations
 
     private static void SpotlightInstaller(FrameworkElement element, SpotEtat etat)
     {
-        if (etat.Installe)
+        // Desinstaller toute couche deja posee avant d'en poser
+        // de nouvelles, meme si Installe est faux (installation
+        // partielle) : ecraser les pointeurs sans retirer les
+        // anciennes laissait un doublon cache dans l'arbre,
+        // trouve en premier par toute recherche visuelle
+        // (CI406 ANIM-52/54 : halo « absent » alors qu'un
+        // second, visible, existait derriere).
+        if (etat.Installe || etat.Fond != null || etat.Bordures != null
+            || etat.AdornerFond != null || etat.AdornerBordures != null)
         {
-            if (SpotlightCouchesIntactes(etat)) return;
+            if (etat.Installe && SpotlightCouchesIntactes(etat)) return;
             // Couches detachees (Stop, couche d'adorner absente
             // a la premiere installation...) : repartir propre.
             SpotlightDesinstaller(element, etat);
@@ -1692,13 +1742,17 @@ public static partial class Animations
         try
         {
             SpotlightCacher(etat);
-            if (etat.Fond != null && etat.HoteFond != null
-                && etat.HoteFond.Children.Contains(etat.Fond))
-                etat.HoteFond.Children.Remove(etat.Fond);
+            // Retrait du parent reel (pas seulement l'hote
+            // memorise) : aucun doublon cache ne survit dans
+            // l'arbre apres une reinstallation.
+            if (etat.Fond != null
+                && VisualTreeHelper.GetParent(etat.Fond) is Panel parentFond
+                && parentFond.Children.Contains(etat.Fond))
+                parentFond.Children.Remove(etat.Fond);
             if (etat.BorduresEnPanneau && etat.Bordures != null
-                && etat.HoteFond != null
-                && etat.HoteFond.Children.Contains(etat.Bordures))
-                etat.HoteFond.Children.Remove(etat.Bordures);
+                && VisualTreeHelper.GetParent(etat.Bordures) is Panel parentBordures
+                && parentBordures.Children.Contains(etat.Bordures))
+                parentBordures.Children.Remove(etat.Bordures);
             if (etat.AdornerBordures != null)
             {
                 RetirerAdorner(element, etat.AdornerBordures);
@@ -1730,27 +1784,53 @@ public static partial class Animations
         if (etat.Bordures != null) etat.Bordures.Visibility = Visibility.Hidden;
     }
 
+    // Affichage du halo a la position deja posee dans l'etat.
+    // Premiere apparition, couche cachee, ou rayon/opacite qui
+    // ne correspondent plus aux reglages (retour sain apres
+    // valeurs hostiles) : rendu SYNCHRONE, le halo est visible
+    // des le retour de l'evenement. Le rendu seulement
+    // planifie (Render) laissait une fenetre ou un vrai
+    // MouseLeave en file d'entree cachait le halo avant son
+    // premier rendu, verrouillait la sortie, et plus aucun
+    // evenement ne le reaffichait (CI406 ANIM-52/54).
+    // Mouvements continus, halo deja conforme : rendu
+    // coalesce a la priorite Render comme avant.
+    private static void SpotlightAfficher(FrameworkElement element, SpotEtat etat)
+    {
+        // Installer assure aussi la reinstallation si les
+        // couches ont ete detachees (Stop, adorner absent).
+        SpotlightInstaller(element, etat);
+        bool synchrone = !etat.Visible
+            || etat.Fond == null
+            || etat.Fond.Visibility != Visibility.Visible
+            || Math.Abs(etat.Fond.Rayon - RayonSpotlight(element)) > 0.001
+            || Math.Abs(etat.Fond.Opacity - OpaciteSpotlight(element)) > 0.001;
+        etat.Visible = true;
+        if (synchrone) SpotlightRendre(element, etat);
+        else SpotlightPlanifier(element, etat);
+    }
+
     private static void SpotlightMouvement(FrameworkElement element, MouseEventArgs e)
     {
         try
         {
             if (!GetCursorSpotlight(element)) return;
             SpotEtat etat = SpotDe(element);
-            // Apres un MouseLeave explicite, un MouseMove seul
-            // ne reaffiche pas le halo (CI405 ANIM-52/54) : la
-            // re-entree reelle passe par MouseEnter.
-            if (etat.Sorti) return;
             if (!Autorise(element))
             {
                 SpotlightCacher(etat);
                 return;
             }
+            // Un mouvement leve sur l'element prouve le survol :
+            // il leve le verrou de sortie. Le verrou qui
+            // bloquait tout MouseMove apres un MouseLeave
+            // rendait le halo irrevenable quand le Leave etait
+            // synthetique ou en file et que seul un Move
+            // suivait (CI406 ANIM-54, retour sain). La vraie
+            // sortie passe par MouseLeave, qui cache.
+            etat.Sorti = false;
             etat.Position = e.GetPosition(element);
-            // Installer assure aussi la reinstallation si les
-            // couches ont ete detachees (Stop, adorner absent).
-            SpotlightInstaller(element, etat);
-            etat.Visible = true;
-            SpotlightPlanifier(element, etat);
+            SpotlightAfficher(element, etat);
         }
         catch { /* mouvement contenu */ }
     }
@@ -1758,6 +1838,11 @@ public static partial class Animations
     // Entree dans la zone : leve le verrou de sortie et affiche
     // le halo a la position actuelle du curseur, meme sans
     // mouvement ensuite (souris immobile apres l'entree).
+    // Aucune garde sur la position reelle du curseur : elle
+    // peut etre en retard sur l'evenement (entree en file,
+    // evenement leve par l'hote), l'Enter lui-meme prouve
+    // l'entree ; le prochain Move recale le centre exact
+    // (CI406 ANIM-52 : entree rejetee, halo absent).
     private static void SpotlightEntree(FrameworkElement element)
     {
         try
@@ -1770,15 +1855,8 @@ public static partial class Animations
                 SpotlightCacher(etat);
                 return;
             }
-            Point position = Mouse.GetPosition(element);
-            if (position.X < 0 || position.Y < 0
-                || position.X > element.ActualWidth
-                || position.Y > element.ActualHeight)
-                return;
-            etat.Position = position;
-            SpotlightInstaller(element, etat);
-            etat.Visible = true;
-            SpotlightPlanifier(element, etat);
+            etat.Position = Mouse.GetPosition(element);
+            SpotlightAfficher(element, etat);
         }
         catch { /* entree contenue */ }
     }
@@ -1804,6 +1882,16 @@ public static partial class Animations
         {
             SpotlightCacher(etat);
             return;
+        }
+        // Couches detachees entre la planification et le rendu
+        // (Stop, reparentage, couche d'adorner remplacee) :
+        // reinstaller avant de rendre, sinon on rendait
+        // visible une couche hors arbre, introuvable et
+        // IsVisible faux (CI406 ANIM-52/54).
+        if (!SpotlightCouchesIntactes(etat))
+        {
+            SpotlightInstaller(element, etat);
+            etat.Visible = true;
         }
         double rayon = RayonSpotlight(element);
         double opacite = OpaciteSpotlight(element);

@@ -1297,7 +1297,21 @@ public static partial class Animations
     private static void RetirerAdorner(FrameworkElement element, Adorner adorner)
     {
         Etat etat = EtatDe(element);
-        try { etat.Couche?.Remove(adorner); } catch { /* déjà retiré */ }
+        try
+        {
+            // Retirer de la couche parente REELLE de l'adorner :
+            // etat.Couche est la derniere couche utilisee pour
+            // l'element, pas forcement celle-ci (reparentage,
+            // couche remplacee) — retirer de la mauvaise couche
+            // laissait un adorner fantome dans l'arbre, trouve
+            // avant le vivant par les recherches visuelles
+            // (CI406 ANIM-52/54, halo spotlight).
+            if (VisualTreeHelper.GetParent(adorner) is AdornerLayer coucheReelle)
+                coucheReelle.Remove(adorner);
+            else
+                etat.Couche?.Remove(adorner);
+        }
+        catch { /* déjà retiré */ }
         etat.Adorners.Remove(adorner);
     }
 
