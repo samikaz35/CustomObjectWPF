@@ -1218,6 +1218,17 @@ public static partial class Animations
             : base(adorned)
         {
             _enfant = enfant;
+            // Parent visuel REEL de l'enfant : GetVisualChild
+            // seul suffit au rendu, mais sans AddVisualChild
+            // l'enfant n'a aucun parent visuel, donc son
+            // IsVisible reste faux et l'heritage (contexte,
+            // ressources) ne descend pas. Halo CursorSpotlight
+            // en mode adorner (zone Border, ANIM-52/54) :
+            // couche rendue mais IsVisible faux, « halo absent »
+            // en CI407 alors que le mode panneau (fenetre,
+            // ANIM-53) passait. Meme contrat que le glyphe de
+            // Common.cs. Enfants toujours frais et internes.
+            AddVisualChild(_enfant);
             _debord = Math.Max(0, debord);
             IsHitTestVisible = false;
             // Clip pose des la construction (taille actuelle) :

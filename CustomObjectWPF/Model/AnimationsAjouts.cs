@@ -208,6 +208,10 @@ public static partial class Animations
         public bool PresseZone;
         public bool BrancheDechargement;
         public DispatcherTimer? MinuteurPonctuel;
+        // Echeance dure du Play ponctuel : restauration
+        // garantie meme si CompositionTarget.Rendering ne
+        // tire plus (fenetre couverte, CI sans rendu).
+        public DispatcherTimer? MinuteurEcheance;
         // Sortie explicite (MouseLeave element ou zone fixe) :
         // un MouseMove seul ne relance pas l'attraction, seul
         // MouseEnter / Play explicite leve le verrou
@@ -840,12 +844,31 @@ public static partial class Animations
             position = new Point(element.ActualWidth, element.ActualHeight);
         MagnetiqueCible(element, etat, position);
         MagnetiqueBoucle(element, etat);
-        if (!tenir)
+        if (tenir)
         {
+            // Le survol prend le relais : plus d'echeance
+            // ponctuelle, l'attraction tient jusqu'au Leave.
             etat.MinuteurPonctuel?.Stop();
-            var minuteur = new DispatcherTimer(DispatcherPriority.Render)
+            etat.MinuteurEcheance?.Stop();
+            etat.MinuteurEcheance = null;
+        }
+        else
+        {
+            // Play ponctuel (catalogue) : la tenue suit la
+            // duree posee comme les autres prefaites, bornee
+            // a 220 ms. Avant : tenue fixe 220 ms + ressort
+            // de survol (convergence 0,05 px) = ~820 ms a
+            // 60 images/s, donc toujours en cours apres les
+            // 500 ms sondes par ANIM-02 a duree 50 ms (CI407).
+            // Priorite Normal, pas Render : un rendu affame
+            // ne doit pas retarder la fin du ponctuel.
+            etat.MinuteurPonctuel?.Stop();
+            etat.MinuteurEcheance?.Stop();
+            etat.MinuteurEcheance = null;
+            var minuteur = new DispatcherTimer(DispatcherPriority.Normal)
             {
-                Interval = TimeSpan.FromMilliseconds(220)
+                Interval = TimeSpan.FromMilliseconds(
+                    Compat.Borner(DureeMs(element), 1, 220))
             };
             etat.MinuteurPonctuel = minuteur;
             minuteur.Tick += (_, _) =>
@@ -1092,8 +1115,12 @@ public static partial class Animations
                 long maintenant = Compat.TickCount64;
                 double dt = Compat.Borner((maintenant - dernier) / 1000.0, 0.001, 0.05);
                 dernier = maintenant;
-                const double raideur = 220;
-                const double amortissement = 16;
+                // Ponctuel : ressort plus raide, convergence en
+                // ~200 ms apres relachement, stable au dt
+                // plafonne 0,05 (amortissement*dt < 1). Survol
+                // inchange : 220 / 16, retour elastique doux.
+                double raideur = etat.Ponctuel ? 360 : 220;
+                double amortissement = etat.Ponctuel ? 19 : 16;
                 etat.VelX += ((etat.CibleX - etat.PosX) * raideur
                     - etat.VelX * amortissement) * dt;
                 etat.VelY += ((etat.CibleY - etat.PosY) * raideur
@@ -1105,9 +1132,16 @@ public static partial class Animations
                     partie.Translation.X = etat.PosX;
                     partie.Translation.Y = etat.PosY;
                 }
-                bool converge = Math.Abs(etat.CibleX - etat.PosX) < 0.05
-                    && Math.Abs(etat.CibleY - etat.PosY) < 0.05
-                    && Math.Abs(etat.VelX) < 3 && Math.Abs(etat.VelY) < 3;
+                // Ponctuel relache : 0,35 px restant est
+                // invisible, on restaure au lieu d'attendre
+                // l'extinction complete du ressort (0,05 px
+                // coutait ~300 ms de plus, CI407 ANIM-02).
+                bool ponctuelRelache = etat.Ponctuel && etat.Relachement;
+                double seuilPos = ponctuelRelache ? 0.35 : 0.05;
+                double seuilVel = ponctuelRelache ? 12 : 3;
+                bool converge = Math.Abs(etat.CibleX - etat.PosX) < seuilPos
+                    && Math.Abs(etat.CibleY - etat.PosY) < seuilPos
+                    && Math.Abs(etat.VelX) < seuilVel && Math.Abs(etat.VelY) < seuilVel;
                 if (converge)
                 {
                     etat.PosX = etat.CibleX;
@@ -1151,6 +1185,27 @@ public static partial class Animations
         etat.Relachement = true;
         etat.CibleX = 0;
         etat.CibleY = 0;
+        if (etat.Ponctuel)
+        {
+            // Echeance dure : si le ressort ne converge pas
+            // (Rendering absent en CI, images rares), on
+            // restaure quand meme — un Play ponctuel se
+            // termine toujours, IsAnimating retombe.
+            etat.MinuteurEcheance?.Stop();
+            var echeance = new DispatcherTimer(DispatcherPriority.Normal)
+            {
+                Interval = TimeSpan.FromMilliseconds(
+                    Compat.Borner(3 * DureeMs(element), 180, 600))
+            };
+            etat.MinuteurEcheance = echeance;
+            echeance.Tick += (_, _) =>
+            {
+                echeance.Stop();
+                if (etat.Actif && etat.Ponctuel)
+                    MagnetiqueRestaurer(element, etat);
+            };
+            echeance.Start();
+        }
         MagnetiqueBoucle(element, etat);
     }
 
@@ -1160,6 +1215,8 @@ public static partial class Animations
         {
             etat.MinuteurPonctuel?.Stop();
             etat.MinuteurPonctuel = null;
+            etat.MinuteurEcheance?.Stop();
+            etat.MinuteurEcheance = null;
             foreach (PartieMagnetique partie in etat.Parties)
             {
                 try
