@@ -208,6 +208,11 @@ public static partial class Animations
         public bool PresseZone;
         public bool BrancheDechargement;
         public DispatcherTimer? MinuteurPonctuel;
+        // Sortie explicite (MouseLeave element ou zone fixe) :
+        // un MouseMove seul ne relance pas l'attraction, seul
+        // MouseEnter / Play explicite leve le verrou
+        // (CI405 ANIM-51).
+        public bool Sorti;
     }
 
     private sealed class SpotEtat
@@ -217,11 +222,17 @@ public static partial class Animations
         public Panel? HoteFond;
         public CoucheSpotlight? Fond;
         public bool FondEnAdorner;
+        public Adorner? AdornerFond;
         public Adorner? AdornerBordures;
         public CoucheSpotlight? Bordures;
         public bool BorduresEnPanneau;
         public Point Position;
         public bool Visible;
+        // Sortie explicite (MouseLeave) : un MouseMove seul ne
+        // reaffiche pas le halo, seul MouseEnter (ou la
+        // reactivation de CursorSpotlight) leve le verrou
+        // (CI405 ANIM-52/54).
+        public bool Sorti;
         public bool RenduPlanifie;
         public bool CacheSale = true;
         public long CacheTick = -1000;
@@ -784,6 +795,10 @@ public static partial class Animations
         FrameworkElement element, Point? origine, bool tenir)
     {
         MagnetEtat etat = MagnetDe(element);
+        // Demande explicite (Survol, Play) : leve le verrou de
+        // sortie. Les branches re-entree par MouseMove seul
+        // verifient le verrou AVANT d'appeler Play/Demarrer.
+        etat.Sorti = false;
         if (!etat.Actif && tenir && element.IsMouseOver)
         {
             // Entree par le visuel deplace hors zone fixe
@@ -999,7 +1014,8 @@ public static partial class Animations
         {
             // Re-entree dans la zone fixe pendant le meme survol
             // (sortie par le visuel deplace, exception levee...).
-            if (positionBrute.X >= 0 && positionBrute.Y >= 0
+            if (!etat.Sorti
+                && positionBrute.X >= 0 && positionBrute.Y >= 0
                 && positionBrute.X <= element.ActualWidth
                 && positionBrute.Y <= element.ActualHeight
                 && string.Equals(Resoudre(element, HoverAnimationProperty, "Hover"),
@@ -1224,6 +1240,7 @@ public static partial class Animations
         if (adorner == null) return;
         etat.AdornerZone = adorner;
         etat.Zone = zone;
+        zone.MouseEnter += (_, _) => etat.Sorti = false;
         zone.MouseMove += (_, e) =>
         {
             MagnetiqueMouvement(element, e.GetPosition(zone));
@@ -1233,6 +1250,7 @@ public static partial class Animations
         zone.MouseLeave += (_, e) =>
         {
             if (etat.PresseZone) return; // capture : voir MouseUp
+            etat.Sorti = true;
             LeverSouris(element, UIElement.MouseLeaveEvent, e.Timestamp);
             EtatDe(element).SurvolActif = null;
             MagnetiqueRelacher(element, elastique: true);
@@ -1274,6 +1292,7 @@ public static partial class Animations
             e.Handled = true;
             if (!dedans)
             {
+                etat.Sorti = true;
                 EtatDe(element).SurvolActif = null;
                 MagnetiqueRelacher(element, elastique: true);
             }
@@ -1315,6 +1334,7 @@ public static partial class Animations
                 || position.X > element.ActualWidth
                 || position.Y > element.ActualHeight)
             {
+                etat.Sorti = true;
                 EtatDe(element).SurvolActif = null;
                 MagnetiqueRelacher(element, elastique: true);
             }
@@ -1417,6 +1437,8 @@ public static partial class Animations
             BrancherSpotlight(element, etat);
             if (e.NewValue is true)
             {
+                // Activation explicite : leve le verrou de sortie.
+                etat.Sorti = false;
                 if (element.IsLoaded) SpotlightInstaller(element, etat);
             }
             else
@@ -1447,10 +1469,24 @@ public static partial class Animations
         element.AddHandler(UIElement.PreviewMouseMoveEvent,
             new MouseEventHandler((_, e) => SpotlightMouvement(element, e)),
             handledEventsToo: true);
+        // MouseMove (bulle) en plus du tunnel : un mouvement
+        // leve sur la zone meme (ou sans tunnel jusqu'a elle)
+        // affiche aussi le halo ; le rendu coalesce dedupe
+        // (CI405 ANIM-52/54 : halo absent dans la zone).
+        element.MouseMove += (_, e) => SpotlightMouvement(element, e);
+        // Entree dans la zone : halo affiche tout de suite a la
+        // position du curseur, meme souris ensuite immobile.
+        element.MouseEnter += (_, _) => SpotlightEntree(element);
         element.MouseLeave += (_, _) =>
         {
             if (EtatsSpot.TryGetValue(element, out SpotEtat? s))
+            {
+                // Verrou de sortie : un MouseMove seul apres le
+                // Leave ne reaffiche pas le halo ; MouseEnter
+                // (re-entree reelle) leve le verrou.
+                s.Sorti = true;
                 SpotlightCacher(s);
+            }
         };
         element.Loaded += (_, _) =>
         {
@@ -1543,21 +1579,40 @@ public static partial class Animations
         return null;
     }
 
+    // Couches reellement en place dans l'arbre visuel. Pour un
+    // adorner, c'est le parent visuel de l'ADORNER qui compte :
+    // la couche garde l'adorner detache comme parent, donc
+    // Couche.Parent != null ne prouve rien apres un Stop
+    // (CI405 ANIM-52/54 : halo jamais reinstalle).
+    private static bool SpotlightCouchesIntactes(SpotEtat etat)
+    {
+        try
+        {
+            if (etat.Fond == null && etat.Bordures == null) return false;
+            // Installation partielle stable acceptee (une couche
+            // posee, l'autre impossible) : pas de reinstallation
+            // a chaque mouvement.
+            bool fondOk = etat.Fond == null || (etat.FondEnAdorner
+                ? etat.AdornerFond != null
+                    && VisualTreeHelper.GetParent(etat.AdornerFond) != null
+                : VisualTreeHelper.GetParent(etat.Fond) != null);
+            bool borduresOk = etat.Bordures == null || (etat.BorduresEnPanneau
+                ? VisualTreeHelper.GetParent(etat.Bordures) != null
+                : etat.AdornerBordures != null
+                    && VisualTreeHelper.GetParent(etat.AdornerBordures) != null);
+            return fondOk && borduresOk;
+        }
+        catch { return false; }
+    }
+
     private static void SpotlightInstaller(FrameworkElement element, SpotEtat etat)
     {
         if (etat.Installe)
         {
-            // Adorner retire par Stop : reposer si besoin.
-            if (etat.Bordures != null && etat.Bordures.Parent == null
-                && !etat.BorduresEnPanneau)
-            {
-                AdornerAnimation? repose = PoserAdorner(element, etat.Bordures);
-                if (repose != null) etat.AdornerBordures = repose;
-            }
-            if (etat.Fond != null && etat.Fond.Parent == null
-                && etat.FondEnAdorner)
-                PoserAdorner(element, etat.Fond);
-            return;
+            if (SpotlightCouchesIntactes(etat)) return;
+            // Couches detachees (Stop, couche d'adorner absente
+            // a la premiere installation...) : repartir propre.
+            SpotlightDesinstaller(element, etat);
         }
         var fond = new CoucheSpotlight { ModeBordures = false };
         var bordures = new CoucheSpotlight { ModeBordures = true };
@@ -1571,11 +1626,13 @@ public static partial class Animations
             PreparerCouchePanneau(fond, hote);
             hote.Children.Insert(0, fond);
             etat.FondEnAdorner = false;
+            etat.AdornerFond = null;
         }
         else
         {
             AdornerAnimation? adornerFond = PoserAdorner(element, fond);
             etat.FondEnAdorner = adornerFond != null;
+            etat.AdornerFond = adornerFond;
             if (adornerFond == null) etat.Fond = null;
         }
         // Bordures : adorner au-dessus (traits seuls), sinon
@@ -1594,10 +1651,17 @@ public static partial class Animations
             Panel.SetZIndex(bordures, int.MaxValue);
             hote.Children.Add(bordures);
             etat.BorduresEnPanneau = true;
+            etat.AdornerBordures = null;
         }
         else
+        {
             etat.Bordures = null;
-        etat.Installe = true;
+            etat.AdornerBordures = null;
+        }
+        // Aucune couche posee (pas de couche d'adorner, pas
+        // d'hote panneau) : ne pas marquer installe, le prochain
+        // mouvement reessaiera au lieu de rester absent a vie.
+        etat.Installe = etat.Fond != null || etat.Bordures != null;
         etat.CacheSale = true;
         SpotlightCacher(etat);
     }
@@ -1640,19 +1704,17 @@ public static partial class Animations
                 RetirerAdorner(element, etat.AdornerBordures);
                 etat.AdornerBordures = null;
             }
-            // Fond en adorner : retire via la liste du moteur.
-            if (etat.FondEnAdorner && etat.Fond != null
-                && Etats.TryGetValue(element, out Etat? moteur))
+            if (etat.AdornerFond != null)
             {
-                foreach (Adorner adorner in moteur.Adorners.ToArray())
-                    if (adorner is AdornerAnimation aa
-                        && ReferenceEquals(aa.Child, etat.Fond))
-                        RetirerAdorner(element, adorner);
+                RetirerAdorner(element, etat.AdornerFond);
+                etat.AdornerFond = null;
             }
         }
         catch { /* desinstallation best-effort */ }
         etat.Fond = null;
         etat.Bordures = null;
+        etat.AdornerFond = null;
+        etat.AdornerBordures = null;
         etat.HoteFond = null;
         etat.FondEnAdorner = false;
         etat.BorduresEnPanneau = false;
@@ -1674,20 +1736,51 @@ public static partial class Animations
         {
             if (!GetCursorSpotlight(element)) return;
             SpotEtat etat = SpotDe(element);
+            // Apres un MouseLeave explicite, un MouseMove seul
+            // ne reaffiche pas le halo (CI405 ANIM-52/54) : la
+            // re-entree reelle passe par MouseEnter.
+            if (etat.Sorti) return;
             if (!Autorise(element))
             {
                 SpotlightCacher(etat);
                 return;
             }
             etat.Position = e.GetPosition(element);
-            if (!etat.Installe) SpotlightInstaller(element, etat);
-            else if (etat.Bordures != null && etat.Bordures.Parent == null
-                     && !etat.BorduresEnPanneau)
-                SpotlightInstaller(element, etat);
+            // Installer assure aussi la reinstallation si les
+            // couches ont ete detachees (Stop, adorner absent).
+            SpotlightInstaller(element, etat);
             etat.Visible = true;
             SpotlightPlanifier(element, etat);
         }
         catch { /* mouvement contenu */ }
+    }
+
+    // Entree dans la zone : leve le verrou de sortie et affiche
+    // le halo a la position actuelle du curseur, meme sans
+    // mouvement ensuite (souris immobile apres l'entree).
+    private static void SpotlightEntree(FrameworkElement element)
+    {
+        try
+        {
+            SpotEtat etat = SpotDe(element);
+            etat.Sorti = false;
+            if (!GetCursorSpotlight(element)) return;
+            if (!Autorise(element))
+            {
+                SpotlightCacher(etat);
+                return;
+            }
+            Point position = Mouse.GetPosition(element);
+            if (position.X < 0 || position.Y < 0
+                || position.X > element.ActualWidth
+                || position.Y > element.ActualHeight)
+                return;
+            etat.Position = position;
+            SpotlightInstaller(element, etat);
+            etat.Visible = true;
+            SpotlightPlanifier(element, etat);
+        }
+        catch { /* entree contenue */ }
     }
 
     // Rendu coalesce a la priorite Render : les MouseMove en

@@ -859,6 +859,10 @@ public static partial class Animations
         Etat etat = EtatDe(element);
         if (entre)
         {
+            // Re-entree reelle : leve le verrou de sortie
+            // Magnetic (voir sortie ci-dessous).
+            if (EtatsMagnet.TryGetValue(element, out MagnetEtat? magnetEntre))
+                magnetEntre.Sorti = false;
             string? nom = Resoudre(element, HoverAnimationProperty, "Hover");
             if (nom == null)
             {
@@ -890,9 +894,23 @@ public static partial class Animations
             // couvre l'element, son MouseLeave a lui pilote la
             // sortie ; celui de l'element (couvert) est ignore.
             if (MagnetiqueParZone(element)) return;
-            // Deplacement entre enfants/popup : souris toujours
-            // dedans, ne rien relacher.
-            if (element.IsMouseOver) return;
+            // MouseLeave est un evenement direct : il ne part
+            // qu'a la vraie sortie du sous-arbre (les transitions
+            // entre enfants ne le declenchent pas), donc aucun
+            // garde IsMouseOver ici — il bloquait le relachement
+            // quand le curseur physique etait encore dedans au
+            // moment du Leave (CI405 ANIM-51 : pas de retour
+            // identite). Verrou de sortie Magnetic : le vrai
+            // MouseMove qui suit un Leave ne doit pas relancer
+            // l'attraction via la branche re-entree de
+            // Mouvement ; seul un MouseEnter (ou un Play
+            // explicite) leve le verrou.
+            if (EtatsMagnet.TryGetValue(element, out MagnetEtat? magnetSorti))
+                magnetSorti.Sorti = true;
+            else if (element.ReadLocalValue(HoverAnimationProperty) is string survolLocal
+                     && survolLocal.Trim().Equals(
+                         "Magnetic", StringComparison.OrdinalIgnoreCase))
+                MagnetDe(element).Sorti = true;
             if (etat.SurvolActif == null) return;
             string nom = etat.SurvolActif;
             etat.SurvolActif = null;
@@ -956,7 +974,12 @@ public static partial class Animations
         // seulement, lecture locale directe).
         if (element.ReadLocalValue(HoverAnimationProperty) is string survolBrut
             && survolBrut.Trim().Equals("Magnetic", StringComparison.OrdinalIgnoreCase)
-            && element.IsMouseOver)
+            && element.IsMouseOver
+            // Apres un MouseLeave explicite, un MouseMove seul
+            // ne relance pas Magnetic (CI405 ANIM-51) : la
+            // re-entree reelle passe par MouseEnter/Survol.
+            && !(EtatsMagnet.TryGetValue(element, out MagnetEtat? magnetVerrou)
+                 && magnetVerrou.Sorti))
         {
             Point position = e.GetPosition(element);
             if (position.X >= 0 && position.Y >= 0
