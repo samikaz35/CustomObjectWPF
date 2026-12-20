@@ -1,7 +1,7 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de DividerCustom.cs:1000 le 2026-12-08 — adaptations : motif de trait (v58, W8) : DoubleCollection (WPF) -> List<double> ; corps inchangé (non-finies ignorées, négatifs -> 0, rien de lisible -> null).
-// Extrait de DividerCustom.cs:963 le 2026-12-08 — adaptations : marge de pastille (v58, W8) : Thickness (WPF) -> tuple, DP TextSpacing -> paramètre ; corps inchangé (non fini -> automatique 8/2).
-// Extrait de DividerCustom.cs:940 le 2026-12-08 — adaptations : composante de marge (v58, W8) : visibilité public ; corps inchangé (non finie -> 8).
+// Extrait de DividerCustom.cs:979 le 2026-12-20 — adaptations : motif de trait (v58, W8) : DoubleCollection (WPF) -> List<double> ; corps inchangé (non-finies ignorées, négatifs -> 0, rien de lisible -> null).
+// Extrait de DividerCustom.cs:942 le 2026-12-20 — adaptations : marge de pastille (v58, W8) : Thickness (WPF) -> tuple, DP TextSpacing -> paramètre ; corps inchangé (non fini -> automatique 8/2).
+// Extrait de DividerCustom.cs:919 le 2026-12-20 — adaptations : composante de marge (v58, W8) : visibilité public ; corps inchangé (non finie -> 8).
 
 #nullable enable
 
@@ -27,9 +27,9 @@ public static class DividerExtrait
         foreach (string morceau in morceaux)
         {
             if (double.TryParse(morceau, NumberStyles.Float, CultureInfo.InvariantCulture, out double valeur)
-                && double.IsFinite(valeur))
+                && Compat.EstFini(valeur))
             {
-                motif.Add(Math.Clamp(valeur, 0, 10000));
+                motif.Add(Compat.Borner(valeur, 0, 10000));
                 if (motif.Count >= 64) break;
             }
         }
@@ -44,7 +44,7 @@ public static class DividerExtrait
         // textSpacing non fini (NaN = automatique par conception,
         // ±infini = garde v58 W8) : marge automatique 8/2. Avant,
         // +infini passait Math.Max et donnait un Padding infini.
-        if (double.IsFinite(textSpacing))
+        if (Compat.EstFini(textSpacing))
         {
             double spacing = Math.Max(0, textSpacing);
             if (horizontal)
@@ -61,5 +61,5 @@ public static class DividerExtrait
         return (Math.Max(0, left), Math.Max(0, top), Math.Max(0, right), Math.Max(0, bottom));
     }
     public static double ComposanteMarge(double valeur) =>
-        double.IsFinite(valeur) ? Math.Clamp(valeur, -1000000.0, 1000000.0) : 8.0;
+        Compat.EstFini(valeur) ? Compat.Borner(valeur, -1000000.0, 1000000.0) : 8.0;
 }

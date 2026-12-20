@@ -1,9 +1,20 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net6.0-windows;net8.0-windows;net10.0-windows</TargetFrameworks>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
+    <TargetFrameworks>net472;netcoreapp3.1-windows;net6.0-windows;net8.0-windows;net10.0-windows</TargetFrameworks>
+    <!-- Lot 1 compatibilité toutes versions WPF (2026-12-20) : net472 couvre
+         Framework 4.7.2/4.8/4.8.1, netcoreapp3.1-windows couvre Core 3.0/3.1
+         et .NET 5 (asset nearest), net6/8/10 couvrent 6/7, 8/9, 10. -->
+    <LangVersion>12</LangVersion>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <NoWarn>$(NoWarn);NETSDK1138</NoWarn>
+    <ImplicitUsings Condition="'$(TargetFramework)' != 'net472' and '$(TargetFramework)' != 'netcoreapp3.1-windows'">enable</ImplicitUsings>
+    <ImplicitUsings Condition="'$(TargetFramework)' == 'net472' or '$(TargetFramework)' == 'netcoreapp3.1-windows'">disable</ImplicitUsings>
+    <Nullable Condition="'$(TargetFramework)' != 'net472' and '$(TargetFramework)' != 'netcoreapp3.1-windows'">enable</Nullable>
+    <!-- Cibles anciennes : références Framework/Core non annotées,
+         l'analyse de flux nullable y produit de faux avertissements ;
+         annotations conservées, avertissements de flux éteints. -->
+    <Nullable Condition="'$(TargetFramework)' == 'net472' or '$(TargetFramework)' == 'netcoreapp3.1-windows'">annotations</Nullable>
     <!-- SecureString en une passe (SEC-20/SEC-36, mandat lents 2026-12-05) : constructeur (char*, longueur) dans Securite.cs. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <UseWPF>true</UseWPF>
@@ -30,7 +41,7 @@
     <PackageId>CustomObjectWPF</PackageId>
     <Version>1.0.0-beta.1</Version>
     <Authors>samikaz35</Authors>
-    <Description>Bibliothèque de 31 contrôles WPF personnalisés (boutons, champs, listes, RichTextBox Markdown, sélecteurs de couleur/date/heure, thèmes) en C# / XAML, multi-cible .NET 6/8/10 Windows.</Description>
+    <Description>Bibliothèque de 31 contrôles WPF personnalisés (boutons, champs, listes, RichTextBox Markdown, sélecteurs de couleur/date/heure, thèmes) en C# / XAML, multi-cible .NET Framework 4.7.2, .NET Core 3.1 et .NET 6/8/10 Windows.</Description>
     <PackageLicenseExpression>Unlicense</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/samikaz35/CustomObjectWPF</PackageProjectUrl>
     <RepositoryUrl>https://github.com/samikaz35/CustomObjectWPF</RepositoryUrl>
@@ -59,10 +70,21 @@
          boîte à outils et les initializers de dépôt. Construite
          par la cible ci-dessous avant la génération du package. -->
     <TfmSpecificPackageFile Include="../CustomObjectWPF.Design/bin/$(Configuration)/$(TargetFramework)/CustomObjectWPF.Design.dll"
-          PackagePath="lib/$(TargetFramework)$(TargetPlatformVersion)/" />
+          PackagePath="lib/$(TargetFramework)$(TargetPlatformVersion)/"
+          Condition="'$(TargetFramework)' != 'net472' and '$(TargetFramework)' != 'netcoreapp3.1-windows'" />
+    <TfmSpecificPackageFile Include="../CustomObjectWPF.Design/bin/$(Configuration)/net472/CustomObjectWPF.Design.dll"
+          PackagePath="lib/net472/" Condition="'$(TargetFramework)' == 'net472'" />
+    <TfmSpecificPackageFile Include="../CustomObjectWPF.Design/bin/$(Configuration)/netcoreapp3.1-windows/CustomObjectWPF.Design.dll"
+          PackagePath="lib/netcoreapp3.1/" Condition="'$(TargetFramework)' == 'netcoreapp3.1-windows'" />
   </ItemGroup>
 
   <Target Name="BuildDesignAssembly" BeforeTargets="GenerateNuspec">
+    <MSBuild Projects="../CustomObjectWPF.Design/CustomObjectWPF.Design.csproj"
+             Targets="Build"
+             Properties="Configuration=$(Configuration);TargetFramework=net472" />
+    <MSBuild Projects="../CustomObjectWPF.Design/CustomObjectWPF.Design.csproj"
+             Targets="Build"
+             Properties="Configuration=$(Configuration);TargetFramework=netcoreapp3.1-windows" />
     <MSBuild Projects="../CustomObjectWPF.Design/CustomObjectWPF.Design.csproj"
              Targets="Build"
              Properties="Configuration=$(Configuration);TargetFramework=net6.0-windows" />
@@ -74,4 +96,29 @@
              Properties="Configuration=$(Configuration);TargetFramework=net10.0-windows" />
   </Target>
 
+
+  <!-- Équivalent des implicit usings pour les cibles anciennes. -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net472' or '$(TargetFramework)' == 'netcoreapp3.1-windows'">
+    <Using Include="System" />
+    <Using Include="System.Collections.Generic" />
+    <Using Include="System.Linq" />
+    <Using Include="System.Threading" />
+    <Using Include="System.Threading.Tasks" />
+    <!-- Polyfills langage/attributs en source générée, jamais livrés. -->
+    <PackageReference Include="PolySharp" Version="1.15.0" PrivateAssets="all" />
+    <!-- JSON : version corrigée CVE-2024-43485, livrée aux consommateurs
+         des cibles anciennes (dépendance du package, groupe par TFM). -->
+    <PackageReference Include="System.Text.Json" Version="8.0.5" />
+    <PackageReference Include="System.Text.Encodings.Web" Version="8.0.0" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net472'">
+    <!-- Références de compilation Framework pour builder sous Linux. -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <!-- Span/ArrayPool : API utilisées directement, livrées au consommateur. -->
+    <PackageReference Include="System.Memory" Version="4.6.3" />
+    <PackageReference Include="System.Buffers" Version="4.6.1" />
+    <!-- ZipArchive (collage XAML) : assembly Framework, pas un package. -->
+    <Reference Include="System.IO.Compression" />
+  </ItemGroup>
 </Project>

@@ -351,7 +351,7 @@ internal static class MarkdownSerializer
                && string.Equals(Lien, autre.Lien, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is StyleMarkdown autre && Equals(autre);
-        public override int GetHashCode() => HashCode.Combine(Gras, Italique, Barre, Code, Lien);
+        public override int GetHashCode() => Compat.HashCombine(Gras, Italique, Barre, Code, Lien);
     }
 
     // Rend les inlines par diff de pile : sauts de ligne en
@@ -604,7 +604,7 @@ internal static class MarkdownSerializer
             => Ouverture == autre.Ouverture && Fermeture == autre.Fermeture;
 
         public override bool Equals(object? obj) => obj is Marqueur autre && Equals(autre);
-        public override int GetHashCode() => HashCode.Combine(Ouverture, Fermeture);
+        public override int GetHashCode() => Compat.HashCombine(Ouverture, Fermeture);
     }
 
     // Pile cible d'un segment, extérieur -> intérieur : barré,

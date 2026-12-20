@@ -82,7 +82,9 @@ La vitrine est habillée en sombre (c'est son décor), mais **l'apparence par d�
 ## Prérequis
 
 - Windows avec prise en charge de WPF.
-- Un SDK .NET capable de cibler `net6.0-windows`, `net8.0-windows` ou `net10.0-windows`.
+- Toute cible WPF : .NET Framework 4.7.2/4.8/4.8.1 (asset `net472`), .NET Core 3.0/3.1 ou .NET 5 (asset `netcoreapp3.1`), .NET 6/7, 8/9 ou 10 (assets `net6.0-windows` / `net8.0-windows` / `net10.0-windows`). NuGet choisit l’asset compatible le plus proche ; une référence de projet multi-cible les cinq mêmes.
+- Dégradations des anciennes cibles, honnêtement : les notifications lecteur d’écran (`RaiseNotificationEvent`) n’existent pas avant .NET 6, Toast retombe donc sur un changement de région live en Framework/Core 3.1 ; les annonces « élément 3 sur 10 » sont absentes en Framework ; tout le reste, thèmes, animations, validation, texte riche, se comporte pareil.
+- Consommateurs .NET Framework : les dépendances JSON (`System.Text.Json` et compagnie) arrivent comme dépendances NuGet. Les applications SDK-style reçoivent les redirections de liaison générées automatiquement ; les hôtes plug-in ou projets old-style `packages.config` doivent ajouter les redirections dans le `app.config` de l’hôte. Si les assemblies JSON manquent, la lecture legacy de `Data` fonctionne quand même et seule l’écriture JSON échoue visiblement.
 - Visual Studio 2022 ou la CLI `dotnet`.
 
 > **État NuGet :** les métadonnées d'empaquetage sont préparées pour `1.0.0-beta.1`, mais le paquet n'est pas présenté ici comme publié. Utiliser une référence de projet depuis ce dépôt jusqu'à ce qu'une annonce de version dise le contraire.

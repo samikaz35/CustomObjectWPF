@@ -32,7 +32,7 @@ internal static class ARegarder
     /// pas-OK tant que leur dernier verdict est Lent, avec la raison
     /// affichée (défaut, décision à confirmer par Samuel).
     /// </summary>
-    internal static readonly IReadOnlySet<string> LentOkDocumentes =
+    internal static readonly IReadOnlyCollection<string> LentOkDocumentes =
         new HashSet<string> { "VAL-57", "STY-15" };
 
     /// <summary>
@@ -84,7 +84,7 @@ internal static class ARegarder
     /// Format de ligne : ID TAB Statut TAB DureeMs TAB push TAB date.
     /// </summary>
     internal static ParseHistorique ParserHistorique(
-        IEnumerable<string> lignes, IReadOnlySet<string>? idsConnus)
+        IEnumerable<string> lignes, IReadOnlyCollection<string>? idsConnus)
     {
         var entrees = new Dictionary<string, EntreeHistorique>(StringComparer.Ordinal);
         int ignorees = 0, doublons = 0, inconnus = 0, statutsInconnus = 0;
@@ -93,7 +93,7 @@ internal static class ARegarder
         {
             string ligne = brute.TrimEnd('\r', '\n');
             if (ligne.Trim().Length == 0) continue;
-            if (ligne.TrimStart().StartsWith('#'))
+            if (ligne.TrimStart().StartsWith("#"))
             {
                 if (ligne.Contains("push=")) enTete = ligne.TrimStart('#', ' ');
                 continue;
@@ -151,7 +151,7 @@ internal static class ARegarder
         IReadOnlyDictionary<string, EntreeHistorique> ancien,
         IEnumerable<EntreeHistorique> resultatsRun)
     {
-        var fusion = new Dictionary<string, EntreeHistorique>(ancien, StringComparer.Ordinal);
+        var fusion = new Dictionary<string, EntreeHistorique>(ancien.ToDictionary(kv => kv.Key, kv => kv.Value), StringComparer.Ordinal);
         foreach (var r in resultatsRun)
             if (EstJuge(r.Statut))
                 fusion[r.Id] = r;
@@ -176,7 +176,7 @@ internal static class ARegarder
     /// historique vide, pas une erreur). Ne lève jamais.
     /// </summary>
     internal static (ParseHistorique Parse, string Chemin, string? Erreur) Charger(
-        IReadOnlySet<string> idsConnus)
+        IReadOnlyCollection<string> idsConnus)
     {
         string principal = CheminPrincipal(), repli = CheminRepli();
         string? chemin = File.Exists(principal) ? principal
@@ -211,7 +211,12 @@ internal static class ARegarder
                 string temp = Path.Combine(dossier,
                     "derniers-verdicts." + Guid.NewGuid().ToString("N") + ".tmp");
                 File.WriteAllText(temp, contenu, new UTF8Encoding(false));
+                #if NETCOREAPP3_1_OR_GREATER || NET5_0_OR_GREATER
                 File.Move(temp, chemin, overwrite: true);
+#else
+                if (File.Exists(chemin)) File.Delete(chemin);
+                File.Move(temp, chemin);
+#endif
                 return (chemin, null);
             }
             catch (Exception ex)

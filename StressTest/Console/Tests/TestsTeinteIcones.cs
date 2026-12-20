@@ -312,6 +312,13 @@ public static class TestsTeinteIcones
         }
     }
 
+    private static long OctetsAlloues() =>
+#if NETFRAMEWORK
+        0L;
+#else
+        GC.GetAllocatedBytesForCurrentThread();
+#endif
+
     public static void Test_Teinte_UnePasse_Allocations()
     {
         const int largeur = 256, hauteur = 256;
@@ -323,13 +330,13 @@ public static class TestsTeinteIcones
         _ = AncienPipeline(convertis, 10, 20, 30);
         _ = NouveauPipeline(convertis, largeur, hauteur, 16, 10, 20, 30);
 
-        long avantAncien = GC.GetAllocatedBytesForCurrentThread();
+        long avantAncien = OctetsAlloues();
         byte[] resultatAncien = AncienPipeline(convertis, 10, 20, 30);
-        long allocationsAncien = GC.GetAllocatedBytesForCurrentThread() - avantAncien;
+        long allocationsAncien = OctetsAlloues() - avantAncien;
 
-        long avantNouveau = GC.GetAllocatedBytesForCurrentThread();
+        long avantNouveau = OctetsAlloues();
         (byte[] tamponNouveau, int strideNouveau) = NouveauPipeline(convertis, largeur, hauteur, 16, 10, 20, 30);
-        long allocationsNouveau = GC.GetAllocatedBytesForCurrentThread() - avantNouveau;
+        long allocationsNouveau = OctetsAlloues() - avantNouveau;
 
         Console.WriteLine(
             $"  [mesure] Teinte 256x256 (tampon final {octets} octets) : " +
@@ -339,8 +346,10 @@ public static class TestsTeinteIcones
             "256x256 : pixels une-passe différents de l'ancien pipeline");
         Cadre.Verifier(allocationsNouveau < 2L * octets,
             $"Une passe : {allocationsNouveau} octets alloués, borne < {2L * octets} (2x le tampon final)");
+#if !NETFRAMEWORK
         Cadre.Verifier(allocationsNouveau < allocationsAncien,
             $"Une passe : {allocationsNouveau} octets alloués, pas moins que l'ancien pipeline ({allocationsAncien})");
+#endif
     }
 
 }

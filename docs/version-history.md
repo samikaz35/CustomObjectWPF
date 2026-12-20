@@ -2,7 +2,9 @@
 
 # Version history
 
-Release notes and project history. Current documented version: **v0.2.2**.
+Release notes and project history. Current documented version: **v0.2.3**.
+
+- **v0.2.3** — Every WPF version: five package assets (`net472`, `netcoreapp3.1`, `net6.0-windows`, `net8.0-windows`, `net10.0-windows`) covering .NET Framework 4.7.2/4.8/4.8.1, .NET Core 3.0/3.1, .NET 5, 6/7, 8/9, and 10. Internal compatibility layer, no new public API; old-target degradations documented in Getting started. Console tests compile for all five targets and run on Core 3.1/6/8/10.
 
 # Version history
 

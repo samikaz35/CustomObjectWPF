@@ -38,7 +38,7 @@ public static class TestsLot3B
         string frontiere = new string('9', 256);
         Cadre.Verifier(NumericExtrait.EssayerCommit(frontiere, Inv, out double vFrontiere),
             "256 chiffres : parsée (frontière incluse)");
-        Cadre.Verifier(double.IsFinite(vFrontiere) && vFrontiere > 1e255,
+        Cadre.Verifier(Compat.EstFini(vFrontiere) && vFrontiere > 1e255,
             "256 chiffres : valeur finie ≈ 1e256");
 
         // 256 caractères valides : zéros de tête + chiffre -> parsée.

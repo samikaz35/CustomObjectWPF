@@ -301,7 +301,7 @@ public class RatingCustom : Control
     private static object CoerceIconSize(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsFinite(v) ? Math.Clamp(v, 1.0, BornesSecurite.TailleLayoutMax) : 24.0;
+        return Compat.EstFini(v) ? Compat.Borner(v, 1.0, BornesSecurite.TailleLayoutMax) : 24.0;
     }
 
     private static object CoerceIconSpacing(DependencyObject d, object baseValue)
@@ -491,7 +491,7 @@ public class RatingCustom : Control
     }
 
     private static double CoteBordureSur(double valeur)
-        => double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 10000.0) : 0.0;
+        => Compat.EstFini(valeur) ? Compat.Borner(valeur, 0.0, 10000.0) : 0.0;
 
     #endregion
 
@@ -801,7 +801,7 @@ public class RatingCustom : Control
     private static object CoerceMaximum(DependencyObject d, object baseValue)
     {
         int v = (int)baseValue;
-        return Math.Clamp(v, 1, 100);
+        return Compat.Borner(v, 1, 100);
     }
 
     private void OnValueChangedInternal(double oldValue, double newValue)
@@ -1428,7 +1428,7 @@ public class RatingCustom : Control
         // classe). Une épaisseur non finie ou négative vaut 0.
         Brush? contour = BorderBrush;
         double epaisseurContour = contour == null
-            || !double.IsFinite(BorderThickness.Left)
+            || !Compat.EstFini(BorderThickness.Left)
             ? 0
             : Math.Max(0, BorderThickness.Left);
 
@@ -1466,7 +1466,7 @@ public class RatingCustom : Control
         if (_fractionsIcones == null || _fractionsIcones.Length != _filledPaths.Count)
         {
             _fractionsIcones = new double[_filledPaths.Count];
-            Array.Fill(_fractionsIcones, double.NaN);
+            for (int i = 0; i < _fractionsIcones.Length; i++) _fractionsIcones[i] = double.NaN;
         }
 
         for (int i = debut; i <= fin; i++)
@@ -1829,7 +1829,7 @@ public class RatingCustomAutomationPeer : FrameworkElementAutomationPeer, IRange
         // arrondi, choix documenté du contrôle.
         if (!_owner.IsEnabled) throw new ElementNotEnabledException();
         if (_owner.IsReadOnly) throw new InvalidOperationException("RatingCustom is read-only.");
-        if (!double.IsFinite(value)) throw new ArgumentException("Invalid numeric value.", nameof(value));
+        if (!Compat.EstFini(value)) throw new ArgumentException("Invalid numeric value.", nameof(value));
         _owner.SetCurrentValue(RatingCustom.ValueProperty, value);
     }
 
@@ -1847,7 +1847,7 @@ public class RatingCustomAutomationPeer : FrameworkElementAutomationPeer, IRange
         // courante en secours (« 3,5 » fr-CA), non finis refusés.
         if ((!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed)
              && !double.TryParse(value, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out parsed))
-            || !double.IsFinite(parsed))
+            || !Compat.EstFini(parsed))
             throw new ArgumentException("Invalid numeric value.", nameof(value));
         _owner.SetCurrentValue(RatingCustom.ValueProperty, parsed);
     }

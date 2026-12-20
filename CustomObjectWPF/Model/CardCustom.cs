@@ -77,7 +77,7 @@ public class CardCustom : ContentControl
     }
 
     private static double RayonSur(double rayon) =>
-        double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
+        Compat.EstFini(rayon) ? Compat.Borner(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
 
     /// <summary>
     /// Lueur autour de la carte. Défaut : false (pas de lueur).
@@ -348,7 +348,7 @@ public class CardCustom : ContentControl
     private static object CoerceTitleFontSize(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsFinite(v) && v > 0 ? Math.Min(v, 1024.0) : 14.0;
+        return Compat.EstFini(v) && v > 0 ? Math.Min(v, 1024.0) : 14.0;
     }
 
     /// <summary>

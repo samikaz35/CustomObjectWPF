@@ -641,7 +641,7 @@ public class RichTextBoxCustom : Control
     private static object CoerceScrollBarWidth(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsFinite(v) ? Math.Clamp(v, 0.0, 200.0) : ScrollViewerCustom.DefaultScrollBarWidth;
+        return Compat.EstFini(v) ? Compat.Borner(v, 0.0, 200.0) : ScrollViewerCustom.DefaultScrollBarWidth;
     }
 
     /// <summary>
@@ -669,7 +669,7 @@ public class RichTextBoxCustom : Control
     private static object CoerceScrollBarOpacity(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsNaN(v) ? ScrollViewerCustom.DefaultScrollBarOpacity : Math.Clamp(v, 0.0, 1.0);
+        return double.IsNaN(v) ? ScrollViewerCustom.DefaultScrollBarOpacity : Compat.Borner(v, 0.0, 1.0);
     }
 
     /// <summary>
@@ -3726,11 +3726,11 @@ public class RichTextBoxCustom : Control
     // changement (l'ancien mécanisme redéclenchait OnZoomChanged
     // et, en Binding TwoWay, pouvait ping-ponguer avec une
     // source qui réécrit NaN). NaN (binding erroné) -> 1,0
-    // (Math.Clamp(NaN) = NaN) ; ±Infini -> bornes (Clamp).
+    // (Compat.Borner(NaN) = NaN) ; ±Infini -> bornes (Clamp).
     private static object CoerceZoom(DependencyObject d, object baseValue)
     {
         double z = baseValue is double v ? v : 1.0;
-        return double.IsNaN(z) ? 1.0 : Math.Clamp(z, 0.5, 3.0);
+        return double.IsNaN(z) ? 1.0 : Compat.Borner(z, 0.5, 3.0);
     }
 
     private static void OnZoomChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -3996,7 +3996,7 @@ public class RichTextBoxCustom : Control
                 {
                     int symboles = pointeur.GetOffsetToPosition(fin);
                     if (symboles < 0 || symboles > run.Length) return null;
-                    sb.Append(run.AsSpan(0, symboles));
+                    sb.Append(run, 0, symboles);
                     return sb.ToString();
                 }
             }
@@ -4143,7 +4143,7 @@ public class RichTextBoxCustom : Control
             if (debutFenetre == null || recule != kAvant) return false;
             string? fenetre = LireTexteBrutEntre(debutFenetre, debut);
             if (fenetre == null) return false;
-            if (!ancienDoc.AsSpan(debutChars - kAvant, kAvant).SequenceEqual(fenetre))
+            if (!ancienDoc.AsSpan(debutChars - kAvant, kAvant).SequenceEqual(fenetre.AsSpan()))
                 return false;
         }
         // Fenêtre après : idem juste après le segment ajouté,
@@ -4156,13 +4156,13 @@ public class RichTextBoxCustom : Control
             string? fenetre = LireTexteBrutEntre(fin, finFenetre);
             if (fenetre == null || fenetre.Length != avance) return false;
             if (debutChars + supprimes + avance > ancienDoc.Length) return false;
-            if (!ancienDoc.AsSpan(debutChars + supprimes, avance).SequenceEqual(fenetre))
+            if (!ancienDoc.AsSpan(debutChars + supprimes, avance).SequenceEqual(fenetre.AsSpan()))
                 return false;
         }
 
         string texteDoc = string.Concat(
-            ancienDoc.AsSpan(0, debutChars), ajoute,
-            ancienDoc.AsSpan(debutChars + supprimes));
+            ancienDoc.AsSpan(0, debutChars).ToString(), ajoute,
+            ancienDoc.AsSpan(debutChars + supprimes).ToString());
         if (texteDoc.Length != totalChars) return false;
         // Retour à l'espace cache : même retrait du retour
         // final que LireTexteDocument.
@@ -4631,7 +4631,7 @@ public class RichTextBoxCustom : Control
         // — StartsWith vectorisé remplace la marche caractère par
         // caractère O(n) à chaque pose.
         bool prolongeStrict = texte.Length > actuel.Length
-            && !actuel.EndsWith('\r')
+            && !actuel.EndsWith("\r", StringComparison.Ordinal)
             && texte.StartsWith(actuel, StringComparison.Ordinal);
         if (actuel == texte
             || (!prolongeStrict && TextesEgauxARetoursPres(actuel, texte)))
@@ -5601,7 +5601,7 @@ public class RichTextBoxCustom : Control
     // sinon \r\n et \r deviennent \n.
     private static string NormaliserRetoursEdition(string texteEdite, string reference)
     {
-        if (reference.Contains("\r\n", StringComparison.Ordinal)) return texteEdite;
+        if (Compat.Contient(reference, "\r\n", StringComparison.Ordinal)) return texteEdite;
         return texteEdite.Replace("\r\n", "\n").Replace("\r", "\n");
     }
 
@@ -5888,7 +5888,7 @@ public class RichTextBoxCustom : Control
             ReadOnlySpan<char> parametre = separateur < 0 ? requete : requete.Slice(0, separateur);
             int egal = parametre.IndexOf('=');
             ReadOnlySpan<char> nom = egal < 0 ? parametre : parametre.Slice(0, egal);
-            if (nom.Equals("attach", StringComparison.OrdinalIgnoreCase)) return true;
+            if (nom.Equals("attach".AsSpan(), StringComparison.OrdinalIgnoreCase)) return true;
             if (separateur < 0) return false;
             requete = requete.Slice(separateur + 1);
         }
@@ -6587,8 +6587,8 @@ public class RichTextBoxCustom : Control
                 ? ObtenirScrollViewerInterne(boite, ref _scrollApercu)
                 : ObtenirScrollViewerInterne(boite, ref _scrollEditeur);
             if (scrollActuel != null
-                && double.IsFinite(scrollActuel.ExtentHeight)
-                && double.IsFinite(scrollActuel.ViewportHeight)
+                && Compat.EstFini(scrollActuel.ExtentHeight)
+                && Compat.EstFini(scrollActuel.ViewportHeight)
                 && scrollActuel.ViewportHeight > 0
                 && scrollActuel.ExtentHeight <= scrollActuel.ViewportHeight + 0.5)
             {
@@ -6821,9 +6821,9 @@ public class RichTextBoxCustom : Control
         double boiteHauteur = boite.ActualHeight;
         bool dimensionsBoiteFiables =
             scroll != null
-            && double.IsFinite(viewportHauteur) && double.IsFinite(viewportLargeur)
+            && Compat.EstFini(viewportHauteur) && Compat.EstFini(viewportLargeur)
             && viewportHauteur > 0 && viewportLargeur > 0
-            && double.IsFinite(boiteHauteur) && double.IsFinite(boiteLargeur)
+            && Compat.EstFini(boiteHauteur) && Compat.EstFini(boiteLargeur)
             && boiteHauteur > 0 && boiteLargeur > 0;
         if (!dimensionsBoiteFiables)
         {
@@ -6870,11 +6870,11 @@ public class RichTextBoxCustom : Control
             PiegeMax04SoeurViewportHauteur = viewportHauteur;
             PiegeMax04SoeurBoiteLargeur = boiteLargeur;
             PiegeMax04SoeurBoiteHauteur = boiteHauteur;
-            if (!double.IsFinite(viewportLargeur) || viewportLargeur <= 0) viewportLargeur = boiteLargeur;
-            if (!double.IsFinite(viewportHauteur) || viewportHauteur <= 0) viewportHauteur = boiteHauteur;
-            if (!double.IsFinite(viewportHauteur) || !double.IsFinite(viewportLargeur)
+            if (!Compat.EstFini(viewportLargeur) || viewportLargeur <= 0) viewportLargeur = boiteLargeur;
+            if (!Compat.EstFini(viewportHauteur) || viewportHauteur <= 0) viewportHauteur = boiteHauteur;
+            if (!Compat.EstFini(viewportHauteur) || !Compat.EstFini(viewportLargeur)
                 || viewportHauteur <= 0 || viewportLargeur <= 0
-                || !double.IsFinite(boiteHauteur) || !double.IsFinite(boiteLargeur)
+                || !Compat.EstFini(boiteHauteur) || !Compat.EstFini(boiteLargeur)
                 || boiteHauteur <= 0 || boiteLargeur <= 0)
             {
                 PiegeMax04SourceDimensions = "slot-soeur-inconnu";
@@ -6922,7 +6922,7 @@ public class RichTextBoxCustom : Control
             - ComposantePaddingSure(padding.Left, hauteurLignePage)
             - ComposantePaddingSure(padding.Right, hauteurLignePage);
         PiegeMax04HauteurUtile = hauteurUtile;
-        if (!double.IsFinite(hauteurUtile) || !double.IsFinite(largeurUtile)) return false;
+        if (!Compat.EstFini(hauteurUtile) || !Compat.EstFini(largeurUtile)) return false;
         if (hauteurUtile <= 0 || largeurUtile <= 0) return false;
         return true;
     }
@@ -6965,7 +6965,7 @@ public class RichTextBoxCustom : Control
             return false;
         }
         double seuil = hauteurUtile * 1.5;
-        if (!double.IsFinite(seuil) || seuil <= 0)
+        if (!Compat.EstFini(seuil) || seuil <= 0)
         {
             PiegeMax04RaisonPreuve = "seuil-invalide";
             return false;
@@ -6990,7 +6990,7 @@ public class RichTextBoxCustom : Control
             PiegeMax04RaisonPreuve = "estimation-non-fiable";
             return false;
         }
-        bool prouve = double.IsFinite(hauteurMin) && hauteurMin > seuil;
+        bool prouve = Compat.EstFini(hauteurMin) && hauteurMin > seuil;
         PiegeMax04RaisonPreuve = prouve
             ? $"borne={PiegeMax04Nombre(hauteurMin)}>seuil={PiegeMax04Nombre(seuil)}"
             : $"borne={PiegeMax04Nombre(hauteurMin)}<=seuil={PiegeMax04Nombre(seuil)}";
@@ -7002,9 +7002,9 @@ public class RichTextBoxCustom : Control
     // facteurs optimistes) ; -1 si non fiable.
     private static double EstimerTexteHauteurMin(string texte, double police, double largeur)
     {
-        if (!double.IsFinite(police) || police <= 0) police = 12;
+        if (!Compat.EstFini(police) || police <= 0) police = 12;
         double caracteresParLigne = Math.Max(1, largeur / (police * 0.30));
-        if (!double.IsFinite(caracteresParLigne)) return -1;
+        if (!Compat.EstFini(caracteresParLigne)) return -1;
         long lignes = 0;
         int longueurSegment = 0;
         for (int i = 0; i <= texte.Length; i++)
@@ -7044,8 +7044,8 @@ public class RichTextBoxCustom : Control
         foreach (Block bloc in blocs)
         {
             Thickness marge = bloc.Margin;
-            if ((double.IsFinite(marge.Top) && marge.Top < 0)
-                || (double.IsFinite(marge.Bottom) && marge.Bottom < 0))
+            if ((Compat.EstFini(marge.Top) && marge.Top < 0)
+                || (Compat.EstFini(marge.Bottom) && marge.Bottom < 0))
                 return false;
             double margeHaut = MargeBlocEffectiveMin(bloc, haut: true);
             double margeBas = MargeBlocEffectiveMin(bloc, haut: false);
@@ -7074,11 +7074,11 @@ public class RichTextBoxCustom : Control
                 default:
                     return false;
             }
-            if (!double.IsFinite(hauteurMin)) return false;
+            if (!Compat.EstFini(hauteurMin)) return false;
             if (hauteurMin > seuil) return true;
         }
         hauteurMin += margeBasPrecedente;
-        return double.IsFinite(hauteurMin);
+        return Compat.EstFini(hauteurMin);
     }
 
     // Borne inférieure de hauteur d'un tableau (push 234,
@@ -7116,9 +7116,9 @@ public class RichTextBoxCustom : Control
                 double borneRangee = 0;
                 foreach (TableCell cellule in ligne.Cells)
                 {
-                    if (++cellulesVues > PlafondCellules) return double.IsFinite(hauteurMin);
+                    if (++cellulesVues > PlafondCellules) return Compat.EstFini(hauteurMin);
                     Thickness pad = cellule.Padding;
-                    if (!double.IsFinite(pad.Top) || !double.IsFinite(pad.Bottom)
+                    if (!Compat.EstFini(pad.Top) || !Compat.EstFini(pad.Bottom)
                         || pad.Top < 0 || pad.Bottom < 0) return false;
                     double borneCellule = 0;
                     if (!EstimerHauteurMinBlocs(cellule.Blocks, ref borneCellule, 1e12))
@@ -7126,7 +7126,7 @@ public class RichTextBoxCustom : Control
                     borneRangee = Math.Max(borneRangee, borneCellule + pad.Top + pad.Bottom);
                 }
                 hauteurMin += borneRangee;
-                if (!double.IsFinite(hauteurMin)) return false;
+                if (!Compat.EstFini(hauteurMin)) return false;
                 // Sortie dès le seuil (voir
                 // EstimerHauteurMinBlocs) : la borne
                 // partielle dépasse déjà le seuil, les
@@ -7135,7 +7135,7 @@ public class RichTextBoxCustom : Control
                 if (hauteurMin > seuil) return true;
             }
         }
-        return double.IsFinite(hauteurMin);
+        return Compat.EstFini(hauteurMin);
     }
 
     // Marge verticale bornée inférieurement : marge auto
@@ -7152,7 +7152,7 @@ public class RichTextBoxCustom : Control
         if (!auto) return MargeSure(haut ? marge.Top : marge.Bottom);
         if (bloc is Paragraph paragraphe)
         {
-            if (double.IsFinite(paragraphe.LineHeight) && paragraphe.LineHeight >= 0)
+            if (Compat.EstFini(paragraphe.LineHeight) && paragraphe.LineHeight >= 0)
                 return paragraphe.LineHeight;
             return PoliceSure(paragraphe.FontSize);
         }
@@ -7166,17 +7166,17 @@ public class RichTextBoxCustom : Control
         int sauts = 0;
         if (!CompterInlinesEstimation(paragraphe.Inlines, ref caracteres, ref sauts, ref police)) return false;
         double caracteresParLigne = Math.Max(1, largeur / (police * 0.30));
-        if (!double.IsFinite(caracteresParLigne)) return false;
+        if (!Compat.EstFini(caracteresParLigne)) return false;
         long lignes = Math.Max(1, (long)Math.Ceiling(caracteres / caracteresParLigne)) + sauts;
         hauteurMin += lignes * police;
-        return double.IsFinite(hauteurMin);
+        return Compat.EstFini(hauteurMin);
     }
 
     private static bool EstimerTexteTient(string texte, double police, double largeur, double hauteurUtile)
     {
-        if (!double.IsFinite(police) || police <= 0) police = 12;
+        if (!Compat.EstFini(police) || police <= 0) police = 12;
         double caracteresParLigne = Math.Max(1, largeur / (police * 0.54));
-        if (!double.IsFinite(caracteresParLigne)) return false;
+        if (!Compat.EstFini(caracteresParLigne)) return false;
         double hauteurLigne = police * 1.4;
         // MAX-04 attribution : le texte brut est posé en UN
         // paragraphe (SyncTextToInner) dont les marges auto valent
@@ -7258,10 +7258,10 @@ public class RichTextBoxCustom : Control
             // marge du bas en attente comptera au moins en
             // entier si ce bloc est le dernier, et au moins
             // autant via la fusion sinon.
-            if (!double.IsFinite(hauteur) || hauteur + margeBasPrecedente > hauteurUtile) return false;
+            if (!Compat.EstFini(hauteur) || hauteur + margeBasPrecedente > hauteurUtile) return false;
         }
         hauteur += margeBasPrecedente;
-        return double.IsFinite(hauteur) && hauteur <= hauteurUtile;
+        return Compat.EstFini(hauteur) && hauteur <= hauteurUtile;
     }
 
     // Marge verticale effective d'un bloc au formatage
@@ -7298,7 +7298,7 @@ public class RichTextBoxCustom : Control
         double police = PoliceSure(bloc.FontSize);
         double hauteurLigne = police * 1.4;
         if (bloc is Paragraph paragraphe
-            && double.IsFinite(paragraphe.LineHeight) && paragraphe.LineHeight > 0)
+            && Compat.EstFini(paragraphe.LineHeight) && paragraphe.LineHeight > 0)
             hauteurLigne = Math.Max(hauteurLigne, paragraphe.LineHeight);
         return hauteurLigne;
     }
@@ -7310,10 +7310,10 @@ public class RichTextBoxCustom : Control
         int sauts = 0;
         if (!CompterInlinesEstimation(paragraphe.Inlines, ref caracteres, ref sauts, ref police)) return false;
         double caracteresParLigne = Math.Max(1, largeur / (police * 0.54));
-        if (!double.IsFinite(caracteresParLigne)) return false;
+        if (!Compat.EstFini(caracteresParLigne)) return false;
         long lignes = Math.Max(1, (long)Math.Ceiling(caracteres / caracteresParLigne)) + sauts;
         double hauteurLigne = police * 1.4;
-        if (double.IsFinite(paragraphe.LineHeight) && paragraphe.LineHeight > 0)
+        if (Compat.EstFini(paragraphe.LineHeight) && paragraphe.LineHeight > 0)
             hauteurLigne = Math.Max(hauteurLigne, paragraphe.LineHeight);
         hauteur += lignes * hauteurLigne;
         return true;
@@ -7345,10 +7345,10 @@ public class RichTextBoxCustom : Control
     }
 
     private static double PoliceSure(double police)
-        => double.IsFinite(police) && police > 0 ? police : 12;
+        => Compat.EstFini(police) && police > 0 ? police : 12;
 
     private static double MargeSure(double marge)
-        => double.IsFinite(marge) && marge > 0 ? marge : 0;
+        => Compat.EstFini(marge) && marge > 0 ? marge : 0;
 
     // Composante de PagePadding pour l'estimation : finie et >=
     // 0 -> telle quelle (IsValidPagePadding n'admet que NaN «
@@ -7356,7 +7356,7 @@ public class RichTextBoxCustom : Control
     // finie/négative -> substitut 1 × hauteur de ligne, comme
     // ComputePageMargin au formatage WPF.
     private static double ComposantePaddingSure(double composante, double substitut)
-        => double.IsFinite(composante) && composante >= 0 ? composante : substitut;
+        => Compat.EstFini(composante) && composante >= 0 ? composante : substitut;
 
     private static bool CompterCaracteresBlocs(BlockCollection blocs, ref long caracteres)
     {
@@ -7900,7 +7900,7 @@ public class RichTextBoxCustom : Control
         InvaliderCarteRecherche();
         _positionRecherche = -1;
 
-        int caret = Math.Clamp(offsetRendu, 0, editeur.Text.Length);
+        int caret = Compat.Borner(offsetRendu, 0, editeur.Text.Length);
         FocaliserEditeurBloc(editeur, conteneur, caret);
     }
 
@@ -8060,13 +8060,13 @@ public class RichTextBoxCustom : Control
                 {
                     if (!_editionEnCours || _editeurBloc != editeur) return;
                     editeur.Focus();
-                    editeur.CaretIndex = Math.Clamp(caret, 0, editeur.Text.Length);
+                    editeur.CaretIndex = Compat.Borner(caret, 0, editeur.Text.Length);
                     conteneur.BringIntoView();
                 });
             }
             else
             {
-                editeur.CaretIndex = Math.Clamp(caret, 0, editeur.Text.Length);
+                editeur.CaretIndex = Compat.Borner(caret, 0, editeur.Text.Length);
                 conteneur.BringIntoView();
             }
             // Établissement vérifié : un seul cycle Background ne
@@ -8729,8 +8729,8 @@ public class RichTextBoxCustom : Control
         => RenvoiUI.Executer(this, () =>
         {
             if (!PeutFormater()) return false;
-            if (!double.IsFinite(taille)) return false;
-            double bornee = Math.Clamp(taille, 6, 200);
+            if (!Compat.EstFini(taille)) return false;
+            double bornee = Compat.Borner(taille, 6, 200);
             if (_innerBox!.Selection.GetPropertyValue(TextElement.FontSizeProperty)
                     is double actuelle && actuelle == bornee)
             {
@@ -8755,7 +8755,7 @@ public class RichTextBoxCustom : Control
         => RenvoiUI.Executer(this, () =>
         {
             if (!PeutFormater()) return false;
-            if (!Enum.IsDefined(alignement)) return false;
+            if (!Compat.EnumDefini(alignement)) return false;
             _alignementEnAttente = null;
             AppliquerAlignement(alignement);
             return true;
@@ -10491,7 +10491,7 @@ public class RichTextBoxCustom : Control
         internal static bool RtfContientIncludePicture(string rtf)
         {
             string normalise = NormaliserRtfPourRecherche(rtf);
-            return normalise.Contains("INCLUDEPICTURE", StringComparison.Ordinal);
+            return Compat.Contient(normalise, "INCLUDEPICTURE", StringComparison.Ordinal);
         }
 
         private static string NormaliserRtfPourRecherche(string rtf)
@@ -12543,7 +12543,7 @@ public class RichTextBoxCustom : Control
         double hauteur = image.Height;
         if (double.IsNaN(largeur)) largeur = image.Source?.Width ?? double.NaN;
         if (double.IsNaN(hauteur)) hauteur = image.Source?.Height ?? double.NaN;
-        if (!double.IsFinite(largeur) || !double.IsFinite(hauteur)
+        if (!Compat.EstFini(largeur) || !Compat.EstFini(hauteur)
             || largeur <= 0 || hauteur <= 0)
         {
             if (image.Source is BitmapSource bitmap)
@@ -13208,11 +13208,11 @@ public class RichTextBoxCustom : Control
     private static string? LireRtf(object? donnee)
     {
         if (donnee is string texte) return texte;
-        if (donnee is byte[] octets) return Encoding.Latin1.GetString(octets);
+        if (donnee is byte[] octets) return Compat.Latin1.GetString(octets);
         if (donnee is System.IO.Stream flux)
         {
             byte[]? lu = LireFluxBorne(flux, PastePolicy.MaxRtfChars + 1);
-            return lu == null ? null : Encoding.Latin1.GetString(lu);
+            return lu == null ? null : Compat.Latin1.GetString(lu);
         }
         return null;
     }
@@ -13274,9 +13274,9 @@ public class RichTextBoxCustom : Control
                 bool partieXaml = partie.Uri.OriginalString.EndsWith(
                         ".xaml", StringComparison.OrdinalIgnoreCase)
                     || (partie.ContentType != null
-                        && (partie.ContentType.Contains(
+                        && (Compat.Contient(partie.ContentType,
                                 "xaml", StringComparison.OrdinalIgnoreCase)
-                            || partie.ContentType.Contains(
+                            || Compat.Contient(partie.ContentType,
                                 "x+xml", StringComparison.OrdinalIgnoreCase)));
                 if (partieXaml && taillePartie > PastePolicy.MaxXamlChars)
                     return false;
@@ -16267,7 +16267,7 @@ public class RichTextBoxCustom : Control
             if (Math.Abs(largeurActuelle - _debordementLargeurGelee) <= 4) return;
             _debordementGele = false;
             _debordementCompteur = 0;
-            _debordementFenetreDebut = Environment.TickCount64;
+            _debordementFenetreDebut = Compat.TickCount64;
         }
 
         // Sortie anticipée SANS mesure (gel L5F-04 round 2) :
@@ -16364,7 +16364,7 @@ public class RichTextBoxCustom : Control
         // on gèle le placement au lieu de déplacer en boucle.
         if (cle != _debordementCle)
         {
-            long maintenant = Environment.TickCount64;
+            long maintenant = Compat.TickCount64;
             // Un vrai redimensionnement (largeur déplacée de
             // plus de 4 px depuis le début de la fenêtre)
             // réinitialise le compteur : seule une oscillation
@@ -17535,7 +17535,7 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
     /// <inheritdoc/>
     public ITextRangeProvider RangeFromChild(IRawElementProviderSimple childElement)
     {
-        ArgumentNullException.ThrowIfNull(childElement);
+        Compat.ThrowIfNull(childElement);
         ITextProvider fournisseur = FournisseurInterne
             ?? throw new ElementNotAvailableException(DiagnosticFournisseur());
         VerifierEnfantDuConteneurActif(childElement);

@@ -822,13 +822,13 @@ public class TagBoxCustom : Control
     private static object CoerceScrollBarWidth(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsFinite(v) ? Math.Clamp(v, 0.0, 200.0) : ScrollViewerCustom.DefaultScrollBarWidth;
+        return Compat.EstFini(v) ? Compat.Borner(v, 0.0, 200.0) : ScrollViewerCustom.DefaultScrollBarWidth;
     }
 
     private static object CoerceScrollBarOpacity(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsNaN(v) ? ScrollViewerCustom.DefaultScrollBarOpacity : Math.Clamp(v, 0.0, 1.0);
+        return double.IsNaN(v) ? ScrollViewerCustom.DefaultScrollBarOpacity : Compat.Borner(v, 0.0, 1.0);
     }
 
 
@@ -2904,7 +2904,7 @@ public class TagBoxCustom : Control
         RefreshWatermark();
 
         if (focusPastilleAvant >= 0 && NombrePastilles() > 0)
-            FocaliserPastille(Math.Clamp(focusPastilleAvant, 0, NombrePastilles() - 1));
+            FocaliserPastille(Compat.Borner(focusPastilleAvant, 0, NombrePastilles() - 1));
         else if (focusSaisie && _inputBox != null && !_inputBox.IsKeyboardFocused)
             _inputBox.Focus();
     }
@@ -3296,8 +3296,8 @@ public class TagBoxCustom : Control
         else if (avaitFocus && _inputBox != null)
         {
             _inputBox.Focus();
-            _inputBox.SelectionStart = Math.Clamp(debutSelection, 0, _inputBox.Text.Length);
-            _inputBox.SelectionLength = Math.Clamp(longueurSelection, 0,
+            _inputBox.SelectionStart = Compat.Borner(debutSelection, 0, _inputBox.Text.Length);
+            _inputBox.SelectionLength = Compat.Borner(longueurSelection, 0,
                 _inputBox.Text.Length - _inputBox.SelectionStart);
         }
 
@@ -3641,7 +3641,7 @@ public class TagBoxCustom : Control
     {
         if (_tagsPanel == null) return;
         int nombre = NombrePastilles();
-        int cible = nombre == 0 ? -1 : Math.Clamp(_indexPastilleTabStop, 0, nombre - 1);
+        int cible = nombre == 0 ? -1 : Compat.Borner(_indexPastilleTabStop, 0, nombre - 1);
         _indexPastilleTabStop = cible;
         int i = 0;
         foreach (UIElement enfant in _tagsPanel.Children)
@@ -3696,7 +3696,7 @@ public class TagBoxCustom : Control
     {
         if (_inputBox == null) return;
         _inputBox.Focus();
-        _inputBox.CaretIndex = Math.Clamp(curseur, 0, _inputBox.Text.Length);
+        _inputBox.CaretIndex = Compat.Borner(curseur, 0, _inputBox.Text.Length);
     }
 
     // Après un changement de collection ou un rebuild : si une
@@ -3723,7 +3723,7 @@ public class TagBoxCustom : Control
             ActualiserTabStopsPastilles();
             return;
         }
-        FocaliserPastille(Math.Clamp(focusAvant, 0, nombre - 1));
+        FocaliserPastille(Compat.Borner(focusAvant, 0, nombre - 1));
     }
 
     // Retire le tag de la pastille focalisée (Suppr /
@@ -3812,8 +3812,8 @@ public class TagBoxCustom : Control
         if (texte.Length == 0) return;
         e.Handled = true;
         string actuel = _inputBox.Text ?? string.Empty;
-        int debut = Math.Clamp(_inputBox.SelectionStart, 0, actuel.Length);
-        int longueur = Math.Clamp(_inputBox.SelectionLength, 0, actuel.Length - debut);
+        int debut = Compat.Borner(_inputBox.SelectionStart, 0, actuel.Length);
+        int longueur = Compat.Borner(_inputBox.SelectionLength, 0, actuel.Length - debut);
         _inputBox.Focus();
         foreach (char ch in texte)
             if (char.IsControl(ch)) return;
@@ -3962,8 +3962,8 @@ public class TagBoxCustom : Control
         if (e.Text.Length > 1 && (e.Text.IndexOf(',') >= 0 || e.Text.IndexOf(';') >= 0))
         {
             string actuel = _inputBox.Text ?? string.Empty;
-            int debut = Math.Clamp(_inputBox.SelectionStart, 0, actuel.Length);
-            int longueur = Math.Clamp(_inputBox.SelectionLength, 0, actuel.Length - debut);
+            int debut = Compat.Borner(_inputBox.SelectionStart, 0, actuel.Length);
+            int longueur = Compat.Borner(_inputBox.SelectionLength, 0, actuel.Length - debut);
             string complet = actuel.Substring(0, debut) + e.Text + actuel.Substring(debut + longueur);
             ValiderSegmentsSaisie(complet, actuel.Length - (debut + longueur));
             e.Handled = true;
@@ -4013,7 +4013,7 @@ public class TagBoxCustom : Control
         try
         {
             _inputBox.Text = nouveauTexte;
-            _inputBox.CaretIndex = Math.Clamp(nouveauTexte.Length - longueurApres, 0, nouveauTexte.Length);
+            _inputBox.CaretIndex = Compat.Borner(nouveauTexte.Length - longueurApres, 0, nouveauTexte.Length);
         }
         finally
         {
@@ -4039,8 +4039,8 @@ public class TagBoxCustom : Control
         foreach (Controls.TextChange changement in e.Changes)
         {
             if (changement.AddedLength <= 0) continue;
-            int debut = Math.Clamp(changement.Offset, 0, texte.Length);
-            int longueur = Math.Clamp(changement.AddedLength, 0, texte.Length - debut);
+            int debut = Compat.Borner(changement.Offset, 0, texte.Length);
+            int longueur = Compat.Borner(changement.AddedLength, 0, texte.Length - debut);
             string ajoute = texte.Substring(debut, longueur);
             if (ajoute.IndexOf(',') >= 0 || ajoute.IndexOf(';') >= 0)
             {
@@ -4097,8 +4097,8 @@ public class TagBoxCustom : Control
         }
         if (!present) return;
         string actuel = _inputBox.Text ?? string.Empty;
-        int debut = Math.Clamp(_inputBox.SelectionStart, 0, actuel.Length);
-        int longueurSelection = Math.Clamp(_inputBox.SelectionLength, 0, actuel.Length - debut);
+        int debut = Compat.Borner(_inputBox.SelectionStart, 0, actuel.Length);
+        int longueurSelection = Compat.Borner(_inputBox.SelectionLength, 0, actuel.Length - debut);
         // Bornage avant allocation : le candidat (actuel[0..debut) +
         // colle + actuel[debut+longueurSelection..]) n'est jamais
         // matérialisé — séparateur cherché segment par segment,
@@ -4619,7 +4619,7 @@ public class TagBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IValue
         if (!Controle.IsEnabled) throw new ElementNotEnabledException();
         // ArgumentNullException : null vidait tous les tags en
         // silence (parité TextBoxAutomationPeer.SetValue).
-        ArgumentNullException.ThrowIfNull(value);
+        Compat.ThrowIfNull(value);
         Controle.RemplacerTagsUIA(value);
     }
 }

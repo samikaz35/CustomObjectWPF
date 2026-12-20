@@ -907,7 +907,7 @@ public static class TestsMarkdownPublic
                 MaxInlineDepth = profondeurMax
             };
             string reel = SerDoc(P(md, options));
-            string reference = RefDoc(md, Math.Clamp(profondeurMax, 1, 64));
+            string reference = RefDoc(md, Compat.Borner(profondeurMax, 1, 64));
             string apercu = md.Length <= 120 ? md : md[..120] + "…";
             Cadre.VerifierEgal(reference, reel,
                 $"Différentiel Markdown (profondeur {profondeurMax}) : md=[{apercu.Replace("\n", "\\n").Replace("\r", "\\r")}]");

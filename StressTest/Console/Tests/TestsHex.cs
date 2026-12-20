@@ -85,7 +85,11 @@ public static class TestsHex
         // v58 W9 : alpha quelconque (32 bits complets) sans perte.
         for (int i = 0; i < 10000; i++)
         {
+            #if NET5_0_OR_GREATER
             uint argb = (uint)rnd.NextInt64(0, 0x100000000L);
+#else
+            uint argb = (uint)(rnd.NextDouble() * 4294967296.0);
+#endif
             string hex = ColorPickerExtrait.ToHex(argb);
             Cadre.Verifier(ColorPickerExtrait.TryParseHex(hex, out uint relu) && relu == argb,
                 $"Aller-retour alpha ToHex->TryParseHex pour 0x{argb:X8} via \"{hex}\" : relu 0x{relu:X8}");

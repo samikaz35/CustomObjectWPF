@@ -12,9 +12,9 @@ namespace StressConsole.Extractions;
 public static class FuzzExtrait
 {
     public static double CoteSur(double cote)
-        => double.IsFinite(cote) ? Math.Clamp(cote, 0.0, 10000.0) : 0.0;
+        => Compat.EstFini(cote) ? Compat.Borner(cote, 0.0, 10000.0) : 0.0;
     public static double RayonSur(double rayon)
-        => double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesExtrait.TailleLayoutMax) : 0.0;
+        => Compat.EstFini(rayon) ? Compat.Borner(rayon, 0.0, BornesExtrait.TailleLayoutMax) : 0.0;
     public static long DimensionsDibPx(byte[] octets)
     {
         if (octets.Length < 12) return -1;

@@ -357,7 +357,7 @@ public class PaginationCustom : Control
     private static object CoercePageButtonHeight(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsFinite(v) && v > 0 ? Math.Min(v, BornesSecurite.TailleLayoutMax) : 32.0;
+        return Compat.EstFini(v) && v > 0 ? Math.Min(v, BornesSecurite.TailleLayoutMax) : 32.0;
     }
 
     private static object CoerceButtonSpacing(DependencyObject d, object baseValue)
@@ -807,7 +807,7 @@ public class PaginationCustom : Control
     // borné à [0, 100] (même plafond que Rating, RA5.8).
     private static object CoerceMaxVisiblePages(DependencyObject d, object baseValue)
     {
-        return Math.Clamp((int)baseValue, 0, 100);
+        return Compat.Borner((int)baseValue, 0, 100);
     }
 
     // Gardes géométriques (audit exhaustif 2026-12-05, même
@@ -824,7 +824,7 @@ public class PaginationCustom : Control
 
     private static double RayonSur(double rayon)
     {
-        return double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
+        return Compat.EstFini(rayon) ? Compat.Borner(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
     }
 
     private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
@@ -836,7 +836,7 @@ public class PaginationCustom : Control
     }
 
     private static double CoteBordureSur(double valeur)
-        => double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 10000.0) : 0.0;
+        => Compat.EstFini(valeur) ? Compat.Borner(valeur, 0.0, 10000.0) : 0.0;
 
     private void OnCurrentPageChangedInternal(int oldValue, int newValue)
     {
@@ -1364,7 +1364,7 @@ public class PaginationCustom : Control
 
         // NaN -> 0 : Math.Max(0, NaN) vaut NaN, et une marge NaN
         // fait planter Thickness.
-        double spacing = double.IsFinite(ButtonSpacing) ? Math.Max(0.0, ButtonSpacing) : 0.0;
+        double spacing = Compat.EstFini(ButtonSpacing) ? Math.Max(0.0, ButtonSpacing) : 0.0;
         int lastIndex = -1; // index du dernier bouton ajouté (pour la marge)
 
         void AddButton(Controls.Button button)
@@ -1542,8 +1542,8 @@ public class PaginationCustom : Control
         // Non fini -> 32 : +Infini
         // passait le test NaN et donnait MinWidth/Height
         // infinis (layout cassé).
-        double width = double.IsFinite(PageButtonWidth) ? Math.Max(0, PageButtonWidth) : 32;
-        double height = double.IsFinite(PageButtonHeight) && PageButtonHeight > 0 ? PageButtonHeight : 32;
+        double width = Compat.EstFini(PageButtonWidth) ? Math.Max(0, PageButtonWidth) : 32;
+        double height = Compat.EstFini(PageButtonHeight) && PageButtonHeight > 0 ? PageButtonHeight : 32;
         Controls.Button button = new()
         {
             Content = text,
@@ -1849,7 +1849,7 @@ public class PaginationCustomAutomationPeer : FrameworkElementAutomationPeer, IR
     public void SetValue(double value)
     {
         if (!_owner.IsEnabled) throw new ElementNotEnabledException();
-        if (!double.IsFinite(value)) throw new ArgumentException("Invalid page value.", nameof(value));
+        if (!Compat.EstFini(value)) throw new ArgumentException("Invalid page value.", nameof(value));
         _owner.SetCurrentValue(PaginationCustom.CurrentPageProperty, (int)Math.Round(value));
     }
 

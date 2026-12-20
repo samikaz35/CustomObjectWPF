@@ -1,7 +1,7 @@
 # CustomObjectWPF
 
-[![Version](https://img.shields.io/badge/version-v0.2.2-blue)](docs/fr/version-history.md)
-[![.NET](https://img.shields.io/badge/.NET-6%20%7C%208%20%7C%2010-512BD4)](docs/fr/getting-started.md#prerequisites)
+[![Version](https://img.shields.io/badge/version-v0.2.3-blue)](docs/fr/version-history.md)
+[![.NET](https://img.shields.io/badge/.NET%20Framework%204.7.2%20%7C%20Core%203.1%20%7C%206%20%7C%208%20%7C%2010-512BD4)](docs/fr/getting-started.md#prerequisites)
 [![Plateforme](https://img.shields.io/badge/plateforme-Windows%20WPF-0078D4)](docs/fr/getting-started.md)
 [![Licence : Unlicense](https://img.shields.io/badge/licence-Unlicense-green)](LICENSE)
 [![English](https://img.shields.io/badge/README-English-lightgrey)](README.md)
@@ -22,7 +22,7 @@ CustomObjectWPF est une bibliothèque de classes WPF pour les applications qui v
 - **Validation partagée** — `ValidationState` nullable, espace de message qui n'écrase jamais le champ et `MessageBoxCustom` thématisé. [Validation et dialogues](docs/fr/validation-and-dialogs.md)
 - **Texte riche** — barre d'outils de formatage, vues Markdown et texte stylé, recherche, zoom, compteurs et gestion durcie du collage. [Texte riche](docs/fr/rich-text.md)
 - **Liaison XAML automatique** — référencer la bibliothèque (référence de projet ou paquet NuGet) suffit : aucun `xmlns` supplémentaire, aucun `ResourceDictionary` à fusionner. Écrivez `<ButtonCustom />` directement, ou utilisez le préfixe optionnel `co:`.
-- **Multi-cible** — `net6.0-windows`, `net8.0-windows` et `net10.0-windows`. Les 403 tests console de logique pure roulent sur les runtimes .NET 6, 8 et 10 (projet `StressTest/ConsoleMulti`).
+- **Toutes les versions WPF** — un paquet, cinq assets : `net472` (.NET Framework 4.7.2/4.8/4.8.1), `netcoreapp3.1` (.NET Core 3.0/3.1 et .NET 5), `net6.0-windows` (6/7), `net8.0-windows` (8/9) et `net10.0-windows`. NuGet choisit automatiquement l’asset compatible le plus proche. Les 403 tests console de logique pure compilent pour les cinq cibles et roulent sur .NET Core 3.1, 6, 8 et 10 (`StressTest/ConsoleMulti`). La preuve runtime Framework se fait sur Windows ; voir [Démarrage](docs/fr/getting-started.md#prerequisites) pour les dégradations honnêtes des anciennes cibles (notifications lecteur d’écran, redirections de liaison).
 
 ## Démarrage rapide
 

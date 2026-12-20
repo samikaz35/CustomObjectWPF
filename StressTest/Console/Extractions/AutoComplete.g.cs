@@ -1,10 +1,10 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de AutoCompleteBoxCustom.cs:29 le 2026-12-08 — adaptations : verbatim (énumération du mode de filtrage).
-// Extrait de AutoCompleteBoxCustom.cs:1413 le 2026-12-08 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
-// Extrait de AutoCompleteBoxCustom.cs:1433 le 2026-12-08 — adaptations : verbatim.
-// Extrait de AutoCompleteBoxCustom.cs:1450 le 2026-12-08 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
-// Extrait de AutoCompleteBoxCustom.cs:1512 le 2026-12-08 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
-// Extrait de HelpersInternes.cs:85 le 2026-12-08 — adaptations : SuggestionFilterHelper (v59, Lot 4C) verbatim sauf visibilité (internal -> public) ; caches de matérialisation/textes, filtrage incrémental, plafond effectif 1000. Remplace les anciennes extractions MatchesFilter/Filtrer/MaterialiserSourceSure d'AutoCompleteBoxCustom.cs (déplacées dans le helper partagé).
+// Extrait de AutoCompleteBoxCustom.cs:29 le 2026-12-20 — adaptations : verbatim (énumération du mode de filtrage).
+// Extrait de AutoCompleteBoxCustom.cs:1840 le 2026-12-20 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
+// Extrait de AutoCompleteBoxCustom.cs:1860 le 2026-12-20 — adaptations : verbatim.
+// Extrait de AutoCompleteBoxCustom.cs:1877 le 2026-12-20 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
+// Extrait de AutoCompleteBoxCustom.cs:1939 le 2026-12-20 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
+// Extrait de HelpersInternes.cs:89 le 2026-12-20 — adaptations : SuggestionFilterHelper (v59, Lot 4C) verbatim sauf visibilité (internal -> public) ; caches de matérialisation/textes, filtrage incrémental, plafond effectif 1000. Remplace les anciennes extractions MatchesFilter/Filtrer/MaterialiserSourceSure d'AutoCompleteBoxCustom.cs (déplacées dans le helper partagé).
 
 #nullable enable
 
@@ -61,7 +61,7 @@ public static class AutoCompleteExtrait
         string name = segment;
         string? key = null;
         int open = segment.IndexOf('[');
-        if (open >= 0 && segment.EndsWith(']'))
+        if (open >= 0 && segment.EndsWith("]", StringComparison.Ordinal))
         {
             name = segment.Substring(0, open);
             key = segment.Substring(open + 1, segment.Length - open - 2).Trim().Trim('\'', '"');
@@ -619,7 +619,7 @@ public sealed class SuggestionFilterHelper
     {
         string f = filtre ?? string.Empty;
         _items ??= MaterialiserSourceSure(_source);
-        _textes ??= new Dictionary<object, string>(ReferenceEqualityComparer.Instance);
+        _textes ??= new Dictionary<object, string>(Compat.ComparateurReference);
 
         List<object> candidats;
         if (_candidats != null && _dernierMode == mode && EstProlongement(f, _dernierFiltre))

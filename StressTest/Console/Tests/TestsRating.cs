@@ -114,9 +114,9 @@ public static class TestsRating
         foreach (double v in Cadre.FuzzDoubles(58, 2000))
         {
             double s = RatingExtrait.CoerceIconSize(v);
-            Cadre.Verifier(double.IsFinite(s) && s >= 1, $"CoerceIconSize({N(v)}) -> {N(s)} : fini >= 1 attendu");
+            Cadre.Verifier(Compat.EstFini(s) && s >= 1, $"CoerceIconSize({N(v)}) -> {N(s)} : fini >= 1 attendu");
             double e = RatingExtrait.CoerceIconSpacing(v);
-            Cadre.Verifier(double.IsFinite(e) && e >= 0, $"CoerceIconSpacing({N(v)}) -> {N(e)} : fini >= 0 attendu");
+            Cadre.Verifier(Compat.EstFini(e) && e >= 0, $"CoerceIconSpacing({N(v)}) -> {N(e)} : fini >= 0 attendu");
         }
     }
 

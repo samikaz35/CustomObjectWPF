@@ -204,7 +204,7 @@ public class ButtonCustom : Controls.Button
     }
 
     private static double RayonSur(double rayon) =>
-        double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
+        Compat.EstFini(rayon) ? Compat.Borner(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
 
     // FIX : défaut null, pas gris clair imposé.
     // Avant, HoverBackground valait #E4E4E4 et PressedBackground #A8A8A8
@@ -355,7 +355,7 @@ public class ButtonCustom : Controls.Button
     private static object CoerceIconWidth(DependencyObject d, object baseValue)
     {
         double v = baseValue is double valeur ? valeur : 20.0;
-        return double.IsFinite(v) ? Math.Clamp(v, 0, 512) : 20.0;
+        return Compat.EstFini(v) ? Compat.Borner(v, 0, 512) : 20.0;
     }
 
     /// <summary>
@@ -374,7 +374,7 @@ public class ButtonCustom : Controls.Button
     private static object CoerceIconSpacing(DependencyObject d, object baseValue)
     {
         double v = baseValue is double valeur ? valeur : 5.0;
-        return double.IsFinite(v) ? Math.Clamp(v, 0, 256) : 5.0;
+        return Compat.EstFini(v) ? Compat.Borner(v, 0, 256) : 5.0;
     }
 
     /// <summary>

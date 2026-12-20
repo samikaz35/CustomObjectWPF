@@ -544,7 +544,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
     }
 
     private static double CoteBordureSur(double valeur)
-        => double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 10000.0) : 0.0;
+        => Compat.EstFini(valeur) ? Compat.Borner(valeur, 0.0, 10000.0) : 0.0;
 
     #endregion
 
@@ -663,7 +663,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
     internal static double MargeDroitePastille(double epaisseurGauche, double epaisseurDroite)
     {
         double bords = epaisseurGauche + epaisseurDroite;
-        return double.IsFinite(bords) ? Math.Clamp(23 - bords, 0, 23) : 23;
+        return Compat.EstFini(bords) ? Compat.Borner(23 - bords, 0, 23) : 23;
     }
 
     // Cible de la glisse en cours (ou dernière cible atteinte).

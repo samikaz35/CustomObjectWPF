@@ -30,7 +30,7 @@ public static class TestsDivider
         foreach (string s in Cadre.FuzzChaines(58, 2000, 20, "0123456789.,;eE+-NaNInfinity "))
         {
             List<double>? m = DividerExtrait.TryParseLinePattern(s);
-            Cadre.Verifier(m == null || m.All(v => double.IsFinite(v) && v >= 0),
+            Cadre.Verifier(m == null || m.All(v => Compat.EstFini(v) && v >= 0),
                 $"Motif fuzz \"{s}\" -> [{Motif(m)}] : valeurs finies >= 0 attendues");
         }
     }
@@ -57,8 +57,8 @@ public static class TestsDivider
             {
                 var pad = DividerExtrait.EffectiveTextPadding(v, h);
                 Cadre.Verifier(
-                    double.IsFinite(pad.Left) && double.IsFinite(pad.Top)
-                    && double.IsFinite(pad.Right) && double.IsFinite(pad.Bottom)
+                    Compat.EstFini(pad.Left) && Compat.EstFini(pad.Top)
+                    && Compat.EstFini(pad.Right) && Compat.EstFini(pad.Bottom)
                     && pad.Left >= 0 && pad.Top >= 0 && pad.Right >= 0 && pad.Bottom >= 0,
                     $"EffectiveTextPadding({v}, horizontal={h}) -> {pad} : fini >= 0 attendu");
             }

@@ -3072,7 +3072,7 @@ public sealed class TimeFormatContainsConverter : IValueConverter
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         => value is string format && parameter is string fragment
            && fragment.Length > 0
-           && format.Contains(fragment, StringComparison.Ordinal);
+           && Compat.Contient(format, fragment, StringComparison.Ordinal);
 
     /// <summary>ConvertBack(object, Type, object, CultureInfo).</summary>
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
@@ -3274,7 +3274,7 @@ public class TimePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IE
         // ArgumentNullException : null suivait le chemin « vide » et
         // effaçait l'heure en silence (parité
         // TextBoxAutomationPeer.SetValue).
-        ArgumentNullException.ThrowIfNull(value);
+        Compat.ThrowIfNull(value);
         if (string.IsNullOrWhiteSpace(value))
         {
             Controle.SetCurrentValue(TimePickerCustom.SelectedTimeProperty, null);

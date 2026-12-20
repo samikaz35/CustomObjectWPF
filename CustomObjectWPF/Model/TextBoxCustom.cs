@@ -114,7 +114,7 @@ public class TextBoxCustom : Controls.TextBox
     }
 
     private static double RayonSur(double rayon)
-        => double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
+        => Compat.EstFini(rayon) ? Compat.Borner(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
 
     // Garde géométrique des épaisseurs de bordure : chaque côté
     // non fini ou négatif devient 0. Border.BorderThickness
@@ -139,7 +139,7 @@ public class TextBoxCustom : Controls.TextBox
     }
 
     private static double CoteSur(double cote)
-        => double.IsFinite(cote) ? Math.Clamp(cote, 0.0, 10000.0) : 0.0;
+        => Compat.EstFini(cote) ? Compat.Borner(cote, 0.0, 10000.0) : 0.0;
 
     /// <summary>
     /// Couleur de la bordure quand le champ a le focus (clavier).

@@ -1189,7 +1189,7 @@ public sealed class ComboSyncSim
         string name = segment;
         string? key = null;
         int open = segment.IndexOf('[');
-        if (open >= 0 && segment.EndsWith(']'))
+        if (open >= 0 && segment.EndsWith("]"))
         {
             name = segment.Substring(0, open);
             key = segment.Substring(open + 1, segment.Length - open - 2).Trim().Trim('\'', '"');

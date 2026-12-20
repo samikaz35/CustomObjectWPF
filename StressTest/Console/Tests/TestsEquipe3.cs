@@ -187,9 +187,9 @@ public static class TestsEquipe3
         // (top-down hostile) : l'ancien Math.Abs(int) levait
         // OverflowException ; la sonde rend les pixels en long.
         byte[] dib = new byte[40];
-        BitConverter.TryWriteBytes(dib.AsSpan(0), 40);
-        BitConverter.TryWriteBytes(dib.AsSpan(4), 10);
-        BitConverter.TryWriteBytes(dib.AsSpan(8), int.MinValue);
+        BitConverter.GetBytes(40).CopyTo(dib, 0);
+        BitConverter.GetBytes(10).CopyTo(dib, 4);
+        BitConverter.GetBytes(int.MinValue).CopyTo(dib, 8);
         Cadre.VerifierEgal(10L * 2147483648L, BornesExtrait.DimensionsDibPx(dib),
             "hauteur int.MinValue : pixels calculés sans lever");
     }
@@ -197,21 +197,21 @@ public static class TestsEquipe3
     public static void Test_DibCasLimites()
     {
         byte[] core = new byte[12];
-        BitConverter.TryWriteBytes(core.AsSpan(0), 12);
-        BitConverter.TryWriteBytes(core.AsSpan(4), (ushort)3);
-        BitConverter.TryWriteBytes(core.AsSpan(6), (ushort)2);
+        BitConverter.GetBytes(12).CopyTo(core, 0);
+        BitConverter.GetBytes((ushort)3).CopyTo(core, 4);
+        BitConverter.GetBytes((ushort)2).CopyTo(core, 6);
         Cadre.VerifierEgal(6L, BornesExtrait.DimensionsDibPx(core),
             "BITMAPCOREHEADER 3x2");
         Cadre.VerifierEgal(-1L, BornesExtrait.DimensionsDibPx(new byte[4]),
             "trop court : -1");
         byte[] zero = new byte[40];
-        BitConverter.TryWriteBytes(zero.AsSpan(0), 40);
+        BitConverter.GetBytes(40).CopyTo(zero, 0);
         Cadre.VerifierEgal(-1L, BornesExtrait.DimensionsDibPx(zero),
             "0x0 : -1 (refusé par la politique)");
         byte[] topDown = new byte[40];
-        BitConverter.TryWriteBytes(topDown.AsSpan(0), 40);
-        BitConverter.TryWriteBytes(topDown.AsSpan(4), 4);
-        BitConverter.TryWriteBytes(topDown.AsSpan(8), -3);
+        BitConverter.GetBytes(40).CopyTo(topDown, 0);
+        BitConverter.GetBytes(4).CopyTo(topDown, 4);
+        BitConverter.GetBytes(-3).CopyTo(topDown, 8);
         Cadre.VerifierEgal(12L, BornesExtrait.DimensionsDibPx(topDown),
             "top-down -3 : 4x3");
     }

@@ -1802,7 +1802,7 @@ public class ColorPickerCustom : Control
     // comme avant (le snap à 1 donne déjà des entiers).
     private static byte CanalSur(double valeur)
     {
-        return double.IsFinite(valeur) ? (byte)Math.Clamp(valeur, 0.0, 255.0) : (byte)0;
+        return Compat.EstFini(valeur) ? (byte)Compat.Borner(valeur, 0.0, 255.0) : (byte)0;
     }
 
     // Frappe dans le champ Hex : le watermark apparaît / disparaît.
@@ -1895,9 +1895,9 @@ public class ColorPickerCustom : Control
     public static string ToHex(Media.Color couleur)
     {
         return couleur.A == 0xFF
-            ? string.Create(CultureInfo.InvariantCulture,
+            ? FormattableString.Invariant(
                 $"#{couleur.R:X2}{couleur.G:X2}{couleur.B:X2}")
-            : string.Create(CultureInfo.InvariantCulture,
+            : FormattableString.Invariant(
                 $"#{couleur.A:X2}{couleur.R:X2}{couleur.G:X2}{couleur.B:X2}");
     }
 
@@ -3365,7 +3365,7 @@ public class ColorPickerCustomAutomationPeer : FrameworkElementAutomationPeer, I
         if (!Controle.IsEnabled) throw new ElementNotEnabledException();
         // ArgumentNullException : null suivait le chemin « vide » et
         // effaçait la couleur en silence quand AllowEmpty est vrai.
-        ArgumentNullException.ThrowIfNull(value);
+        Compat.ThrowIfNull(value);
         if (string.IsNullOrWhiteSpace(value))
         {
             if (Controle.AllowEmpty)

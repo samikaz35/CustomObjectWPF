@@ -108,7 +108,7 @@ public class NumericUpDownCustom : Control
     // branches NaN/infini deviennent inatteignables par les
     // poses normales.
     private static bool EstNombreFini(object value) =>
-        value is double d && double.IsFinite(d);
+        value is double d && Compat.EstFini(d);
 
     /// <summary>
     /// Valeur courante. Bornée entre Minimum et Maximum, bindable
@@ -310,7 +310,7 @@ public class NumericUpDownCustom : Control
             typeof(StepSymbols),
             typeof(NumericUpDownCustom),
             new PropertyMetadata(StepSymbols.Triangles, OnSymbolsChanged),
-            value => value is StepSymbols symboles && Enum.IsDefined(symboles));
+            value => value is StepSymbols symboles && Compat.EnumDefini(symboles));
 
     /// <summary>Symboles des boutons +/− (dessinés, 10 x 10 — voir StepSymbols).</summary>
     [Category("Comportement")]
@@ -624,7 +624,7 @@ public class NumericUpDownCustom : Control
             typeof(BadgePosition),
             typeof(NumericUpDownCustom),
             new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged),
-            value => value is BadgePosition position && Enum.IsDefined(position));
+            value => value is BadgePosition position && Compat.EnumDefini(position));
 
     /// <summary>Identifie la propriété de dépendance BadgeBackground.</summary>
     public static readonly DependencyProperty BadgeBackgroundProperty =
@@ -1105,7 +1105,7 @@ public class NumericUpDownCustom : Control
     {
         double v = (double)baseValue;
         if (double.IsNaN(v)) v = 100.0;
-        return d is NumericUpDownCustom c && double.IsFinite(c.Minimum) && v < c.Minimum
+        return d is NumericUpDownCustom c && Compat.EstFini(c.Minimum) && v < c.Minimum
             ? c.Minimum
             : v;
     }
@@ -1117,7 +1117,7 @@ public class NumericUpDownCustom : Control
     private static object CoerceIncrement(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsFinite(v) ? v : 1.0;
+        return Compat.EstFini(v) ? v : 1.0;
     }
 
     // Accessibilité (UIA, audit 2026-12-05) : le pas effectif
@@ -1170,12 +1170,12 @@ public class NumericUpDownCustom : Control
         double min = double.IsNaN(Minimum) ? 0.0 : Minimum;
         double max = double.IsNaN(Maximum) ? 100.0 : Maximum;
         if (min > max) min = max;
-        // NaN (Binding erroné...) : Math.Clamp(NaN) vaut NaN, la
+        // NaN (Binding erroné...) : Compat.Borner(NaN) vaut NaN, la
         // valeur resterait NaN et le champ afficherait « NaN ».
         // On ramène à 0 borné (0, ou la borne la plus proche si
         // 0 est hors de [min, max]).
         if (double.IsNaN(value)) value = 0.0;
-        return Math.Clamp(value, min, max);
+        return Compat.Borner(value, min, max);
     }
 
     // Un format à guillemet non fermé (« 0' % ») ne lève pas de
@@ -1335,7 +1335,7 @@ public class NumericUpDownCustom : Control
         bool analyse = double.TryParse(texteAnalyse, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out double parsed);
         if (!analyse)
             analyse = double.TryParse(texteAnalyse, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out parsed);
-        if (analyse && double.IsFinite(parsed))
+        if (analyse && Compat.EstFini(parsed))
         {
             // SetCurrentValue : la saisie met à jour la source d'un
             // Binding TwoWay au lieu de le détruire (SetValue le
@@ -2084,7 +2084,7 @@ public class NumericUpDownCustomAutomationPeer : FrameworkElementAutomationPeer,
         // : coercition, choix documenté du contrôle (la base lève
         // ArgumentOutOfRange).
         if (!_owner.IsEnabled) throw new ElementNotEnabledException();
-        if (!double.IsFinite(value)) throw new ArgumentException("Invalid numeric value.", nameof(value));
+        if (!Compat.EstFini(value)) throw new ArgumentException("Invalid numeric value.", nameof(value));
         _owner.SetCurrentValue(NumericUpDownCustom.ValueProperty, value);
     }
 
@@ -2108,7 +2108,7 @@ public class NumericUpDownCustomAutomationPeer : FrameworkElementAutomationPeer,
         value = BornesSecurite.NormaliserChiffresNatifs(value, CultureInfo.CurrentCulture);
         if ((!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed)
              && !double.TryParse(value, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out parsed))
-            || !double.IsFinite(parsed))
+            || !Compat.EstFini(parsed))
             throw new ArgumentException("Invalid numeric value.", nameof(value));
         _owner.SetCurrentValue(NumericUpDownCustom.ValueProperty, parsed);
     }
@@ -2125,7 +2125,7 @@ public class NumericUpDownCustomAutomationPeer : FrameworkElementAutomationPeer,
     internal static double PasEffectifPour(double increment)
     {
         double pas = Math.Abs(increment);
-        return double.IsFinite(pas) ? pas : 1.0;
+        return Compat.EstFini(pas) ? pas : 1.0;
     }
 
     private static string TexteValeur(double value) => value.ToString(CultureInfo.InvariantCulture);

@@ -434,7 +434,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     }
 
     private static double RayonSur(double rayon)
-        => double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
+        => Compat.EstFini(rayon) ? Compat.Borner(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
 
     /// <summary>
     /// Gardes des deux propriétés numériques, par coercition (v54,
@@ -455,7 +455,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         // fine de 2 px, un usage légitime. La propriété reste
         // respectée dès 0.
         double v = (double)baseValue;
-        return double.IsFinite(v) ? Math.Clamp(v, 0.0, 200.0) : DefaultScrollBarWidth;
+        return Compat.EstFini(v) ? Compat.Borner(v, 0.0, 200.0) : DefaultScrollBarWidth;
     }
 
     private static object CoerceScrollBarOpacity(DependencyObject d, object baseValue)
@@ -463,7 +463,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         // Opacité : domaine 0..1 (hors de là, WPF la borne de toute
         // façon au rendu) ; NaN -> défaut.
         double v = (double)baseValue;
-        return double.IsNaN(v) ? DefaultScrollBarOpacity : Math.Clamp(v, 0.0, 1.0);
+        return double.IsNaN(v) ? DefaultScrollBarOpacity : Compat.Borner(v, 0.0, 1.0);
     }
 
     #endregion
@@ -803,12 +803,12 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     /// </summary>
     internal static (double HautGauche, double HautDroite, double BasDroite, double BasGauche) RayonsBornes(double hautGauche, double hautDroite, double basDroite, double basGauche, double largeur, double hauteur)
     {
-        double hg = double.IsFinite(hautGauche) ? Math.Max(0, hautGauche) : 0;
-        double hd = double.IsFinite(hautDroite) ? Math.Max(0, hautDroite) : 0;
-        double bd = double.IsFinite(basDroite) ? Math.Max(0, basDroite) : 0;
-        double bg = double.IsFinite(basGauche) ? Math.Max(0, basGauche) : 0;
-        double l = double.IsFinite(largeur) ? Math.Max(0, largeur) : 0;
-        double h = double.IsFinite(hauteur) ? Math.Max(0, hauteur) : 0;
+        double hg = Compat.EstFini(hautGauche) ? Math.Max(0, hautGauche) : 0;
+        double hd = Compat.EstFini(hautDroite) ? Math.Max(0, hautDroite) : 0;
+        double bd = Compat.EstFini(basDroite) ? Math.Max(0, basDroite) : 0;
+        double bg = Compat.EstFini(basGauche) ? Math.Max(0, basGauche) : 0;
+        double l = Compat.EstFini(largeur) ? Math.Max(0, largeur) : 0;
+        double h = Compat.EstFini(hauteur) ? Math.Max(0, hauteur) : 0;
         double facteur = 1;
         if (hg + hd > 0) facteur = Math.Min(facteur, l / (hg + hd));
         if (bg + bd > 0) facteur = Math.Min(facteur, l / (bg + bd));
@@ -1455,8 +1455,8 @@ public sealed class ScrollBarGlyphSizeConverter : IValueConverter
     /// <summary>Convert(object, Type, object, CultureInfo).</summary>
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        return value is double largeur && double.IsFinite(largeur)
-            ? Math.Clamp(largeur * 0.5, 0.0, 100.0)
+        return value is double largeur && Compat.EstFini(largeur)
+            ? Compat.Borner(largeur * 0.5, 0.0, 100.0)
             : 4.0;
     }
 

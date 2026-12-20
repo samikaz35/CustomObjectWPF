@@ -566,7 +566,7 @@ public static class TestsComboBox
                         $"hash cache sim=[{string.Join(",", sim.ItemsCache.Select(i => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(i)))}] " +
                         $"temoin=[{string.Join(",", temoin.ItemsCache.Select(i => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(i)))}] " +
                         $"ref=[{string.Join(",", reference.Select(i => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(i)))}] " +
-                        $"historique=[{string.Join(" | ", historique.TakeLast(8))}]");
+                        $"historique=[{string.Join(" | ", historique.Skip(Math.Max(0, historique.Count - 8)))}]");
                 }
             }
         }

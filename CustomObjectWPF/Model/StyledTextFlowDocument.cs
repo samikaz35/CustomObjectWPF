@@ -345,8 +345,8 @@ internal static class StyledTextFlowDocument
             if (s.Surlignage != null && EssayerPinceau(s.Surlignage, out Brush? fond))
                 wpf.Background = fond;
         }
-        if (s.Taille.HasValue && double.IsFinite(s.Taille.Value))
-            wpf.FontSize = Math.Clamp(s.Taille.Value, 0.1, 100_000);
+        if (s.Taille.HasValue && Compat.EstFini(s.Taille.Value))
+            wpf.FontSize = Compat.Borner(s.Taille.Value, 0.1, 100_000);
         Brush? couleur = null;
         if (s.Couleur != null && EssayerPinceau(s.Couleur, out Brush? pinceau))
             couleur = pinceau;
@@ -1446,7 +1446,7 @@ internal static class StyledTextFlowDocument
             defauts.ItaliqueLocal = EstItalique(styleLocal);
         defauts.PoliceLocale = NomPolice(p.ReadLocalValue(TextElement.FontFamilyProperty));
         if (p.ReadLocalValue(TextElement.FontSizeProperty) is double tailleLocale
-            && double.IsFinite(tailleLocale) && tailleLocale > 0)
+            && Compat.EstFini(tailleLocale) && tailleLocale > 0)
             defauts.TailleLocale = tailleLocale;
         defauts.CouleurLocale = HexPinceau(p.ReadLocalValue(TextElement.ForegroundProperty));
         defauts.SurlignageLocal = HexPinceau(p.ReadLocalValue(TextElement.BackgroundProperty));
@@ -1513,7 +1513,7 @@ internal static class StyledTextFlowDocument
            && (style == FontStyles.Italic || style == FontStyles.Oblique);
 
     private static double LireTaille(object? valeur)
-        => valeur is double taille && double.IsFinite(taille) && taille > 0 ? taille : 12;
+        => valeur is double taille && Compat.EstFini(taille) && taille > 0 ? taille : 12;
 
     private static string? NomPolice(object? valeur)
     {

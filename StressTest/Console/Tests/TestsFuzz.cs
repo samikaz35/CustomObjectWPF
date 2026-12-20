@@ -27,13 +27,13 @@ public static class TestsFuzz
         Cadre.VerifierEgal(0.0, FuzzExtrait.CoteSur(double.PositiveInfinity), "CoteSur(+Infini) -> 0");
         Cadre.VerifierEgal(0.0, FuzzExtrait.CoteSur(-5), "CoteSur(-5) -> 0");
         Cadre.VerifierEgal(12.5, FuzzExtrait.CoteSur(12.5), "CoteSur(12.5) inchangé");
-        Cadre.Verifier(double.IsFinite(FuzzExtrait.CoteSur(1e308) + FuzzExtrait.CoteSur(1e308)),
+        Cadre.Verifier(Compat.EstFini(FuzzExtrait.CoteSur(1e308) + FuzzExtrait.CoteSur(1e308)),
             "CoteSur(1e308) x2 : somme finie (le débordement Measure)");
         int i = 0;
         foreach (double v in Cadre.FuzzDoubles(Graine, 4000))
         {
             double c = FuzzExtrait.CoteSur(v);
-            Cadre.Verifier(double.IsFinite(c) && c >= 0 && c <= 10000,
+            Cadre.Verifier(Compat.EstFini(c) && c >= 0 && c <= 10000,
                 $"CoteSur({v}) -> {c} (graine {Graine}, index {i}) : [0, 10000] fini attendu");
             i++;
         }
@@ -47,14 +47,14 @@ public static class TestsFuzz
             "ComposanteMarge(-1e308) -> -1e6");
         Cadre.VerifierEgal(8.0, DividerExtrait.ComposanteMarge(double.NaN), "ComposanteMarge(NaN) -> 8");
         Cadre.VerifierEgal(-4.0, DividerExtrait.ComposanteMarge(-4), "ComposanteMarge(-4) respectée");
-        Cadre.Verifier(double.IsFinite(
+        Cadre.Verifier(Compat.EstFini(
                 DividerExtrait.ComposanteMarge(1e308) + DividerExtrait.ComposanteMarge(1e308)),
             "ComposanteMarge(1e308) x2 : somme finie");
         int i = 0;
         foreach (double v in Cadre.FuzzDoubles(Graine + 1, 4000))
         {
             double c = DividerExtrait.ComposanteMarge(v);
-            Cadre.Verifier(double.IsFinite(c) && c >= -1000000 && c <= 1000000,
+            Cadre.Verifier(Compat.EstFini(c) && c >= -1000000 && c <= 1000000,
                 $"ComposanteMarge({v}) -> {c} (graine {Graine + 1}, index {i}) : ±1e6 fini attendu");
             i++;
         }
@@ -70,7 +70,7 @@ public static class TestsFuzz
         foreach (double v in Cadre.FuzzDoubles(Graine + 2, 4000))
         {
             double r = FuzzExtrait.RayonSur(v);
-            Cadre.Verifier(double.IsFinite(r) && r >= 0 && r <= 100000,
+            Cadre.Verifier(Compat.EstFini(r) && r >= 0 && r <= 100000,
                 $"RayonSur({v}) -> {r} (graine {Graine + 2}, index {i}) : [0, 100000] fini attendu");
             i++;
         }
@@ -83,11 +83,11 @@ public static class TestsFuzz
         {
             double m = BornesExtrait.MargeFinie(v);
             double t = BornesExtrait.TailleLayout(v, 18.0);
-            Cadre.Verifier(double.IsFinite(m) && Math.Abs(m) <= 1000000,
+            Cadre.Verifier(Compat.EstFini(m) && Math.Abs(m) <= 1000000,
                 $"MargeFinie({v}) -> {m} (graine {Graine + 3}, index {i})");
-            Cadre.Verifier(double.IsFinite(t) && t >= 0 && t <= 100000,
+            Cadre.Verifier(Compat.EstFini(t) && t >= 0 && t <= 100000,
                 $"TailleLayout({v}) -> {t} (graine {Graine + 3}, index {i})");
-            Cadre.Verifier(double.IsFinite(m + m) && double.IsFinite(t + t) && double.IsFinite(m + t),
+            Cadre.Verifier(Compat.EstFini(m + m) && Compat.EstFini(t + t) && Compat.EstFini(m + t),
                 $"Sommes MargeFinie/TailleLayout({v}) finies (index {i})");
             i++;
         }
@@ -98,9 +98,9 @@ public static class TestsFuzz
         static byte[] Dib40(int largeur, int hauteur)
         {
             byte[] b = new byte[40];
-            BitConverter.TryWriteBytes(b.AsSpan(0), 40);
-            BitConverter.TryWriteBytes(b.AsSpan(4), largeur);
-            BitConverter.TryWriteBytes(b.AsSpan(8), hauteur);
+            BitConverter.GetBytes(40).CopyTo(b, 0);
+            BitConverter.GetBytes(largeur).CopyTo(b, 4);
+            BitConverter.GetBytes(hauteur).CopyTo(b, 8);
             return b;
         }
         // Hauteur int.MinValue : l'ancien Math.Abs(int) levait
@@ -114,7 +114,7 @@ public static class TestsFuzz
         Cadre.VerifierEgal(-1L, FuzzExtrait.DimensionsDibPx(new byte[5]), "DIB tronqué -> -1");
         Cadre.VerifierEgal(-1L, FuzzExtrait.DimensionsDibPx(Array.Empty<byte>()), "DIB vide -> -1");
         byte[] core = new byte[12];
-        BitConverter.TryWriteBytes(core.AsSpan(0), 12);
+        BitConverter.GetBytes(12).CopyTo(core, 0);
         core[4] = 10; core[6] = 20;
         Cadre.VerifierEgal(200L, FuzzExtrait.DimensionsDibPx(core), "BITMAPCOREHEADER 10 x 20 -> 200");
         // Fuzz d'octets seedé : jamais de throw, résultat -1 ou > 0.
@@ -172,7 +172,7 @@ public static class TestsFuzz
             Cadre.Verifier(n.Length == s.Length && BornesExtrait.NormaliserChiffresNatifs(n, CultureInfo.InvariantCulture) == n,
                 $"NormaliserChiffresNatifs fuzz (graine {Graine + 6}, index {i}) : longueur stable et idempotent");
             bool ok = NumericExtrait.EssayerCommit(s, CultureInfo.InvariantCulture, out double parsed);
-            Cadre.Verifier(!ok || double.IsFinite(parsed),
+            Cadre.Verifier(!ok || Compat.EstFini(parsed),
                 $"EssayerCommit fuzz (graine {Graine + 6}, index {i}, « {s} ») : succès implique fini");
             i++;
         }

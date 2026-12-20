@@ -2372,7 +2372,7 @@ internal static class FilePickerDialogue
             if (EstInterditNomFichier(c) || char.IsWhiteSpace(c)) return null;
         }
         if (ext.EndsWith(".", StringComparison.Ordinal)
-            || ext.Contains("..", StringComparison.Ordinal)) return null;
+            || Compat.Contient(ext, "..", StringComparison.Ordinal)) return null;
         return ext;
     }
 
@@ -2710,7 +2710,7 @@ public class FilePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IV
         // un Binding TwoWay sur SelectedFilePath survit à l'écriture
         // UIA (RA2.5). Contrat documenté inchangé : pose directe
         // même si IsEditable est faux (UIA-08).
-        ArgumentNullException.ThrowIfNull(value);
+        Compat.ThrowIfNull(value);
         Controle.SetCurrentValue(FilePickerCustom.SelectedFilePathProperty, value);
     }
 }

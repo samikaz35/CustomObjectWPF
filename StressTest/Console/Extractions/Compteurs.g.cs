@@ -87,7 +87,7 @@ public static class CompteursExtrait
     }
     public static string NormaliserRetoursEdition(string texteEdite, string reference)
     {
-        if (reference.Contains("\r\n", StringComparison.Ordinal)) return texteEdite;
+        if (Compat.Contient(reference, "\r\n", StringComparison.Ordinal)) return texteEdite;
         return texteEdite.Replace("\r\n", "\n").Replace("\r", "\n");
     }
 }

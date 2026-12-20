@@ -324,7 +324,7 @@ public class SegmentedControlCustom : Control
         int index = (int)baseValue;
         int count = control._items.Count;
         if (count == 0) return -1;
-        return Math.Clamp(index, 0, count - 1);
+        return Compat.Borner(index, 0, count - 1);
     }
 
     /// <summary>
@@ -460,7 +460,7 @@ public class SegmentedControlCustom : Control
 
     private static double RayonSur(double rayon)
     {
-        return double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
+        return Compat.EstFini(rayon) ? Compat.Borner(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
     }
 
     private static object CoerceImageSize(DependencyObject d, object baseValue)
@@ -622,7 +622,7 @@ public class SegmentedControlCustom : Control
     }
 
     private static double CoteBordureSur(double valeur)
-        => double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 10000.0) : 0.0;
+        => Compat.EstFini(valeur) ? Compat.Borner(valeur, 0.0, 10000.0) : 0.0;
 
     #endregion
 
@@ -1433,7 +1433,7 @@ public class SegmentedControlCustom : Control
         // Bornage [0, nombre - 1] (v56, comme CoerceSelectedIndex) :
         // avec des items, il y a toujours un segment actif — un index
         // hors bornes donne le segment borné le plus proche.
-        int clamped = Math.Clamp(index, 0, count - 1);
+        int clamped = Compat.Borner(index, 0, count - 1);
         int oldIndex = SelectedIndex;
         object? oldItem = SelectedItem;
         object? newItem = _items[clamped];
@@ -1899,7 +1899,7 @@ public class SegmentedControlCustom : Control
 
     private Controls.Image BuildSegmentImage(ImageSource source)
     {
-        double taille = double.IsFinite(ImageSize) ? Math.Max(0.0, ImageSize) : 20.0; // +Infini levait sur Width (sécurité §2.8) ; non fini -> défaut 20
+        double taille = Compat.EstFini(ImageSize) ? Math.Max(0.0, ImageSize) : 20.0; // +Infini levait sur Width (sécurité §2.8) ; non fini -> défaut 20
         return new Controls.Image
         {
             // Image inter-thread (FUZZ-01) : transfert en
@@ -1929,7 +1929,7 @@ public class SegmentedControlCustom : Control
     // visibilité suivent l'item en direct (null = image cachée).
     private Controls.Image BuildSegmentImage(SegmentedItem item)
     {
-        double taille = double.IsFinite(ImageSize) ? Math.Max(0.0, ImageSize) : 20.0; // +Infini levait sur Width (sécurité §2.8) ; non fini -> défaut 20
+        double taille = Compat.EstFini(ImageSize) ? Math.Max(0.0, ImageSize) : 20.0; // +Infini levait sur Width (sécurité §2.8) ; non fini -> défaut 20
         Controls.Image image = new()
         {
             Width = taille,
@@ -2022,7 +2022,7 @@ public class SegmentedControlCustom : Control
         {
             // IsFinite : Math.Max(0, NaN) rend NaN, et Thickness(NaN)
             // fait échouer le binding.
-            double ecart = parameter is double nombre && double.IsFinite(nombre) ? Math.Max(0.0, nombre) : 0.0;
+            double ecart = parameter is double nombre && Compat.EstFini(nombre) ? Math.Max(0.0, nombre) : 0.0;
             return value is ImageSource ? new Thickness(ecart, 0, 0, 0) : new Thickness(0);
         }
 
@@ -2082,7 +2082,7 @@ public class SegmentedControlCustom : Control
         }
 
         bool horizontal = Orientation == Orientation.Horizontal;
-        double espacement = double.IsFinite(SegmentSpacing) ? Math.Max(0.0, SegmentSpacing) : 0.0; // NaN propagé levait sur les marges (même famille, §2.8)
+        double espacement = Compat.EstFini(SegmentSpacing) ? Math.Max(0.0, SegmentSpacing) : 0.0; // NaN propagé levait sur les marges (même famille, §2.8)
 
         // Les segments se partagent la place à parts égales (colonnes
         // / lignes en étoiles) : « Jour / Semaine / Mois » fait trois
@@ -2555,19 +2555,23 @@ public class SegmentedItemAutomationPeer : FrameworkElementAutomationPeer, ISele
     // lecteurs d'écran annoncent « 2 sur 3 » pour un groupe
     // radio — ce peer (FrameworkElement, pas Item) rendait
     // -1/-1, l'annonce de position manquait.
+#if !NETFRAMEWORK
     /// <inheritdoc/>
     protected override int GetPositionInSetCore()
     {
         ExigerActuel();
         return _index + 1;
     }
+#endif
 
+#if !NETFRAMEWORK
     /// <inheritdoc/>
     protected override int GetSizeOfSetCore()
     {
         ExigerActuel();
         return _owner.NombreSegmentsUIA;
     }
+#endif
 
     // Même garde AccessKey que les peers de contrôle
     // (AccessKeyPressed lève le handler du consommateur

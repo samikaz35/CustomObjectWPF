@@ -37,7 +37,7 @@ public static class ValidationExtrait
 {
     public const int PlafondMessageAffiche = 1000;
     public const int PlafondMessageUia = 4000;
-    public static int BornerLignes(int lignes) => Math.Clamp(lignes, 1, 5);
+    public static int BornerLignes(int lignes) => Compat.Borner(lignes, 1, 5);
     public static (ValidationState? Effectif, string? MessageAffiche, string? MessageUia, bool EspaceArme) Calculer(
         ValidationState? etatApp, string? messageApp,
         bool regleInterneActive, bool regleInterneInvalide, string? messageInterne, bool afficherMessageInterne,
@@ -98,7 +98,7 @@ public static class ValidationExtrait
     {
         int bornees = BornerLignes(lignes);
         double hauteur = hauteurLigne * bornees;
-        if (!double.IsFinite(hauteur) || hauteur <= 0) hauteur = bornees * 16.0;
+        if (!Compat.EstFini(hauteur) || hauteur <= 0) hauteur = bornees * 16.0;
         return Math.Ceiling(hauteur);
     }
 }

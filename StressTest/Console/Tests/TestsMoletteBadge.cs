@@ -18,7 +18,7 @@ public static class TestsMoletteBadge
     // par WPF à [0, ScrollableHeight]. En défilement logique,
     // les unités sont des items : Delta=120 vaut 120 items.
     private static double AncienOffsetDeltaBrut(double offset, double scrollableHeight, int delta)
-        => Math.Clamp(offset - delta, 0, Math.Max(0, scrollableHeight));
+        => Compat.Borner(offset - delta, 0, Math.Max(0, scrollableHeight));
 
     // Arbitrage nouveau (v58) sur une chaîne intérieur -> page :
     // l'intérieur défile s'il peut défiler dans le sens voulu,
@@ -173,11 +173,11 @@ public static class TestsMoletteBadge
         for (int i = 0; i < offsets.Length; i++)
         {
             double hauteur = hauteurs[i];
-            double max = double.IsFinite(hauteur) ? Math.Max(0, hauteur) : 0;
+            double max = Compat.EstFini(hauteur) ? Math.Max(0, hauteur) : 0;
             foreach (int delta in deltas)
             {
                 double cible = MoletteBadgeExtrait.OffsetCible(offsets[i], hauteur, delta, 3, 16);
-                Cadre.Verifier(double.IsFinite(cible) && cible >= 0 && cible <= max,
+                Cadre.Verifier(Compat.EstFini(cible) && cible >= 0 && cible <= max,
                     $"fuzz cible bornée : offset={offsets[i]}, hauteur={hauteur}, delta={delta} -> {cible} hors [0,{max}]");
             }
         }

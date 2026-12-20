@@ -329,7 +329,7 @@ public static class PastePolicy
         internal static bool RtfContientIncludePicture(string rtf)
         {
             string normalise = NormaliserRtfPourRecherche(rtf);
-            return normalise.Contains("INCLUDEPICTURE", StringComparison.Ordinal);
+            return Compat.Contient(normalise, "INCLUDEPICTURE", StringComparison.Ordinal);
         }
 
         private static string NormaliserRtfPourRecherche(string rtf)

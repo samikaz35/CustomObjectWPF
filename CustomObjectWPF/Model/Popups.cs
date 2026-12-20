@@ -324,7 +324,7 @@ internal sealed class PopupFollowHelper
             _actionsFenetre = 0;
             _fenetreDebutMs = 0;
         }
-        long maintenant = Environment.TickCount64;
+        long maintenant = Compat.TickCount64;
         if (_fenetreDebutMs == 0 || maintenant - _fenetreDebutMs > 2000
             || Devie(position, taille, _positionFenetre, _tailleFenetre))
         {
@@ -416,7 +416,7 @@ internal sealed class PopupFollowHelper
             // hostile) empoisonnait HorizontalOffset/VerticalOffset en
             // NaN pour toujours (chaque correction ajoutait du NaN, le
             // Popup ne se repositionnait plus jamais).
-            if (!double.IsFinite(erreur.X) || !double.IsFinite(erreur.Y)) return true;
+            if (!Compat.EstFini(erreur.X) || !Compat.EstFini(erreur.Y)) return true;
             if (BornesSecurite.ConvergencePopup(erreur.X, erreur.Y))
             {
                 _correctionPosee = false;
@@ -435,12 +435,12 @@ internal sealed class PopupFollowHelper
             // progrès > 2 px et reste gelée comme avant.
             double normeErreur = Math.Max(Math.Abs(erreur.X), Math.Abs(erreur.Y));
             if (_correctionPosee && reel != _dernierReel
-                && double.IsFinite(_derniereErreurNorme)
+                && Compat.EstFini(_derniereErreurNorme)
                 && normeErreur < _derniereErreurNorme - 2)
             {
                 _actionsFenetre = 0;
                 _fenetreDebutMs = 0;
-                _chaineEcheanceMs = Environment.TickCount64 + 2000;
+                _chaineEcheanceMs = Compat.TickCount64 + 2000;
             }
             // Même attendu et même réel qu'à la correction
             // précédente : le Popup n'a pas bougé (coincé par
@@ -512,8 +512,8 @@ internal sealed class PopupFollowHelper
                         // aucun retour direct, l'attente
                         // bornée reste le comportement (état
                         // terminal de bord, parité native).
-                        if (double.IsFinite(_offsetCaptureX)
-                            && double.IsFinite(_offsetCaptureY)
+                        if (Compat.EstFini(_offsetCaptureX)
+                            && Compat.EstFini(_offsetCaptureY)
                             && (Math.Abs(popup.HorizontalOffset - _offsetCaptureX) > 1e-9
                                 || Math.Abs(popup.VerticalOffset - _offsetCaptureY) > 1e-9)
                             && normeErreur > 2)
@@ -521,8 +521,8 @@ internal sealed class PopupFollowHelper
                             Matrix versAppareilBord = source.CompositionTarget?.TransformToDevice ?? Matrix.Identity;
                             double echelleBordX = versAppareilBord.M11;
                             double echelleBordY = versAppareilBord.M22;
-                            if (!double.IsFinite(echelleBordX) || echelleBordX <= 0) echelleBordX = 1;
-                            if (!double.IsFinite(echelleBordY) || echelleBordY <= 0) echelleBordY = 1;
+                            if (!Compat.EstFini(echelleBordX) || echelleBordX <= 0) echelleBordX = 1;
+                            if (!Compat.EstFini(echelleBordY) || echelleBordY <= 0) echelleBordY = 1;
                             Rect zoneTravail = SystemParameters.WorkArea;
                             double zoneGauchePx = zoneTravail.Left * echelleBordX;
                             double zoneDroitePx = zoneTravail.Right * echelleBordX;
@@ -573,7 +573,7 @@ internal sealed class PopupFollowHelper
                     }
                     reel = reelApres;
                     erreur = attendu - reel;
-                    if (!double.IsFinite(erreur.X) || !double.IsFinite(erreur.Y)) return true;
+                    if (!Compat.EstFini(erreur.X) || !Compat.EstFini(erreur.Y)) return true;
                     if (BornesSecurite.ConvergencePopup(erreur.X, erreur.Y))
                     {
                         _correctionPosee = false;
@@ -595,8 +595,8 @@ internal sealed class PopupFollowHelper
             Matrix versAppareil = source.CompositionTarget?.TransformToDevice ?? Matrix.Identity;
             double echelleX = versAppareil.M11;
             double echelleY = versAppareil.M22;
-            if (!double.IsFinite(echelleX) || echelleX <= 0) echelleX = 1;
-            if (!double.IsFinite(echelleY) || echelleY <= 0) echelleY = 1;
+            if (!Compat.EstFini(echelleX) || echelleX <= 0) echelleX = 1;
+            if (!Compat.EstFini(echelleY) || echelleY <= 0) echelleY = 1;
             if (!ActionAutorisee(positionProprietaire,
                     new Size(_owner.ActualWidth, _owner.ActualHeight)))
                 return true;
@@ -631,7 +631,7 @@ internal sealed class PopupFollowHelper
     private void PlanifierReverification()
     {
         if (_reverificationPlanifiee || _chaineRestante <= 0) return;
-        if (Environment.TickCount64 > _chaineEcheanceMs) return;
+        if (Compat.TickCount64 > _chaineEcheanceMs) return;
         _reverificationPlanifiee = true;
         _owner.Dispatcher.BeginInvoke(
             System.Windows.Threading.DispatcherPriority.Background,
@@ -664,7 +664,7 @@ internal sealed class PopupFollowHelper
     // d'écritures, borné par l'échéance de la chaîne.
     private void PlanifierAttenteNative()
     {
-        if (_chaineRestante <= 0 || Environment.TickCount64 > _chaineEcheanceMs) return;
+        if (_chaineRestante <= 0 || Compat.TickCount64 > _chaineEcheanceMs) return;
         _minuteurAttente ??= new System.Windows.Threading.DispatcherTimer(
             System.Windows.Threading.DispatcherPriority.Background, _owner.Dispatcher)
         { Interval = TimeSpan.FromMilliseconds(30) };
@@ -719,7 +719,7 @@ internal sealed class PopupFollowHelper
             // Déplacement : la chaîne de revérification est
             // réarmée (DPI-01).
             _chaineRestante = 12;
-            _chaineEcheanceMs = Environment.TickCount64 + 2000;
+            _chaineEcheanceMs = Compat.TickCount64 + 2000;
             _derniereErreurNorme = double.NaN;
             if (tailleChangee)
             {
@@ -783,7 +783,7 @@ internal sealed class PopupFollowHelper
         // complétion native (DPI-01) : re-contrôler à chaque
         // LayoutUpdated tant que la chaîne n'est pas épuisée.
         if (_correctionEnAttente && _chaineRestante > 0
-            && Environment.TickCount64 <= _chaineEcheanceMs)
+            && Compat.TickCount64 <= _chaineEcheanceMs)
         {
             bool termine = CorrigerPosition(popup, position, out bool attenteNative);
             _correctionEnAttente = !termine;

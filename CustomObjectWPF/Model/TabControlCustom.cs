@@ -1194,7 +1194,7 @@ public class TabControlCustom : Controls.TabControl
     private static object CoerceTabFontSize(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsFinite(v) && v > 0 ? Math.Min(v, 1024.0) : 14.0;
+        return Compat.EstFini(v) && v > 0 ? Math.Min(v, 1024.0) : 14.0;
     }
 
     private static object CoerceTabHeight(DependencyObject d, object baseValue)
@@ -1434,7 +1434,7 @@ public class TabControlCustom : Controls.TabControl
 
     private static double RayonSur(double rayon)
     {
-        return double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
+        return Compat.EstFini(rayon) ? Compat.Borner(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
     }
 
     internal static CornerRadius RayonEffectif(object[] values)
@@ -2132,6 +2132,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     // Items.IndexOf(item) (Equals) : hostile = exception
     // quand le lecteur d'écran annonce « onglet 2 sur 4 ».
     // Repli : balayage par index/référence.
+#if !NETFRAMEWORK
     /// <inheritdoc/>
     protected override int GetPositionInSetCore()
     {
@@ -2146,7 +2147,9 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
         catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_controle, Item)) throw; return UiaHelper.PositionItemReference(_controle, Item); }
         catch { return UiaHelper.PositionItemReference(_controle, Item); }
     }
+#endif
 
+#if !NETFRAMEWORK
     /// <inheritdoc/>
     protected override int GetSizeOfSetCore()
     {
@@ -2157,6 +2160,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
         catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_controle, Item)) throw; return UiaHelper.TailleEnsembleGardee(_controle); }
         catch { return UiaHelper.TailleEnsembleGardee(_controle); }
     }
+#endif
 
     /// <inheritdoc/>
     public override object? GetPattern(PatternInterface patternInterface)

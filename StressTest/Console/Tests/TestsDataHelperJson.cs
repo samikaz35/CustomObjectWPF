@@ -26,7 +26,7 @@ public static class TestsDataHelperJson
         public override void WriteLine(string? message) { }
         public override void TraceEvent(TraceEventCache? eventCache, string source, TraceEventType eventType, int id, string? message)
         {
-            if (message != null && message.Contains("rejetée", StringComparison.Ordinal)) Rejets++;
+            if (message != null && Compat.Contient(message, "rejetée", StringComparison.Ordinal)) Rejets++;
         }
         // Trace.TraceWarning(format, args) arrive par CET
         // overload (le message formaté n'est jamais construit
@@ -35,7 +35,7 @@ public static class TestsDataHelperJson
         // 2026-12-06 après régénération des extractions).
         public override void TraceEvent(TraceEventCache? eventCache, string source, TraceEventType eventType, int id, string? format, params object?[]? args)
         {
-            if (format != null && format.Contains("rejetée", StringComparison.Ordinal)) Rejets++;
+            if (format != null && Compat.Contient(format, "rejetée", StringComparison.Ordinal)) Rejets++;
         }
     }
 

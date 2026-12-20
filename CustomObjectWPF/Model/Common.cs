@@ -79,7 +79,7 @@ public static class NeonHelper
         // au-delà de la taille de l'élément mais coûte un tampon de
         // flou démesuré — borné ici, au seul endroit où les 31
         // contrôles passent (RA5.8).
-        double rayon = double.IsFinite(radius) ? Math.Min(256.0, Math.Max(0, radius)) : 20.0;
+        double rayon = Compat.EstFini(radius) ? Math.Min(256.0, Math.Max(0, radius)) : 20.0;
 
         DropShadowEffect effet = new()
         {
@@ -263,7 +263,7 @@ public static class WheelScrollHelper
     {
         if (!estHoteTexte) return false;
         double extent = shift ? scrollableWidth : scrollableHeight;
-        return double.IsFinite(extent) && extent <= 0;
+        return Compat.EstFini(extent) && extent <= 0;
     }
 
     /// <summary>
@@ -324,7 +324,7 @@ public static class WheelScrollHelper
     internal static bool PeutDefiler(double offset, double scrollableHeight, int delta)
     {
         if (delta == 0) return false;
-        if (!double.IsFinite(offset) || !double.IsFinite(scrollableHeight)) return false;
+        if (!Compat.EstFini(offset) || !Compat.EstFini(scrollableHeight)) return false;
         if (delta > 0) return offset > 0;
         return offset < scrollableHeight;
     }
@@ -353,7 +353,7 @@ public static class WheelScrollHelper
     internal static bool PeutDefilerHorizontal(double offset, double scrollableWidth, int delta, bool droiteVersGauche)
     {
         if (delta == 0) return false;
-        if (!double.IsFinite(offset) || !double.IsFinite(scrollableWidth)) return false;
+        if (!Compat.EstFini(offset) || !Compat.EstFini(scrollableWidth)) return false;
         bool versFin = (delta < 0) != droiteVersGauche;
         return versFin ? offset < scrollableWidth : offset > 0;
     }
@@ -575,8 +575,8 @@ public static class WheelScrollHelper
     /// </summary>
     internal static double OffsetCible(double offset, double scrollableHeight, int delta, int lignesParCran, double pasLigne)
     {
-        double max = double.IsFinite(scrollableHeight) ? Math.Max(0, scrollableHeight) : 0;
-        double depart = double.IsFinite(offset) ? Math.Clamp(offset, 0, max) : 0;
+        double max = Compat.EstFini(scrollableHeight) ? Math.Max(0, scrollableHeight) : 0;
+        double depart = Compat.EstFini(offset) ? Compat.Borner(offset, 0, max) : 0;
         // Même garde que la boucle de production : si le
         // défilement ne peut pas avancer dans ce sens (au bout,
         // Delta 0, bornes illisibles), la cible est le départ
@@ -584,10 +584,10 @@ public static class WheelScrollHelper
         if (!PeutDefiler(offset, scrollableHeight, delta)) return depart;
         long lignes = LignesPourDelta(delta, lignesParCran);
         if (lignes < 0) return delta < 0 ? max : 0; // page sans viewport : bout (voir résumé)
-        double pas = double.IsFinite(pasLigne) && pasLigne > 0 ? pasLigne : 1;
+        double pas = Compat.EstFini(pasLigne) && pasLigne > 0 ? pasLigne : 1;
         double deplacement = lignes * pas;
         double cible = delta < 0 ? depart + deplacement : depart - deplacement;
-        return Math.Clamp(cible, 0, max);
+        return Compat.Borner(cible, 0, max);
     }
 
     /// <summary>
@@ -602,13 +602,13 @@ public static class WheelScrollHelper
     /// </summary>
     internal static double OffsetCiblePage(double offset, double scrollableHeight, int delta, double viewport, long crans)
     {
-        double max = double.IsFinite(scrollableHeight) ? Math.Max(0, scrollableHeight) : 0;
-        double depart = double.IsFinite(offset) ? Math.Clamp(offset, 0, max) : 0;
+        double max = Compat.EstFini(scrollableHeight) ? Math.Max(0, scrollableHeight) : 0;
+        double depart = Compat.EstFini(offset) ? Compat.Borner(offset, 0, max) : 0;
         if (!PeutDefiler(offset, scrollableHeight, delta)) return depart;
-        double page = double.IsFinite(viewport) && viewport > 0 ? viewport : 0;
+        double page = Compat.EstFini(viewport) && viewport > 0 ? viewport : 0;
         if (page == 0 || crans <= 0) return depart;
         double cible = delta < 0 ? depart + crans * page : depart - crans * page;
-        return Math.Clamp(cible, 0, max);
+        return Compat.Borner(cible, 0, max);
     }
 
     // VAL-34 : l'accumulateur par viewer (C9) est retiré — la
@@ -701,7 +701,7 @@ public static class WheelScrollHelper
             return;
         }
 
-        int deltaEffectif = (int)Math.Clamp(effectif, int.MinValue, int.MaxValue);
+        int deltaEffectif = (int)Compat.Borner(effectif, int.MinValue, int.MaxValue);
         long lignes = LignesPourDelta(deltaEffectif, lignesParCran);
         if (lignes <= 0) return;
 
@@ -862,7 +862,7 @@ internal static class FreezableHelper
     // lève en synchrone dans le moteur de binding —
     // parité native, pas un crash Dispatcher).
     internal static bool Coherent(Freezable valeur)
-        => Coherent(valeur, 0, new HashSet<Freezable>(ReferenceEqualityComparer.Instance));
+        => Coherent(valeur, 0, new HashSet<Freezable>(Compat.ComparateurReference));
 
     private static bool Coherent(Freezable valeur, int profondeur, HashSet<Freezable> vus)
     {
@@ -984,7 +984,7 @@ internal static class FreezableHelper
         CacheTransferts = new();
 
     private static Dictionary<Freezable, Freezable?> NouveauMemo() =>
-        new(ReferenceEqualityComparer.Instance);
+        new(Compat.ComparateurReference);
 
     private static bool EssayerTransferer(
         Freezable valeur, int profondeur, Dictionary<Freezable, Freezable?> memo, out Freezable? transfere)
@@ -1263,7 +1263,7 @@ internal static class FreezableHelper
                     | System.Reflection.BindingFlags.Instance))
                 {
                     if (indexBrut == null
-                        && champEntree.Name.Contains("propertyIndex", StringComparison.OrdinalIgnoreCase)
+                        && Compat.Contient(champEntree.Name, "propertyIndex", StringComparison.OrdinalIgnoreCase)
                         && (champEntree.FieldType == typeof(short)
                             || champEntree.FieldType == typeof(int)
                             || champEntree.FieldType == typeof(long)
@@ -2091,7 +2091,10 @@ internal static class FreezableHelper
         CoercerHeriteeAvec(Controls.ItemsControl.ItemsSourceProperty, type, CoercerContenu);
         CoercerHeriteeAvec(Controls.ItemsControl.GroupStyleSelectorProperty, type, CoercerGroupeSelecteur);
         CoercerHeritee(Controls.Primitives.TextBoxBase.SelectionBrushProperty, type);
+#if !NETFRAMEWORK
+        // SelectionTextBrush : absent du WPF Framework (dégradation assumée).
         CoercerHeritee(Controls.Primitives.TextBoxBase.SelectionTextBrushProperty, type);
+#endif
         CoercerHeritee(Controls.Primitives.TextBoxBase.CaretBrushProperty, type);
         CoercerHeritee(Controls.Slider.TicksProperty, type);
         // Attachées (OwnerType étranger au type) : la
@@ -2724,7 +2727,7 @@ public static class BadgeHelper
     // Côté de bordure sûr pour Border.BorderThickness : fini
     // borné à [0, 10000], non fini -> 0 (voir UpdateBadge).
     private static double CoteBordureSur(double valeur)
-        => double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 10000.0) : 0.0;
+        => Compat.EstFini(valeur) ? Compat.Borner(valeur, 0.0, 10000.0) : 0.0;
 
     /// <summary>
     /// Place la pastille juste après le contenu (dans le flux),
@@ -2769,7 +2772,7 @@ public static class BadgeHelper
     /// </summary>
     internal static (bool ADroite, bool EnBas, double MargeGauche, double MargeHaut, double MargeDroite, double MargeBas) PlacementCoin(BadgePosition position, double extraOffset)
     {
-        double extra = double.IsFinite(extraOffset) ? extraOffset : 0;
+        double extra = Compat.EstFini(extraOffset) ? extraOffset : 0;
         double depasse = 10 + extra;
         return position switch
         {
@@ -2796,10 +2799,10 @@ public static class BadgeHelper
     /// </summary>
     internal static (double X, double Y) PositionCoin(double celluleLargeur, double celluleHauteur, double badgeLargeur, double badgeHauteur, BadgePosition position, double extraOffset)
     {
-        double celluleL = double.IsFinite(celluleLargeur) ? Math.Max(0, celluleLargeur) : 0;
-        double celluleH = double.IsFinite(celluleHauteur) ? Math.Max(0, celluleHauteur) : 0;
-        double badgeL = double.IsFinite(badgeLargeur) ? Math.Max(0, badgeLargeur) : 0;
-        double badgeH = double.IsFinite(badgeHauteur) ? Math.Max(0, badgeHauteur) : 0;
+        double celluleL = Compat.EstFini(celluleLargeur) ? Math.Max(0, celluleLargeur) : 0;
+        double celluleH = Compat.EstFini(celluleHauteur) ? Math.Max(0, celluleHauteur) : 0;
+        double badgeL = Compat.EstFini(badgeLargeur) ? Math.Max(0, badgeLargeur) : 0;
+        double badgeH = Compat.EstFini(badgeHauteur) ? Math.Max(0, badgeHauteur) : 0;
         var (aDroite, enBas, margeGauche, margeHaut, margeDroite, margeBas) = PlacementCoin(position, extraOffset);
         double x = aDroite ? celluleL - badgeL - margeDroite : margeGauche;
         double y = enBas ? celluleH - badgeH - margeBas : margeHaut;
@@ -3085,7 +3088,7 @@ internal sealed class ValidationTextBlock : Controls.TextBlock
             return _largeurGlypheMesuree;
         double largeur = 0;
         FormattedText? texte = CreerTexteGlyphe(Media.Brushes.Black);
-        if (texte != null && double.IsFinite(texte.Width) && texte.Width > 0)
+        if (texte != null && Compat.EstFini(texte.Width) && texte.Width > 0)
             largeur = Math.Min(texte.Width, 200);
         _glypheMesure = _glyphe;
         _tailleMesuree = FontSize;
@@ -3103,11 +3106,11 @@ internal sealed class ValidationTextBlock : Controls.TextBlock
         try
         {
             double taille = FontSize;
-            if (!double.IsFinite(taille) || taille <= 0) return null;
+            if (!Compat.EstFini(taille) || taille <= 0) return null;
             double dpi = 1.0;
             try { dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip; }
             catch { /* DPI illisible : 1.0 */ }
-            if (!double.IsFinite(dpi) || dpi <= 0) dpi = 1.0;
+            if (!Compat.EstFini(dpi) || dpi <= 0) dpi = 1.0;
             var typeface = new Typeface(
                 FontFamily ?? new FontFamily("Segoe UI"),
                 FontStyle, FontWeight, FontStretch);
@@ -3271,9 +3274,9 @@ public static class ValidationHelper
     internal static double EspaceSupplementaire(DependencyObject hote)
     {
         double validation = hote.GetValue(EspaceValidationProperty) is double v
-            && double.IsFinite(v) && v > 0 ? v : 0;
+            && Compat.EstFini(v) && v > 0 ? v : 0;
         double force = hote.GetValue(EspaceForceProperty) is double f
-            && double.IsFinite(f) && f > 0 ? f : 0;
+            && Compat.EstFini(f) && f > 0 ? f : 0;
         return Math.Min(validation + force, 2000.0);
     }
 
@@ -3284,7 +3287,7 @@ public static class ValidationHelper
     // levée : une valeur hostile ressort telle quelle.
     internal static object CoercerHauteurExpander(DependencyObject d, object baseValue)
     {
-        if (baseValue is double hauteur && double.IsFinite(hauteur) && hauteur > 0)
+        if (baseValue is double hauteur && Compat.EstFini(hauteur) && hauteur > 0)
         {
             double espace = EspaceSupplementaire(d);
             if (espace > 0) return hauteur + espace;
@@ -3300,7 +3303,7 @@ public static class ValidationHelper
 
     private static void PoserEspace(Controls.Control hote, DependencyProperty propriete, double espace)
     {
-        double borne = double.IsFinite(espace) && espace > 0
+        double borne = Compat.EstFini(espace) && espace > 0
             ? Math.Min(espace, 2000.0) : 0;
         double actuel = hote.GetValue(propriete) is double a ? a : 0;
         if (Math.Abs(actuel - borne) <= 0.01) return;
@@ -3363,7 +3366,7 @@ public static class ValidationHelper
     // Nombre de lignes réservées, borné [1, 5] : hors bornes
     // -> borné, jamais d'exception (fonction pure, extraite
     // pour les tests console).
-    internal static int BornerLignes(int lignes) => Math.Clamp(lignes, 1, 5);
+    internal static int BornerLignes(int lignes) => Compat.Borner(lignes, 1, 5);
 
     // Coercition ValidationState : une valeur hors enum
     // (SetValue brut hostile) retombe à null (validation
@@ -3514,7 +3517,7 @@ public static class ValidationHelper
     {
         int bornees = BornerLignes(lignes);
         double hauteur = hauteurLigne * bornees;
-        if (!double.IsFinite(hauteur) || hauteur <= 0) hauteur = bornees * 16.0;
+        if (!Compat.EstFini(hauteur) || hauteur <= 0) hauteur = bornees * 16.0;
         return Math.Ceiling(hauteur);
     }
 
@@ -3531,13 +3534,13 @@ public static class ValidationHelper
         FontFamily? famille, FontStyle style, FontWeight poids, FontStretch etirement)
     {
         double taille = taillePolice;
-        if (!double.IsFinite(taille) || taille <= 0) taille = 12.0;
+        if (!Compat.EstFini(taille) || taille <= 0) taille = 12.0;
         try
         {
             double dpi = 1.0;
             try { dpi = VisualTreeHelper.GetDpi(hote).PixelsPerDip; }
             catch { /* DPI illisible : 1.0, la métrique reste en DIPs */ }
-            if (!double.IsFinite(dpi) || dpi <= 0) dpi = 1.0;
+            if (!Compat.EstFini(dpi) || dpi <= 0) dpi = 1.0;
             var typeface = new Typeface(
                 famille ?? new FontFamily("Segoe UI"),
                 style, poids, etirement);
@@ -3545,7 +3548,7 @@ public static class ValidationHelper
                 "Ag", CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
                 typeface, taille, Media.Brushes.Black, dpi);
             double hauteur = sonde.Height;
-            if (double.IsFinite(hauteur) && hauteur > 0) return hauteur;
+            if (Compat.EstFini(hauteur) && hauteur > 0) return hauteur;
         }
         catch
         {

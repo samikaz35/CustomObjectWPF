@@ -100,7 +100,7 @@ public static class AnimationManager
     public static AnimationIntensityLevel IntensityLevel
     {
         get => _intensityLevel;
-        set => _intensityLevel = Enum.IsDefined(value) ? value : AnimationIntensityLevel.Normal;
+        set => _intensityLevel = Compat.EnumDefini(value) ? value : AnimationIntensityLevel.Normal;
     }
 
     /// <summary>
@@ -186,7 +186,7 @@ public static class AnimationRegistry
     {
         if (string.IsNullOrWhiteSpace(name) || name.Length > 64)
             throw new ArgumentException("Nom d'animation invalide (1 à 64 caractères).", "name");
-        ArgumentNullException.ThrowIfNull(animation);
+        Compat.ThrowIfNull(animation);
         lock (Verrou) Registre[name.Trim()] = animation;
     }
 
@@ -434,7 +434,7 @@ public static class Animations
 
     internal static void Attach(FrameworkElement element)
     {
-        ArgumentNullException.ThrowIfNull(element);
+        Compat.ThrowIfNull(element);
         Etat etat = EtatDe(element);
         if (etat.Branche) return;
         etat.Branche = true;
@@ -603,7 +603,7 @@ public static class Animations
         try
         {
             Etat etat = EtatDe(element);
-            long maintenant = Environment.TickCount64;
+            long maintenant = Compat.TickCount64;
             if (maintenant - etat.DernierPopupMs < 120) return; // dedup
             etat.DernierPopupMs = maintenant;
             // Etat initial SYNCHRONE (v0.2.2) : avant, le popup
@@ -916,12 +916,12 @@ public static class Animations
         // par image, pas par MouseMove — avant, souris arretee =
         // cible jamais atteinte, vitesse dependante de la
         // cadence souris, reflet desynchronise.
-        etat.CibleRx = Math.Clamp(p.X / element.ActualWidth, 0, 1) - 0.5;
-        etat.CibleRy = Math.Clamp(p.Y / element.ActualHeight, 0, 1) - 0.5;
+        etat.CibleRx = Compat.Borner(p.X / element.ActualWidth, 0, 1) - 0.5;
+        etat.CibleRy = Compat.Borner(p.Y / element.ActualHeight, 0, 1) - 0.5;
         AssurerTransform(element, etat);
         if (etat.SuiviTilt) return;
         etat.SuiviTilt = true;
-        long dernier = Environment.TickCount64;
+        long dernier = Compat.TickCount64;
         EventHandler? parImage = null;
         parImage = (_, _) =>
         {
@@ -933,8 +933,8 @@ public static class Animations
                 etat.SuiviTilt = false;
                 return;
             }
-            long maintenant = Environment.TickCount64;
-            double dt = Math.Clamp(maintenant - dernier, 1, 100);
+            long maintenant = Compat.TickCount64;
+            double dt = Compat.Borner(maintenant - dernier, 1, 100);
             dernier = maintenant;
             double facteur = 1 - Math.Exp(-dt / 70.0);
             double rx = etat.CibleRx, ry = etat.CibleRy;
@@ -976,7 +976,7 @@ public static class Animations
     private static double Approcher(DependencyObject cible,
         DependencyProperty propriete, double cibleValeur, double facteur)
     {
-        double actuel = cible.GetValue(propriete) is double d && double.IsFinite(d) ? d : 0;
+        double actuel = cible.GetValue(propriete) is double d && Compat.EstFini(d) ? d : 0;
         if (cible is Animatable animatable)
             animatable.BeginAnimation(propriete, null);
         double nouveau = actuel + (cibleValeur - actuel) * facteur;
@@ -990,27 +990,27 @@ public static class Animations
     private static double DureeMs(FrameworkElement element)
     {
         double brut = GetAnimationDuration(element);
-        if (!double.IsFinite(brut)) brut = 150;
+        if (!Compat.EstFini(brut)) brut = 150;
         double facteurNiveau = AnimationManager.IntensityLevel switch
         {
             AnimationIntensityLevel.Subtil => 0.8,
             AnimationIntensityLevel.Marquant => 1.25,
             _ => 1.0
         };
-        return Math.Clamp(brut * facteurNiveau, 0, 5000);
+        return Compat.Borner(brut * facteurNiveau, 0, 5000);
     }
 
     private static double Force(FrameworkElement element)
     {
         double brut = GetAnimationIntensity(element);
-        if (!double.IsFinite(brut)) brut = 1;
+        if (!Compat.EstFini(brut)) brut = 1;
         double niveau = AnimationManager.IntensityLevel switch
         {
             AnimationIntensityLevel.Subtil => 0.5,
             AnimationIntensityLevel.Marquant => 1.6,
             _ => 1.0
         };
-        return Math.Clamp(brut, 0, 4) * niveau;
+        return Compat.Borner(brut, 0, 4) * niveau;
     }
 
     // Courbes volontairement très différentes (rapport Samuel :
@@ -1110,7 +1110,7 @@ public static class Animations
         IEasingFunction? courbe = Easing(element);
         foreach ((double temps, double valeur) in cles)
             anim.KeyFrames.Add(new EasingDoubleKeyFrame(valeur,
-                KeyTime.FromPercent(Math.Clamp(temps, 0, 1)), courbe));
+                KeyTime.FromPercent(Compat.Borner(temps, 0, 1)), courbe));
         etat.Actives++;
         anim.Completed += (_, _) => etat.Actives = Math.Max(0, etat.Actives - 1);
         if (cible is UIElement ui)
@@ -1416,7 +1416,7 @@ public static class Animations
         };
         degrade.GradientStops.Add(new GradientStop(Colors.Transparent, 0));
         degrade.GradientStops.Add(new GradientStop(
-            Color.FromArgb((byte)Math.Clamp(90 * force, 0, 200), 255, 255, 255), 0.5));
+            Color.FromArgb((byte)Compat.Borner(90 * force, 0, 200), 255, 255, 255), 0.5));
         degrade.GradientStops.Add(new GradientStop(Colors.Transparent, 1));
         // Reflet étroit et borné à la hauteur du contrôle (Samuel :
         // « trop bas », « probable 5x trop grand »).
@@ -1992,7 +1992,7 @@ public static class Animations
         bool circulaireVrai = element is CircularProgressBarCustom;
         var circulaire = element as CircularProgressBarCustom;
         double epaisseur = circulaireVrai
-            ? Math.Clamp(circulaire!.RingThickness, 1, Math.Min(w, h) / 2) : 5;
+            ? Compat.Borner(circulaire!.RingThickness, 1, Math.Min(w, h) / 2) : 5;
         double rayonX = circulaireVrai
             ? Math.Max(1, (Math.Min(w, h) - 2 - circulaire!.RingThickness) / 2)
             : Math.Max(6, w / 2 - 6);
@@ -2040,9 +2040,9 @@ public static class Animations
             if (circulaire != null)
             {
                 double plage = circulaire.Maximum - circulaire.Minimum;
-                if (double.IsFinite(plage) && plage > 0 && double.IsFinite(circulaire.Value))
-                    fraction = Math.Clamp((circulaire.Value - circulaire.Minimum) / plage, 0, 1);
-                if (double.IsFinite(circulaire.StartAngle)) depart = circulaire.StartAngle;
+                if (Compat.EstFini(plage) && plage > 0 && Compat.EstFini(circulaire.Value))
+                    fraction = Compat.Borner((circulaire.Value - circulaire.Minimum) / plage, 0, 1);
+                if (Compat.EstFini(circulaire.StartAngle)) depart = circulaire.StartAngle;
             }
             double angleTete = (depart + fraction * 360) * Math.PI / 180;
             // Geometrie/position seulement si l'angle bouge :
@@ -2147,8 +2147,8 @@ public static class Animations
                 sens > 0 ? coinActif.X : Math.Max(0, decalageMax));
             depart = -sens * Math.Max(0, trajet);
         }
-        depart = Math.Clamp(depart, decalageMin, Math.Max(decalageMin, decalageMax));
-        double depassement = Math.Clamp(sens * 3 * force,
+        depart = Compat.Borner(depart, decalageMin, Math.Max(decalageMin, decalageMax));
+        double depassement = Compat.Borner(sens * 3 * force,
             decalageMin, Math.Max(decalageMin, decalageMax));
         bool extremite = index == 0 || index == segments.Count - 1;
         Cles(translation, TranslateTransform.XProperty, element, duree * 1.6,
@@ -2286,7 +2286,7 @@ public static class Animations
     // -----------------------------------------------------------------
     internal static bool Play(FrameworkElement element, string? name, Point? origine, bool tenir = false)
     {
-        ArgumentNullException.ThrowIfNull(element);
+        Compat.ThrowIfNull(element);
         if (string.IsNullOrWhiteSpace(name)) return false;
         string nom = name.Trim();
         if (nom.Length > 64 || nom.Equals("None", StringComparison.OrdinalIgnoreCase)) return false;
@@ -2312,7 +2312,7 @@ public static class Animations
 
     internal static bool PlayCustom(FrameworkElement element, Action<FrameworkElement, TimeSpan>? animation)
     {
-        ArgumentNullException.ThrowIfNull(element);
+        Compat.ThrowIfNull(element);
         if (animation == null) return false;
         Attach(element);
         if (!Autorise(element)) return false;
@@ -2667,7 +2667,7 @@ public static class Animations
 
     internal static void Stop(FrameworkElement element)
     {
-        ArgumentNullException.ThrowIfNull(element);
+        Compat.ThrowIfNull(element);
         if (!Etats.TryGetValue(element, out Etat? etat)) return;
         try
         {
@@ -2719,7 +2719,7 @@ public static class Animations
 
     internal static bool IsAnimating(FrameworkElement element)
     {
-        ArgumentNullException.ThrowIfNull(element);
+        Compat.ThrowIfNull(element);
         return Etats.TryGetValue(element, out Etat? etat) && etat.Actives > 0;
     }
 }

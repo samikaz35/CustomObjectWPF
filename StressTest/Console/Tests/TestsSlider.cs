@@ -83,7 +83,7 @@ public static class TestsSlider
         foreach (double v in Cadre.FuzzDoubles(58, 2000))
         {
             double r = SliderExtrait.RayonSur(v);
-            Cadre.Verifier(double.IsFinite(r) && r >= 0, $"RayonSur({v}) -> {r} : fini >= 0 attendu");
+            Cadre.Verifier(Compat.EstFini(r) && r >= 0, $"RayonSur({v}) -> {r} : fini >= 0 attendu");
         }
     }
 

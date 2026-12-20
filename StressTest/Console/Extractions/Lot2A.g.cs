@@ -378,11 +378,11 @@ public static class BornesExtrait
     public const int SeuilPurgeCacheChemin = 1024;
     public static double TaillePastille(double valeur)
     {
-        return double.IsFinite(valeur) ? Math.Clamp(valeur, 8.0, 256.0) : 24.0;
+        return Compat.EstFini(valeur) ? Compat.Borner(valeur, 8.0, 256.0) : 24.0;
     }
     public static double EspacementPastille(double valeur)
     {
-        return double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 64.0) : 2.0;
+        return Compat.EstFini(valeur) ? Compat.Borner(valeur, 0.0, 64.0) : 2.0;
     }
     public static bool CheminValide(string? chemin)
     {
@@ -478,12 +478,12 @@ public static class BornesExtrait
     }
     public static double MargeFinie(double valeur)
     {
-        return double.IsFinite(valeur) ? Math.Clamp(valeur, -1000000.0, 1000000.0) : 0.0;
+        return Compat.EstFini(valeur) ? Compat.Borner(valeur, -1000000.0, 1000000.0) : 0.0;
     }
     public const double TailleLayoutMax = 100000.0;
     public static double TailleLayout(double valeur, double defaut)
     {
-        return double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, TailleLayoutMax) : defaut;
+        return Compat.EstFini(valeur) ? Compat.Borner(valeur, 0.0, TailleLayoutMax) : defaut;
     }
     public const int MaxCaracteresCollage = 10_000_000;
     public static bool EgalSur(object? a, object? b)
@@ -544,19 +544,19 @@ public static class BornesExtrait
         return largeur > 0 && hauteur > 0 ? largeur * hauteur : -1;
     }
     public static double EcartDip(double ecartPx, double echelle)
-        => ecartPx / (double.IsFinite(echelle) && echelle > 0 ? echelle : 1.0);
+        => ecartPx / (Compat.EstFini(echelle) && echelle > 0 ? echelle : 1.0);
     public static double AttenduPopupPx(double positionPx, double ecartDip, double echelle)
-        => positionPx + ecartDip * (double.IsFinite(echelle) && echelle > 0 ? echelle : 1.0);
+        => positionPx + ecartDip * (Compat.EstFini(echelle) && echelle > 0 ? echelle : 1.0);
     public static bool ConvergencePopup(double erreurX, double erreurY)
-        => double.IsFinite(erreurX) && double.IsFinite(erreurY)
+        => Compat.EstFini(erreurX) && Compat.EstFini(erreurY)
            && Math.Abs(erreurX) < 0.5 && Math.Abs(erreurY) < 0.5;
     public static double CorrectionPopupDip(double erreurPx, double echelle)
     {
-        if (!double.IsFinite(erreurPx)) return 0;
-        double e = double.IsFinite(echelle) && echelle > 0 ? echelle : 1.0;
+        if (!Compat.EstFini(erreurPx)) return 0;
+        double e = Compat.EstFini(echelle) && echelle > 0 ? echelle : 1.0;
         double correction = erreurPx / e;
-        if (!double.IsFinite(correction)) return 0;
-        return Math.Clamp(correction, -100000.0, 100000.0);
+        if (!Compat.EstFini(correction)) return 0;
+        return Compat.Borner(correction, -100000.0, 100000.0);
     }
     public static int TrouverMarqueurAcces(string texte)
     {

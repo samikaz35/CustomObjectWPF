@@ -58,6 +58,6 @@ public static class ToggleMargeExtrait
     public static double MargeDroitePastille(double epaisseurGauche, double epaisseurDroite)
     {
         double bords = epaisseurGauche + epaisseurDroite;
-        return double.IsFinite(bords) ? Math.Clamp(23 - bords, 0, 23) : 23;
+        return Compat.EstFini(bords) ? Compat.Borner(23 - bords, 0, 23) : 23;
     }
 }

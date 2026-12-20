@@ -244,7 +244,7 @@ public class ExpanderCustom : ContentControl
     private static object CoerceHeaderFontSize(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsFinite(v) && v > 0 ? Math.Min(v, 1024.0) : 14.0;
+        return Compat.EstFini(v) && v > 0 ? Math.Min(v, 1024.0) : 14.0;
     }
 
     /// <summary>
@@ -331,7 +331,7 @@ public class ExpanderCustom : ContentControl
     }
 
     private static double RayonSur(double rayon) =>
-        double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
+        Compat.EstFini(rayon) ? Compat.Borner(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
 
     private static void OnCornerRadiusChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {

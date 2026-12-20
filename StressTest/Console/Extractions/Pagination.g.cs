@@ -1,8 +1,8 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de PaginationCustom.cs:1219 le 2026-12-08 — adaptations : DP CurrentPage/TotalPages/MaxVisiblePages -> paramètres ; corps inchangé. Dans l'original, CurrentPage lu ici est la valeur EFFECTIVE (déjà bornée par CoerceCurrentPage) : les tests composent les deux.
-// Extrait de PaginationCustom.cs:758 le 2026-12-08 — adaptations : callback DP -> fonction pure ; le garde 'd is not PaginationCustom' (toujours faux quand le callback roule) est retiré.
-// Extrait de PaginationCustom.cs:789 le 2026-12-08 — adaptations : callback DP -> fonction pure ; corps inchangé.
-// Extrait de PaginationCustom.cs:805 le 2026-12-08 — adaptations : callback DP -> fonction pure ; corps inchangé (plafond 100 v59).
+// Extrait de PaginationCustom.cs:1216 le 2026-12-20 — adaptations : DP CurrentPage/TotalPages/MaxVisiblePages -> paramètres ; corps inchangé. Dans l'original, CurrentPage lu ici est la valeur EFFECTIVE (déjà bornée par CoerceCurrentPage) : les tests composent les deux.
+// Extrait de PaginationCustom.cs:762 le 2026-12-20 — adaptations : callback DP -> fonction pure ; le garde 'd is not PaginationCustom' (toujours faux quand le callback roule) est retiré.
+// Extrait de PaginationCustom.cs:793 le 2026-12-20 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de PaginationCustom.cs:808 le 2026-12-20 — adaptations : callback DP -> fonction pure ; corps inchangé (plafond 100 v59).
 
 #nullable enable
 
@@ -107,6 +107,6 @@ public static class PaginationExtrait
     }
     public static int CoerceMaxVisiblePages(int baseValue)
     {
-        return Math.Clamp(baseValue, 0, 100);
+        return Compat.Borner(baseValue, 0, 100);
     }
 }

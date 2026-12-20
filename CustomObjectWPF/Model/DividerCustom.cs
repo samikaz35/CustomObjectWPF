@@ -202,7 +202,7 @@ public class DividerCustom : Separator
     private static object CoerceThickness(DependencyObject d, object baseValue)
     {
         double v = baseValue is double valeur ? valeur : 1.0;
-        return double.IsFinite(v) ? Math.Clamp(v, 0, 10000) : 1.0;
+        return Compat.EstFini(v) ? Compat.Borner(v, 0, 10000) : 1.0;
     }
 
     /// <summary>L'épaisseur du trait, en px.</summary>
@@ -373,7 +373,7 @@ public class DividerCustom : Separator
     {
         double v = baseValue is double valeur ? valeur : double.NaN;
         if (double.IsNaN(v) || double.IsInfinity(v)) return double.NaN;
-        return Math.Clamp(v, 0.0, BornesSecurite.TailleLayoutMax);
+        return Compat.Borner(v, 0.0, BornesSecurite.TailleLayoutMax);
     }
 
     /// <summary>Espacement entre le texte et les bouts du trait, en px, dans le sens du trait.</summary>
@@ -428,7 +428,7 @@ public class DividerCustom : Separator
 
     private static double RayonSur(double rayon)
     {
-        return double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
+        return Compat.EstFini(rayon) ? Compat.Borner(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
     }
 
     private CornerRadius EffectiveTextCornerRadius() =>
@@ -482,7 +482,7 @@ public class DividerCustom : Separator
     private static object CoerceTextLineGap(DependencyObject d, object baseValue)
     {
         double v = baseValue is double valeur ? valeur : 0.0;
-        return double.IsFinite(v) ? Math.Clamp(v, 0, 10000) : 0.0;
+        return Compat.EstFini(v) ? Compat.Borner(v, 0, 10000) : 0.0;
     }
 
     /// <summary>Espace vide (en px) entre le fond de la pastille de texte et le trait, de chaque côté.</summary>
@@ -713,7 +713,7 @@ public class DividerCustom : Separator
             != BaseValueSource.Default)
         {
             double bordure = horizontal ? BorderThickness.Top : BorderThickness.Left;
-            epaisseur = double.IsFinite(bordure) ? Math.Max(0, bordure) : 1.0;
+            epaisseur = Compat.EstFini(bordure) ? Math.Max(0, bordure) : 1.0;
         }
         else
         {
@@ -901,7 +901,7 @@ public class DividerCustom : Separator
         try
         {
             Point mesure = _textBorder.TranslatePoint(new Point(0, 0), _rootGrid);
-            if (double.IsFinite(mesure.X) && double.IsFinite(mesure.Y)) return mesure;
+            if (Compat.EstFini(mesure.X) && Compat.EstFini(mesure.Y)) return mesure;
         }
         catch (InvalidOperationException)
         {
@@ -917,7 +917,7 @@ public class DividerCustom : Separator
     // Measure — même politique que BornesSecurite.MargeFinie,
     // repli 8 conservé).
     private static double ComposanteMarge(double valeur) =>
-        double.IsFinite(valeur) ? Math.Clamp(valeur, -1000000.0, 1000000.0) : 8.0;
+        Compat.EstFini(valeur) ? Compat.Borner(valeur, -1000000.0, 1000000.0) : 8.0;
 
     // Coercition Spacing (fuzz équipe 4) : la valeur EFFECTIVE
     // est bornée par ComposanteMarge, comme la marge rendue —
@@ -948,7 +948,7 @@ public class DividerCustom : Separator
         // TextSpacing non fini (NaN = automatique par conception,
         // ±infini = garde v58 W8) : marge automatique 8/2. Avant,
         // +infini passait Math.Max et donnait un Padding infini.
-        if (double.IsFinite(TextSpacing))
+        if (Compat.EstFini(TextSpacing))
         {
             double spacing = Math.Max(0, TextSpacing);
             if (horizontal)
@@ -990,9 +990,9 @@ public class DividerCustom : Separator
         foreach (string morceau in morceaux)
         {
             if (double.TryParse(morceau, NumberStyles.Float, CultureInfo.InvariantCulture, out double valeur)
-                && double.IsFinite(valeur))
+                && Compat.EstFini(valeur))
             {
-                motif.Add(Math.Clamp(valeur, 0, 10000));
+                motif.Add(Compat.Borner(valeur, 0, 10000));
                 if (motif.Count >= 64) break;
             }
         }

@@ -525,7 +525,7 @@ public class RadioButtonCustom : Controls.RadioButton
     }
 
     private static double CoteBordureSur(double valeur)
-        => double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 10000.0) : 0.0;
+        => Compat.EstFini(valeur) ? Compat.Borner(valeur, 0.0, 10000.0) : 0.0;
 
     private static void OnBoxSizeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {

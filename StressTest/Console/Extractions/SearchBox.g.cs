@@ -1,8 +1,8 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de SearchBoxCustom.cs:2468 le 2026-12-08 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
-// Extrait de SearchBoxCustom.cs:2488 le 2026-12-08 — adaptations : verbatim.
-// Extrait de SearchBoxCustom.cs:2505 le 2026-12-08 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
-// Extrait de SearchBoxCustom.cs:2567 le 2026-12-08 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
+// Extrait de SearchBoxCustom.cs:2930 le 2026-12-20 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
+// Extrait de SearchBoxCustom.cs:2950 le 2026-12-20 — adaptations : verbatim.
+// Extrait de SearchBoxCustom.cs:2967 le 2026-12-20 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
+// Extrait de SearchBoxCustom.cs:3029 le 2026-12-20 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
 
 #nullable enable
 
@@ -50,7 +50,7 @@ public static class SearchBoxExtrait
         string name = segment;
         string? key = null;
         int open = segment.IndexOf('[');
-        if (open >= 0 && segment.EndsWith(']'))
+        if (open >= 0 && segment.EndsWith("]", StringComparison.Ordinal))
         {
             name = segment.Substring(0, open);
             key = segment.Substring(open + 1, segment.Length - open - 2).Trim().Trim('\'', '"');

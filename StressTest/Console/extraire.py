@@ -373,9 +373,9 @@ travail("RangeSlider.g.cs", ["System"], [
        "public static double CoerceMinimum(double baseValue, double maximum)"),
       ("double v = (double)baseValue;", "double v = baseValue;"),
       ("if (d is RangeSliderCustom c && double.IsPositiveInfinity(v))\n"
-       "            return double.IsFinite(c.Maximum) ? c.Maximum : 100.0;",
+       "            return Compat.EstFini(c.Maximum) ? c.Maximum : 100.0;",
        "if (double.IsPositiveInfinity(v))\n"
-       "            return double.IsFinite(maximum) ? maximum : 100.0;")],
+       "            return Compat.EstFini(maximum) ? maximum : 100.0;")],
      None,
      "callback DP -> fonction pure ; le test 'd is RangeSliderCustom c' "
      "(toujours vrai quand le callback roule) est retiré, c.Maximum devient "
@@ -392,9 +392,9 @@ travail("RangeSlider.g.cs", ["System"], [
      [("private static object CoerceMaximum(DependencyObject d, object baseValue)",
        "public static double CoerceMaximum(double baseValue, double minimum)"),
       ("double v = (double)baseValue;", "double v = baseValue;"),
-      ("if (d is RangeSliderCustom c && double.IsFinite(c.Minimum) && v < c.Minimum)\n"
+      ("if (d is RangeSliderCustom c && Compat.EstFini(c.Minimum) && v < c.Minimum)\n"
        "            return c.Minimum;",
-       "if (double.IsFinite(minimum) && v < minimum)\n"
+       "if (Compat.EstFini(minimum) && v < minimum)\n"
        "            return minimum;")],
      None,
      "callback DP -> fonction pure ; le test 'd is RangeSliderCustom c' "
@@ -572,10 +572,10 @@ travail("Numeric.g.cs", ["System", "System.Globalization"], [
      [("private static object CoerceMaximum(DependencyObject d, object baseValue)",
        "public static double CoerceMaximum(double baseValue, double minimum)"),
       ("double v = (double)baseValue;", "double v = baseValue;"),
-      ("return d is NumericUpDownCustom c && double.IsFinite(c.Minimum) && v < c.Minimum\n"
+      ("return d is NumericUpDownCustom c && Compat.EstFini(c.Minimum) && v < c.Minimum\n"
        "            ? c.Minimum\n"
        "            : v;",
-       "return double.IsFinite(minimum) && v < minimum ? minimum : v;")],
+       "return Compat.EstFini(minimum) && v < minimum ? minimum : v;")],
      None,
      "coercition Maximum (v58, W4) : callback DP -> fonction pure, DP Minimum "
      "-> paramètre minimum ; corps inchangé (NaN -> 100, sous Minimum fini -> Minimum).", 4),
@@ -652,7 +652,7 @@ travail("Pagination.g.cs", ["System", "System.Collections.Generic"], [
      "private static object CoerceMaxVisiblePages(DependencyObject d, object baseValue)",
      [("private static object CoerceMaxVisiblePages(DependencyObject d, object baseValue)",
        "public static int CoerceMaxVisiblePages(int baseValue)"),
-      ("return Math.Clamp((int)baseValue, 0, 100);", "return Math.Clamp(baseValue, 0, 100);")],
+      ("return Compat.Borner((int)baseValue, 0, 100);", "return Compat.Borner(baseValue, 0, 100);")],
      None, "callback DP -> fonction pure ; corps inchangé (plafond 100 v59).", 4),
     ("texte", "}\n"),
 ])
@@ -875,7 +875,7 @@ travail("DataHelper.g.cs", ["System", "System.Buffers", "System.Collections.Gene
     ("corps", "DataHelper.cs",
      "private static string? GetDataValueCore(DependencyObject element, string name)",
      "    public static string? GetDataValue(string? data, string name)",
-     [("ArgumentNullException.ThrowIfNull(element);\n", ""),
+     [("Compat.ThrowIfNull(element);\n", ""),
       ("ParseData(GetDataCore(element))", "ParseData(data)")],
      None,
      "corps de GetDataValue : la chaîne attachée (GetData(element)) devient le "
@@ -883,7 +883,7 @@ travail("DataHelper.g.cs", ["System", "System.Buffers", "System.Collections.Gene
     ("corps", "DataHelper.cs",
      "private static void SetDataValueCore(DependencyObject element, string name, string value)",
      "    public static string? SetDataValue(string? data, string name, string? value)",
-     [("ArgumentNullException.ThrowIfNull(element);\n", ""),
+     [("Compat.ThrowIfNull(element);\n", ""),
       ("if (string.IsNullOrWhiteSpace(name)) return;",
        "if (string.IsNullOrWhiteSpace(name)) return data;"),
       ("AvertirSiDataIllisible(element);\n", ""),
@@ -895,7 +895,7 @@ travail("DataHelper.g.cs", ["System", "System.Buffers", "System.Collections.Gene
     ("corps", "DataHelper.cs",
      "private static bool RemoveDataValueCore(DependencyObject element, string name)",
      "    public static bool RemoveDataValue(string? data, string name, out string? nouveauData)",
-     [("ArgumentNullException.ThrowIfNull(element);", "nouveauData = data;"),
+     [("Compat.ThrowIfNull(element);", "nouveauData = data;"),
       ("AvertirSiDataIllisible(element);\n", ""),
       ("ParseData(GetDataCore(element))", "ParseData(data)"),
       ("SetDataCore(element, SerializeData(paires));", "nouveauData = SerializeData(paires);")],
@@ -905,7 +905,7 @@ travail("DataHelper.g.cs", ["System", "System.Buffers", "System.Collections.Gene
     ("corps", "DataHelper.cs",
      "private static bool HasDataValueCore(DependencyObject element, string name)",
      "    public static bool HasDataValue(string? data, string name)",
-     [("ArgumentNullException.ThrowIfNull(element);\n", ""),
+     [("Compat.ThrowIfNull(element);\n", ""),
       ("ParseData(GetDataCore(element))", "ParseData(data)")],
      None, "corps de HasDataValue : GetData(element) -> paramètre data."),
     ("corps", "DataHelper.cs",

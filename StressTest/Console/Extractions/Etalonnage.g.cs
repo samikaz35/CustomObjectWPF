@@ -33,7 +33,7 @@ public static class EtalonnageExtrait
     public const double FacteurMax = 4.0;
     public const double CibleRunMs = 200.0;
     public static double NormaliserParUnite(double ecouleMs, long unites)
-        => unites > 0 && ecouleMs > 0 && double.IsFinite(ecouleMs) ? ecouleMs / unites : 0;
+        => unites > 0 && ecouleMs > 0 && Compat.EstFini(ecouleMs) ? ecouleMs / unites : 0;
     public static double Mediane3(double a, double b, double c)
     {
         double bas = Math.Min(a, Math.Min(b, c));
@@ -42,14 +42,14 @@ public static class EtalonnageExtrait
     }
     public static double FacteurDepuisMesure(double mesureTotaleParUniteMs, double referenceTotaleParUniteMs)
     {
-        if (!double.IsFinite(mesureTotaleParUniteMs) || !double.IsFinite(referenceTotaleParUniteMs)
+        if (!Compat.EstFini(mesureTotaleParUniteMs) || !Compat.EstFini(referenceTotaleParUniteMs)
             || referenceTotaleParUniteMs <= 0 || mesureTotaleParUniteMs <= 0) return 1.0;
-        return Math.Clamp(mesureTotaleParUniteMs / referenceTotaleParUniteMs, FacteurMin, FacteurMax);
+        return Compat.Borner(mesureTotaleParUniteMs / referenceTotaleParUniteMs, FacteurMin, FacteurMax);
     }
     public static double FacteurDepuisParUnite(double layoutMsParUnite, double allocationsMsParUnite, double collectionsMsParUnite)
     {
-        if (!double.IsFinite(layoutMsParUnite) || !double.IsFinite(allocationsMsParUnite)
-            || !double.IsFinite(collectionsMsParUnite)
+        if (!Compat.EstFini(layoutMsParUnite) || !Compat.EstFini(allocationsMsParUnite)
+            || !Compat.EstFini(collectionsMsParUnite)
             || layoutMsParUnite <= 0 || allocationsMsParUnite <= 0 || collectionsMsParUnite <= 0) return 1.0;
         return FacteurDepuisMesure(
             layoutMsParUnite + allocationsMsParUnite + collectionsMsParUnite, ReferenceTotaleParUniteMs);
@@ -64,11 +64,11 @@ public static class EtalonnageExtrait
     public static bool JustificationCoutDominantRequise(long plafondMs)
         => plafondMs > PlafondBaseDefautMs * 3 / 2;
     public static long DureeNormaliseeMs(long dureeMs, double facteur)
-        => double.IsFinite(facteur) && facteur > 0
+        => Compat.EstFini(facteur) && facteur > 0
             ? (long)Math.Round(dureeMs / facteur)
             : dureeMs;
     public static bool RegressionNormalisee(double dureeNormaliseeMs, double medianeSaineNormaliseeMs)
-        => double.IsFinite(dureeNormaliseeMs) && double.IsFinite(medianeSaineNormaliseeMs)
+        => Compat.EstFini(dureeNormaliseeMs) && Compat.EstFini(medianeSaineNormaliseeMs)
             && medianeSaineNormaliseeMs > 0
             && dureeNormaliseeMs > medianeSaineNormaliseeMs * 1.3;
     public static (string Nom, long DureeMs, long PlafondMs)? EvaluerGardesSegments(
@@ -86,7 +86,7 @@ public static class EtalonnageExtrait
     }
     public static long FenetreSansProgressionMs(double facteur)
     {
-        double borne = double.IsFinite(facteur) ? Math.Clamp(facteur, 1.0, 1.5) : 1.0;
+        double borne = Compat.EstFini(facteur) ? Compat.Borner(facteur, 1.0, 1.5) : 1.0;
         return (long)Math.Round(45000 * borne);
     }
 }

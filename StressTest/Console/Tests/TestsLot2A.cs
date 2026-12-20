@@ -207,7 +207,7 @@ public static class TestsLot2A
         // d'origine : MaxValue + voisin = +Infini).
         double somme = BornesExtrait.TailleLayout(double.MaxValue, 0)
             + BornesExtrait.TailleLayout(double.MaxValue, 0);
-        Cadre.Verifier(double.IsFinite(somme), "Somme de deux tailles plafonnées finie");
+        Cadre.Verifier(Compat.EstFini(somme), "Somme de deux tailles plafonnées finie");
         Cadre.VerifierEgal(10_000_000, BornesExtrait.MaxCaracteresCollage,
             "Plafond de collage plain = 10 M (miroir PastePolicy)");
     }

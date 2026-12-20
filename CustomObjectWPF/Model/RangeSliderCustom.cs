@@ -570,7 +570,7 @@ public class RangeSliderCustom : Control
     }
 
     private static double CoteBordureSur(double valeur)
-        => double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 10000.0) : 0.0;
+        => Compat.EstFini(valeur) ? Compat.Borner(valeur, 0.0, 10000.0) : 0.0;
 
     /// <summary>
     /// Affiche une bulle avec la valeur pendant qu'on glisse une
@@ -1089,7 +1089,7 @@ public class RangeSliderCustom : Control
         // Filet fini : +infini lu ici vaut Maximum (les pastilles
         // se rejoignent), NaN / -infini valent le défaut 0 — les
         // mêmes replis que CoerceMinimum.
-        double min = double.IsFinite(Minimum)
+        double min = Compat.EstFini(Minimum)
             ? Minimum
             : double.IsPositiveInfinity(Minimum) ? max : 0.0;
         return min > max ? max : min;
@@ -1100,9 +1100,9 @@ public class RangeSliderCustom : Control
         // Filet fini : -infini lu ici vaut Minimum (ou 0 si
         // Minimum n'est pas fini non plus), NaN / +infini valent
         // le défaut 100 — les mêmes replis que CoerceMaximum.
-        if (double.IsFinite(Maximum)) return Maximum;
+        if (Compat.EstFini(Maximum)) return Maximum;
         if (double.IsNegativeInfinity(Maximum))
-            return double.IsFinite(Minimum) ? Minimum : 0.0;
+            return Compat.EstFini(Minimum) ? Minimum : 0.0;
         return 100.0;
     }
 
@@ -1116,7 +1116,7 @@ public class RangeSliderCustom : Control
         if (double.IsNaN(value)) return min;
         double haut = Math.Min(UpperValue, EffectiveMaximum());
         if (double.IsNaN(haut) || haut < min) haut = min;
-        return Math.Clamp(value, min, haut);
+        return Compat.Borner(value, min, haut);
     }
 
     // Borne à [max(LowerValue, Minimum), Maximum], refuse NaN (il
@@ -1127,7 +1127,7 @@ public class RangeSliderCustom : Control
         if (double.IsNaN(value)) return max;
         double bas = Math.Max(LowerValue, EffectiveMinimum());
         if (double.IsNaN(bas) || bas > max) bas = max;
-        return Math.Clamp(value, bas, max);
+        return Compat.Borner(value, bas, max);
     }
 
     private static object CoerceLowerValue(DependencyObject d, object baseValue)
@@ -1182,7 +1182,7 @@ public class RangeSliderCustom : Control
         double v = (double)baseValue;
         if (double.IsNaN(v) || double.IsNegativeInfinity(v)) return 0.0;
         if (d is RangeSliderCustom c && double.IsPositiveInfinity(v))
-            return double.IsFinite(c.Maximum) ? c.Maximum : 100.0;
+            return Compat.EstFini(c.Maximum) ? c.Maximum : 100.0;
         return v;
     }
 
@@ -1201,12 +1201,12 @@ public class RangeSliderCustom : Control
     {
         double v = (double)baseValue;
         if (double.IsNaN(v) || double.IsPositiveInfinity(v)) v = 100.0;
-        if (d is RangeSliderCustom c && double.IsFinite(c.Minimum) && v < c.Minimum)
+        if (d is RangeSliderCustom c && Compat.EstFini(c.Minimum) && v < c.Minimum)
             return c.Minimum;
         // Filet : -infini sans Minimum fini (inatteignable une fois
         // CoerceMinimum passé) retombe sur 0 plutôt que de laisser
         // une borne non finie.
-        return double.IsFinite(v) ? v : 0.0;
+        return Compat.EstFini(v) ? v : 0.0;
     }
 
     // Garde géométrique : taille NaN = course NaN = marge NaN
@@ -1235,7 +1235,7 @@ public class RangeSliderCustom : Control
 
     private static double RayonSur(double rayon)
     {
-        return double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
+        return Compat.EstFini(rayon) ? Compat.Borner(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
     }
 
     // Pas du clavier : NaN / infini -> défaut (un pas NaN
@@ -1247,13 +1247,13 @@ public class RangeSliderCustom : Control
     private static object CoerceSmallChange(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsFinite(v) ? v : 1.0;
+        return Compat.EstFini(v) ? v : 1.0;
     }
 
     private static object CoerceLargeChange(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsFinite(v) ? v : 10.0;
+        return Compat.EstFini(v) ? v : 10.0;
     }
 
     private bool _recoercitionCroisee;
@@ -2338,7 +2338,7 @@ public class RangeSliderCustomAutomationPeer : FrameworkElementAutomationPeer, I
         // silencieuse vers UpperValue, le client relisait une autre
         // valeur sans erreur.
         if (!_owner.IsEnabled) throw new ElementNotEnabledException();
-        if (!double.IsFinite(value)) throw new ArgumentException("Invalid numeric value.", nameof(value));
+        if (!Compat.EstFini(value)) throw new ArgumentException("Invalid numeric value.", nameof(value));
         if (value < _owner.Minimum || value > _owner.UpperValue)
             throw new ArgumentOutOfRangeException(nameof(value), value, "RangeSliderCustom lower value is outside [Minimum, UpperValue].");
         _owner.SetCurrentValue(RangeSliderCustom.LowerValueProperty, value);
@@ -2354,7 +2354,7 @@ public class RangeSliderCustomAutomationPeer : FrameworkElementAutomationPeer, I
         if (value == null) throw new ArgumentNullException(nameof(value));
         if (value.Length > 256) throw new ArgumentException("Invalid range value.", nameof(value));
         if (!EssayerLirePlage(value, out double bas, out double haut, out bool paire)
-            || !double.IsFinite(bas) || (paire && !double.IsFinite(haut)))
+            || !Compat.EstFini(bas) || (paire && !Compat.EstFini(haut)))
             throw new ArgumentException("Invalid range value.", nameof(value));
         if (paire)
         {

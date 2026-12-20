@@ -1,9 +1,16 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net6.0-windows;net8.0-windows;net10.0-windows</TargetFrameworks>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
+    <TargetFrameworks>net472;netcoreapp3.1-windows;net6.0-windows;net8.0-windows;net10.0-windows</TargetFrameworks>
+    <LangVersion>12</LangVersion>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ImplicitUsings Condition="'$(TargetFramework)' != 'net472' and '$(TargetFramework)' != 'netcoreapp3.1-windows'">enable</ImplicitUsings>
+    <ImplicitUsings Condition="'$(TargetFramework)' == 'net472' or '$(TargetFramework)' == 'netcoreapp3.1-windows'">disable</ImplicitUsings>
+    <Nullable Condition="'$(TargetFramework)' != 'net472' and '$(TargetFramework)' != 'netcoreapp3.1-windows'">enable</Nullable>
+    <!-- Cibles anciennes : références Framework/Core non annotées,
+         l'analyse de flux nullable y produit de faux avertissements ;
+         annotations conservées, avertissements de flux éteints. -->
+    <Nullable Condition="'$(TargetFramework)' == 'net472' or '$(TargetFramework)' == 'netcoreapp3.1-windows'">annotations</Nullable>
     <UseWPF>true</UseWPF>
     <AssemblyName>CustomObjectWPF.Design</AssemblyName>
     <RootNamespace>CustomObjectWPF.Design</RootNamespace>
@@ -12,7 +19,7 @@
          packée séparément. -->
     <IsPackable>false</IsPackable>
     <!-- NU1701 attendu : Microsoft.VisualStudio.DesignTools.Extensibility est un package .NET Framework, consommé en design-time seulement. -->
-    <NoWarn>$(NoWarn);NU1701</NoWarn>
+    <NoWarn>$(NoWarn);NU1701;NETSDK1138</NoWarn>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
 
@@ -21,4 +28,17 @@
     <PackageReference Include="Microsoft.VisualStudio.DesignTools.Extensibility" Version="17.10.34916.79" />
   </ItemGroup>
 
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net472' or '$(TargetFramework)' == 'netcoreapp3.1-windows'">
+    <Using Include="System" />
+    <Using Include="System.Collections.Generic" />
+    <Using Include="System.Linq" />
+    <Using Include="System.Threading" />
+    <Using Include="System.Threading.Tasks" />
+    <PackageReference Include="PolySharp" Version="1.15.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net472'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
 </Project>

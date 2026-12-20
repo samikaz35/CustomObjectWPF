@@ -280,7 +280,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             new PropertyMetadata(0, OnSearchDelayChanged, CoerceSearchDelay));
 
     private static object CoerceSearchDelay(DependencyObject d, object baseValue)
-        => baseValue is int delai ? Math.Clamp(delai, 0, 10000) : 0;
+        => baseValue is int delai ? Compat.Borner(delai, 0, 10000) : 0;
 
     private static void OnSearchDelayChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -388,7 +388,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     }
 
     private static double RayonSur(double rayon)
-        => double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
+        => Compat.EstFini(rayon) ? Compat.Borner(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
 
     private static object CoerceEpaisseurBordure(DependencyObject d, object baseValue)
     {
@@ -398,20 +398,20 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     }
 
     private static double CoteSur(double cote)
-        => double.IsFinite(cote) ? Math.Clamp(cote, 0.0, 10000.0) : 0.0;
+        => Compat.EstFini(cote) ? Compat.Borner(cote, 0.0, 10000.0) : 0.0;
 
     // Mêmes règles que ScrollViewerCustom.CoerceScrollBarWidth.
     private static object CoerceScrollBarWidth(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsFinite(v) ? Math.Clamp(v, 0.0, 200.0) : ScrollViewerCustom.DefaultScrollBarWidth;
+        return Compat.EstFini(v) ? Compat.Borner(v, 0.0, 200.0) : ScrollViewerCustom.DefaultScrollBarWidth;
     }
 
     // Mêmes règles que ScrollViewerCustom.CoerceScrollBarOpacity.
     private static object CoerceScrollBarOpacity(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsNaN(v) ? ScrollViewerCustom.DefaultScrollBarOpacity : Math.Clamp(v, 0.0, 1.0);
+        return double.IsNaN(v) ? ScrollViewerCustom.DefaultScrollBarOpacity : Compat.Borner(v, 0.0, 1.0);
     }
 
     // Hauteur max de la liste : NaN → défaut 200 (un MaxHeight
@@ -1862,7 +1862,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         string name = segment;
         string? key = null;
         int open = segment.IndexOf('[');
-        if (open >= 0 && segment.EndsWith(']'))
+        if (open >= 0 && segment.EndsWith("]", StringComparison.Ordinal))
         {
             name = segment.Substring(0, open);
             key = segment.Substring(open + 1, segment.Length - open - 2).Trim().Trim('\'', '"');

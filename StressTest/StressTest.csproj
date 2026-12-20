@@ -18,6 +18,7 @@
   <!-- Le projet console vit dans Console/ : hors du globbing WPF. -->
   <ItemGroup>
     <Compile Remove="Console\**\*.cs" />
+    <Compile Remove="ConsoleMulti\**\*.cs" />
     <Page Remove="Console\**\*.xaml" />
     <None Remove="Console\**\*" />
   </ItemGroup>

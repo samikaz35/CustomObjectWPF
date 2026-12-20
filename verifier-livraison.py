@@ -1835,8 +1835,8 @@ def _run_console(ctx, dll, suffixe):
 
 
 def _console_multi(ctx, res):
-    """Console multi-cible net6/8/10 (demande Samuel 2026-12-20) :
-    compile les 3 cibles, roule chaque runtime installé. Runtime
+    """Console multi-cible 5 cibles (v0.2.3, demande Samuel 2026-12-20) :
+    compile les 5 cibles (net472 compile seulement ici, runtime Windows), roule chaque runtime installé. Runtime
     absent = avertissement nommé, jamais un échec silencieux."""
     proj = ctx.root / "StressTest" / "ConsoleMulti" / "StressConsoleMulti.csproj"
     if not proj.is_file():
@@ -1853,7 +1853,7 @@ def _console_multi(ctx, res):
             out("    ERREUR %s" % e)
         return
     _c, runtimes = run_cmd([ctx.dotnet, "--list-runtimes"], ctx.root, 60)
-    for tfm, majeur in (("net6.0", "6."), ("net8.0", "8."), ("net10.0", "10.")):
+    for tfm, majeur in (("netcoreapp3.1", "3."), ("net6.0", "6."), ("net8.0", "8."), ("net10.0", "10.")):
         dlls = sorted((ctx.artifacts / "bin" / "StressConsoleMulti").rglob(
             "StressConsole.dll"), key=lambda p: p.stat().st_mtime)
         dlls = [d for d in dlls if tfm in str(d)]
@@ -1867,6 +1867,15 @@ def _console_multi(ctx, res):
         code, sortie, bilan, _e = _run_console(ctx, dlls[-1], "-multi-" + tfm)
         if bilan and int(bilan.group(2)) == 0 and code == 0:
             out("  console multi-cible %s : %s OK, 0 échec" % (tfm, bilan.group(1)))
+        elif tfm == "netcoreapp3.1" and not bilan:
+            # Runtime 3.1 sur Linux moderne : ICU/OpenSSL 1.1 absents
+            # font avorter le processus avant tout bilan (prouvé
+            # 2026-12-20 : 401/403 avec librairies locales, 2 écarts
+            # d'environnement). Avertissement nommé, pas silencieux ;
+            # la preuve 3.1 complète se fait sur Windows/CI.
+            res.avertir("console multi-cible netcoreapp3.1 : runtime "
+                        "présent mais environnement incomplet ici "
+                        "(code %s, aucun bilan), non jugée" % code)
         else:
             res.echec("console multi-cible %s : bilan en échec (code %s)" % (tfm, code))
 

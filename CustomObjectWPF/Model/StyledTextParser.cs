@@ -75,7 +75,7 @@ internal sealed class StyledStyle : IEquatable<StyledStyle>
 
     public override bool Equals(object? obj) => Equals(obj as StyledStyle);
 
-    public override int GetHashCode() => HashCode.Combine(
+    public override int GetHashCode() => Compat.HashCombine(
         Gras, Italique, Souligne, Barre, Code, Position, Police, Taille);
 }
 

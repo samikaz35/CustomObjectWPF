@@ -556,8 +556,8 @@ public class MessageBoxCustom : Window
     {
         // Exceptions d'arguments du natif : relancées telles
         // quelles (seules exceptions qui traversent Show).
-        ArgumentNullException.ThrowIfNull(messageBoxText);
-        if (ownerExplicite) ArgumentNullException.ThrowIfNull(owner);
+        Compat.ThrowIfNull(messageBoxText);
+        if (ownerExplicite) Compat.ThrowIfNull(owner);
         ValiderArguments(button, icon, defaultResult, options);
 
         return RenvoiUI.Executer(Application.Current?.Dispatcher,

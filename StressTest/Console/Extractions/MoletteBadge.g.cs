@@ -45,14 +45,14 @@ public static class MoletteBadgeExtrait
     public static bool PeutDefiler(double offset, double scrollableHeight, int delta)
     {
         if (delta == 0) return false;
-        if (!double.IsFinite(offset) || !double.IsFinite(scrollableHeight)) return false;
+        if (!Compat.EstFini(offset) || !Compat.EstFini(scrollableHeight)) return false;
         if (delta > 0) return offset > 0;
         return offset < scrollableHeight;
     }
     public static double OffsetCible(double offset, double scrollableHeight, int delta, int lignesParCran, double pasLigne)
     {
-        double max = double.IsFinite(scrollableHeight) ? Math.Max(0, scrollableHeight) : 0;
-        double depart = double.IsFinite(offset) ? Math.Clamp(offset, 0, max) : 0;
+        double max = Compat.EstFini(scrollableHeight) ? Math.Max(0, scrollableHeight) : 0;
+        double depart = Compat.EstFini(offset) ? Compat.Borner(offset, 0, max) : 0;
         // Même garde que la boucle de production : si le
         // défilement ne peut pas avancer dans ce sens (au bout,
         // Delta 0, bornes illisibles), la cible est le départ
@@ -60,21 +60,21 @@ public static class MoletteBadgeExtrait
         if (!PeutDefiler(offset, scrollableHeight, delta)) return depart;
         long lignes = LignesPourDelta(delta, lignesParCran);
         if (lignes < 0) return delta < 0 ? max : 0; // page sans viewport : bout (voir résumé)
-        double pas = double.IsFinite(pasLigne) && pasLigne > 0 ? pasLigne : 1;
+        double pas = Compat.EstFini(pasLigne) && pasLigne > 0 ? pasLigne : 1;
         double deplacement = lignes * pas;
         double cible = delta < 0 ? depart + deplacement : depart - deplacement;
-        return Math.Clamp(cible, 0, max);
+        return Compat.Borner(cible, 0, max);
     }
     public static bool HoteTexteSansExtentSens(bool estHoteTexte, double scrollableHeight, double scrollableWidth, bool shift)
     {
         if (!estHoteTexte) return false;
         double extent = shift ? scrollableWidth : scrollableHeight;
-        return double.IsFinite(extent) && extent <= 0;
+        return Compat.EstFini(extent) && extent <= 0;
     }
     public static bool PeutDefilerHorizontal(double offset, double scrollableWidth, int delta, bool droiteVersGauche)
     {
         if (delta == 0) return false;
-        if (!double.IsFinite(offset) || !double.IsFinite(scrollableWidth)) return false;
+        if (!Compat.EstFini(offset) || !Compat.EstFini(scrollableWidth)) return false;
         bool versFin = (delta < 0) != droiteVersGauche;
         return versFin ? offset < scrollableWidth : offset > 0;
     }
@@ -90,17 +90,17 @@ public static class MoletteBadgeExtrait
     }
     public static double OffsetCiblePage(double offset, double scrollableHeight, int delta, double viewport, long crans)
     {
-        double max = double.IsFinite(scrollableHeight) ? Math.Max(0, scrollableHeight) : 0;
-        double depart = double.IsFinite(offset) ? Math.Clamp(offset, 0, max) : 0;
+        double max = Compat.EstFini(scrollableHeight) ? Math.Max(0, scrollableHeight) : 0;
+        double depart = Compat.EstFini(offset) ? Compat.Borner(offset, 0, max) : 0;
         if (!PeutDefiler(offset, scrollableHeight, delta)) return depart;
-        double page = double.IsFinite(viewport) && viewport > 0 ? viewport : 0;
+        double page = Compat.EstFini(viewport) && viewport > 0 ? viewport : 0;
         if (page == 0 || crans <= 0) return depart;
         double cible = delta < 0 ? depart + crans * page : depart - crans * page;
-        return Math.Clamp(cible, 0, max);
+        return Compat.Borner(cible, 0, max);
     }
     public static (bool ADroite, bool EnBas, double MargeGauche, double MargeHaut, double MargeDroite, double MargeBas) PlacementCoin(BadgePosition position, double extraOffset)
     {
-        double extra = double.IsFinite(extraOffset) ? extraOffset : 0;
+        double extra = Compat.EstFini(extraOffset) ? extraOffset : 0;
         double depasse = 10 + extra;
         return position switch
         {
@@ -112,10 +112,10 @@ public static class MoletteBadgeExtrait
     }
     public static (double X, double Y) PositionCoin(double celluleLargeur, double celluleHauteur, double badgeLargeur, double badgeHauteur, BadgePosition position, double extraOffset)
     {
-        double celluleL = double.IsFinite(celluleLargeur) ? Math.Max(0, celluleLargeur) : 0;
-        double celluleH = double.IsFinite(celluleHauteur) ? Math.Max(0, celluleHauteur) : 0;
-        double badgeL = double.IsFinite(badgeLargeur) ? Math.Max(0, badgeLargeur) : 0;
-        double badgeH = double.IsFinite(badgeHauteur) ? Math.Max(0, badgeHauteur) : 0;
+        double celluleL = Compat.EstFini(celluleLargeur) ? Math.Max(0, celluleLargeur) : 0;
+        double celluleH = Compat.EstFini(celluleHauteur) ? Math.Max(0, celluleHauteur) : 0;
+        double badgeL = Compat.EstFini(badgeLargeur) ? Math.Max(0, badgeLargeur) : 0;
+        double badgeH = Compat.EstFini(badgeHauteur) ? Math.Max(0, badgeHauteur) : 0;
         var (aDroite, enBas, margeGauche, margeHaut, margeDroite, margeBas) = PlacementCoin(position, extraOffset);
         double x = aDroite ? celluleL - badgeL - margeDroite : margeGauche;
         double y = enBas ? celluleH - badgeH - margeBas : margeHaut;
@@ -123,12 +123,12 @@ public static class MoletteBadgeExtrait
     }
     public static (double HautGauche, double HautDroite, double BasDroite, double BasGauche) RayonsBornes(double hautGauche, double hautDroite, double basDroite, double basGauche, double largeur, double hauteur)
     {
-        double hg = double.IsFinite(hautGauche) ? Math.Max(0, hautGauche) : 0;
-        double hd = double.IsFinite(hautDroite) ? Math.Max(0, hautDroite) : 0;
-        double bd = double.IsFinite(basDroite) ? Math.Max(0, basDroite) : 0;
-        double bg = double.IsFinite(basGauche) ? Math.Max(0, basGauche) : 0;
-        double l = double.IsFinite(largeur) ? Math.Max(0, largeur) : 0;
-        double h = double.IsFinite(hauteur) ? Math.Max(0, hauteur) : 0;
+        double hg = Compat.EstFini(hautGauche) ? Math.Max(0, hautGauche) : 0;
+        double hd = Compat.EstFini(hautDroite) ? Math.Max(0, hautDroite) : 0;
+        double bd = Compat.EstFini(basDroite) ? Math.Max(0, basDroite) : 0;
+        double bg = Compat.EstFini(basGauche) ? Math.Max(0, basGauche) : 0;
+        double l = Compat.EstFini(largeur) ? Math.Max(0, largeur) : 0;
+        double h = Compat.EstFini(hauteur) ? Math.Max(0, hauteur) : 0;
         double facteur = 1;
         if (hg + hd > 0) facteur = Math.Min(facteur, l / (hg + hd));
         if (bg + bd > 0) facteur = Math.Min(facteur, l / (bg + bd));

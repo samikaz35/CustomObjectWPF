@@ -1154,7 +1154,7 @@ public static class MarkdownParser
             }
 
             // Citation > ...
-            if (coupe.StartsWith("> ") || (coupe.Length == 1 && coupe[0] == '>'))
+            if (coupe.StartsWith("> ".AsSpan()) || (coupe.Length == 1 && coupe[0] == '>'))
             {
                 ViderParagraphe();
                 FermerListe();
@@ -1183,7 +1183,7 @@ public static class MarkdownParser
             while (retrait < coupe.Length && coupe[retrait] == ' ') retrait++;
             ReadOnlySpan<char> contenuListe = coupe.Slice(retrait);
             int niveauListe = retrait / 2;
-            if (contenuListe.StartsWith("- ") || contenuListe.StartsWith("* "))
+            if (contenuListe.StartsWith("- ".AsSpan()) || contenuListe.StartsWith("* ".AsSpan()))
             {
                 ViderParagraphe();
                 AjouterElementListe(contenuListe.Slice(2).ToString(), false, niveauListe, index);
@@ -1195,7 +1195,7 @@ public static class MarkdownParser
                 AjouterElementListe(string.Empty, false, niveauListe, index);
                 continue;
             }
-            int point = contenuListe.IndexOf(". ");
+            int point = contenuListe.IndexOf(". ".AsSpan());
             if (point > 0 && EstNombreAscii(contenuListe.Slice(0, point)))
             {
                 ViderParagraphe();
@@ -1299,7 +1299,7 @@ public static class MarkdownParser
             if (paragrapheLignes == 0) paragraphePremiereLigne = index;
             paragrapheDerniereLigne = index;
             if (paragrapheLignes > 0) paragrapheTexte.Append(' ');
-            paragrapheTexte.Append(coupe.Trim());
+            paragrapheTexte.Append(coupe.Trim().ToString());
             paragrapheLignes++;
         }
 
@@ -1372,7 +1372,7 @@ public static class MarkdownParser
     // est testée par l'appelant.
     private static bool CommenceAutreBloc(ReadOnlySpan<char> coupe)
     {
-        if (coupe.TrimStart().StartsWith("```")) return true;
+        if (coupe.TrimStart().StartsWith("```".AsSpan())) return true;
         ReadOnlySpan<char> sansEspaces = coupe.Trim();
         if ((sansEspaces.Length >= 3 && TousEgaux(sansEspaces, '-'))
             || (sansEspaces.Length >= 3 && TousEgaux(sansEspaces, '*'))
@@ -1381,13 +1381,13 @@ public static class MarkdownParser
         int i = 0;
         while (i < coupe.Length && coupe[i] == '#') { niveau++; i++; }
         if (niveau >= 1 && niveau <= 6 && i < coupe.Length && coupe[i] == ' ') return true;
-        if (coupe.StartsWith("> ") || (coupe.Length == 1 && coupe[0] == '>')) return true;
+        if (coupe.StartsWith("> ".AsSpan()) || (coupe.Length == 1 && coupe[0] == '>')) return true;
         int retrait = 0;
         while (retrait < coupe.Length && coupe[retrait] == ' ') retrait++;
         ReadOnlySpan<char> contenu = coupe.Slice(retrait);
-        if (contenu.StartsWith("- ") || contenu.StartsWith("* ")) return true;
+        if (contenu.StartsWith("- ".AsSpan()) || contenu.StartsWith("* ".AsSpan())) return true;
         if (contenu.Length == 1 && (contenu[0] == '-' || contenu[0] == '*')) return true;
-        int point = contenu.IndexOf(". ");
+        int point = contenu.IndexOf(". ".AsSpan());
         if (point > 0 && EstNombreAscii(contenu.Slice(0, point))) return true;
         return contenu.Length > 1 && contenu[contenu.Length - 1] == '.'
             && EstNombreAscii(contenu.Slice(0, contenu.Length - 1));
@@ -1513,7 +1513,7 @@ public static class MarkdownParser
         // le tableau géant STY-15 (20 000 cellules), le
         // chemin rapide évite un StringBuilder et un
         // Append par caractère et par rangée.
-        if (ligne.IndexOfAny("\\`") < 0)
+        if (ligne.IndexOfAny("\\`".AsSpan()) < 0)
             return DecouperCellulesSimples(ligne, out aSeparateur);
         aSeparateur = false;
         var cellules = new List<string>();
@@ -1564,7 +1564,7 @@ public static class MarkdownParser
                 }
                 if (finCode >= 0)
                 {
-                    courant.Append(ligne.Slice(k, cloture));
+                    courant.Append(ligne.Slice(k, cloture).ToString());
                     for (int j = k + cloture; j < finCode; j++)
                     {
                         if (ligne[j] == '\\' && j + 1 < finCode && ligne[j + 1] == '|')
@@ -1574,7 +1574,7 @@ public static class MarkdownParser
                         }
                         else courant.Append(ligne[j]);
                     }
-                    courant.Append(ligne.Slice(finCode, cloture));
+                    courant.Append(ligne.Slice(finCode, cloture).ToString());
                     k = finCode + cloture - 1;
                     premierCaractere = false;
                     dernierEtaitPipe = false;
@@ -2110,7 +2110,7 @@ public static class MarkdownParser
                 int finLien = SauterLien(texte, i);
                 if (finLien > i) { i = finLien; continue; }
             }
-            if (texte.AsSpan(i).StartsWith(marqueur)) return i;
+            if (texte.AsSpan(i).StartsWith(marqueur.AsSpan())) return i;
             i++;
         }
         echecCache = debut;
@@ -2203,10 +2203,10 @@ public static class MarkdownParser
         uri = null;
         ReadOnlySpan<char> url = urlBrute.Trim();
         if (url.Length == 0 || url.Length > LongueurUrlMax) return false;
-        bool mailto = url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase);
+        bool mailto = url.StartsWith("mailto:".AsSpan(), StringComparison.OrdinalIgnoreCase);
         if (!mailto
-            && !url.StartsWith("http:", StringComparison.OrdinalIgnoreCase)
-            && !url.StartsWith("https:", StringComparison.OrdinalIgnoreCase)) return false;
+            && !url.StartsWith("http:".AsSpan(), StringComparison.OrdinalIgnoreCase)
+            && !url.StartsWith("https:".AsSpan(), StringComparison.OrdinalIgnoreCase)) return false;
         foreach (char c in url)
         {
             if (c < 0x20 || c == 0x7F) return false;
@@ -2230,7 +2230,7 @@ public static class MarkdownParser
             ReadOnlySpan<char> parametre = separateur < 0 ? requete : requete.Slice(0, separateur);
             int egal = parametre.IndexOf('=');
             ReadOnlySpan<char> nom = egal < 0 ? parametre : parametre.Slice(0, egal);
-            if (nom.Equals("attach", StringComparison.OrdinalIgnoreCase)) return true;
+            if (nom.Equals("attach".AsSpan(), StringComparison.OrdinalIgnoreCase)) return true;
             if (separateur < 0) return false;
             requete = requete.Slice(separateur + 1);
         }

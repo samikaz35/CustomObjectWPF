@@ -90,7 +90,7 @@ internal static class BornesSecurite
     /// </summary>
     internal static double TaillePastille(double valeur)
     {
-        return double.IsFinite(valeur) ? Math.Clamp(valeur, 8.0, 256.0) : 24.0;
+        return Compat.EstFini(valeur) ? Compat.Borner(valeur, 8.0, 256.0) : 24.0;
     }
 
     /// <summary>
@@ -99,7 +99,7 @@ internal static class BornesSecurite
     /// </summary>
     internal static double EspacementPastille(double valeur)
     {
-        return double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 64.0) : 2.0;
+        return Compat.EstFini(valeur) ? Compat.Borner(valeur, 0.0, 64.0) : 2.0;
     }
 
     /// <summary>
@@ -344,7 +344,7 @@ internal static class BornesSecurite
     /// pure, extraite en console.
     /// </summary>
     internal static double EcartDip(double ecartPx, double echelle)
-        => ecartPx / (double.IsFinite(echelle) && echelle > 0 ? echelle : 1.0);
+        => ecartPx / (Compat.EstFini(echelle) && echelle > 0 ? echelle : 1.0);
 
     /// <summary>
     /// Coordonnée attendue (pixels physiques) d'un popup :
@@ -353,7 +353,7 @@ internal static class BornesSecurite
     /// extraite en console.
     /// </summary>
     internal static double AttenduPopupPx(double positionPx, double ecartDip, double echelle)
-        => positionPx + ecartDip * (double.IsFinite(echelle) && echelle > 0 ? echelle : 1.0);
+        => positionPx + ecartDip * (Compat.EstFini(echelle) && echelle > 0 ? echelle : 1.0);
 
     /// <summary>
     /// Convergence d'un popup suivi (DPI-01) : l'erreur
@@ -362,7 +362,7 @@ internal static class BornesSecurite
     /// pure, extraite en console.
     /// </summary>
     internal static bool ConvergencePopup(double erreurX, double erreurY)
-        => double.IsFinite(erreurX) && double.IsFinite(erreurY)
+        => Compat.EstFini(erreurX) && Compat.EstFini(erreurY)
            && Math.Abs(erreurX) < 0.5 && Math.Abs(erreurY) < 0.5;
 
     /// <summary>
@@ -374,11 +374,11 @@ internal static class BornesSecurite
     /// </summary>
     internal static double CorrectionPopupDip(double erreurPx, double echelle)
     {
-        if (!double.IsFinite(erreurPx)) return 0;
-        double e = double.IsFinite(echelle) && echelle > 0 ? echelle : 1.0;
+        if (!Compat.EstFini(erreurPx)) return 0;
+        double e = Compat.EstFini(echelle) && echelle > 0 ? echelle : 1.0;
         double correction = erreurPx / e;
-        if (!double.IsFinite(correction)) return 0;
-        return Math.Clamp(correction, -100000.0, 100000.0);
+        if (!Compat.EstFini(correction)) return 0;
+        return Compat.Borner(correction, -100000.0, 100000.0);
     }
 
     internal static int NombreAExpulser(int compte, int plafond)
@@ -399,7 +399,7 @@ internal static class BornesSecurite
     /// </summary>
     internal static double MargeFinie(double valeur)
     {
-        return double.IsFinite(valeur) ? Math.Clamp(valeur, -1000000.0, 1000000.0) : 0.0;
+        return Compat.EstFini(valeur) ? Compat.Borner(valeur, -1000000.0, 1000000.0) : 0.0;
     }
 
     /// <summary>
@@ -424,7 +424,7 @@ internal static class BornesSecurite
     /// </summary>
     internal static double TailleLayout(double valeur, double defaut)
     {
-        return double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, TailleLayoutMax) : defaut;
+        return Compat.EstFini(valeur) ? Compat.Borner(valeur, 0.0, TailleLayoutMax) : defaut;
     }
 
     /// <summary>
@@ -453,7 +453,7 @@ internal static class BornesSecurite
     }
 
     private static double RayonSur(double rayon)
-        => double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, TailleLayoutMax) : 0.0;
+        => Compat.EstFini(rayon) ? Compat.Borner(rayon, 0.0, TailleLayoutMax) : 0.0;
 
     /// <summary>
     /// Épaisseur de bordure sûre : chaque côté non fini ou
@@ -470,7 +470,7 @@ internal static class BornesSecurite
     }
 
     private static double CoteBordureSur(double cote)
-        => double.IsFinite(cote) ? Math.Clamp(cote, 0.0, 10000.0) : 0.0;
+        => Compat.EstFini(cote) ? Compat.Borner(cote, 0.0, 10000.0) : 0.0;
 
     /// <summary>
     /// Égalité gardée détectant les levées (push 144,
@@ -1302,7 +1302,7 @@ internal static class SelectionSelectorGarde
                 int indexItem = itemCourant != null ? IndexSure(itemCourant) : -1;
                 MoveCurrentToPosition(indexItem >= 0
                     ? indexItem
-                    : Math.Clamp(position, 0, Count - 1));
+                    : Compat.Borner(position, 0, Count - 1));
             }
             // Notification Reset : le RefreshOverride de base lève
             // OnCollectionChanged(Reset) après l'ajustement de devise —
@@ -1844,7 +1844,7 @@ internal static class SelectionSelectorGarde
         if (item == null) return -1;
         Etat etat = EtatPour(s);
         Dictionary<object, int> cache = etat.CacheIndexReference ??=
-            new Dictionary<object, int>(ReferenceEqualityComparer.Instance);
+            new Dictionary<object, int>(Compat.ComparateurReference);
         if (cache.TryGetValue(item, out int enCache))
         {
             // Validation O(1) : l'index en cache désigne
@@ -2021,7 +2021,7 @@ internal static class SelectionSelectorGarde
             int compte = CompteItems(s);
             if (compte < 0) return true;
             var premiers = new List<object?>();
-            var dejaVus = new HashSet<object>(ReferenceEqualityComparer.Instance);
+            var dejaVus = new HashSet<object>(Compat.ComparateurReference);
             void AjouterPremier(object? o)
             {
                 if (o != null && dejaVus.Add(o)) premiers.Add(o);
@@ -3477,7 +3477,7 @@ internal static class SelectionSelectorGarde
                 if (LireStockage(s).Count == 0 && compte > 0)
                 {
                     int index = e.OldStartingIndex >= 0 ? e.OldStartingIndex : 0;
-                    index = Math.Clamp(index, 0, compte - 1);
+                    index = Compat.Borner(index, 0, compte - 1);
                     object? item = ItemAIndex(s, index, out bool ok);
                     if (ok)
                         AppliquerSelection(s, new List<object?> { item }, propager: false);
@@ -3757,7 +3757,7 @@ internal static class SelectionSelectorGarde
             }
             catch { /* Conteneur illisible : non compté. */ }
         }
-        return Math.Clamp(realises, 1, compte);
+        return Compat.Borner(realises, 1, compte);
     }
 
     private static int TrouverSelectable(Selector s, int depart, int direction)
@@ -3818,7 +3818,7 @@ internal static class SelectionSelectorGarde
             default:
                 return false;
         }
-        cible = Math.Clamp(cible, 0, compte - 1);
+        cible = Compat.Borner(cible, 0, compte - 1);
         cible = TrouverSelectable(s, cible, direction);
         return cible >= 0;
     }

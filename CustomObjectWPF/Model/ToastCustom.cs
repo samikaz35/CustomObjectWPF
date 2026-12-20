@@ -487,7 +487,7 @@ public class ToastCustom : Control
     private static object CoerceProgressBarHeight(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsFinite(v) ? Math.Min(256, Math.Max(0, v)) : 4.0;
+        return Compat.EstFini(v) ? Math.Min(256, Math.Max(0, v)) : 4.0;
     }
 
     private static void OnProgressTrackBrushChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -1593,7 +1593,7 @@ public class ToastCustom : Control
             : double.PositiveInfinity;
         toast.Measure(new Size(largeur, double.PositiveInfinity));
         double h = toast.DesiredSize.Height;
-        return double.IsFinite(h) && h > 0 ? h : 0;
+        return Compat.EstFini(h) && h > 0 ? h : 0;
     }
 
     #endregion
@@ -1710,7 +1710,7 @@ public class ToastCustom : Control
     private static object CoerceDuration(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsFinite(v) && v > 0 ? v : 0.0;
+        return Compat.EstFini(v) && v > 0 ? v : 0.0;
     }
 
     private void OnDurationChangedInternal()
@@ -2114,7 +2114,7 @@ public class ToastCustom : Control
                         source.CompositionTarget.TransformToDevice.Transform(decalageRacine))
                     : decalageRacine;
             }
-            if (!double.IsFinite(decalage.X) || !double.IsFinite(decalage.Y)) return;
+            if (!Compat.EstFini(decalage.X) || !Compat.EstFini(decalage.Y)) return;
             if (Math.Abs(decalage.X - _hoteTransform.X) > 0.01
                 || Math.Abs(decalage.Y - _hoteTransform.Y) > 0.01)
             {
@@ -2331,14 +2331,17 @@ public class ToastCustom : Control
             : string.IsNullOrEmpty(message) ? nom
             : nom + ". " + message;
         if (texte.Length == 0) return;
+#if !NETFRAMEWORK && !NETCOREAPP3_1
         if (AutomationPeer.ListenerExists(AutomationEvents.Notification))
         {
-            UiaHelper.LeverNotificationConnecteeUia(peer, 
-                AutomationNotificationKind.Other,
-                AutomationNotificationProcessing.ImportantMostRecent,
+            UiaHelper.LeverNotificationConnecteeUia(peer,
+                GenreNotificationUia.Other,
+                TraitementNotificationUia.ImportantMostRecent,
                 texte, "ToastCustom");
         }
-        else if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+        else
+#endif
+        if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
         {
             UiaHelper.LeverEvenementConnecteUia(peer, AutomationEvents.LiveRegionChanged);
         }

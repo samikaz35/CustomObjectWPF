@@ -488,7 +488,7 @@ internal sealed class SuggestionFilterHelper
     {
         string f = filtre ?? string.Empty;
         _items ??= MaterialiserSourceSure(_source);
-        _textes ??= new Dictionary<object, string>(ReferenceEqualityComparer.Instance);
+        _textes ??= new Dictionary<object, string>(Compat.ComparateurReference);
 
         List<object> candidats;
         if (_candidats != null && _dernierMode == mode && EstProlongement(f, _dernierFiltre))
@@ -1445,7 +1445,7 @@ internal sealed class FournisseurValeurTexteGarde : IValueProvider
     {
         if (!_champ.IsEnabled) throw new ElementNotEnabledException();
         if (_champ.IsReadOnly) throw new ElementNotEnabledException();
-        ArgumentNullException.ThrowIfNull(value);
+        Compat.ThrowIfNull(value);
         _champ.SetCurrentValue(Controls.TextBox.TextProperty, value);
     }
 }
@@ -2240,6 +2240,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     // Items.IndexOf(item) (Equals) : hostile = exception
     // quand le lecteur d'écran annonce « 3 sur 10 ». Repli :
     // balayage par index/référence, sans comparaison d'item.
+#if !NETFRAMEWORK
     /// <inheritdoc/>
     protected override int GetPositionInSetCore()
     {
@@ -2254,7 +2255,9 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
         catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return UiaHelper.PositionItemReference(_liste, Item); }
         catch { return UiaHelper.PositionItemReference(_liste, Item); }
     }
+#endif
 
+#if !NETFRAMEWORK
     /// <inheritdoc/>
     protected override int GetSizeOfSetCore()
     {
@@ -2265,6 +2268,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
         catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return UiaHelper.TailleEnsembleGardee(_liste); }
         catch { return UiaHelper.TailleEnsembleGardee(_liste); }
     }
+#endif
 
     /// <inheritdoc/>
     public override object? GetPattern(PatternInterface patternInterface)
@@ -2689,10 +2693,10 @@ internal sealed class GroupeItemGardeAutomationPeer : GroupItemAutomationPeer
 internal sealed class CachePeersParReference : System.Collections.ICollection,
     IEnumerable<KeyValuePair<object, ItemAutomationPeer>>
 {
-    private readonly ConditionalWeakTable<object, ItemAutomationPeer> _table = new();
+    private readonly TableFaible<object, ItemAutomationPeer> _table = new();
     private readonly ItemsControl _controle;
     private readonly ItemsControlAutomationPeer _peerControle;
-    private readonly HashSet<object> _retraitsEnAttente = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<object> _retraitsEnAttente = new(Compat.ComparateurReference);
     private bool _resetEnAttente;
     private bool _resetIllisible;
     private bool _reessaiResetFait;
@@ -2753,8 +2757,7 @@ internal sealed class CachePeersParReference : System.Collections.ICollection,
         // d'enfants (cluster interne) ; l'inscription reprend à la
         // recharge.
         if (!_controle.IsLoaded) return;
-        _table.Remove(item);
-        _table.Add(item, peer);
+        _table.AddOrUpdate(item, peer);
     }
 
     // Retour dans l'arbre : les enfants reconstruits hors arbre
@@ -2973,7 +2976,7 @@ internal sealed class CachePeersParReference : System.Collections.ICollection,
         presents = null;
         try
         {
-            var ensemble = new HashSet<object>(ReferenceEqualityComparer.Instance);
+            var ensemble = new HashSet<object>(Compat.ComparateurReference);
             int compte = _controle.Items.Count;
             for (int i = 0; i < compte; i++)
             {
@@ -3606,24 +3609,31 @@ internal static class UiaHelper
     /// coalescée par peer si la porte était fermée.
     /// </summary>
     internal static void LeverNotificationConnecteeUia(
-        AutomationPeer? peer, AutomationNotificationKind genre,
-        AutomationNotificationProcessing traitement, string texte, string activite)
+        AutomationPeer? peer, GenreNotificationUia genre,
+        TraitementNotificationUia traitement, string texte, string activite)
     {
+#if NETFRAMEWORK || NETCOREAPP3_1
+        // RaiseNotificationEvent absent en Framework/Core 3.1 : dégradation
+        // assumée, le repli LiveRegionChanged de l'appelant couvre
+        // l'annonce. Aucune re-levée planifiée pour rien.
+        return;
+#else
         if (peer == null) return;
         try
         {
-            if (!AutomationPeer.ListenerExists(AutomationEvents.Notification)
+            if (!Compat.NotificationEcoutee()
                 || !AssurerConnexionUia(peer))
             {
                 PlanifierReleveeNotificationUia(peer, genre, traitement, texte, activite);
                 return;
             }
-            peer.RaiseNotificationEvent(genre, traitement, texte, activite);
+            Compat.LeverNotification(peer, genre, traitement, texte, activite);
         }
         catch
         {
             // Notification au mieux.
         }
+#endif
     }
 
     private static readonly System.Reflection.MethodInfo? MethodeProviderFromPeerUia =
@@ -3736,7 +3746,7 @@ internal static class UiaHelper
         internal readonly Dictionary<AutomationProperty, (object? Ancien, object? Nouveau)> Proprietes = new();
         internal readonly Dictionary<AutomationProperty, (object? Ancien, object? Nouveau)> ReleveesManuelles = new();
         internal readonly HashSet<AutomationEvents> Evenements = new();
-        internal (AutomationNotificationKind Genre, AutomationNotificationProcessing Traitement, string Texte, string Activite)? Notification;
+        internal (GenreNotificationUia Genre, TraitementNotificationUia Traitement, string Texte, string Activite)? Notification;
         internal bool Planifie;
         // Re-planifications consécutives pour connexion
         // impossible avec auditeur présent (lot 261) :
@@ -3848,8 +3858,8 @@ internal static class UiaHelper
     }
 
     private static void PlanifierReleveeNotificationUia(
-        AutomationPeer peer, AutomationNotificationKind genre,
-        AutomationNotificationProcessing traitement, string texte, string activite)
+        AutomationPeer peer, GenreNotificationUia genre,
+        TraitementNotificationUia traitement, string texte, string activite)
     {
         ReleveesEnAttenteUia attente = ReleveesUia.GetOrCreateValue(peer);
         lock (attente)
@@ -3897,7 +3907,7 @@ internal static class UiaHelper
         List<KeyValuePair<AutomationProperty, (object? Ancien, object? Nouveau)>> proprietes;
         List<KeyValuePair<AutomationProperty, (object? Ancien, object? Nouveau)>> releveesManuelles;
         List<AutomationEvents> evenements;
-        (AutomationNotificationKind Genre, AutomationNotificationProcessing Traitement, string Texte, string Activite)? notification;
+        (GenreNotificationUia Genre, TraitementNotificationUia Traitement, string Texte, string Activite)? notification;
         lock (attente)
         {
             proprietes = new List<KeyValuePair<AutomationProperty, (object? Ancien, object? Nouveau)>>(attente.Proprietes);
@@ -3915,7 +3925,7 @@ internal static class UiaHelper
         var manuellesEchecConnexion =
             new List<KeyValuePair<AutomationProperty, (object? Ancien, object? Nouveau)>>();
         var evenementsEchecConnexion = new List<AutomationEvents>();
-        (AutomationNotificationKind Genre, AutomationNotificationProcessing Traitement, string Texte, string Activite)? notificationEchecConnexion = null;
+        (GenreNotificationUia Genre, TraitementNotificationUia Traitement, string Texte, string Activite)? notificationEchecConnexion = null;
         bool leveeReussie = false;
         try
         {
@@ -3968,7 +3978,7 @@ internal static class UiaHelper
             {
                 try
                 {
-                    if (!AutomationPeer.ListenerExists(AutomationEvents.Notification))
+                    if (!Compat.NotificationEcoutee())
                     {
                         notificationEchecConnexion = notification;
                     }
@@ -3978,7 +3988,7 @@ internal static class UiaHelper
                     }
                     else
                     {
-                        peer.RaiseNotificationEvent(notification.Value.Genre,
+                        Compat.LeverNotification(peer, notification.Value.Genre,
                             notification.Value.Traitement, notification.Value.Texte, notification.Value.Activite);
                         leveeReussie = true;
                     }
@@ -4017,7 +4027,7 @@ internal static class UiaHelper
         List<KeyValuePair<AutomationProperty, (object? Ancien, object? Nouveau)>> proprietes,
         List<KeyValuePair<AutomationProperty, (object? Ancien, object? Nouveau)>> releveesManuelles,
         List<AutomationEvents> evenements,
-        (AutomationNotificationKind Genre, AutomationNotificationProcessing Traitement, string Texte, string Activite)? notification,
+        (GenreNotificationUia Genre, TraitementNotificationUia Traitement, string Texte, string Activite)? notification,
         bool leveeReussie)
     {
         try
@@ -4867,7 +4877,7 @@ internal static class UiaHelper
             _typeTableWrapper = typeTable;
         }
         if (_typeWrapperIdentite == null) return null;
-        object wrapper = RuntimeHelpers.GetUninitializedObject(_typeWrapperIdentite);
+        object wrapper = Compat.ObjetNonInitialise(_typeWrapperIdentite);
         _champHashWrapper?.SetValue(wrapper, RuntimeHelpers.GetHashCode(item));
         _champWeakRefWrapper?.SetValue(wrapper, new WeakReference(item));
         return wrapper;
@@ -4928,7 +4938,7 @@ internal static class UiaHelper
             // réinsérées (les mortes sont purgées, comme
             // PurgeWeakRefCollection).
             var entrees = new List<KeyValuePair<object, object?>>();
-            var vus = new HashSet<object>(ReferenceEqualityComparer.Instance);
+            var vus = new HashSet<object>(Compat.ComparateurReference);
             foreach (System.Collections.DictionaryEntry entree in table)
             {
                 object? cible = DeballerCle(entree.Key);
@@ -5011,7 +5021,7 @@ internal static class UiaHelper
         try
         {
             var cibles = new System.Collections.Generic.HashSet<object>(
-                items, System.Collections.Generic.ReferenceEqualityComparer.Instance);
+                items, Compat.ComparateurReference);
             RetirerItemsStockage(peerControle, "_dataChildren", cibles);
             RetirerItemsStockage(peerControle, "_reusablePeers", cibles);
             RetirerItemsStockage(peerControle, "_WeakRefElementProxyStorage", cibles);

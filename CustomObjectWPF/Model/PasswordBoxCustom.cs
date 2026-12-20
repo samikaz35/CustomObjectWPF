@@ -400,7 +400,7 @@ public class PasswordBoxCustom : Control
             typeof(BadgePosition),
             typeof(PasswordBoxCustom),
             new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged),
-            value => value is BadgePosition position && Enum.IsDefined(position));
+            value => value is BadgePosition position && Compat.EnumDefini(position));
 
     /// <summary>Identifie la propriété de dépendance BadgeBackground.</summary>
     public static readonly DependencyProperty BadgeBackgroundProperty =
@@ -1888,7 +1888,7 @@ public class PasswordBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
         if (!Controle.IsEnabled) throw new ElementNotEnabledException();
         // Parité PasswordBox natif : null lève ArgumentNullException
         // au lieu de vider le mot de passe en silence.
-        ArgumentNullException.ThrowIfNull(value);
+        Compat.ThrowIfNull(value);
         Controle.Password = value;
     }
 }

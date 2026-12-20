@@ -240,8 +240,8 @@ public class ProgressBarCustom : Control
     {
         (double lo, double hi) = BornesEffectivesPour(Minimum, Maximum);
         double v = Value;
-        if (!double.IsFinite(lo)) lo = Math.Min(0.0, v);
-        if (!double.IsFinite(hi)) hi = Math.Max(lo, v);
+        if (!Compat.EstFini(lo)) lo = Math.Min(0.0, v);
+        if (!Compat.EstFini(hi)) hi = Math.Max(lo, v);
         return (lo, hi);
     }
 
@@ -254,9 +254,9 @@ public class ProgressBarCustom : Control
     {
         if (hi <= lo) return 1.0;
         double m = Math.Max(Math.Abs(lo), Math.Max(Math.Abs(hi), Math.Abs(valeur)));
-        if (m <= 0 || !double.IsFinite(m)) return 0.0;
+        if (m <= 0 || !Compat.EstFini(m)) return 0.0;
         double ratio = (valeur / m - lo / m) / (hi / m - lo / m);
-        if (!double.IsFinite(ratio)) return 0.0;
+        if (!Compat.EstFini(ratio)) return 0.0;
         return Math.Max(0, Math.Min(1, ratio));
     }
 
@@ -291,16 +291,16 @@ public class ProgressBarCustom : Control
         var control = (ProgressBarCustom)d;
         (double lo, double hi) = BornesEffectivesPour(control.Minimum, control.Maximum);
         double v = (double)baseValue;
-        double coerced = double.IsNaN(v) ? (double.IsFinite(lo) ? lo : 0.0)
+        double coerced = double.IsNaN(v) ? (Compat.EstFini(lo) ? lo : 0.0)
             : v < lo ? lo : v > hi ? hi : v;
         // Pose non finie contre borne ouverte (Value=+Infini,
         // Maximum=+Infini) : la valeur effective précédente
         // est gardée — jamais de Value infinie relisible.
-        if (!double.IsFinite(coerced))
+        if (!Compat.EstFini(coerced))
         {
             double precedente = control.Value;
-            coerced = double.IsFinite(precedente) ? precedente
-                : double.IsFinite(lo) ? lo : 0.0;
+            coerced = Compat.EstFini(precedente) ? precedente
+                : Compat.EstFini(lo) ? lo : 0.0;
         }
         // Correction différée (round 2, VAL-24) : quand la
         // coercition change la valeur (150 -> 100) mais que la
@@ -1000,7 +1000,7 @@ public class ProgressBarCustom : Control
         double v = (double)baseValue;
         // Plafond 1024 : une hauteur finie énorme (données hostiles)
         // forçait un layout démesuré.
-        return double.IsFinite(v) ? Math.Min(1024, Math.Max(0, v)) : 18.0;
+        return Compat.EstFini(v) ? Math.Min(1024, Math.Max(0, v)) : 18.0;
     }
 
     // La largeur a changé : le remplissage (en px) doit suivre.
@@ -1106,7 +1106,7 @@ public class ProgressBarCustom : Control
     {
         if (_indeterminateBorder == null) return;
 
-        double width = double.IsFinite(ActualWidth) ? Math.Max(0, ActualWidth) : 0;
+        double width = Compat.EstFini(ActualWidth) ? Math.Max(0, ActualWidth) : 0;
         _indeterminateBorder.Width = width * 0.3;
 
         if (_indeterminateClipGeometry != null && _indeterminateClip != null)
@@ -1115,8 +1115,8 @@ public class ProgressBarCustom : Control
             // reste jamais vide sur une réapplication à taille égale ;
             // le SizeChanged du clip corrige ensuite au pixel.
             double height = _indeterminateClip.ActualHeight;
-            if (!double.IsFinite(height) || height <= 0) height = BarHeight;
-            if (double.IsFinite(height) && height > 0 && width > 0)
+            if (!Compat.EstFini(height) || height <= 0) height = BarHeight;
+            if (Compat.EstFini(height) && height > 0 && width > 0)
             {
                 // Rayon = coin haut-gauche, borné à la moitié de la
                 // hauteur et de la largeur (1000 = pilule). Garde
@@ -1125,7 +1125,7 @@ public class ProgressBarCustom : Control
                 // RadiusX NaN partait dans la géométrie de
                 // découpe ; la coercition des coins assainit la
                 // DP, la consommation reste gardée en ceinture.
-                double rayonCoin = double.IsFinite(CornerRadius.TopLeft)
+                double rayonCoin = Compat.EstFini(CornerRadius.TopLeft)
                     ? Math.Max(0, CornerRadius.TopLeft) : 0;
                 double radius = Math.Min(
                     rayonCoin,
@@ -1197,9 +1197,9 @@ public class ProgressBarCustom : Control
         if (_translateAnime != null && !ReferenceEquals(_translateAnime, translate)
             && !_translateAnime.IsFrozen)
             _translateAnime.BeginAnimation(Media.TranslateTransform.XProperty, null);
-        double blockWidth = double.IsFinite(_indeterminateBorder.Width)
+        double blockWidth = Compat.EstFini(_indeterminateBorder.Width)
             ? _indeterminateBorder.Width : 0;
-        double width = double.IsFinite(ActualWidth) ? Math.Max(0, ActualWidth) : 0;
+        double width = Compat.EstFini(ActualWidth) ? Math.Max(0, ActualWidth) : 0;
         // Phase préservée : fraction courante de la course
         // précédente -> BeginTime négatif, comme le ProgressBar de
         // base ; sans cela, chaque redimensionnement épingle le bloc
@@ -1212,7 +1212,7 @@ public class ProgressBarCustom : Control
         // consommateur préservé avec X = NaN propage NaN dans
         // Math.Min/Max, et TimeSpan.FromSeconds(NaN) lève
         // ArgumentException (prouvé BCL) dans ce callback.
-        if (!double.IsFinite(fraction)) fraction = 0;
+        if (!Compat.EstFini(fraction)) fraction = 0;
         _courseDebut = -blockWidth;
         _courseFin = width;
         var anim = new Media.Animation.DoubleAnimation(-blockWidth, width, TimeSpan.FromSeconds(1.2))

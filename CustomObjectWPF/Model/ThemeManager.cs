@@ -595,7 +595,7 @@ public static class ThemeManager
     public static ThemeTransitionMode TransitionMode
     {
         get => _transitionMode;
-        set => _transitionMode = Enum.IsDefined(value) ? value : ThemeTransitionMode.None;
+        set => _transitionMode = Compat.EnumDefini(value) ? value : ThemeTransitionMode.None;
     }
 
     /// <summary>
@@ -638,7 +638,7 @@ public static class ThemeManager
     public static global::CustomObjectWPF.Model.ThemeWaveOrigin ThemeWaveOrigin
     {
         get => _themeWaveOrigin;
-        set => _themeWaveOrigin = Enum.IsDefined(value)
+        set => _themeWaveOrigin = Compat.EnumDefini(value)
             ? value : global::CustomObjectWPF.Model.ThemeWaveOrigin.Center;
     }
 
@@ -652,7 +652,7 @@ public static class ThemeManager
     public static global::CustomObjectWPF.Model.ThemeWaveDistortion ThemeWaveDistortion
     {
         get => _themeWaveDistortion;
-        set => _themeWaveDistortion = Enum.IsDefined(value)
+        set => _themeWaveDistortion = Compat.EnumDefini(value)
             ? value : global::CustomObjectWPF.Model.ThemeWaveDistortion.Subtle;
     }
 
@@ -691,7 +691,7 @@ public static class ThemeManager
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Le nom du thème ne peut pas être vide.", nameof(name));
-        ArgumentNullException.ThrowIfNull(theme);
+        Compat.ThrowIfNull(theme);
         // Remplacer le thème actif (v58, W15) : le nouveau thème
         // est appliqué tout de suite — sinon Current pointerait
         // sur l'ancienne instance, absente du registre, avec ses
@@ -893,7 +893,7 @@ public static class ThemeManager
 
     private static void ApplyThemeCore(Theme theme, Point? waveOrigin = null)
     {
-        ArgumentNullException.ThrowIfNull(theme);
+        Compat.ThrowIfNull(theme);
         string? name = null;
         lock (_verrouThemes)
         {
@@ -1598,7 +1598,7 @@ public static class ThemeManager
         transition.SurRendu = (_, _) =>
         {
             if (_transition?.Jeton != transition.Jeton) return;
-            if (!transition.ParFilet) transition.DernierRendu = Environment.TickCount64;
+            if (!transition.ParFilet) transition.DernierRendu = Compat.TickCount64;
             DiagnosticInterpolationFrames++;
             if (premiereImage)
             {
@@ -1739,8 +1739,8 @@ public static class ThemeManager
                 && !double.IsNaN(point.Y) && !double.IsInfinity(point.Y))
             {
                 origine = new Point(
-                    Math.Clamp(point.X, -50, largeur + 50),
-                    Math.Clamp(point.Y, -50, hauteur + 50));
+                    Compat.Borner(point.X, -50, largeur + 50),
+                    Compat.Borner(point.Y, -50, hauteur + 50));
             }
             else
             {
@@ -1806,7 +1806,7 @@ public static class ThemeManager
             transition.SurRendu = (_, _) =>
             {
                 if (_transition?.Jeton != transition.Jeton) return;
-                if (!transition.ParFilet) transition.DernierRendu = Environment.TickCount64;
+                if (!transition.ParFilet) transition.DernierRendu = Compat.TickCount64;
                 double progression = Math.Min(1,
                     depart.Elapsed.TotalMilliseconds / dureeMs);
                 // Mouvement légèrement fluidifié (Samuel, distorsion
@@ -1853,14 +1853,14 @@ public static class ThemeManager
             Interval = TimeSpan.FromMilliseconds(50),
         };
         transition.Minuteur = minuteur;
-        transition.DernierRendu = Environment.TickCount64;
+        transition.DernierRendu = Compat.TickCount64;
         minuteur.Tick += (_, _) =>
         {
             // CI 387 ANIM-31 : le filet ne doit pas doubler les
             // images quand le rendu tire (LayoutUpdated 66 >
             // images 57+5). Il n'agit que si aucun rendu réel
             // depuis 120 ms.
-            if (Environment.TickCount64 - transition.DernierRendu < 120)
+            if (Compat.TickCount64 - transition.DernierRendu < 120)
                 return;
             transition.ParFilet = true;
             try { transition.SurRendu?.Invoke(null, EventArgs.Empty); }

@@ -66,7 +66,7 @@ public static class FilePickerDialogue
             if (EstInterditNomFichier(c) || char.IsWhiteSpace(c)) return null;
         }
         if (ext.EndsWith(".", StringComparison.Ordinal)
-            || ext.Contains("..", StringComparison.Ordinal)) return null;
+            || Compat.Contient(ext, "..", StringComparison.Ordinal)) return null;
         return ext;
     }
 

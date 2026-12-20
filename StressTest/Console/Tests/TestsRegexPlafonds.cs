@@ -113,8 +113,7 @@ public static class TestsRegexPlafonds
         if (Regex.IsMatch(password, @"\p{Lu}")) types++;
         if (Regex.IsMatch(password, @"\p{Nd}")) types++;
         if (Regex.IsMatch(password, @"[^\p{Ll}\p{Lu}\p{Nd}]")) types++;
-        int longueur = 0;
-        foreach (var _ in password.EnumerateRunes()) longueur++;
+        int longueur = Compat.CompterScalaires(password, int.MaxValue);
         if (longueur >= 12 && types == 4) return PasswordStrength.Strong;
         if (longueur >= 10 && types >= 3) return PasswordStrength.Good;
         if (longueur >= 8 && types >= 2) return PasswordStrength.Fair;

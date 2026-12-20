@@ -56,12 +56,7 @@ public static class ForceMotDePasseExtrait
         // Longueur en scalaires Unicode (v57, C22) : un emoji compte
         // pour 1 caractère, pas 2 (password.Length compte les unités
         // UTF-16, un emoji hors BMP en vaut 2).
-        int longueur = 0;
-        foreach (var _ in password.EnumerateRunes())
-        {
-            longueur++;
-            if (longueur >= 12) break;
-        }
+        int longueur = Compat.CompterScalaires(password, 12);
         if (longueur >= 12 && types == 4) return PasswordStrength.Strong;
         if ((longueur >= 10 && types >= 3) || (longueur >= 12 && types >= 2)) return PasswordStrength.Good;
         if (longueur >= 8 && types >= 2) return PasswordStrength.Fair;

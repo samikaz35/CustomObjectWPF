@@ -680,7 +680,7 @@ public static class MarkdownPublicExtrait
             // formatage dedans).
             if (dansBlocCode)
             {
-                if (ligne.TrimStart().StartsWith("```"))
+                if (ligne.TrimStart().StartsWith("```".AsSpan()))
                 {
                     dansBlocCode = false;
                     FermerBlocCode(index);
@@ -691,7 +691,7 @@ public static class MarkdownPublicExtrait
                 }
                 continue;
             }
-            if (ligne.TrimStart().StartsWith("```"))
+            if (ligne.TrimStart().StartsWith("```".AsSpan()))
             {
                 ViderParagraphe();
                 FermerListe();
@@ -747,7 +747,7 @@ public static class MarkdownPublicExtrait
             }
 
             // Citation > ...
-            if (coupe.StartsWith("> ") || (coupe.Length == 1 && coupe[0] == '>'))
+            if (coupe.StartsWith("> ".AsSpan()) || (coupe.Length == 1 && coupe[0] == '>'))
             {
                 ViderParagraphe();
                 FermerListe();
@@ -762,8 +762,8 @@ public static class MarkdownPublicExtrait
             }
 
             // Puces : - ou * suivis d'un espace.
-            if (coupe.StartsWith("- ")
-                || coupe.StartsWith("* "))
+            if (coupe.StartsWith("- ".AsSpan())
+                || coupe.StartsWith("* ".AsSpan()))
             {
                 ViderParagraphe();
                 AjouterElementListe(coupe.Slice(2).ToString(), false, index);
@@ -776,7 +776,8 @@ public static class MarkdownPublicExtrait
             // ("-1. x", "+1. x", " 1. x" lus comme des listes)
             // et dépendait de la culture du thread pour les
             // chiffres non ASCII.
-            int point = coupe.IndexOf(". ");
+            int point = coupe.IndexOf('.');
+            if (point + 1 >= coupe.Length || coupe[point + 1] != ' ') point = -1;
             if (point > 0 && EstNombreAscii(coupe.Slice(0, point)))
             {
                 ViderParagraphe();
@@ -791,7 +792,7 @@ public static class MarkdownPublicExtrait
             if (paragrapheLignes == 0) paragraphePremiereLigne = index;
             paragrapheDerniereLigne = index;
             if (paragrapheLignes > 0) paragrapheTexte.Append(' ');
-            paragrapheTexte.Append(coupe.Trim());
+            paragrapheTexte.Append(coupe.Trim().ToString());
             paragrapheLignes++;
         }
 
@@ -1119,10 +1120,10 @@ public static class MarkdownPublicExtrait
         uri = null;
         ReadOnlySpan<char> url = urlBrute.Trim();
         if (url.Length == 0 || url.Length > LongueurUrlMax) return false;
-        bool mailto = url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase);
+        bool mailto = url.StartsWith("mailto:".AsSpan(), StringComparison.OrdinalIgnoreCase);
         if (!mailto
-            && !url.StartsWith("http:", StringComparison.OrdinalIgnoreCase)
-            && !url.StartsWith("https:", StringComparison.OrdinalIgnoreCase)) return false;
+            && !url.StartsWith("http:".AsSpan(), StringComparison.OrdinalIgnoreCase)
+            && !url.StartsWith("https:".AsSpan(), StringComparison.OrdinalIgnoreCase)) return false;
         foreach (char c in url)
         {
             if (c < 0x20 || c == 0x7F) return false;
@@ -1146,7 +1147,7 @@ public static class MarkdownPublicExtrait
             ReadOnlySpan<char> parametre = separateur < 0 ? requete : requete.Slice(0, separateur);
             int egal = parametre.IndexOf('=');
             ReadOnlySpan<char> nom = egal < 0 ? parametre : parametre.Slice(0, egal);
-            if (nom.Equals("attach", StringComparison.OrdinalIgnoreCase)) return true;
+            if (nom.ToString().Equals("attach", StringComparison.OrdinalIgnoreCase)) return true;
             if (separateur < 0) return false;
             requete = requete.Slice(separateur + 1);
         }

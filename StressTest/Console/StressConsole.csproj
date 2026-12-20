@@ -4,6 +4,8 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
+    <!-- Compat.cs lié : sans les parties WPF (notifications UIA). -->
+    <DefineConstants>$(DefineConstants);COMPAT_SANS_WPF</DefineConstants>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>StressConsole</RootNamespace>
@@ -17,9 +19,12 @@
     <Compile Include="..\Services\ZonesTouchees.cs" Link="ZonesTouchees.cs" />
     <!-- Modèle StyledText pur (sans WPF) : tableau GFM dans
          StyledText, Tests/TestsStyledTextTableau.cs. -->
+    <Compile Include="..\..\CustomObjectWPF\Model\Compat.cs" Link="Compat.cs" />
     <Compile Include="..\..\CustomObjectWPF\Model\StyledTextParser.cs" Link="StyledTextParser.cs" />
     <Compile Include="..\..\CustomObjectWPF\Model\StyledTextSerializer.cs" Link="StyledTextSerializer.cs" />
     <Compile Include="..\..\CustomObjectWPF\Model\MarkdownSerializer.cs" Link="MarkdownSerializer.cs" />
   </ItemGroup>
 
+  <ItemGroup><Compile Remove="..\ConsoleMulti\**\*.cs" /></ItemGroup>
+  <ItemGroup><Using Include="CustomObjectWPF.Model.Compat" Alias="Compat" /></ItemGroup>
 </Project>

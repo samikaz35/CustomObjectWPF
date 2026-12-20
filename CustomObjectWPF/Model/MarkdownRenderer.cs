@@ -135,7 +135,7 @@ public static class MarkdownRenderer
     private static FlowDocument RenderCore(MarkdownDocument document, MarkdownOptions? options,
         bool abonnerOuvertureLien, List<int>? blocsParBlocModele)
     {
-        ArgumentNullException.ThrowIfNull(document);
+        Compat.ThrowIfNull(document);
 
         var effectives = new OptionsEffectives(options ?? new MarkdownOptions(), abonnerOuvertureLien);
         var doc = new FlowDocument
@@ -796,8 +796,8 @@ public static class MarkdownRenderer
             TailleTitre1 = TailleValide(options.Heading1FontSize, 24);
             TailleTitre2 = TailleValide(options.Heading2FontSize, 20);
             TailleTitre3 = TailleValide(options.Heading3FontSize, 16);
-            EspacementParagraphe = double.IsFinite(options.ParagraphSpacing)
-                ? Math.Clamp(options.ParagraphSpacing, -100_000, 100_000)
+            EspacementParagraphe = Compat.EstFini(options.ParagraphSpacing)
+                ? Compat.Borner(options.ParagraphSpacing, -100_000, 100_000)
                 : 8;
         }
 
@@ -825,7 +825,7 @@ public static class MarkdownRenderer
         // La valeur est donc ramenée dans [0,1 ; 100 000],
         // très à l'intérieur des bornes WPF.
         private static double TailleValide(double valeur, double defaut)
-            => double.IsFinite(valeur) && valeur > 0 ? Math.Clamp(valeur, 0.1, 100_000) : defaut;
+            => Compat.EstFini(valeur) && valeur > 0 ? Compat.Borner(valeur, 0.1, 100_000) : defaut;
     }
 }
 

@@ -414,7 +414,11 @@ public static class TestsPastePolicy
             octets.Add((byte)(v >> 8));
             octets.Add((byte)v);
         }
+        #if NET5_0_OR_GREATER
         return Convert.ToHexString(octets.ToArray());
+#else
+        return BitConverter.ToString(octets.ToArray()).Replace("-", "");
+#endif
     }
 
     public static void Test_RtfImagesPlafond()

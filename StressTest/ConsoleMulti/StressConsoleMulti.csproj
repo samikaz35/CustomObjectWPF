@@ -10,10 +10,15 @@
        être installé). -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFrameworks>net6.0;net8.0;net10.0</TargetFrameworks>
-    <Nullable>enable</Nullable>
+    <TargetFrameworks>net472;netcoreapp3.1;net6.0;net8.0;net10.0</TargetFrameworks>
+    <LangVersion>12</LangVersion>
+    <Nullable Condition="'$(TargetFramework)' != 'net472' and '$(TargetFramework)' != 'netcoreapp3.1'">enable</Nullable>
+    <Nullable Condition="'$(TargetFramework)' == 'net472' or '$(TargetFramework)' == 'netcoreapp3.1'">annotations</Nullable>
+    <!-- Compat.cs lié : sans les parties WPF (notifications UIA). -->
+    <DefineConstants>$(DefineConstants);COMPAT_SANS_WPF</DefineConstants>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <ImplicitUsings>enable</ImplicitUsings>
+    <ImplicitUsings Condition="'$(TargetFramework)' != 'net472' and '$(TargetFramework)' != 'netcoreapp3.1'">enable</ImplicitUsings>
+    <ImplicitUsings Condition="'$(TargetFramework)' == 'net472' or '$(TargetFramework)' == 'netcoreapp3.1'">disable</ImplicitUsings>
     <RootNamespace>StressConsole</RootNamespace>
     <AssemblyName>StressConsole</AssemblyName>
     <!-- net6.0 est en fin de support chez Microsoft : avertissement
@@ -27,9 +32,25 @@
              Link="%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\Services\ARegarder.cs" Link="ARegarder.cs" />
     <Compile Include="..\Services\ZonesTouchees.cs" Link="ZonesTouchees.cs" />
+    <Compile Include="..\..\CustomObjectWPF\Model\Compat.cs" Link="Compat.cs" />
     <Compile Include="..\..\CustomObjectWPF\Model\StyledTextParser.cs" Link="StyledTextParser.cs" />
     <Compile Include="..\..\CustomObjectWPF\Model\StyledTextSerializer.cs" Link="StyledTextSerializer.cs" />
     <Compile Include="..\..\CustomObjectWPF\Model\MarkdownSerializer.cs" Link="MarkdownSerializer.cs" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(TargetFramework)' == 'net472' or '$(TargetFramework)' == 'netcoreapp3.1'">
+    <Using Include="System" /><Using Include="System.Collections.Generic" /><Using Include="System.IO" /><Using Include="System.Linq" /><Using Include="System.Threading" /><Using Include="System.Threading.Tasks" />
+    <PackageReference Include="PolySharp" Version="1.15.0" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net472'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="System.Text.Json" Version="8.0.5" />
+    <PackageReference Include="System.Memory" Version="4.6.3" />
+    <PackageReference Include="System.Buffers" Version="4.6.1" />
+    <Reference Include="System.IO.Compression" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'netcoreapp3.1'">
+    <PackageReference Include="System.Text.Json" Version="8.0.5" />
+  </ItemGroup>
+  <ItemGroup><Using Include="CustomObjectWPF.Model.Compat" Alias="Compat" /></ItemGroup>
 </Project>

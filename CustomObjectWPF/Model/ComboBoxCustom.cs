@@ -645,13 +645,13 @@ public class ComboBoxCustom : Control
     private static object CoerceScrollBarWidth(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsFinite(v) ? Math.Clamp(v, 0.0, 200.0) : ScrollViewerCustom.DefaultScrollBarWidth;
+        return Compat.EstFini(v) ? Compat.Borner(v, 0.0, 200.0) : ScrollViewerCustom.DefaultScrollBarWidth;
     }
 
     private static object CoerceScrollBarOpacity(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsNaN(v) ? ScrollViewerCustom.DefaultScrollBarOpacity : Math.Clamp(v, 0.0, 1.0);
+        return double.IsNaN(v) ? ScrollViewerCustom.DefaultScrollBarOpacity : Compat.Borner(v, 0.0, 1.0);
     }
 
     private static object CoerceMaxDropDownHeight(DependencyObject d, object baseValue)
@@ -3716,7 +3716,7 @@ public class ComboBoxCustom : Control
                 // connu, la liste ne recopiera pas son
                 // tableau à chaque doublement (100 000
                 // items : ~17 recopies évitées).
-                if (compte > 0) items.EnsureCapacity(compte);
+                if (compte > 0 && items.Capacity < compte) items.Capacity = compte;
                 bool enumerationReussie = false;
                 try
                 {
@@ -3930,7 +3930,7 @@ public class ComboBoxCustom : Control
         string name = segment;
         string? key = null;
         int open = segment.IndexOf('[');
-        if (open >= 0 && segment.EndsWith(']'))
+        if (open >= 0 && segment.EndsWith("]", StringComparison.Ordinal))
         {
             name = segment.Substring(0, open);
             key = segment.Substring(open + 1, segment.Length - open - 2).Trim().Trim('\'', '"');
@@ -4873,7 +4873,7 @@ public class ComboBoxCustom : Control
     private static void BornerOffset(ScrollViewer scroll)
     {
         double max = scroll.ScrollableHeight;
-        if (double.IsFinite(max) && scroll.VerticalOffset > max)
+        if (Compat.EstFini(max) && scroll.VerticalOffset > max)
             scroll.ScrollToVerticalOffset(max);
     }
 
@@ -5677,9 +5677,9 @@ public class ComboBoxCustom : Control
             {
             DiagCarteVueReconstructions++;
             _carteVueFiltre = new System.Collections.Generic.Dictionary<object, int>(
-                System.Collections.Generic.ReferenceEqualityComparer.Instance);
+                Compat.ComparateurReference);
             var filesVue = new System.Collections.Generic.Dictionary<object, System.Collections.Generic.Queue<int>>(
-                System.Collections.Generic.ReferenceEqualityComparer.Instance);
+                Compat.ComparateurReference);
             for (int i = 0; i < _listBox.Items.Count; i++)
             {
                 object? item = _listBox.Items[i];
@@ -5798,7 +5798,7 @@ public class ComboBoxCustom : Control
         int compteVue = _listBox?.Items.Count ?? 0;
         var carte = new int[compteVue];
         var files = new System.Collections.Generic.Dictionary<object, System.Collections.Generic.Queue<int>>(
-            System.Collections.Generic.ReferenceEqualityComparer.Instance);
+            Compat.ComparateurReference);
         var fileNuls = new System.Collections.Generic.Queue<int>();
         for (int i = 0; i < _itemsCache.Count; i++)
         {
@@ -6744,7 +6744,7 @@ public class ComboBoxCustom : Control
                 DiagReconstructionsOccurrencesUIA++;
                 var occurrences = new int[_itemsCache.Count];
                 var comptes = new System.Collections.Generic.Dictionary<object, int>(
-                    System.Collections.Generic.ReferenceEqualityComparer.Instance);
+                    Compat.ComparateurReference);
                 int compteNuls = 0;
                 for (int i = 0; i < _itemsCache.Count; i++)
                 {
@@ -6995,7 +6995,7 @@ public class ComboBoxCustom : Control
         try
         {
             var files = new System.Collections.Generic.Dictionary<object, System.Collections.Generic.Queue<int>>(
-                System.Collections.Generic.ReferenceEqualityComparer.Instance);
+                Compat.ComparateurReference);
             for (int i = 0; i < _itemsCache.Count; i++)
             {
                 object? item = _itemsCache[i];
@@ -8592,7 +8592,7 @@ public class ComboBoxCustom : Control
             }
             catch { /* Conteneur illisible : non compté. */ }
         }
-        return Math.Clamp(realises, 1, compte);
+        return Compat.Borner(realises, 1, compte);
     }
 
     // Déplace le surlignage de la liste ouverte de
@@ -8617,7 +8617,7 @@ public class ComboBoxCustom : Control
         int depart = delta == int.MinValue ? 0
             : delta == int.MaxValue ? compte - 1
             : courant < 0 ? (sens > 0 ? 0 : compte - 1)
-            : Math.Clamp(courant + delta, 0, compte - 1);
+            : Compat.Borner(courant + delta, 0, compte - 1);
         if (delta == int.MinValue) sens = 1;
         if (delta == int.MaxValue) sens = -1;
         int cible = PremierVueSelectionnable(depart, sens);
@@ -8703,7 +8703,7 @@ public class ComboBoxCustom : Control
             if (char.IsControl(c)) return;
         }
 
-        long maintenant = Environment.TickCount64;
+        long maintenant = Compat.TickCount64;
         if (maintenant - _derniereFrappeRechercheMs > 1000)
             _prefixeRecherche = string.Empty;
         _derniereFrappeRechercheMs = maintenant;
@@ -9126,7 +9126,7 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     // dictionnaire le retenait jusqu'à la prochaine
     // demande UIA. Aucun code consommateur :
     // hachage d'identité interne seulement.
-    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, ComboBoxItemCustomAutomationPeer?[]> _peersParItem = new();
+    private readonly TableFaible<object, ComboBoxItemCustomAutomationPeer?[]> _peersParItem = new();
     private readonly Dictionary<int, ComboBoxItemCustomAutomationPeer> _peersItemsNuls = new();
     // Peers demandés hors plage : un index périmé (ancien index
     // de sélection après un rétrécissement) ne doit ni emprunter
@@ -9184,7 +9184,7 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         // Items encore présents (références) et compte
         // d'occurrences par item, en un balayage.
         var comptes = new Dictionary<object, int>(
-            System.Collections.Generic.ReferenceEqualityComparer.Instance);
+            Compat.ComparateurReference);
         int compteNuls = 0;
         for (int i = 0; i < Controle.NombreItemsUIA; i++)
         {
@@ -9216,8 +9216,7 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
             // Remove+Add sans rappel entre les deux
             // (aucun code consommateur), atomique face
             // à la réentrance.
-            _peersParItem.Remove(tronque.Key);
-            _peersParItem.Add(tronque.Key, tronque.Value);
+            _peersParItem.AddOrUpdate(tronque.Key, tronque.Value);
         }
         var nulsDisparus = new List<int>();
         foreach (int occurrence in _peersItemsNuls.Keys)
@@ -9577,7 +9576,7 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
             return peerNul;
         }
         if (_peersParItem.TryGetValue(item, out ComboBoxItemCustomAutomationPeer?[]? peers)
-            && occurrence < peers.Length && peers[occurrence] != null)
+            && peers != null && occurrence < peers.Length && peers[occurrence] != null)
         {
             ComboBoxItemCustomAutomationPeer peer = peers[occurrence]!;
             peer.MajIndexConnu(index);
@@ -9610,13 +9609,12 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         if (peers == null)
         {
             peers = new ComboBoxItemCustomAutomationPeer?[occurrence + 1];
-            _peersParItem.Add(item, peers);
+            _peersParItem.AddOrUpdate(item, peers);
         }
         else if (occurrence >= peers.Length)
         {
             Array.Resize(ref peers, occurrence + 1);
-            _peersParItem.Remove(item);
-            _peersParItem.Add(item, peers);
+            _peersParItem.AddOrUpdate(item, peers);
         }
         peers[occurrence] = nouveau;
         return nouveau;
@@ -9988,7 +9986,7 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         // ComboBoxAutomationPeer.SetValue) : null vidait la
         // sélection en silence au lieu de signaler l'erreur
         // d'appel du client.
-        ArgumentNullException.ThrowIfNull(value);
+        Compat.ThrowIfNull(value);
         if (!Controle.EssayerSelectionnerTexteUIA(value))
             throw new ArgumentException("Aucun élément ne porte ce texte.", nameof(value));
     }
@@ -10082,6 +10080,7 @@ public class ComboBoxItemCustomAutomationPeer : AutomationPeer, ISelectionItemPr
     // connaît son index — position parmi les items visibles
     // (même énumération que GetChildrenCore du parent),
     // -1 si l'item a disparu ou est filtré.
+#if !NETFRAMEWORK
     /// <inheritdoc/>
     protected override int GetPositionInSetCore()
     {
@@ -10092,7 +10091,9 @@ public class ComboBoxItemCustomAutomationPeer : AutomationPeer, ISelectionItemPr
         // liste + IndexOf en O(n) par item lu.
         return _owner.PositionVisibleUIA(index);
     }
+#endif
 
+#if !NETFRAMEWORK
     /// <inheritdoc/>
     protected override int GetSizeOfSetCore()
     {
@@ -10100,6 +10101,7 @@ public class ComboBoxItemCustomAutomationPeer : AutomationPeer, ISelectionItemPr
         if (index < 0) return -1;
         return _owner.PositionVisibleUIA(index) < 0 ? -1 : _owner.NombreVisiblesUIA();
     }
+#endif
 
     /// <inheritdoc/>
     protected override string GetHelpTextCore() => string.Empty;

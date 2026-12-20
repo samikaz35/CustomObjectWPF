@@ -133,7 +133,7 @@ public static class ThemeManagerExtrait
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Le nom du thème ne peut pas être vide.", nameof(name));
-        ArgumentNullException.ThrowIfNull(theme);
+        Compat.ThrowIfNull(theme);
         // Remplacer le thème actif (v58, W15) : le nouveau thème
         // est appliqué tout de suite — sinon Current pointerait
         // sur l'ancienne instance, absente du registre, avec ses
@@ -226,7 +226,7 @@ public static class ThemeManagerExtrait
     }
     private static void ApplyThemeCore(Theme theme)
     {
-        ArgumentNullException.ThrowIfNull(theme);
+        Compat.ThrowIfNull(theme);
         string? name = null;
         lock (_verrouThemes)
         {

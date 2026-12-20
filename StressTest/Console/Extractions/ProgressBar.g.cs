@@ -35,9 +35,9 @@ public static class ProgressBarExtrait
     {
         if (hi <= lo) return 1.0;
         double m = Math.Max(Math.Abs(lo), Math.Max(Math.Abs(hi), Math.Abs(valeur)));
-        if (m <= 0 || !double.IsFinite(m)) return 0.0;
+        if (m <= 0 || !Compat.EstFini(m)) return 0.0;
         double ratio = (valeur / m - lo / m) / (hi / m - lo / m);
-        if (!double.IsFinite(ratio)) return 0.0;
+        if (!Compat.EstFini(ratio)) return 0.0;
         return Math.Max(0, Math.Min(1, ratio));
     }
     public static string TextePourcentageBarre(double valeur, double lo, double hi)
@@ -50,16 +50,16 @@ public static class ProgressBarExtrait
     {
                 (double lo, double hi) = BornesEffectivesBarre(minimum, maximum);
         double v = baseValue;
-        double coerced = double.IsNaN(v) ? (double.IsFinite(lo) ? lo : 0.0)
+        double coerced = double.IsNaN(v) ? (Compat.EstFini(lo) ? lo : 0.0)
             : v < lo ? lo : v > hi ? hi : v;
         // Pose non finie contre borne ouverte (Value=+Infini,
         // Maximum=+Infini) : la valeur effective précédente
         // est gardée — jamais de Value infinie relisible.
-        if (!double.IsFinite(coerced))
+        if (!Compat.EstFini(coerced))
         {
             double precedente = valeurPrecedente;
-            coerced = double.IsFinite(precedente) ? precedente
-                : double.IsFinite(lo) ? lo : 0.0;
+            coerced = Compat.EstFini(precedente) ? precedente
+                : Compat.EstFini(lo) ? lo : 0.0;
         }
         // Correction différée (round 2, VAL-24) : quand la
         // coercition change la valeur (150 -> 100) mais que la
@@ -93,25 +93,25 @@ public static class ProgressBarExtrait
     {
         if (hi <= lo) return 1.0;
         double m = Math.Max(Math.Abs(lo), Math.Max(Math.Abs(hi), Math.Abs(valeur)));
-        if (m <= 0 || !double.IsFinite(m)) return 0.0;
+        if (m <= 0 || !Compat.EstFini(m)) return 0.0;
         double ratio = (valeur / m - lo / m) / (hi / m - lo / m);
-        if (!double.IsFinite(ratio)) return 0.0;
+        if (!Compat.EstFini(ratio)) return 0.0;
         return Math.Max(0, Math.Min(1, ratio));
     }
     public static double CoerceAnneau(double baseValue, double minimum, double maximum, double valeurPrecedente = 0.0)
     {
                 (double lo, double hi) = BornesEffectivesAnneau(minimum, maximum);
         double v = baseValue;
-        double coerced = double.IsNaN(v) ? (double.IsFinite(lo) ? lo : 0.0)
+        double coerced = double.IsNaN(v) ? (Compat.EstFini(lo) ? lo : 0.0)
             : v < lo ? lo : v > hi ? hi : v;
         // Pose non finie contre borne ouverte (Value=+Infini,
         // Maximum=+Infini) : la valeur effective précédente
         // est gardée — jamais de Value infinie relisible.
-        if (!double.IsFinite(coerced))
+        if (!Compat.EstFini(coerced))
         {
             double precedente = valeurPrecedente;
-            coerced = double.IsFinite(precedente) ? precedente
-                : double.IsFinite(lo) ? lo : 0.0;
+            coerced = Compat.EstFini(precedente) ? precedente
+                : Compat.EstFini(lo) ? lo : 0.0;
         }
         // Correction différée (round 2, VAL-24) : quand la
         // coercition change la valeur (150 -> 100) mais que la

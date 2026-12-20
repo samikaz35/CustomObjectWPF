@@ -244,8 +244,8 @@ public class CircularProgressBarCustom : Control
     {
         (double lo, double hi) = BornesEffectivesPour(Minimum, Maximum);
         double v = Value;
-        if (!double.IsFinite(lo)) lo = Math.Min(0.0, v);
-        if (!double.IsFinite(hi)) hi = Math.Max(lo, v);
+        if (!Compat.EstFini(lo)) lo = Math.Min(0.0, v);
+        if (!Compat.EstFini(hi)) hi = Math.Max(lo, v);
         return (lo, hi);
     }
 
@@ -256,9 +256,9 @@ public class CircularProgressBarCustom : Control
     {
         if (hi <= lo) return 1.0;
         double m = Math.Max(Math.Abs(lo), Math.Max(Math.Abs(hi), Math.Abs(valeur)));
-        if (m <= 0 || !double.IsFinite(m)) return 0.0;
+        if (m <= 0 || !Compat.EstFini(m)) return 0.0;
         double ratio = (valeur / m - lo / m) / (hi / m - lo / m);
-        if (!double.IsFinite(ratio)) return 0.0;
+        if (!Compat.EstFini(ratio)) return 0.0;
         return Math.Max(0, Math.Min(1, ratio));
     }
 
@@ -291,16 +291,16 @@ public class CircularProgressBarCustom : Control
         var control = (CircularProgressBarCustom)d;
         (double lo, double hi) = BornesEffectivesPour(control.Minimum, control.Maximum);
         double v = (double)baseValue;
-        double coerced = double.IsNaN(v) ? (double.IsFinite(lo) ? lo : 0.0)
+        double coerced = double.IsNaN(v) ? (Compat.EstFini(lo) ? lo : 0.0)
             : v < lo ? lo : v > hi ? hi : v;
         // Pose non finie contre borne ouverte (Value=+Infini,
         // Maximum=+Infini) : la valeur effective précédente
         // est gardée — jamais de Value infinie relisible.
-        if (!double.IsFinite(coerced))
+        if (!Compat.EstFini(coerced))
         {
             double precedente = control.Value;
-            coerced = double.IsFinite(precedente) ? precedente
-                : double.IsFinite(lo) ? lo : 0.0;
+            coerced = Compat.EstFini(precedente) ? precedente
+                : Compat.EstFini(lo) ? lo : 0.0;
         }
         // Correction différée (round 2, VAL-24) : quand la
         // coercition change la valeur (150 -> 100) mais que la
@@ -379,7 +379,7 @@ public class CircularProgressBarCustom : Control
     private static object CoerceRingThickness(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsFinite(v) ? Math.Min(1024, Math.Max(0, v)) : 8.0;
+        return Compat.EstFini(v) ? Math.Min(1024, Math.Max(0, v)) : 8.0;
     }
 
     /// <summary>
@@ -1189,7 +1189,7 @@ public class CircularProgressBarCustom : Control
     // garde IsFinite.
     private static double AngleNormalise(double angle)
     {
-        if (!double.IsFinite(angle)) return -90;
+        if (!Compat.EstFini(angle)) return -90;
         double normalise = angle % 360.0;
         return normalise < 0 ? normalise + 360.0 : normalise;
     }
@@ -1257,13 +1257,13 @@ public class CircularProgressBarCustom : Control
         // intérieur 102 des deux côtés, même centre.
         double diametreExterieur = Math.Max(0, taille - 2);
         double diametreCentreTrait = Math.Max(0, diametreExterieur - epaisseur);
-        if (_trackEllipse != null && double.IsFinite(taille) && taille > 0)
+        if (_trackEllipse != null && Compat.EstFini(taille) && taille > 0)
         {
             _trackEllipse.Width = diametreExterieur;
             _trackEllipse.Height = diametreExterieur;
             _trackEllipse.StrokeThickness = epaisseur;
         }
-        if (_fillPath != null && double.IsFinite(ActualWidth) && double.IsFinite(ActualHeight)
+        if (_fillPath != null && Compat.EstFini(ActualWidth) && Compat.EstFini(ActualHeight)
             && ActualWidth > 0 && ActualHeight > 0)
         {
             // Taille pleine explicite : l'origine de rotation
@@ -1280,8 +1280,8 @@ public class CircularProgressBarCustom : Control
 
         if (_fillPath != null)
         {
-            if (ratio <= 0 || rayon <= 0 || !double.IsFinite(rayon)
-                || !double.IsFinite(_centreAnneauX) || !double.IsFinite(_centreAnneauY))
+            if (ratio <= 0 || rayon <= 0 || !Compat.EstFini(rayon)
+                || !Compat.EstFini(_centreAnneauX) || !Compat.EstFini(_centreAnneauY))
             {
                 _fillPath.Data = null;
             }
@@ -1291,7 +1291,7 @@ public class CircularProgressBarCustom : Control
                 Point pointDepart = PointOnCircle(_centreAnneauX, _centreAnneauY, rayon, depart);
                 // Garde finale : aucun point non fini ne part dans la
                 // géométrie (une mesure NaN lève dans le layout).
-                if (!double.IsFinite(pointDepart.X) || !double.IsFinite(pointDepart.Y))
+                if (!Compat.EstFini(pointDepart.X) || !Compat.EstFini(pointDepart.Y))
                 {
                     _fillPath.Data = null;
                 }
@@ -1324,7 +1324,7 @@ public class CircularProgressBarCustom : Control
                     else
                     {
                         Point pointArrivee = PointOnCircle(_centreAnneauX, _centreAnneauY, rayon, depart + 360 * ratio);
-                        if (!double.IsFinite(pointArrivee.X) || !double.IsFinite(pointArrivee.Y))
+                        if (!Compat.EstFini(pointArrivee.X) || !Compat.EstFini(pointArrivee.Y))
                         {
                             _fillPath.Data = null;
                             goto TextePourcentage;

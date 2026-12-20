@@ -1,7 +1,7 @@
 // CustomObjectWPF — DataHelper
 
 using System;
-using System.Buffers;
+using System.IO;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
@@ -201,7 +201,7 @@ public static class DataHelper
     /// <summary>GetData(DependencyObject). Appelable depuis n'importe quel thread (renvoi synchrone, voir le contrat THREADS de la classe).</summary>
     public static string? GetData(DependencyObject element)
     {
-        ArgumentNullException.ThrowIfNull(element);
+        Compat.ThrowIfNull(element);
         return RenvoiUI.Executer(element, () => GetDataCore(element), null, "DataHelper.GetData");
     }
 
@@ -215,7 +215,7 @@ public static class DataHelper
     /// <summary>SetData(DependencyObject, string?). Appelable depuis n'importe quel thread (renvoi synchrone, voir le contrat THREADS de la classe).</summary>
     public static void SetData(DependencyObject element, string? value)
     {
-        ArgumentNullException.ThrowIfNull(element);
+        Compat.ThrowIfNull(element);
         RenvoiUI.Executer(element, () => SetDataCore(element, value), "DataHelper.SetData");
     }
 
@@ -249,7 +249,13 @@ public static class DataHelper
     // les caractères structurels et sensibles (" \ < > &,
     // contrôles) ; les surrogates orphelins sont normalisés en
     // U+FFFD par l'écrivain (jamais d'exception).
-    private static readonly JavaScriptEncoder EncodeurJson = JavaScriptEncoder.Create(UnicodeRanges.All);
+    // Encodeur paresseux réessayable (v0.2.3, audit F3) : un
+    // initialiseur statique empoisonnait tout le type en net472 si
+    // System.Text.Encodings.Web ne chargeait pas chez l'hôte, même
+    // pour la lecture legacy sans JSON.
+    private static volatile JavaScriptEncoder? _encodeurJson;
+    private static JavaScriptEncoder EncodeurJson =>
+        _encodeurJson ??= JavaScriptEncoder.Create(UnicodeRanges.All);
 
     // Cache de parse par instance de chaîne (SEC-37) : ParseData
     // était appelé à chaque GetDataValue / HasDataValue /
@@ -308,13 +314,13 @@ public static class DataHelper
     /// </summary>
     public static string? GetDataValue(DependencyObject element, string name)
     {
-        ArgumentNullException.ThrowIfNull(element);
+        Compat.ThrowIfNull(element);
         return RenvoiUI.Executer(element, () => GetDataValueCore(element, name), null, "DataHelper.GetDataValue");
     }
 
     private static string? GetDataValueCore(DependencyObject element, string name)
     {
-        ArgumentNullException.ThrowIfNull(element);
+        Compat.ThrowIfNull(element);
         if (string.IsNullOrWhiteSpace(name)) return null;
         return ParseData(GetDataCore(element)).TryGetValue(name.Trim(), out string? valeur) ? valeur : null;
     }
@@ -330,13 +336,13 @@ public static class DataHelper
     /// </summary>
     public static void SetDataValue(DependencyObject element, string name, string value)
     {
-        ArgumentNullException.ThrowIfNull(element);
+        Compat.ThrowIfNull(element);
         RenvoiUI.Executer(element, () => SetDataValueCore(element, name, value), "DataHelper.SetDataValue");
     }
 
     private static void SetDataValueCore(DependencyObject element, string name, string value)
     {
-        ArgumentNullException.ThrowIfNull(element);
+        Compat.ThrowIfNull(element);
         if (string.IsNullOrWhiteSpace(name)) return;
         AvertirSiDataIllisible(element);
         Dictionary<string, string> paires = new(ParseData(GetDataCore(element)), StringComparer.OrdinalIgnoreCase);
@@ -354,13 +360,13 @@ public static class DataHelper
     /// </summary>
     public static bool RemoveDataValue(DependencyObject element, string name)
     {
-        ArgumentNullException.ThrowIfNull(element);
+        Compat.ThrowIfNull(element);
         return RenvoiUI.Executer(element, () => RemoveDataValueCore(element, name), false, "DataHelper.RemoveDataValue");
     }
 
     private static bool RemoveDataValueCore(DependencyObject element, string name)
     {
-        ArgumentNullException.ThrowIfNull(element);
+        Compat.ThrowIfNull(element);
         if (string.IsNullOrWhiteSpace(name)) return false;
         AvertirSiDataIllisible(element);
         Dictionary<string, string> paires = new(ParseData(GetDataCore(element)), StringComparer.OrdinalIgnoreCase);
@@ -377,13 +383,13 @@ public static class DataHelper
     /// (aucun effet / valeur de repli) + TraceWarning.</summary>
     public static void ClearDataValues(DependencyObject element)
     {
-        ArgumentNullException.ThrowIfNull(element);
+        Compat.ThrowIfNull(element);
         RenvoiUI.Executer(element, () => ClearDataValuesCore(element), "DataHelper.ClearDataValues");
     }
 
     private static void ClearDataValuesCore(DependencyObject element)
     {
-        ArgumentNullException.ThrowIfNull(element);
+        Compat.ThrowIfNull(element);
         SetDataCore(element, null);
     }
 
@@ -395,13 +401,13 @@ public static class DataHelper
     /// (aucun effet / valeur de repli) + TraceWarning.</summary>
     public static bool HasDataValue(DependencyObject element, string name)
     {
-        ArgumentNullException.ThrowIfNull(element);
+        Compat.ThrowIfNull(element);
         return RenvoiUI.Executer(element, () => HasDataValueCore(element, name), false, "DataHelper.HasDataValue");
     }
 
     private static bool HasDataValueCore(DependencyObject element, string name)
     {
-        ArgumentNullException.ThrowIfNull(element);
+        Compat.ThrowIfNull(element);
         if (string.IsNullOrWhiteSpace(name)) return false;
         return ParseData(GetDataCore(element)).ContainsKey(name.Trim());
     }
@@ -414,14 +420,14 @@ public static class DataHelper
     /// (aucun effet / valeur de repli) + TraceWarning.</summary>
     public static IReadOnlyDictionary<string, string> GetAllData(DependencyObject element)
     {
-        ArgumentNullException.ThrowIfNull(element);
+        Compat.ThrowIfNull(element);
         return RenvoiUI.Executer(element, () => GetAllDataCore(element),
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase), "DataHelper.GetAllData");
     }
 
     private static IReadOnlyDictionary<string, string> GetAllDataCore(DependencyObject element)
     {
-        ArgumentNullException.ThrowIfNull(element);
+        Compat.ThrowIfNull(element);
         // Copie : ParseData rend le dictionnaire caché partagé
         // (lecture seule interne) ; l'appelant reçoit son
         // propre dictionnaire, comme avant le cache.
@@ -442,14 +448,14 @@ public static class DataHelper
     /// </summary>
     public static IReadOnlyList<DependencyObject> FindByData(DependencyObject root, string name, string value)
     {
-        ArgumentNullException.ThrowIfNull(root);
+        Compat.ThrowIfNull(root);
         return RenvoiUI.Executer(root, () => FindByDataCore(root, name, value),
             new List<DependencyObject>(), "DataHelper.FindByData");
     }
 
     private static IReadOnlyList<DependencyObject> FindByDataCore(DependencyObject root, string name, string value)
     {
-        ArgumentNullException.ThrowIfNull(root);
+        Compat.ThrowIfNull(root);
         List<DependencyObject> trouves = new();
         if (string.IsNullOrWhiteSpace(name)) return trouves;
         Chercher(root, name.Trim(), value, trouves, true);
@@ -467,14 +473,14 @@ public static class DataHelper
     /// </summary>
     public static IReadOnlyList<DependencyObject> FindByDataName(DependencyObject root, string name)
     {
-        ArgumentNullException.ThrowIfNull(root);
+        Compat.ThrowIfNull(root);
         return RenvoiUI.Executer(root, () => FindByDataNameCore(root, name),
             new List<DependencyObject>(), "DataHelper.FindByDataName");
     }
 
     private static IReadOnlyList<DependencyObject> FindByDataNameCore(DependencyObject root, string name)
     {
-        ArgumentNullException.ThrowIfNull(root);
+        Compat.ThrowIfNull(root);
         List<DependencyObject> trouves = new();
         if (string.IsNullOrWhiteSpace(name)) return trouves;
         Chercher(root, name.Trim(), null, trouves, false);
@@ -847,7 +853,14 @@ public static class DataHelper
         }
         catch (JsonException ex)
         {
-            return EchecJson("JSON invalide (" + ex.Message + ")");
+            return EchecJson("JSON invalide (ligne " + ex.LineNumber + ", position " + ex.BytePositionInLine + ")");
+        }
+        catch (Exception ex) when (ex is System.IO.FileLoadException
+            or System.IO.FileNotFoundException or BadImageFormatException)
+        {
+            // Assembly JSON absente chez l'hôte net472 (audit F3) :
+            // lecture fermée sans exception, contrat de la classe.
+            return EchecJson("assembly JSON absente");
         }
         try
         {
@@ -1064,7 +1077,7 @@ public static class DataHelper
     private static string? SerializeData(Dictionary<string, string> paires)
     {
         if (paires.Count == 0) return null;
-        ArrayBufferWriter<byte> tampon = new();
+        using MemoryStream tampon = new();
         using (Utf8JsonWriter ecrivain = new(tampon, new JsonWriterOptions { Encoder = EncodeurJson }))
         {
             ecrivain.WriteStartObject();
@@ -1076,7 +1089,7 @@ public static class DataHelper
             ecrivain.WriteEndObject();
             ecrivain.Flush();
         }
-        string resultat = Encoding.UTF8.GetString(tampon.WrittenSpan);
+        string resultat = Encoding.UTF8.GetString(tampon.ToArray());
         if (resultat.Length > LongueurMaxData)
             Trace.TraceWarning("DataHelper : Data JSON de {0} caractères écrite au-delà de la borne de lecture ({1}) — elle sera relue vide.", resultat.Length, LongueurMaxData);
         return resultat;

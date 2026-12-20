@@ -80,7 +80,9 @@ The showcase is dressed in dark (that's its decor), but **the library's default 
 ## Prerequisites
 
 - Windows with WPF support.
-- A .NET SDK that can target `net6.0-windows`, `net8.0-windows`, or `net10.0-windows`.
+- Any WPF target: .NET Framework 4.7.2/4.8/4.8.1 (`net472` asset), .NET Core 3.0/3.1 or .NET 5 (`netcoreapp3.1` asset), .NET 6/7, 8/9, or 10 (`net6.0-windows` / `net8.0-windows` / `net10.0-windows` assets). NuGet selects the nearest compatible asset; a project reference multi-targets the same five.
+- Old-target degradations, honestly: screen-reader notifications (`RaiseNotificationEvent`) do not exist before .NET 6, so Toast falls back to a live-region change on Framework/Core 3.1; "item 3 of 10" position announcements are absent on Framework; everything else, themes, animations, validation, rich text, behaves the same.
+- .NET Framework consumers: the JSON dependencies (`System.Text.Json` and friends) arrive as NuGet dependencies. SDK-style applications get binding redirects generated automatically; plug-in hosts or old-style `packages.config` projects must add the redirects in the host `app.config`. If the JSON assemblies are missing, legacy `Data` reading still works and only JSON writing fails visibly.
 - Visual Studio 2022 or the `dotnet` CLI.
 
 > **NuGet status:** packaging metadata is prepared for `1.0.0-beta.1`, but the package is not presented here as published. Use a project reference from this repository until a release announcement says otherwise.

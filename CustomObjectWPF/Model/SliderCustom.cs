@@ -677,7 +677,7 @@ public class SliderCustom : Slider
     }
 
     private static double CoteBordureSur(double valeur)
-        => double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 10000.0) : 0.0;
+        => Compat.EstFini(valeur) ? Compat.Borner(valeur, 0.0, 10000.0) : 0.0;
 
     /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
@@ -941,7 +941,7 @@ public class SliderCustom : Slider
 
     private static double RayonSur(double rayon)
     {
-        return double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
+        return Compat.EstFini(rayon) ? Compat.Borner(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
     }
 
     // EffectiveCornerRadiusConverter : déplacé dans Common.cs en
@@ -1123,7 +1123,7 @@ public class SliderCustom : Slider
                     }
                 }
             }
-            else if (IsSnapToTickEnabled && double.IsFinite(TickFrequency) && TickFrequency > 0)
+            else if (IsSnapToTickEnabled && Compat.EstFini(TickFrequency) && TickFrequency > 0)
             {
                 double tickNumber = Math.Round((value - Minimum) / TickFrequency);
                 tickNumber += greaterThan ? 1.0 : -1.0;
@@ -1184,7 +1184,7 @@ public class SliderCustom : Slider
         // de snap possible, la valeur repart telle quelle et
         // RangeBase la borne au SetCurrentValue des appelants.
         // Avant, +∞ passait le test « freq > 0 » et produisait NaN.
-        if (!double.IsFinite(freq) || freq <= 0) return value;
+        if (!Compat.EstFini(freq) || freq <= 0) return value;
 
         double snapped = Math.Round((value - Minimum) / freq, MidpointRounding.AwayFromZero) * freq + Minimum;
         // Filet de sécurité : des bornes infinies peuvent encore

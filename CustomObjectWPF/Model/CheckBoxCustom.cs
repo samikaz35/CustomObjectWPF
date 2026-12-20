@@ -468,7 +468,7 @@ public class CheckBoxCustom : Controls.CheckBox
     }
 
     private static double CoteBordureSur(double valeur)
-        => double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 10000.0) : 0.0;
+        => Compat.EstFini(valeur) ? Compat.Borner(valeur, 0.0, 10000.0) : 0.0;
 
     // Garde géométrique des rayons (audit exhaustif 2026-12-05,
     // même garde que SliderCustom.CoerceCornerRadius, RA5.8) :
@@ -483,7 +483,7 @@ public class CheckBoxCustom : Controls.CheckBox
 
     private static double RayonSur(double rayon)
     {
-        return double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
+        return Compat.EstFini(rayon) ? Compat.Borner(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
     }
 
     // Note : CheckColor et BorderHover sont des bindings dynamiques

@@ -1,7 +1,7 @@
 # CustomObjectWPF
 
-[![Version](https://img.shields.io/badge/version-v0.2.2-blue)](docs/version-history.md)
-[![.NET](https://img.shields.io/badge/.NET-6%20%7C%208%20%7C%2010-512BD4)](docs/getting-started.md#prerequisites)
+[![Version](https://img.shields.io/badge/version-v0.2.3-blue)](docs/version-history.md)
+[![.NET](https://img.shields.io/badge/.NET%20Framework%204.7.2%20%7C%20Core%203.1%20%7C%206%20%7C%208%20%7C%2010-512BD4)](docs/getting-started.md#prerequisites)
 [![Platform](https://img.shields.io/badge/platform-Windows%20WPF-0078D4)](docs/getting-started.md)
 [![License: Unlicense](https://img.shields.io/badge/license-Unlicense-green)](LICENSE)
 [![Français](https://img.shields.io/badge/README-Fran%C3%A7ais-blue)](README.fr.md)
@@ -22,7 +22,7 @@ CustomObjectWPF is a WPF class library for applications that want richer control
 - **Shared validation** — nullable `ValidationState`, message space that never crushes the field, and a themed `MessageBoxCustom`. [Validation and dialogs](docs/validation-and-dialogs.md)
 - **Rich text** — formatting toolbar, Markdown and styled-text views, search, zoom, counts, and hardened paste handling. [Rich text](docs/rich-text.md)
 - **Automatic XAML wiring** — referencing the library (project reference or NuGet package) is enough: no extra `xmlns`, no `ResourceDictionary` to merge. Write `<ButtonCustom />` directly, or use the optional `co:` prefix.
-- **Multi-targeted** — `net6.0-windows`, `net8.0-windows`, and `net10.0-windows`. The 403 pure-logic console tests run on the .NET 6, 8, and 10 runtimes (`StressTest/ConsoleMulti` project).
+- **Every WPF version** — one package, five assets: `net472` (.NET Framework 4.7.2/4.8/4.8.1), `netcoreapp3.1` (.NET Core 3.0/3.1 and .NET 5), `net6.0-windows` (6/7), `net8.0-windows` (8/9), and `net10.0-windows`. NuGet picks the nearest compatible asset automatically. The 403 pure-logic console tests compile for all five targets and run on .NET Core 3.1, 6, 8, and 10 (`StressTest/ConsoleMulti`). Framework runtime proof happens on Windows; see [Getting started](docs/getting-started.md#prerequisites) for the honest degradations on old targets (screen-reader notifications, binding redirects).
 
 ## Quick start
 

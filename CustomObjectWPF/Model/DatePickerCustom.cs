@@ -1937,10 +1937,10 @@ public class DatePickerCustom : Control
 
         CornerRadius rayon = CornerRadius;
         double max = Math.Min(largeur, hauteur) / 2;
-        double tl = Math.Clamp(rayon.TopLeft, 0, max);
-        double tr = Math.Clamp(rayon.TopRight, 0, max);
-        double br = Math.Clamp(rayon.BottomRight, 0, max);
-        double bl = Math.Clamp(rayon.BottomLeft, 0, max);
+        double tl = Compat.Borner(rayon.TopLeft, 0, max);
+        double tr = Compat.Borner(rayon.TopRight, 0, max);
+        double br = Compat.Borner(rayon.BottomRight, 0, max);
+        double bl = Compat.Borner(rayon.BottomLeft, 0, max);
 
         StreamGeometry geometrie = new();
         using (StreamGeometryContext ctx = geometrie.Open())
@@ -2933,7 +2933,7 @@ public class DatePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IE
         // ArgumentNullException : null suivait le chemin « vide » et
         // effaçait la date en silence (parité
         // TextBoxAutomationPeer.SetValue).
-        ArgumentNullException.ThrowIfNull(value);
+        Compat.ThrowIfNull(value);
         if (string.IsNullOrWhiteSpace(value))
         {
             Controle.SetCurrentValue(DatePickerCustom.SelectedDateProperty, null);
