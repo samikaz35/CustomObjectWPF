@@ -1,6 +1,6 @@
 # CustomObjectWPF
 
-[![Version](https://img.shields.io/badge/version-v0.2.3-blue)](docs/fr/version-history.md)
+[![Version](https://img.shields.io/badge/version-v0.2.4-blue)](docs/fr/version-history.md)
 [![.NET](https://img.shields.io/badge/.NET%20Framework%204.7.2%20%7C%20Core%203.1%20%7C%206%20%7C%208%20%7C%2010-512BD4)](docs/fr/getting-started.md#prerequisites)
 [![Plateforme](https://img.shields.io/badge/plateforme-Windows%20WPF-0078D4)](docs/fr/getting-started.md)
 [![Licence : Unlicense](https://img.shields.io/badge/licence-Unlicense-green)](LICENSE)
@@ -18,11 +18,11 @@ CustomObjectWPF est une bibliothèque de classes WPF pour les applications qui v
 
 - **31 contrôles** — saisie, sélection, navigation, progression, rétroaction et `RichTextBoxCustom`. [Parcourir le catalogue](docs/fr/controls/README.md)
 - **9 thèmes intégrés** — Light, Dark, Green, Sunset, Ocean, Violet, Sakura, Crimson et Neon, plus des thèmes personnalisés que vous pouvez enregistrer et cloner. [Thèmes](docs/fr/themes.md)
-- **37 animations opt-in** — moments survol, clic, focus, entrée et changement d'état, animations personnalisées et vague de thème en goutte d'eau. [Animations](docs/fr/animations.md)
+- **38 animations opt-in** — moments survol, clic, focus, entrée et changement d'état, animations personnalisées et vague de thème en goutte d'eau. Nouveautés v0.2.4 : `AnimatedText` (tout texte, se joue seulement quand le texte change), `Magnetic` (l'élément entier suit le curseur de façon élastique, 8/14/22 px selon l'intensité, point de clic fixe) et `CursorSpotlight` (lumière sous le contenu qui traverse les bordures des contrôles, sur toute la fenêtre ou une seule zone). [Animations](docs/fr/animations.md)
 - **Validation partagée** — `ValidationState` nullable, espace de message qui n'écrase jamais le champ et `MessageBoxCustom` thématisé. [Validation et dialogues](docs/fr/validation-and-dialogs.md)
 - **Texte riche** — barre d'outils de formatage, vues Markdown et texte stylé, recherche, zoom, compteurs et gestion durcie du collage. [Texte riche](docs/fr/rich-text.md)
 - **Liaison XAML automatique** — référencer la bibliothèque (référence de projet ou paquet NuGet) suffit : aucun `xmlns` supplémentaire, aucun `ResourceDictionary` à fusionner. Écrivez `<ButtonCustom />` directement, ou utilisez le préfixe optionnel `co:`.
-- **Toutes les versions WPF** — un paquet, cinq assets : `net472` (.NET Framework 4.7.2/4.8/4.8.1), `netcoreapp3.1` (.NET Core 3.0/3.1 et .NET 5), `net6.0-windows` (6/7), `net8.0-windows` (8/9) et `net10.0-windows`. NuGet choisit automatiquement l’asset compatible le plus proche. Les 403 tests console de logique pure compilent pour les cinq cibles et roulent sur .NET Core 3.1, 6, 8 et 10 (`StressTest/ConsoleMulti`). La preuve runtime Framework se fait sur Windows ; voir [Démarrage](docs/fr/getting-started.md#prerequisites) pour les dégradations honnêtes des anciennes cibles (notifications lecteur d’écran, redirections de liaison).
+- **Toutes les versions WPF** — un paquet, cinq assets : `net472` (.NET Framework 4.7.2/4.8/4.8.1), `netcoreapp3.1` (.NET Core 3.0/3.1 et .NET 5), `net6.0-windows` (6/7), `net8.0-windows` (8/9) et `net10.0-windows`. NuGet choisit automatiquement l’asset compatible le plus proche. Les 413 tests console de logique pure compilent pour les cinq cibles et roulent sur .NET Core 3.1, 6, 8 et 10 (`StressTest/ConsoleMulti`). La preuve runtime Framework se fait sur Windows ; voir [Démarrage](docs/fr/getting-started.md#prerequisites) pour les dégradations honnêtes des anciennes cibles (notifications lecteur d’écran, redirections de liaison).
 
 ## Démarrage rapide
 
@@ -82,7 +82,7 @@ Les animations sont éteintes par défaut. Marquez seulement les moments que vou
               Animations.FocusAnimation="Glow" />
 ```
 
-Un contrôle sans propriété d'animation ne bouge jamais, même quand l'interrupteur global des défauts est allumé. Voir [Animations](docs/fr/animations.md).
+Un contrôle sans propriété d'animation ne bouge jamais, même quand l'interrupteur global des défauts est allumé. Nouveautés v0.2.4 : `AnimatedText` anime tout texte et se joue seulement quand ce texte change, `Magnetic` attire l'élément entier de façon élastique vers le curseur (8/14/22 px pour Subtil/Normal/Marquant) pendant que le point de clic reste fixe, et `CursorSpotlight` met une lumière sous le contenu qui traverse les bordures des contrôles, sur toute la fenêtre ou une seule zone. Voir [Animations](docs/fr/animations.md).
 
 ## Documentation
 
@@ -109,7 +109,7 @@ L'application `CustomObject/` est le catalogue vivant : une page par contrôle, 
 
 ## État du projet
 
-Version documentée actuelle : **v0.2.3**. La bibliothèque est pré-1.0.0 et encore en stabilisation ; les contrats de comportement déjà arrêtés sont listés dans [Contrats de comportement](docs/fr/contracts.md). Le rendu visuel est vérifié sur Windows via la vitrine et le harnais StressTest.
+Version documentée actuelle : **v0.2.4**. La bibliothèque est pré-1.0.0 et encore en stabilisation ; les contrats de comportement déjà arrêtés sont listés dans [Contrats de comportement](docs/fr/contracts.md). Le rendu visuel est vérifié sur Windows via la vitrine et le harnais StressTest.
 
 ## Licence
 

@@ -8529,10 +8529,122 @@
                             <CheckBoxCustom Content="AnimationEnabled=True (crochet dessiné seulement)" Margin="0,10,0,0" custom:Animations.AnimationEnabled="True" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" />
                         </StackPanel>
                     </Border>
+                    <Border Style="{StaticResource CarteExemple}" x:Name="carteAnim_AnimatedText">
+                        <StackPanel>
+                            <TextBlock Text="AnimatedText (nouveau v0.2.4)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Quoi : le texte d'un TextBlock qui transite en douceur quand tu changes sa valeur, nombre dans le texte compris. Avec quoi : clique 42 / 128 / 256 films — seul le changement s'anime, la pose de départ en XAML s'affiche sec, sans animation à l'arrivée. Exemple concret : le témoin en dessous reçoit exactement le même changement sans AnimatedText, il saute sec ; le bouton « Même valeur » re-pose la valeur déjà affichée : rien ne bouge, c'est le changement seulement qui joue. Les lettres et chiffres se résolvent de gauche à droite ; la valeur finale est posée tout de suite sur le contrôle (lecteur d'écran et mise en page lisent la finale dès la première image, seule la surcouche visuelle transite). En code : Animations.SetAnimatedText(monTexte, &quot;256 films&quot;)." Style="{StaticResource Description}" />
+                            <TextBlock x:Name="animTexteNombre" FontSize="30" FontWeight="Bold" Foreground="{DynamicResource ThemeForeground}" custom:Animations.AnimatedText="128 films" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <TextBlock Text="Témoin sans AnimatedText (même changement, sec) :" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,2" />
+                            <TextBlock x:Name="animTexteTemoin" Text="128 films" FontSize="18" Foreground="{DynamicResource ThemeForegroundSecondary}" />
+                            <WrapPanel Margin="0,12,0,0">
+                                <Button Content="42 films" Width="110" Height="36" Margin="0,0,8,8" Click="AnimTexteNombre_Click" Tag="42 films" />
+                                <Button Content="128 films" Width="110" Height="36" Margin="0,0,8,8" Click="AnimTexteNombre_Click" Tag="128 films" />
+                                <Button Content="256 films" Width="110" Height="36" Margin="0,0,8,8" Click="AnimTexteNombre_Click" Tag="256 films" />
+                                <Button Content="Même valeur (re-poser)" Width="190" Height="36" Margin="0,0,8,8" Click="AnimTexteNombre_Click" Tag="__meme__" />
+                            </WrapPanel>
+                            <TextBlock x:Name="animTexteEtat" Text="AnimatedText = &quot;128 films&quot; (posé en XAML, affiché sec)" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" />
+                            <TextBlock Text="Texte seul, sans nombre :" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,14,0,2" />
+                            <TextBlock x:Name="animTexteMot" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource ThemeForeground}" custom:Animations.AnimatedText="Prêt" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <Button Content="Changer le mot (Prêt → En cours… → Terminé)" Width="340" Height="36" Margin="0,10,0,0" HorizontalAlignment="Left" Click="AnimTexteMot_Click" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}" x:Name="carteAnim_AnimatedNumber">
+                        <StackPanel>
+                            <TextBlock Text="AnimatedNumber (nouveau v0.2.4)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Quoi : un nombre qui compte de la valeur affichée jusqu'à la cible, dans un TextBlock. Avec quoi : clique une cible, puis une autre en plein comptage — il repart de la valeur affichée, sans saut. Exemple concret : 0 → 1000 compte en montant, -50 redescend sous zéro, re-cliquer la cible déjà atteinte ne bouge rien (changement seulement, comme AnimatedText). Les décimales sont conservées et le format suit la culture du contrôle. En code : Animations.SetAnimatedNumber(monTexte, 1000)." Style="{StaticResource Description}" />
+                            <TextBlock x:Name="animNombreDemo" FontSize="36" FontWeight="Bold" Foreground="{DynamicResource ThemeForeground}" custom:Animations.AnimatedNumber="0" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <WrapPanel Margin="0,12,0,0">
+                                <Button Content="0" Width="90" Height="36" Margin="0,0,8,8" Click="AnimNombre_Click" Tag="0" />
+                                <Button Content="42" Width="90" Height="36" Margin="0,0,8,8" Click="AnimNombre_Click" Tag="42" />
+                                <Button Content="128" Width="90" Height="36" Margin="0,0,8,8" Click="AnimNombre_Click" Tag="128" />
+                                <Button Content="1000" Width="90" Height="36" Margin="0,0,8,8" Click="AnimNombre_Click" Tag="1000" />
+                                <Button Content="-50" Width="90" Height="36" Margin="0,0,8,8" Click="AnimNombre_Click" Tag="-50" />
+                            </WrapPanel>
+                            <TextBlock x:Name="animNombreEtat" Text="AnimatedNumber = 0 (posé en XAML, affiché sec)" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}" x:Name="carteAnim_AnimatedTextDuration">
+                        <StackPanel>
+                            <TextBlock Text="AnimatedTextDuration (nouveau v0.2.4)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Quoi : la durée des transitions AnimatedText et AnimatedNumber, en millisecondes (défaut 450 ; 0 = pose directe, sans transition). Avec quoi : AnimatedText posé sur le texte ci-dessous — clique une durée, le texte change aussitôt à cette vitesse. Exemple concret : 0 ms saute sec comme le témoin de la carte AnimatedText, 450 ms est le défaut, 1500 ms laisse voir les chiffres se résoudre un à un." Style="{StaticResource Description}" />
+                            <TextBlock x:Name="animTexteDureeDemo" FontSize="28" FontWeight="Bold" Foreground="{DynamicResource ThemeForeground}" custom:Animations.AnimatedText="128 films" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <WrapPanel Margin="0,12,0,0">
+                                <Button Content="0 ms (sec)" Width="120" Height="36" Margin="0,0,8,8" Click="AnimTexteDuree_Click" Tag="0" />
+                                <Button Content="450 ms (défaut)" Width="150" Height="36" Margin="0,0,8,8" Click="AnimTexteDuree_Click" Tag="450" />
+                                <Button Content="1500 ms (lent)" Width="150" Height="36" Margin="0,0,8,8" Click="AnimTexteDuree_Click" Tag="1500" />
+                            </WrapPanel>
+                            <TextBlock x:Name="animTexteDureeEtat" Text="AnimatedTextDuration = 450 (défaut)" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}" x:Name="carteAnim_Magnetic">
+                        <StackPanel>
+                            <TextBlock Text="Magnetic (nouveau v0.2.4)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Quoi : HoverAnimation=&quot;Magnetic&quot; — le contrôle entier suit ton curseur comme attiré, en élastique, puis revient à sa place quand la souris sort. Avec quoi : promène la souris sur le bouton puis sur la carte, jusqu'aux bords ; le déplacement reste borné (environ 14 px au niveau Normal) et surtout la zone de clic reste fixe à sa place d'origine : c'est le visuel qui bouge, pas la cible du clic. Exemple concret : clique le bouton pendant qu'il est attiré, le compteur en dessous prouve que le clic répond normalement (PressAnimation=None, rien d'autre ne joue). Le troisième bouton pose en plus AnimationIntensity=2 : attraction plus forte, même retour élastique." Style="{StaticResource Description}" />
+                            <ButtonCustom Content="Magnetic — survole-moi, clique-moi" Width="340" Height="48" HorizontalAlignment="Left" Click="AnimMagnetique_Click" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="Magnetic" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <TextBlock x:Name="animMagnetiqueEtat" Text="Clics reçus : 0" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,8,0,0" />
+                            <CardCustom Title="Magnetic" Content="Survole-moi : je suis ton curseur en entier, je reviens quand tu sors." Width="340" Height="110" Margin="0,12,0,0" HorizontalAlignment="Left" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="Magnetic" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <ButtonCustom Content="Magnetic + AnimationIntensity=2" Width="340" Height="48" Margin="0,12,0,0" HorizontalAlignment="Left" custom:Animations.AnimationIntensity="2" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="Magnetic" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}" x:Name="carteAnim_CursorSpotlight">
+                        <StackPanel>
+                            <TextBlock Text="CursorSpotlight (nouveau v0.2.4)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Quoi : un halo de lumière qui suit ton curseur dans une zone, posé par CursorSpotlight=True sur cette zone (sur un conteneur Grid ou une fenêtre, il passe en dessous du contenu), et qui illumine surtout les bordures des contrôles proches (ici SpotlightRadius=160, SpotlightOpacity=0.35, SpotlightBrush = accent du thème ; défauts : rayon 220, opacité 0.18, pinceau = accent du thème — les trois cartes suivantes règlent chacun). Avec quoi : promène la souris dans la zone, jusqu'aux coins et aux bordures : le halo est coupé au bord de la zone, il ne déborde pas sur la carte. Exemple concret : le bouton dans la zone reste cliquable, le halo ne bloque aucun clic. La bascule en dessous pose le même CursorSpotlight sur la fenêtre entière : promène-toi jusqu'aux bords de la fenêtre, puis éteins-la, tout redevient comme avant." Style="{StaticResource Description}" />
+                            <Border Height="190" Background="{DynamicResource ThemeBackground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="12" Padding="16" custom:Animations.CursorSpotlight="True" custom:Animations.SpotlightRadius="160" custom:Animations.SpotlightOpacity="0.35" custom:Animations.SpotlightBrush="{DynamicResource ThemeAccent}">
+                                <StackPanel>
+                                    <TextBlock Text="Zone CursorSpotlight=True — promène la souris jusqu'aux coins." FontSize="14" FontWeight="Bold" Foreground="{DynamicResource ThemeForeground}" IsHitTestVisible="False" />
+                                    <TextBlock Text="Le halo suit le curseur et se coupe à la bordure de la zone." FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,4,0,12" IsHitTestVisible="False" />
+                                    <ButtonCustom Content="Bouton dans la zone — clique-moi" Width="300" Height="44" HorizontalAlignment="Left" Click="AnimSpotlightZone_Click" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                                </StackPanel>
+                            </Border>
+                            <TextBlock x:Name="animSpotlightZoneEtat" Text="Clics dans la zone : 0" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,8,0,0" />
+                            <ToggleSwitchCustom x:Name="animSpotlightFenetreDemo" Content="CursorSpotlight sur la fenêtre entière" Margin="0,14,0,0" Checked="AnimSpotlightFenetre_Changed" Unchecked="AnimSpotlightFenetre_Changed" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <TextBlock x:Name="animSpotlightFenetreEtat" Text="Fenêtre : CursorSpotlight éteint (défaut, rien ne suit ton curseur)" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}" x:Name="carteAnim_SpotlightRadius">
+                        <StackPanel>
+                            <TextBlock Text="SpotlightRadius (nouveau v0.2.4)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Quoi : le rayon du halo CursorSpotlight, en pixels (défaut 220). Avec quoi : CursorSpotlight=True sur chaque zone, même SpotlightOpacity=0.35 et même pinceau accent — seul SpotlightRadius change. Exemple concret : 60 en haut, un petit halo serré autour du curseur ; 220 en bas, un grand halo qui couvre presque toute la zone et se coupe à ses bordures." Style="{StaticResource Description}" />
+                            <Border Height="130" Background="{DynamicResource ThemeBackground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="12" Padding="16" Margin="0,0,0,10" custom:Animations.CursorSpotlight="True" custom:Animations.SpotlightRadius="60" custom:Animations.SpotlightOpacity="0.35" custom:Animations.SpotlightBrush="{DynamicResource ThemeAccent}">
+                                <TextBlock Text="SpotlightRadius=60" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource ThemeForeground}" IsHitTestVisible="False" />
+                            </Border>
+                            <Border Height="130" Background="{DynamicResource ThemeBackground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="12" Padding="16" custom:Animations.CursorSpotlight="True" custom:Animations.SpotlightRadius="220" custom:Animations.SpotlightOpacity="0.35" custom:Animations.SpotlightBrush="{DynamicResource ThemeAccent}">
+                                <TextBlock Text="SpotlightRadius=220" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource ThemeForeground}" IsHitTestVisible="False" />
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}" x:Name="carteAnim_SpotlightOpacity">
+                        <StackPanel>
+                            <TextBlock Text="SpotlightOpacity (nouveau v0.2.4)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Quoi : la force du halo CursorSpotlight, de 0 (invisible) à 1 (plein, défaut 0.18 ; les bordures proches sont illuminées plus fort que le fond). Avec quoi : CursorSpotlight=True sur chaque zone, même SpotlightRadius=160 et même pinceau accent — seule SpotlightOpacity change. Exemple concret : 0.12 en haut, à peine un reflet ; 0.55 en bas, un halo franc qui se voit même sur le fond clair." Style="{StaticResource Description}" />
+                            <Border Height="130" Background="{DynamicResource ThemeBackground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="12" Padding="16" Margin="0,0,0,10" custom:Animations.CursorSpotlight="True" custom:Animations.SpotlightRadius="160" custom:Animations.SpotlightOpacity="0.12" custom:Animations.SpotlightBrush="{DynamicResource ThemeAccent}">
+                                <TextBlock Text="SpotlightOpacity=0.12" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource ThemeForeground}" IsHitTestVisible="False" />
+                            </Border>
+                            <Border Height="130" Background="{DynamicResource ThemeBackground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="12" Padding="16" custom:Animations.CursorSpotlight="True" custom:Animations.SpotlightRadius="160" custom:Animations.SpotlightOpacity="0.55" custom:Animations.SpotlightBrush="{DynamicResource ThemeAccent}">
+                                <TextBlock Text="SpotlightOpacity=0.55" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource ThemeForeground}" IsHitTestVisible="False" />
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}" x:Name="carteAnim_SpotlightBrush">
+                        <StackPanel>
+                            <TextBlock Text="SpotlightBrush (nouveau v0.2.4)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Quoi : la couleur du halo CursorSpotlight. Avec quoi : CursorSpotlight=True sur chaque zone, même SpotlightRadius=160 et même SpotlightOpacity=0.35 — seul SpotlightBrush change. Exemple concret : orange fixe en haut, violet fixe au milieu, et en bas aucun SpotlightBrush posé : le défaut prend l'accent du thème actif, qui suit quand tu changes de thème." Style="{StaticResource Description}" />
+                            <Border Height="120" Background="{DynamicResource ThemeBackground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="12" Padding="16" Margin="0,0,0,10" custom:Animations.CursorSpotlight="True" custom:Animations.SpotlightRadius="160" custom:Animations.SpotlightOpacity="0.35" custom:Animations.SpotlightBrush="#F97316">
+                                <TextBlock Text="SpotlightBrush=&quot;#F97316&quot; (orange)" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource ThemeForeground}" IsHitTestVisible="False" />
+                            </Border>
+                            <Border Height="120" Background="{DynamicResource ThemeBackground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="12" Padding="16" Margin="0,0,0,10" custom:Animations.CursorSpotlight="True" custom:Animations.SpotlightRadius="160" custom:Animations.SpotlightOpacity="0.35" custom:Animations.SpotlightBrush="#8B5CF6">
+                                <TextBlock Text="SpotlightBrush=&quot;#8B5CF6&quot; (violet)" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource ThemeForeground}" IsHitTestVisible="False" />
+                            </Border>
+                            <Border Height="120" Background="{DynamicResource ThemeBackground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="12" Padding="16" custom:Animations.CursorSpotlight="True" custom:Animations.SpotlightRadius="160" custom:Animations.SpotlightOpacity="0.35">
+                                <TextBlock Text="SpotlightBrush non posé (défaut = accent du thème)" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource ThemeForeground}" IsHitTestVisible="False" />
+                            </Border>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Catalogue (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les 20 animations génériques, disponibles partout : clique un nom, il joue seul sur le bouton cible (aucun moment actif sur la cible). Les 17 signatures sont faites pour un contrôle précis : clique un nom de signature pour aller à sa carte, sur son contrôle — pas sur un bouton, ça n'aurait aucun sens." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les 21 animations génériques (Magnetic nouveau v0.2.4), disponibles partout : clique un nom, il joue seul sur le bouton cible (aucun moment actif sur la cible). Les 17 signatures sont faites pour un contrôle précis : clique un nom de signature pour aller à sa carte, sur son contrôle — pas sur un bouton, ça n'aurait aucun sens." Style="{StaticResource Description}" />
                             <ButtonCustom x:Name="animCatalogueCible" Content="Cible" Width="260" Height="52" HorizontalAlignment="Left" custom:Animations.AnimationDuration="350" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
                             <TextBlock Text="Animations génériques" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,12,0,4" />
                             <WrapPanel x:Name="animCatalogueBoutons" />
@@ -8910,7 +9022,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Propriétés" Style="{StaticResource TitreSectionAccueil}" />
-                            <TextBlock Text="Toutes les propriétés du contrôle, les siennes, celles héritées de WPF, et les propriétés d'animation attachées (Animations.EntranceAnimation, HoverAnimation, PressAnimation, FocusAnimation, StateChangedAnimation, AnimationDuration, AnimationIntensity, AnimationEasing, AnimationEnabled). Seules celles que tu modifies apparaissent dans le code généré. Utilise le filtre pour retrouver une propriété par son nom." Style="{StaticResource Description}" />
+                            <TextBlock Text="Toutes les propriétés du contrôle, les siennes, celles héritées de WPF, et les propriétés d'animation attachées (Animations.EntranceAnimation, HoverAnimation, PressAnimation, FocusAnimation, StateChangedAnimation, AnimationDuration, AnimationIntensity, AnimationEasing, AnimationEnabled, AnimatedText, AnimatedNumber, AnimatedTextDuration, CursorSpotlight, SpotlightRadius, SpotlightOpacity, SpotlightBrush). Seules celles que tu modifies apparaissent dans le code généré. Utilise le filtre pour retrouver une propriété par son nom." Style="{StaticResource Description}" />
                             <TextBoxCustom x:Name="genFiltre" Width="300" Height="36" HorizontalAlignment="Left" Watermark="Filtrer les propriétés..." />
                             <StackPanel x:Name="genEditeurs" Margin="0,10,0,0" />
                         </StackPanel>

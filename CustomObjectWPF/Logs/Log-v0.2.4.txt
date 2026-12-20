@@ -1,0 +1,11 @@
+Log v0.2.4 — 2026-12-20, trois nouvelles animations opt-in (catalogue 37 -> 40)
+
+AnimatedText : anime tout texte (TextBlock, contenu de bouton, champ, etiquette), se joue seulement quand le texte change — rien au chargement, rien au survol, rien en reposant le meme texte.
+Magnetic : l'element entier est attire de facon elastique vers le curseur pendant le survol, retour ressort a la sortie ; amplitude selon IntensityLevel 8 px Subtil / 14 px Normal / 22 px Marquant ; point de clic fixe, la cible ne glisse pas sous le curseur.
+CursorSpotlight : lumiere douce qui suit le curseur sous le contenu (texte lisible et clics normaux par-dessus), traverse les bordures des controles sans etre coupee par chaque element ; portee fenetre entiere ou une seule zone (panneau/carte).
+Tout reste opt-in : aucune propriete posee = aucun effet, contrat v0.2.1 inchange.
+
+Version : CustomObjectWPF/Model/Version.cs passe a 0.2.4 (constante + en-tete + historique ; lignes v0.2.2 et v0.2.3 manquantes ajoutees a l'historique du fichier).
+Documentation : README EN/FR (badge v0.2.4, 40 animations, etat du projet corrige v0.2.2 -> v0.2.4), docs/animations.md EN a jour (catalogue 23 generiques + 17 signatures, section nouveautes v0.2.4, bouton Francais), docs/fr/animations.md creee (traduction complete, bouton English), docs/README.md catalogue 40. Historique docs/version-history.md + docs/fr/version-history.md : entree v0.2.4 ajoutee et ordre corrige du plus recent au plus ancien (72 entrees EN/FR, ordre identique, aucune entree perdue, titre double retire ; v58 replacee entre v59 et v57). Attention resync avant push : head GitHub e7d595e peut deja contenir le correctif d'ordre historique — resynchroniser les docs depuis e7 et reappliquer v0.2.4 sans regresser l'ordre.
+Template rapport : section 2.3 Animations v0.2.4 ajoutee, 12 lignes jaunes nouvelles (AnimatedText x3, Magnetic x3, CursorSpotlight x4, catalogue 40, eteint/mouvement reduit) ; couleurs accumulees conservees : orange 35, jaune 31 + 12 = 43, bleu 1154 inchange ; intro, legende et version testee (0.2.4) a jour ; audit OOXML : 50 tableaux tous avec en-tete, zero ligne mixte, namespaces mc:Ignorable tous declares, autres parties du docx intactes.
+Preuve visuelle sur le Windows de Samuel encore a faire (passe template sections 2.2 + 2.3).

@@ -147,6 +147,192 @@ internal static class AnimAide
         return adorners[0].Clip is RectangleGeometry geo ? geo.Rect : Rect.Empty;
     }
 
+
+    // ---- v0.2.4 : AnimatedText / AnimatedNumber / Magnetic /
+    // CursorSpotlight. Helpers partages ANIM-49..54.
+    public static Point Translation(FrameworkElement e)
+    {
+        if (e.RenderTransform is TransformGroup g)
+        {
+            TranslateTransform? t = g.Children.OfType<TranslateTransform>().FirstOrDefault();
+            if (t != null) return new Point(t.X, t.Y);
+        }
+        if (e.RenderTransform is TranslateTransform direct)
+            return new Point(direct.X, direct.Y);
+        return new Point(0, 0);
+    }
+
+    // Nombre affiche par un TextBlock (AnimatedNumber) : parse
+    // tolerant culture (espace milliers, virgule ou point).
+    public static double? NombreAffiche(TextBlock t)
+    {
+        string texte = (t.Text ?? "")
+            .Replace(" ", "").Replace("\u00A0", "").Replace("\u202F", "")
+            .Replace(",", ".");
+        return double.TryParse(texte,
+            System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out double valeur) ? valeur : null;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetCursorPos(int x, int y);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out PointEcranV024 point);
+    private struct PointEcranV024 { public int X; public int Y; }
+
+    public static (int X, int Y) CurseurActuel()
+    {
+        GetCursorPos(out PointEcranV024 p);
+        return (p.X, p.Y);
+    }
+
+    public static Point CurseurEcran()
+    {
+        GetCursorPos(out PointEcranV024 p);
+        return new Point(p.X, p.Y);
+    }
+
+    // Curseur reel sur un point relatif de l'element (le moteur
+    // lit Mouse.GetPosition : un evenement simule sans curseur
+    // ne suffit pas, meme mecanisme qu'ANIM-42).
+    public static void DeplacerCurseur(FrameworkElement e, double fractionX, double fractionY)
+    {
+        Point ecran = e.PointToScreen(
+            new Point(e.ActualWidth * fractionX, e.ActualHeight * fractionY));
+        SetCursorPos((int)Math.Round(ecran.X), (int)Math.Round(ecran.Y));
+    }
+
+    public static void RestaurerCurseur((int X, int Y) point)
+        => SetCursorPos(point.X, point.Y);
+
+    public static void Souris(FrameworkElement e, RoutedEvent evenement)
+        => e.RaiseEvent(new System.Windows.Input.MouseEventArgs(
+            System.Windows.Input.Mouse.PrimaryDevice, 0)
+            { RoutedEvent = evenement });
+
+    // Halo CursorSpotlight : couche de rendu interne
+    // (CoucheSpotlight, fond + bordures) cherchee par nom de
+    // type dans les descendants et adorners des hotes
+    // candidats ; champs publics lus par reflexion (meme
+    // principe que ThemeAide.Diagnostic).
+    public sealed record HaloTrouve(
+        FrameworkElement Hote, FrameworkElement Couche,
+        Point Centre, double Rayon, Brush? Pinceau, int Traits);
+
+    private static object? ChampHalo(object couche, string nom)
+        => couche.GetType().GetField(nom)?.GetValue(couche);
+
+    private static IEnumerable<FrameworkElement> DescendantsVisuels(
+        DependencyObject racine)
+    {
+        var pile = new Stack<DependencyObject>();
+        pile.Push(racine);
+        int budget = 1200;
+        while (pile.Count > 0 && budget-- > 0)
+        {
+            DependencyObject courant = pile.Pop();
+            if (courant is FrameworkElement fe
+                && !ReferenceEquals(fe, racine))
+                yield return fe;
+            int enfants;
+            try { enfants = VisualTreeHelper.GetChildrenCount(courant); }
+            catch { continue; }
+            for (int i = enfants - 1; i >= 0; i--)
+                pile.Push(VisualTreeHelper.GetChild(courant, i));
+        }
+    }
+
+    private static HaloTrouve? ChercherCouche(
+        bool modeBordures, FrameworkElement[] hotes)
+    {
+        foreach (FrameworkElement hote in hotes)
+        {
+            var candidats = new List<FrameworkElement>();
+            candidats.AddRange(DescendantsVisuels(hote));
+            Adorner[]? adorners =
+                AdornerLayer.GetAdornerLayer(hote)?.GetAdorners(hote);
+            if (adorners != null)
+                foreach (Adorner adorner in adorners)
+                    candidats.AddRange(DescendantsVisuels(adorner));
+            foreach (FrameworkElement candidat in candidats)
+            {
+                if (candidat.GetType().Name != "CoucheSpotlight") continue;
+                if (ChampHalo(candidat, "ModeBordures") is not bool mode
+                    || mode != modeBordures) continue;
+                Point centre = ChampHalo(candidat, "Centre") is Point p
+                    ? p : new Point(double.NaN, double.NaN);
+                double rayon = ChampHalo(candidat, "Rayon") is double r
+                    ? r : double.NaN;
+                Brush? pinceau = ChampHalo(candidat, "Pinceau") as Brush;
+                int traits = ChampHalo(candidat, "Traits")
+                    is System.Collections.ICollection liste
+                    ? liste.Count : 0;
+                return new HaloTrouve(
+                    hote, candidat, centre, rayon, pinceau, traits);
+            }
+        }
+        return null;
+    }
+
+    public static HaloTrouve? Halo(params FrameworkElement[] hotes)
+        => ChercherCouche(modeBordures: false, hotes);
+
+    // Nombre de bordures illuminees (couche bordures).
+    public static int TraitsBordures(params FrameworkElement[] hotes)
+    {
+        HaloTrouve? bordures = ChercherCouche(modeBordures: true, hotes);
+        return bordures != null && bordures.Couche.IsVisible
+            ? bordures.Traits : 0;
+    }
+
+    public static bool HaloVisible(params FrameworkElement[] hotes)
+    {
+        HaloTrouve? halo = Halo(hotes);
+        return halo != null
+            && halo.Couche.IsVisible
+            && halo.Couche.Opacity > 0.01
+            && halo.Rayon > 1;
+    }
+
+    // Texte de la surcouche de transition AnimatedText/
+    // AnimatedNumber (adorner) : la valeur finale est deja
+    // posee sur l'element, seule la surcouche transite.
+    public static string? TexteSurcouche(FrameworkElement e)
+    {
+        foreach (Visual descendant in DescendantsAdorners(e))
+            if (descendant is TextBlock bloc)
+                return bloc.Text;
+        return null;
+    }
+
+    // Plus grande translation (signe X conserve) parmi
+    // l'element et ses descendants visuels : Magnetic deplace
+    // les enfants sous une ancre fixe, pas l'element lui-meme.
+    public static Point TranslationMax(FrameworkElement racine)
+    {
+        Point meilleur = Translation(racine);
+        var pile = new Stack<DependencyObject>();
+        pile.Push(racine);
+        int budget = 600;
+        while (pile.Count > 0 && budget-- > 0)
+        {
+            DependencyObject courant = pile.Pop();
+            if (courant is FrameworkElement fe
+                && !ReferenceEquals(fe, racine))
+            {
+                Point t = Translation(fe);
+                if (Math.Abs(t.X) + Math.Abs(t.Y)
+                    > Math.Abs(meilleur.X) + Math.Abs(meilleur.Y))
+                    meilleur = t;
+            }
+            int enfants = VisualTreeHelper.GetChildrenCount(courant);
+            for (int i = enfants - 1; i >= 0; i--)
+                pile.Push(VisualTreeHelper.GetChild(courant, i));
+        }
+        return meilleur;
+    }
+
     public static async Task<bool> AttendreCondition(ContexteScenario ctx,
         Func<bool> condition, int maxMs = 3000)
     {
@@ -212,7 +398,7 @@ public sealed class Anim02Catalogue : ScenarioBase
     public override string Titre => "Catalogue complet jouable partout, noms invalides sans effet";
     public override string Controle => "AnimationManager";
     public override string Description =>
-        "Les 37 noms du catalogue (20 génériques + 17 signatures) jouent sur un " +
+        "Les 38 noms du catalogue (21 génériques, Magnetic v0.2.4, + 17 signatures) jouent sur un " +
         "ButtonCustom et se terminent ; inconnu/None/vide retournent false.";
     public override long SeuilLentMs => 6000; // 23 animations réelles enchaînées
 
@@ -223,8 +409,8 @@ public sealed class Anim02Catalogue : ScenarioBase
         Animations.SetAnimationDuration(bouton, 50);
         ctx.Zone.Children.Add(bouton);
         await ctx.PomperAsync();
-        ctx.Verifier(AnimationManager.Catalogue.Count == 37,
-            $"ANIM-02 : catalogue {AnimationManager.Catalogue.Count} noms, 37 attendus (RippleOut v0.2.2)");
+        ctx.Verifier(AnimationManager.Catalogue.Count == 38,
+            $"ANIM-02 : catalogue {AnimationManager.Catalogue.Count} noms, 38 attendus (Magnetic v0.2.4)");
         foreach (string nom in AnimationManager.Catalogue)
         {
             bool joue = AnimationManager.Play(bouton, nom);
@@ -246,7 +432,7 @@ public sealed class Anim02Catalogue : ScenarioBase
         ctx.Verifier(!AnimationManager.Play(bouton, ""), "ANIM-02 : nom vide joué");
         ctx.Verifier(!AnimationManager.Play(bouton, null), "ANIM-02 : nom null joué");
         ctx.Verifier(Math.Abs(bouton.Opacity - 1) < 0.001, "ANIM-02 : opacité non restaurée");
-        ctx.Journal("ANIM-02 : 37/37 noms joués et terminés, invalides refusés");
+        ctx.Journal("ANIM-02 : 38/38 noms joués et terminés, invalides refusés");
     }
 }
 
@@ -3169,5 +3355,711 @@ public sealed class Anim48ControlesLotB : ScenarioBase
             "ANIM-48 : reflet TiltShine survivant après MouseLeave");
         AnimationManager.Stop(carte);
         ctx.Journal("ANIM-48 : contrôles lot B conformes");
+    }
+}
+
+public sealed class Anim49AnimatedText : ScenarioBase
+{
+    public override string Id => "ANIM-49";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "AnimatedText (v0.2.4) : nombre+texte, changement seulement";
+    public override string Controle => "TextBlock";
+    public override string Description =>
+        "Pose de départ affichée sec (aucune animation à l'arrivée), " +
+        "re-poser la même valeur ne bouge rien, un changement " +
+        "(nombre dans le texte, puis texte seul) anime puis atterrit " +
+        "exactement sur la nouvelle valeur. Vide puis retour aussi.";
+    public override long SeuilLentMs => 12000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var texte = new TextBlock { FontSize = 28 };
+        Animations.SetAnimatedTextDuration(texte, 900);
+        // Pose de depart AVANT l'affichage : sec, pas d'entree.
+        Animations.SetAnimatedText(texte, "128 films");
+        ctx.Zone.Children.Add(texte);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(250);
+        ctx.Verifier(texte.Text == "128 films",
+            $"ANIM-49 : pose de départ non affichée (Text=\"{texte.Text}\")");
+        ctx.Verifier(!AnimationManager.IsAnimating(texte),
+            "ANIM-49 : animation à l'arrivée (changement seulement attendu)");
+
+        // Meme valeur re-posee : rien ne bouge.
+        Animations.SetAnimatedText(texte, "128 films");
+        await ctx.AttendreAsync(250);
+        ctx.Verifier(!AnimationManager.IsAnimating(texte)
+                && texte.Text == "128 films",
+            "ANIM-49 : même valeur re-posée a animé");
+
+        // Changement nombre+texte : anime, puis exact.
+        Animations.SetAnimatedText(texte, "256 films");
+        ctx.Verifier(texte.Text == "256 films",
+            "ANIM-49 : valeur finale non posée tout de suite (UIA)");
+        bool anime = await AnimAide.AttendreCondition(ctx,
+            () => AnimationManager.IsAnimating(texte)
+                && AnimAide.TexteSurcouche(texte) != null, 800);
+        ctx.Verifier(anime,
+            "ANIM-49 : changement 128 -> 256 films sans animation");
+        bool atterri = await AnimAide.AttendreCondition(ctx,
+            () => texte.Text == "256 films"
+                && !AnimationManager.IsAnimating(texte), 5000);
+        ctx.Verifier(atterri,
+            $"ANIM-49 : texte final non exact (Text=\"{texte.Text}\")");
+
+        // Texte seul, accents compris.
+        Animations.SetAnimatedText(texte, "Prêt");
+        atterri = await AnimAide.AttendreCondition(ctx,
+            () => texte.Text == "Prêt"
+                && !AnimationManager.IsAnimating(texte), 5000);
+        ctx.Verifier(atterri,
+            $"ANIM-49 : texte seul final non exact (Text=\"{texte.Text}\")");
+        Animations.SetAnimatedText(texte, "Terminé");
+        atterri = await AnimAide.AttendreCondition(ctx,
+            () => texte.Text == "Terminé"
+                && !AnimationManager.IsAnimating(texte), 5000);
+        ctx.Verifier(atterri,
+            $"ANIM-49 : second texte seul non exact (Text=\"{texte.Text}\")");
+
+        // Vide puis retour : pas de blocage sur chaine vide.
+        Animations.SetAnimatedText(texte, "");
+        atterri = await AnimAide.AttendreCondition(ctx,
+            () => texte.Text == "" && !AnimationManager.IsAnimating(texte),
+            5000);
+        ctx.Verifier(atterri, "ANIM-49 : passage au vide non atterri");
+        Animations.SetAnimatedText(texte, "42 films");
+        atterri = await AnimAide.AttendreCondition(ctx,
+            () => texte.Text == "42 films"
+                && !AnimationManager.IsAnimating(texte), 5000);
+        ctx.Verifier(atterri,
+            $"ANIM-49 : retour du vide non exact (Text=\"{texte.Text}\")");
+        ctx.Journal("ANIM-49 : AnimatedText changement seulement, atterrissages exacts");
+    }
+}
+
+public sealed class Anim50AnimatedNumber : ScenarioBase
+{
+    public override string Id => "ANIM-50";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "AnimatedNumber (v0.2.4) : comptage, interruption, même valeur";
+    public override string Controle => "TextBlock";
+    public override string Description =>
+        "Pose de départ sèche, même valeur sans mouvement, comptage " +
+        "0 -> 1000 avec valeurs intermédiaires, interruption en plein " +
+        "vol repartie de la valeur affichée, négatif et décimal " +
+        "atterrissent exacts.";
+    public override long SeuilLentMs => 14000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var nombre = new TextBlock { FontSize = 32 };
+        Animations.SetAnimatedTextDuration(nombre, 900);
+        Animations.SetAnimatedNumber(nombre, 0);
+        ctx.Zone.Children.Add(nombre);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(250);
+        ctx.Verifier(AnimAide.NombreAffiche(nombre) == 0,
+            $"ANIM-50 : pose de départ non affichée (Text=\"{nombre.Text}\")");
+        ctx.Verifier(!AnimationManager.IsAnimating(nombre),
+            "ANIM-50 : animation à l'arrivée (changement seulement attendu)");
+
+        Animations.SetAnimatedNumber(nombre, 0);
+        await ctx.AttendreAsync(250);
+        ctx.Verifier(!AnimationManager.IsAnimating(nombre),
+            "ANIM-50 : même valeur re-posée a animé");
+
+        // Comptage montant : animation vue + intermediaire strict.
+        Animations.SetAnimatedNumber(nombre, 1000);
+        ctx.Verifier(AnimAide.NombreAffiche(nombre) == 1000,
+            "ANIM-50 : valeur finale non posée tout de suite (UIA)");
+        bool anime = false;
+        bool intermediaire = false;
+        var chrono = System.Diagnostics.Stopwatch.StartNew();
+        while (chrono.ElapsedMilliseconds < 6000)
+        {
+            if (AnimationManager.IsAnimating(nombre)) anime = true;
+            double? affiche = AnimAide.NombreAffiche(nombre);
+            string? surcouche = AnimAide.TexteSurcouche(nombre);
+            double? enCours = surcouche == null ? null
+                : AnimAide.NombreAffiche(new TextBlock { Text = surcouche });
+            if (enCours is > 0 and < 1000) intermediaire = true;
+            if (affiche == 1000 && !AnimationManager.IsAnimating(nombre))
+                break;
+            await ctx.AttendreAsync(25);
+        }
+        ctx.Verifier(anime, "ANIM-50 : comptage 0 -> 1000 sans animation");
+        ctx.Verifier(intermediaire,
+            "ANIM-50 : aucune valeur intermédiaire pendant le comptage");
+        ctx.Verifier(AnimAide.NombreAffiche(nombre) == 1000
+                && !AnimationManager.IsAnimating(nombre),
+            $"ANIM-50 : final non exact (Text=\"{nombre.Text}\")");
+
+        // Interruption plein vol : nouvelle cible, atterrissage exact.
+        Animations.SetAnimatedTextDuration(nombre, 1600);
+        Animations.SetAnimatedNumber(nombre, -50);
+        bool enVol = await AnimAide.AttendreCondition(ctx,
+            () => AnimationManager.IsAnimating(nombre), 800);
+        ctx.Verifier(enVol, "ANIM-50 : descente vers -50 sans animation");
+        await ctx.AttendreAsync(250);
+        Animations.SetAnimatedNumber(nombre, 42);
+        bool atterri = await AnimAide.AttendreCondition(ctx,
+            () => AnimAide.NombreAffiche(nombre) == 42
+                && !AnimationManager.IsAnimating(nombre), 6000);
+        ctx.Verifier(atterri,
+            $"ANIM-50 : interruption non atterrie à 42 (Text=\"{nombre.Text}\")");
+
+        // Negatif puis decimal.
+        Animations.SetAnimatedTextDuration(nombre, 600);
+        Animations.SetAnimatedNumber(nombre, -50);
+        atterri = await AnimAide.AttendreCondition(ctx,
+            () => AnimAide.NombreAffiche(nombre) == -50
+                && !AnimationManager.IsAnimating(nombre), 5000);
+        ctx.Verifier(atterri,
+            $"ANIM-50 : négatif non exact (Text=\"{nombre.Text}\")");
+        Animations.SetAnimatedNumber(nombre, 12.5);
+        atterri = await AnimAide.AttendreCondition(ctx,
+            () =>
+            {
+                double? affiche = AnimAide.NombreAffiche(nombre);
+                return affiche != null && Math.Abs(affiche.Value - 12.5) < 0.01
+                    && !AnimationManager.IsAnimating(nombre);
+            }, 5000);
+        ctx.Verifier(atterri,
+            $"ANIM-50 : décimal 12.5 non exact (Text=\"{nombre.Text}\")");
+        ctx.Journal("ANIM-50 : AnimatedNumber comptage/interruption exacts");
+    }
+}
+
+public sealed class Anim51Magnetic : ScenarioBase
+{
+    public override string Id => "ANIM-51";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "Magnetic (v0.2.4) : entier élastique, retour identité, clic intact";
+    public override string Controle => "Button";
+    public override string Description =>
+        "HoverAnimation=Magnetic : le bouton entier est attiré vers " +
+        "le curseur (droite puis gauche, déplacement borné, aucun " +
+        "layout), le clic répond pendant l'attraction, MouseLeave " +
+        "ramène à l'identité. Désactivé et reduced motion : immobile.";
+    public override long SeuilLentMs => 14000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var bouton = new ButtonCustom
+        {
+            Content = "Magnetic", Width = 320, Height = 56,
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        Animations.SetHoverAnimation(bouton, "Magnetic");
+        int clics = 0;
+        bouton.Click += (_, _) => clics++;
+        ctx.Zone.Children.Add(bouton);
+        await ctx.PomperAsync();
+        bouton.UpdateLayout();
+        await ctx.PomperAsync();
+        double largeurAvant = bouton.ActualWidth;
+        var curseurInitial = AnimAide.CurseurActuel();
+        try
+        {
+            // Attraction a droite, bornee, sans layout.
+            AnimAide.DeplacerCurseur(bouton, 0.92, 0.5);
+            await ctx.AttendreAsync(120);
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseEnterEvent);
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseMoveEvent);
+            bool attireDroite = await AnimAide.AttendreCondition(ctx,
+                () => AnimAide.TranslationMax(bouton).X > 3, 3000);
+            Point droite = AnimAide.TranslationMax(bouton);
+            ctx.Journal($"ANIM-51 : translation droite = ({droite.X:F1}, {droite.Y:F1})");
+            ctx.Verifier(attireDroite,
+                "ANIM-51 : aucune attraction vers le curseur à droite");
+            ctx.Verifier(Math.Abs(droite.X) < 40
+                    && Math.Abs(droite.Y) < bouton.ActualHeight,
+                $"ANIM-51 : déplacement non borné ({droite.X:F1}, {droite.Y:F1})");
+            ctx.Verifier(Math.Abs(bouton.ActualWidth - largeurAvant) < 0.5,
+                "ANIM-51 : layout modifié par Magnetic (transform seulement)");
+
+            // Clic pendant l'attraction.
+            bouton.RaiseEvent(new RoutedEventArgs(
+                System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            ctx.Verifier(clics == 1,
+                "ANIM-51 : clic perdu pendant l'attraction Magnetic");
+
+            // Attraction a gauche.
+            AnimAide.DeplacerCurseur(bouton, 0.08, 0.5);
+            await ctx.AttendreAsync(80);
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseMoveEvent);
+            bool attireGauche = await AnimAide.AttendreCondition(ctx,
+                () => AnimAide.TranslationMax(bouton).X < -3, 3000);
+            ctx.Journal($"ANIM-51 : translation gauche = {AnimAide.TranslationMax(bouton).X:F1}");
+            ctx.Verifier(attireGauche,
+                "ANIM-51 : aucune attraction vers le curseur à gauche");
+
+            // Depart : retour elastique a l'identite.
+            AnimAide.RestaurerCurseur(curseurInitial);
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseLeaveEvent);
+            bool retour = await AnimAide.AttendreCondition(ctx,
+                () =>
+                {
+                    Point t = AnimAide.TranslationMax(bouton);
+                    return Math.Abs(t.X) < 0.5 && Math.Abs(t.Y) < 0.5;
+                }, 4000);
+            ctx.Verifier(retour,
+                $"ANIM-51 : pas de retour identité après MouseLeave ({AnimAide.TranslationMax(bouton)})");
+
+            // Desactive : immobile.
+            bouton.IsEnabled = false;
+            AnimAide.DeplacerCurseur(bouton, 0.92, 0.5);
+            await ctx.AttendreAsync(80);
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseEnterEvent);
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseMoveEvent);
+            await ctx.AttendreAsync(500);
+            ctx.Verifier(Math.Abs(AnimAide.TranslationMax(bouton).X) < 0.5,
+                "ANIM-51 : Magnetic actif sur un contrôle désactivé");
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseLeaveEvent);
+            bouton.IsEnabled = true;
+
+            // Reduced motion : immobile.
+            AnimationManager.ForceReducedMotion = true;
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseEnterEvent);
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseMoveEvent);
+            await ctx.AttendreAsync(500);
+            ctx.Verifier(Math.Abs(AnimAide.TranslationMax(bouton).X) < 0.5,
+                "ANIM-51 : Magnetic actif en reduced motion");
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseLeaveEvent);
+            AnimationManager.ForceReducedMotion = false;
+        }
+        finally
+        {
+            AnimAide.RestaurerCurseur(curseurInitial);
+            AnimationManager.Stop(bouton);
+        }
+        ctx.Journal("ANIM-51 : Magnetic élastique borné, retour identité");
+    }
+}
+
+public sealed class Anim52CursorSpotlightZone : ScenarioBase
+{
+    public override string Id => "ANIM-52";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "CursorSpotlight zone (v0.2.4) : suit, bordures, clics traversent";
+    public override string Controle => "Border";
+    public override string Description =>
+        "CursorSpotlight=True sur une zone : halo centré sur le " +
+        "curseur, rayon/opacité/pinceau réglables, coupé aux " +
+        "bordures de la zone (coin testé), adorner non cliquable, " +
+        "bouton intérieur intact, départ et extinction sans survivant.";
+    public override long SeuilLentMs => 16000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var bouton = new ButtonCustom
+        {
+            Content = "Dans la zone", Width = 260, Height = 44,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Bottom,
+        };
+        int clics = 0;
+        bouton.Click += (_, _) => clics++;
+        var zone = new Border
+        {
+            Width = 520, Height = 230,
+            Background = Brushes.WhiteSmoke,
+            BorderBrush = Brushes.Gray, BorderThickness = new Thickness(2),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(14),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Child = bouton,
+        };
+        Animations.SetSpotlightRadius(zone, 120);
+        Animations.SetSpotlightOpacity(zone, 0.4);
+        Animations.SetSpotlightBrush(zone, Brushes.Orange);
+        Animations.SetCursorSpotlight(zone, true);
+        ctx.Zone.Children.Add(zone);
+        await ctx.PomperAsync();
+        zone.UpdateLayout();
+        await ctx.PomperAsync();
+        var curseurInitial = AnimAide.CurseurActuel();
+        try
+        {
+            // Halo visible, centre sur le curseur, rayon respecte.
+            AnimAide.DeplacerCurseur(zone, 0.3, 0.4);
+            await ctx.AttendreAsync(120);
+            AnimAide.Souris(zone, System.Windows.Input.Mouse.MouseEnterEvent);
+            AnimAide.Souris(zone, System.Windows.Input.Mouse.PreviewMouseMoveEvent);
+            bool visible = await AnimAide.AttendreCondition(ctx,
+                () => AnimAide.HaloVisible(zone), 3000);
+            ctx.Verifier(visible,
+                "ANIM-52 : halo CursorSpotlight absent dans la zone");
+            AnimAide.HaloTrouve? halo = AnimAide.Halo(zone);
+            ctx.Verifier(halo != null, "ANIM-52 : couche du halo introuvable");
+            Point centre = halo!.Centre;
+            Point attendu = halo.Couche.PointFromScreen(AnimAide.CurseurEcran());
+            int traits = AnimAide.TraitsBordures(zone);
+            ctx.Journal($"ANIM-52 : centre=({centre.X:F0},{centre.Y:F0}) " +
+                $"attendu=({attendu.X:F0},{attendu.Y:F0}) rayon={halo.Rayon:F0} " +
+                $"opacite={halo.Couche.Opacity:F2} traits bordures={traits}");
+            ctx.Verifier(Math.Abs(centre.X - attendu.X) < 35
+                    && Math.Abs(centre.Y - attendu.Y) < 35,
+                "ANIM-52 : halo non centré sur le curseur");
+            ctx.Verifier(Math.Abs(halo.Rayon - 120) < 1
+                    && Math.Abs(halo.Couche.Opacity - 0.4) < 0.01,
+                $"ANIM-52 : SpotlightRadius/Opacity non respectés (rayon {halo.Rayon:F0}, opacité {halo.Couche.Opacity:F2})");
+            ctx.Verifier(traits >= 1,
+                "ANIM-52 : aucune bordure illuminée près du curseur");
+            ctx.Verifier(!halo.Couche.IsHitTestVisible,
+                "ANIM-52 : halo cliquable (doit laisser passer les clics)");
+
+            // Clic du bouton interieur intact.
+            bouton.RaiseEvent(new RoutedEventArgs(
+                System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            ctx.Verifier(clics == 1,
+                "ANIM-52 : clic intérieur perdu sous le halo");
+
+            // Coin : halo coupe a la bordure de la zone.
+            AnimAide.DeplacerCurseur(zone, 0.01, 0.02);
+            await ctx.AttendreAsync(80);
+            AnimAide.Souris(zone, System.Windows.Input.Mouse.PreviewMouseMoveEvent);
+            await ctx.AttendreAsync(350);
+            halo = AnimAide.Halo(zone);
+            ctx.Verifier(halo != null && AnimAide.HaloVisible(zone),
+                "ANIM-52 : halo disparu au coin de la zone");
+            int traitsCoin = AnimAide.TraitsBordures(zone);
+            ctx.Journal($"ANIM-52 : au coin centre=({halo!.Centre.X:F0},{halo.Centre.Y:F0}) " +
+                $"clippee={halo.Couche.ClipToBounds} traits={traitsCoin}");
+            ctx.Verifier(halo.Couche.ClipToBounds,
+                "ANIM-52 : halo non coupé aux bordures de la zone");
+            ctx.Verifier(traitsCoin >= 1,
+                "ANIM-52 : bordure de la zone non illuminée au coin");
+
+            // Rayon reduit a chaud.
+            Animations.SetSpotlightRadius(zone, 55);
+            AnimAide.Souris(zone, System.Windows.Input.Mouse.PreviewMouseMoveEvent);
+            bool reduit = await AnimAide.AttendreCondition(ctx,
+                () =>
+                {
+                    AnimAide.HaloTrouve? h = AnimAide.Halo(zone);
+                    return h != null && Math.Abs(h.Rayon - 55) < 1;
+                }, 3000);
+            ctx.Verifier(reduit,
+                "ANIM-52 : SpotlightRadius réduit à chaud sans effet");
+
+            // Opacite + pinceau a chaud (mesure journalisee).
+            Animations.SetSpotlightOpacity(zone, 0.15);
+            Animations.SetSpotlightBrush(zone, Brushes.Violet);
+            AnimAide.Souris(zone, System.Windows.Input.Mouse.PreviewMouseMoveEvent);
+            await ctx.AttendreAsync(350);
+            halo = AnimAide.Halo(zone);
+            ctx.Verifier(halo != null, "ANIM-52 : halo perdu après réglages");
+            ctx.Journal($"ANIM-52 : apres reglages opacite={halo!.Couche.Opacity:F2} " +
+                $"pinceau={halo.Pinceau}");
+            ctx.Verifier(Math.Abs(halo.Couche.Opacity - 0.15) < 0.01
+                    && halo.Pinceau is SolidColorBrush violet
+                    && violet.Color == Colors.Violet,
+                "ANIM-52 : SpotlightOpacity/SpotlightBrush à chaud sans effet");
+
+            // Depart de la souris : plus de halo visible.
+            AnimAide.RestaurerCurseur(curseurInitial);
+            AnimAide.Souris(zone, System.Windows.Input.Mouse.MouseLeaveEvent);
+            bool parti = await AnimAide.AttendreCondition(ctx,
+                () => !AnimAide.HaloVisible(zone), 4000);
+            ctx.Verifier(parti,
+                "ANIM-52 : halo survivant après MouseLeave");
+
+            // Extinction explicite pendant le survol.
+            AnimAide.DeplacerCurseur(zone, 0.5, 0.5);
+            await ctx.AttendreAsync(80);
+            AnimAide.Souris(zone, System.Windows.Input.Mouse.MouseEnterEvent);
+            AnimAide.Souris(zone, System.Windows.Input.Mouse.PreviewMouseMoveEvent);
+            visible = await AnimAide.AttendreCondition(ctx,
+                () => AnimAide.HaloVisible(zone), 3000);
+            ctx.Verifier(visible, "ANIM-52 : halo non revenu au second survol");
+            Animations.SetCursorSpotlight(zone, false);
+            bool eteint = await AnimAide.AttendreCondition(ctx,
+                () => !AnimAide.HaloVisible(zone), 4000);
+            ctx.Verifier(eteint,
+                "ANIM-52 : halo survivant après CursorSpotlight=False");
+        }
+        finally
+        {
+            AnimAide.RestaurerCurseur(curseurInitial);
+            Animations.SetCursorSpotlight(zone, false);
+            AnimationManager.Stop(zone);
+        }
+        ctx.Journal("ANIM-52 : CursorSpotlight zone borné, clics intacts");
+    }
+}
+
+public sealed class Anim53CursorSpotlightFenetre : ScenarioBase
+{
+    public override string Id => "ANIM-53";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "CursorSpotlight fenêtre (v0.2.4) : coins, bordures, extinction";
+    public override string Controle => "Window";
+    public override string Description =>
+        "CursorSpotlight=True sur la fenêtre entière : halo aux deux " +
+        "coins opposés, coupé aux bordures, bouton intérieur " +
+        "cliquable, extinction sans survivant, fenêtre fermée proprement.";
+    public override long SeuilLentMs => 16000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var bouton = new ButtonCustom
+        {
+            Content = "Dans la fenêtre", Width = 260, Height = 44,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        int clics = 0;
+        bouton.Click += (_, _) => clics++;
+        var contenu = new Grid
+        {
+            Background = Brushes.WhiteSmoke,
+            Children = { bouton },
+        };
+        var fenetre = new Window
+        {
+            Width = 640, Height = 420, Title = "ANIM-53 CursorSpotlight",
+            Content = contenu,
+        };
+        Animations.SetSpotlightRadius(fenetre, 150);
+        Animations.SetSpotlightOpacity(fenetre, 0.35);
+        Animations.SetSpotlightBrush(fenetre, Brushes.Orange);
+        Animations.SetCursorSpotlight(fenetre, true);
+        var curseurInitial = AnimAide.CurseurActuel();
+        try
+        {
+            fenetre.Show();
+            fenetre.Activate();
+            await ctx.PomperAsync();
+            contenu.UpdateLayout();
+            await ctx.PomperAsync();
+            await ctx.AttendreAsync(200);
+
+            // Coin haut-gauche du contenu.
+            AnimAide.DeplacerCurseur(contenu, 0.03, 0.05);
+            await ctx.AttendreAsync(120);
+            AnimAide.Souris(contenu, System.Windows.Input.Mouse.MouseEnterEvent);
+            AnimAide.Souris(contenu, System.Windows.Input.Mouse.PreviewMouseMoveEvent);
+            bool visible = await AnimAide.AttendreCondition(ctx,
+                () => AnimAide.HaloVisible(fenetre, contenu), 3000);
+            ctx.Verifier(visible,
+                "ANIM-53 : halo CursorSpotlight absent sur la fenêtre");
+            AnimAide.HaloTrouve? halo = AnimAide.Halo(fenetre, contenu);
+            ctx.Verifier(halo != null, "ANIM-53 : couche du halo introuvable");
+            Point centre = halo!.Centre;
+            Point attendu = halo.Couche.PointFromScreen(AnimAide.CurseurEcran());
+            int traits = AnimAide.TraitsBordures(fenetre, contenu);
+            ctx.Journal($"ANIM-53 : hote={halo.Hote.GetType().Name} " +
+                $"centre=({centre.X:F0},{centre.Y:F0}) attendu=({attendu.X:F0},{attendu.Y:F0}) " +
+                $"rayon={halo.Rayon:F0} traits bordures={traits}");
+            ctx.Verifier(Math.Abs(centre.X - attendu.X) < 45
+                    && Math.Abs(centre.Y - attendu.Y) < 45,
+                "ANIM-53 : halo fenêtre non centré sur le curseur au coin");
+            ctx.Verifier(halo.Couche.ClipToBounds
+                    && Math.Abs(halo.Rayon - 150) < 1,
+                "ANIM-53 : halo fenêtre non coupé aux bordures ou rayon faux");
+            ctx.Verifier(!halo.Couche.IsHitTestVisible,
+                "ANIM-53 : halo fenêtre cliquable (doit traverser)");
+
+            // Coin oppose : le halo suit.
+            AnimAide.DeplacerCurseur(contenu, 0.97, 0.95);
+            await ctx.AttendreAsync(80);
+            AnimAide.Souris(contenu, System.Windows.Input.Mouse.PreviewMouseMoveEvent);
+            bool suit = await AnimAide.AttendreCondition(ctx,
+                () =>
+                {
+                    AnimAide.HaloTrouve? h = AnimAide.Halo(fenetre, contenu);
+                    if (h == null) return false;
+                    return h.Centre.X > contenu.ActualWidth * 0.7
+                        && h.Centre.Y > contenu.ActualHeight * 0.65;
+                }, 3000);
+            ctx.Verifier(suit,
+                "ANIM-53 : halo fenêtre ne suit pas au coin opposé");
+
+            bouton.RaiseEvent(new RoutedEventArgs(
+                System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            ctx.Verifier(clics == 1,
+                "ANIM-53 : clic intérieur perdu sous le halo fenêtre");
+
+            // Extinction sur la fenetre.
+            Animations.SetCursorSpotlight(fenetre, false);
+            bool eteint = await AnimAide.AttendreCondition(ctx,
+                () => !AnimAide.HaloVisible(fenetre, contenu), 4000);
+            ctx.Verifier(eteint,
+                "ANIM-53 : halo survivant après CursorSpotlight=False sur la fenêtre");
+        }
+        finally
+        {
+            AnimAide.RestaurerCurseur(curseurInitial);
+            Animations.SetCursorSpotlight(fenetre, false);
+            fenetre.Close();
+            Window.GetWindow(ctx.Zone)?.Activate();
+            await ctx.PomperAsync();
+        }
+        ctx.Journal("ANIM-53 : CursorSpotlight fenêtre borné aux bordures");
+    }
+}
+
+public sealed class Anim54NouveautesHostiles : ScenarioBase
+{
+    public override string Id => "ANIM-54";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "v0.2.4 éteint/hostile : AnimationEnabled, reduced, valeurs extrêmes";
+    public override string Controle => "TextBlock/Border";
+    public override string Description =>
+        "AnimationEnabled=False et reduced motion : AnimatedText/" +
+        "AnimatedNumber atterrissent sec, aucun halo. Valeurs " +
+        "hostiles (NaN, infinis, rayon/opacité extrêmes, pinceau " +
+        "null, texte null et 20 000 caractères) : aucun crash, " +
+        "aucun blocage, retour au normal exact ensuite.";
+    public override long SeuilLentMs => 18000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var texte = new TextBlock { FontSize = 24 };
+        var nombre = new TextBlock { FontSize = 24 };
+        var zone = new Border
+        {
+            Width = 420, Height = 180,
+            Background = Brushes.WhiteSmoke,
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        var panneau = new StackPanel();
+        panneau.Children.Add(texte);
+        panneau.Children.Add(nombre);
+        panneau.Children.Add(zone);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+        var curseurInitial = AnimAide.CurseurActuel();
+        try
+        {
+            // AnimationEnabled=False : sec exact, rien ne joue.
+            Animations.SetAnimationEnabled(texte, false);
+            Animations.SetAnimationEnabled(nombre, false);
+            Animations.SetAnimatedText(texte, "128 films");
+            Animations.SetAnimatedNumber(nombre, 128);
+            await ctx.AttendreAsync(300);
+            ctx.Verifier(texte.Text == "128 films"
+                    && AnimAide.NombreAffiche(nombre) == 128
+                    && !AnimationManager.IsAnimating(texte)
+                    && !AnimationManager.IsAnimating(nombre),
+                "ANIM-54 : AnimationEnabled=False n'a pas rendu sec exact");
+            Animations.SetAnimationEnabled(texte, null);
+            Animations.SetAnimationEnabled(nombre, null);
+
+            // Reduced motion : sec exact + aucun halo.
+            AnimationManager.ForceReducedMotion = true;
+            Animations.SetAnimatedText(texte, "256 films");
+            Animations.SetAnimatedNumber(nombre, 256);
+            Animations.SetCursorSpotlight(zone, true);
+            AnimAide.DeplacerCurseur(zone, 0.5, 0.5);
+            await ctx.AttendreAsync(80);
+            AnimAide.Souris(zone, System.Windows.Input.Mouse.MouseEnterEvent);
+            AnimAide.Souris(zone, System.Windows.Input.Mouse.PreviewMouseMoveEvent);
+            await ctx.AttendreAsync(400);
+            ctx.Verifier(texte.Text == "256 films"
+                    && AnimAide.NombreAffiche(nombre) == 256
+                    && !AnimationManager.IsAnimating(texte)
+                    && !AnimationManager.IsAnimating(nombre),
+                "ANIM-54 : reduced motion n'a pas rendu sec exact");
+            ctx.Verifier(!AnimAide.HaloVisible(zone),
+                "ANIM-54 : halo CursorSpotlight visible en reduced motion");
+            AnimAide.Souris(zone, System.Windows.Input.Mouse.MouseLeaveEvent);
+            Animations.SetCursorSpotlight(zone, false);
+            AnimationManager.ForceReducedMotion = false;
+
+            // Hostiles nombre : aucun crash ni blocage, normal apres.
+            Animations.SetAnimatedTextDuration(nombre, 300);
+            foreach (double hostile in new[]
+                     { double.NaN, double.PositiveInfinity,
+                       double.NegativeInfinity, 1e308, -1e308 })
+            {
+                Animations.SetAnimatedNumber(nombre, hostile);
+                bool fini = await AnimAide.AttendreCondition(ctx,
+                    () => !AnimationManager.IsAnimating(nombre), 4000);
+                ctx.Verifier(fini,
+                    $"ANIM-54 : AnimatedNumber hostile {hostile} bloqué en animation");
+                ctx.Journal($"ANIM-54 : hostile {hostile} -> Text=\"{nombre.Text}\"");
+            }
+            Animations.SetAnimatedNumber(nombre, 42);
+            bool atterri = await AnimAide.AttendreCondition(ctx,
+                () => AnimAide.NombreAffiche(nombre) == 42
+                    && !AnimationManager.IsAnimating(nombre), 5000);
+            ctx.Verifier(atterri,
+                $"ANIM-54 : retour au normal après hostiles (Text=\"{nombre.Text}\")");
+
+            // Hostiles texte : null puis tres long, normal apres.
+            Animations.SetAnimatedTextDuration(texte, 300);
+            Animations.SetAnimatedText(texte, null);
+            bool finiTexte = await AnimAide.AttendreCondition(ctx,
+                () => !AnimationManager.IsAnimating(texte), 4000);
+            ctx.Verifier(finiTexte, "ANIM-54 : AnimatedText null bloqué");
+            Animations.SetAnimatedText(texte, new string('x', 20000));
+            finiTexte = await AnimAide.AttendreCondition(ctx,
+                () => !AnimationManager.IsAnimating(texte), 6000);
+            ctx.Verifier(finiTexte,
+                "ANIM-54 : AnimatedText 20 000 caractères bloqué");
+            Animations.SetAnimatedText(texte, "42 films");
+            atterri = await AnimAide.AttendreCondition(ctx,
+                () => texte.Text == "42 films"
+                    && !AnimationManager.IsAnimating(texte), 5000);
+            ctx.Verifier(atterri,
+                "ANIM-54 : retour au normal après texte hostile");
+
+            // Hostiles spotlight : reglages extremes, puis sain.
+            Animations.SetSpotlightRadius(zone, double.NaN);
+            Animations.SetSpotlightOpacity(zone, double.NaN);
+            Animations.SetSpotlightBrush(zone, null);
+            Animations.SetCursorSpotlight(zone, true);
+            AnimAide.DeplacerCurseur(zone, 0.5, 0.5);
+            await ctx.AttendreAsync(80);
+            AnimAide.Souris(zone, System.Windows.Input.Mouse.MouseEnterEvent);
+            AnimAide.Souris(zone, System.Windows.Input.Mouse.PreviewMouseMoveEvent);
+            await ctx.AttendreAsync(400);
+            Animations.SetSpotlightRadius(zone, -50);
+            Animations.SetSpotlightOpacity(zone, 5);
+            AnimAide.Souris(zone, System.Windows.Input.Mouse.PreviewMouseMoveEvent);
+            await ctx.AttendreAsync(300);
+            Animations.SetSpotlightRadius(zone, 1e9);
+            Animations.SetSpotlightOpacity(zone, -1);
+            AnimAide.Souris(zone, System.Windows.Input.Mouse.PreviewMouseMoveEvent);
+            await ctx.AttendreAsync(300);
+            // Retour sain : halo visible, getters coherents.
+            Animations.SetSpotlightRadius(zone, 120);
+            Animations.SetSpotlightOpacity(zone, 0.4);
+            Animations.SetSpotlightBrush(zone, Brushes.Orange);
+            AnimAide.Souris(zone, System.Windows.Input.Mouse.PreviewMouseMoveEvent);
+            bool visible = await AnimAide.AttendreCondition(ctx,
+                () => AnimAide.HaloVisible(zone), 3000);
+            ctx.Verifier(visible,
+                "ANIM-54 : halo non revenu après réglages hostiles");
+            ctx.Verifier(Animations.GetCursorSpotlight(zone)
+                    && Math.Abs(Animations.GetSpotlightRadius(zone) - 120) < 0.001
+                    && Math.Abs(Animations.GetSpotlightOpacity(zone) - 0.4) < 0.001
+                    && Animations.GetSpotlightBrush(zone) != null,
+                "ANIM-54 : getters CursorSpotlight incohérents après retour sain");
+            Animations.SetCursorSpotlight(zone, false);
+            bool eteint = await AnimAide.AttendreCondition(ctx,
+                () => !AnimAide.HaloVisible(zone), 4000);
+            ctx.Verifier(eteint,
+                "ANIM-54 : halo survivant après extinction finale");
+        }
+        finally
+        {
+            AnimAide.RestaurerCurseur(curseurInitial);
+            Animations.SetCursorSpotlight(zone, false);
+            AnimationManager.Stop(texte);
+            AnimationManager.Stop(nombre);
+            AnimationManager.Stop(zone);
+        }
+        ctx.Journal("ANIM-54 : v0.2.4 éteint sec, hostiles contenus");
     }
 }

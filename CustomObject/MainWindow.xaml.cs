@@ -174,7 +174,7 @@ namespace Vitrine
             Ajouter("Hover", "HoverBackground", "HoverBorderBrush", "ButtonHoverBackground", "ItemHoverBackground", "BorderHover", "HeaderHoverBackground", "HoverBrush", "ShowButtonsOnHover", "RevealOnHover", "PresetSwatchHoverBorderBrush", "SuggestionHoverBackground", "ToolbarButtonHoverBackground", "ScrollBarHoverBrush");
             Ajouter("Scrollbar", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
             Ajouter("ValidationState", "ValidationState", "ValidationMessage", "EffectiveValidationState", "ValidationMessagePosition", "ValidationMessageLines", "ValidationErrorBrush", "ValidationSuccessBrush", "ValidationMessageForeground", "ShowValidationIcon", "ShowNormalValidationMessage");
-            Ajouter("Animations", "Animations", "AnimationManager", "EnableDefaults", "IntensityLevel", "EntranceAnimation", "HoverAnimation", "PressAnimation", "FocusAnimation", "StateChangedAnimation", "AnimationDuration", "AnimationIntensity", "AnimationEasing", "AnimationEnabled", "CustomAnimation", "AnimationRegistry", "Catalogue", "Fade", "FadeUp", "SlideIn", "ZoomIn", "DropIn", "Lift", "Scale", "Glow", "Brighten", "Tilt", "Press", "Ripple", "RippleOut", "Pulse", "Bounce", "Ring", "Underline", "Shake", "Pop", "Flip", "CheckDraw", "Droplet", "ElasticExpand", "TiltShine", "RadioRing", "StarCascade", "ToastBounce", "TabSlide", "PopupUnfold", "LiquidWave", "CometTrail", "PillSlide", "PagePop", "TagPop", "SearchFocus", "ThumbGrow", "FieldFocus", "SlideIn", "ForceReducedMotion", "IsReducedMotion", "ReducedMotion", "Éteint", "TransitionMode", "ThemeTransitionDuration", "ThemeWaveDuration", "ThemeWaveOrigin", "ThemeWaveDistortion");
+            Ajouter("Animations", "Animations", "AnimationManager", "EnableDefaults", "IntensityLevel", "EntranceAnimation", "HoverAnimation", "PressAnimation", "FocusAnimation", "StateChangedAnimation", "AnimationDuration", "AnimationIntensity", "AnimationEasing", "AnimationEnabled", "CustomAnimation", "AnimationRegistry", "Catalogue", "Fade", "FadeUp", "SlideIn", "ZoomIn", "DropIn", "Lift", "Scale", "Glow", "Brighten", "Tilt", "Press", "Ripple", "RippleOut", "Pulse", "Bounce", "Ring", "Underline", "Shake", "Pop", "Flip", "CheckDraw", "Droplet", "ElasticExpand", "TiltShine", "RadioRing", "StarCascade", "ToastBounce", "TabSlide", "PopupUnfold", "LiquidWave", "CometTrail", "PillSlide", "PagePop", "TagPop", "SearchFocus", "ThumbGrow", "FieldFocus", "SlideIn", "AnimatedText", "AnimatedNumber", "AnimatedTextDuration", "Magnetic", "CursorSpotlight", "SpotlightRadius", "SpotlightOpacity", "SpotlightBrush", "ForceReducedMotion", "IsReducedMotion", "ReducedMotion", "Éteint", "TransitionMode", "ThemeTransitionDuration", "ThemeWaveDuration", "ThemeWaveOrigin", "ThemeWaveDistortion");
             Ajouter("Generator", "XAML", "C#", "Properties", "Editor");
             // Exemples ajoutés au lot rapport 2026-12-16 : trouvables
             // par la recherche comme les autres cartes.
@@ -836,8 +836,8 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                     codeCS_ValidationState.Text = "monChamp.ValidationState = ValidationState.Error;\nmonChamp.ValidationMessage = \"Ce champ est requis.\";\nmonChamp.ValidationState = ValidationState.Success;\nmonChamp.ValidationState = null; // éteint : plus aucun espace\n// Le verdict final, erreur interne comprise (lecture seule) :\nValidationState? effectif = monChamp.EffectiveValidationState;\n// Suivre le thème, si TU le veux (aucun câblage automatique) :\nmonChamp.SetResourceReference(TextBoxCustom.ValidationErrorBrushProperty, \"ThemeError\");";
                     break;
                 case "Animations":
-                    code_Animations.Text = "<!-- 1) Donner une animation : un nom sur un moment.\n     L'animation posée explicitement joue, rien d'autre\n     à activer. Défaut null partout = aucune animation. -->\n<ButtonCustom Content=\"Envoyer\"\n               custom:Animations.HoverAnimation=\"Lift\"\n               custom:Animations.PressAnimation=\"Ripple\"\n               custom:Animations.FocusAnimation=\"Glow\"\n               custom:Animations.EntranceAnimation=\"FadeUp\"\n               custom:Animations.AnimationDuration=\"150\"\n               custom:Animations.AnimationIntensity=\"1\" />\n<!-- Bloquer un moment : custom:Animations.PressAnimation=\"None\"\n     Tout bloquer sur un contrôle :\n     custom:Animations.AnimationEnabled=\"False\"\n     Ton animation créée (AnimationRegistry, en C# ci-contre)\n     se donne pareil : custom:Animations.HoverAnimation=\"MonSoulèvement\" -->";
-                    codeCS_Animations.Text = "// 1) Donner une animation, en code (même effet que le XAML) :\nAnimations.SetHoverAnimation(monBouton, \"Lift\");\nAnimations.SetPressAnimation(monBouton, \"Ripple\");\nAnimations.SetAnimationDuration(monBouton, 200);\nAnimations.SetAnimationEnabled(monBouton, false); // exception : gagne sur le global\n// Compléter les moments non posés des contrôles déjà marqués\n// (opt-in, défaut false ; sans propriété = jamais touché) :\nAnimationManager.EnableDefaults = true;\nAnimationManager.IntensityLevel = AnimationIntensityLevel.Marquant; // Subtil / Normal / Marquant\n// Jouer tout de suite, par nom :\nAnimationManager.Play(monBouton, \"Ripple\");\n// 2) Créer ton animation, la nommer, la donner comme une préfaite :\nAnimationRegistry.Register(\"MonSoulèvement\", (element, duree) =>\n{\n    var echelle = new ScaleTransform(1, 1);\n    element.RenderTransformOrigin = new Point(0.5, 0.5);\n    element.RenderTransform = echelle;\n    var anim = new DoubleAnimation { From = 1, To = 1.15, Duration = duree, AutoReverse = true };\n    echelle.BeginAnimation(ScaleTransform.ScaleXProperty, anim);\n    echelle.BeginAnimation(ScaleTransform.ScaleYProperty, anim);\n});\nAnimations.SetHoverAnimation(maCarte, \"MonSoulèvement\");\n// Ou un délégué libre sur un contrôle précis (niveau 3) :\nAnimations.SetCustomAnimation(monBouton, (element, duree) => { /* ton effet */ });\n// Reduced motion :\nAnimationManager.ForceReducedMotion = true; // null = suivre Windows\nbool reduit = AnimationManager.IsReducedMotion;\n// Transition de thème (page ThemeManager) :\nThemeManager.TransitionMode = ThemeTransitionMode.Wave;\nThemeManager.ThemeWaveDuration = 500; // ta vitesse, aucun plafond imposé\nThemeManager.ApplyTheme(\"Dark\"); // goutte d'eau depuis le centre";
+                    code_Animations.Text = "<!-- 1) Donner une animation : un nom sur un moment.\n     L'animation posée explicitement joue, rien d'autre\n     à activer. Défaut null partout = aucune animation. -->\n<ButtonCustom Content=\"Envoyer\"\n               custom:Animations.HoverAnimation=\"Lift\"\n               custom:Animations.PressAnimation=\"Ripple\"\n               custom:Animations.FocusAnimation=\"Glow\"\n               custom:Animations.EntranceAnimation=\"FadeUp\"\n               custom:Animations.AnimationDuration=\"150\"\n               custom:Animations.AnimationIntensity=\"1\" />\n<!-- Bloquer un moment : custom:Animations.PressAnimation=\"None\"\n     Tout bloquer sur un contrôle :\n     custom:Animations.AnimationEnabled=\"False\"\n     Ton animation créée (AnimationRegistry, en C# ci-contre)\n     se donne pareil : custom:Animations.HoverAnimation=\"MonSoulèvement\" -->\n<!-- 2) Nouveau v0.2.4 : texte/nombre animés au changement\n     seulement (la pose de départ s'affiche sec),\n     Magnetic entier élastique, halo qui suit le curseur. -->\n<TextBlock custom:Animations.AnimatedText=\"128 films\" />\n<TextBlock custom:Animations.AnimatedNumber=\"0\" />\n<ButtonCustom Content=\"Attiré\"\n               custom:Animations.HoverAnimation=\"Magnetic\" />\n<Border custom:Animations.CursorSpotlight=\"True\"\n        custom:Animations.SpotlightRadius=\"160\"\n        custom:Animations.SpotlightOpacity=\"0.35\"\n        custom:Animations.SpotlightBrush=\"#F97316\" />";
+                    codeCS_Animations.Text = "// 1) Donner une animation, en code (même effet que le XAML) :\nAnimations.SetHoverAnimation(monBouton, \"Lift\");\nAnimations.SetPressAnimation(monBouton, \"Ripple\");\nAnimations.SetAnimationDuration(monBouton, 200);\nAnimations.SetAnimationEnabled(monBouton, false); // exception : gagne sur le global\n// Compléter les moments non posés des contrôles déjà marqués\n// (opt-in, défaut false ; sans propriété = jamais touché) :\nAnimationManager.EnableDefaults = true;\nAnimationManager.IntensityLevel = AnimationIntensityLevel.Marquant; // Subtil / Normal / Marquant\n// Jouer tout de suite, par nom :\nAnimationManager.Play(monBouton, \"Ripple\");\n// 2) Créer ton animation, la nommer, la donner comme une préfaite :\nAnimationRegistry.Register(\"MonSoulèvement\", (element, duree) =>\n{\n    var echelle = new ScaleTransform(1, 1);\n    element.RenderTransformOrigin = new Point(0.5, 0.5);\n    element.RenderTransform = echelle;\n    var anim = new DoubleAnimation { From = 1, To = 1.15, Duration = duree, AutoReverse = true };\n    echelle.BeginAnimation(ScaleTransform.ScaleXProperty, anim);\n    echelle.BeginAnimation(ScaleTransform.ScaleYProperty, anim);\n});\nAnimations.SetHoverAnimation(maCarte, \"MonSoulèvement\");\n// Ou un délégué libre sur un contrôle précis (niveau 3) :\nAnimations.SetCustomAnimation(monBouton, (element, duree) => { /* ton effet */ });\n// Reduced motion :\nAnimationManager.ForceReducedMotion = true; // null = suivre Windows\nbool reduit = AnimationManager.IsReducedMotion;\n// Transition de thème (page ThemeManager) :\nThemeManager.TransitionMode = ThemeTransitionMode.Wave;\nThemeManager.ThemeWaveDuration = 500; // ta vitesse, aucun plafond imposé\nThemeManager.ApplyTheme(\"Dark\"); // goutte d'eau depuis le centre\n// 3) Nouveau v0.2.4 : changement seulement, la pose de\n// départ s'affiche sec, re-poser la même valeur = rien :\nAnimations.SetAnimatedText(monTexte, \"256 films\");\nAnimations.SetAnimatedNumber(monNombre, 1000);\nAnimations.SetAnimatedTextDuration(monTexte, 450); // défaut, 0 = sec\nAnimations.SetHoverAnimation(monBouton, \"Magnetic\");\n// Halo qui suit le curseur, sur une zone ou la fenêtre :\nAnimations.SetSpotlightRadius(maZone, 160);\nAnimations.SetSpotlightOpacity(maZone, 0.35);\nAnimations.SetSpotlightBrush(maZone, Brushes.Orange);\nAnimations.SetCursorSpotlight(maZone, true);\nAnimations.SetCursorSpotlight(this, true); // fenêtre entière";
                     break;
                 case "Generator":
                     // Zone « Code à copier-coller » retirée du
@@ -2076,7 +2076,16 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                     "Animations.AnimationEasing" => "easing",
                     "Animations.AnimationEnabled" => "boolNullable",
                     "Animations.AnimationDuration" or "Animations.AnimationIntensity" => "double",
-                    _ => "animation",
+                    // Les 5 moments : liste du catalogue. Les
+                    // autres (v0.2.4 AnimatedText string,
+                    // AnimatedNumber/SpotlightRadius/
+                    // SpotlightOpacity double, CursorSpotlight
+                    // bool, SpotlightBrush Brush) : editeur
+                    // selon le type reel de la DP.
+                    "Animations.EntranceAnimation" or "Animations.HoverAnimation"
+                        or "Animations.PressAnimation" or "Animations.FocusAnimation"
+                        or "Animations.StateChangedAnimation" => "animation",
+                    _ => GenreEditeurGen(dp.PropertyType),
                 }
                 : nom == "Content" && _genType != null
                 && (_genType.Name == "CardCustom" || _genType.Name == "ScrollViewerCustom")
@@ -2194,6 +2203,14 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                     ("Animations.AnimationIntensity", Animations.AnimationIntensityProperty),
                     ("Animations.AnimationEasing", Animations.AnimationEasingProperty),
                     ("Animations.AnimationEnabled", Animations.AnimationEnabledProperty),
+                    // Nouveau v0.2.4.
+                    ("Animations.AnimatedText", Animations.AnimatedTextProperty),
+                    ("Animations.AnimatedNumber", Animations.AnimatedNumberProperty),
+                    ("Animations.AnimatedTextDuration", Animations.AnimatedTextDurationProperty),
+                    ("Animations.CursorSpotlight", Animations.CursorSpotlightProperty),
+                    ("Animations.SpotlightRadius", Animations.SpotlightRadiusProperty),
+                    ("Animations.SpotlightOpacity", Animations.SpotlightOpacityProperty),
+                    ("Animations.SpotlightBrush", Animations.SpotlightBrushProperty),
                 };
                 foreach (var (nomAnim, dpAnim) in proprietesAnim)
                 {
@@ -5355,6 +5372,100 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             _animLiftClics++;
             if (animLiftEtat != null)
                 animLiftEtat.Text = $"Clics reçus : {_animLiftClics}";
+        }
+
+        // ===== v0.2.4 : AnimatedText / AnimatedNumber / Magnetic /
+        // CursorSpotlight. Changement seulement : la pose de
+        // depart (XAML) s'affiche sec, seul un changement anime.
+        private void AnimTexteNombre_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton || bouton.Tag is not string tag
+                || animTexteNombre == null) return;
+            bool memeValeur = tag == "__meme__";
+            string valeur = memeValeur
+                ? Animations.GetAnimatedText(animTexteNombre) ?? ""
+                : tag;
+            Animations.SetAnimatedText(animTexteNombre, valeur);
+            // Temoin sans AnimatedText : meme changement, sec.
+            if (animTexteTemoin != null) animTexteTemoin.Text = valeur;
+            if (animTexteEtat != null)
+                animTexteEtat.Text = memeValeur
+                    ? $"AnimatedText re-posé à \"{valeur}\" : même valeur, rien ne bouge"
+                    : $"AnimatedText = \"{valeur}\" (le témoin a sauté sec)";
+        }
+
+        private int _animTexteMotIndex;
+        private void AnimTexteMot_Click(object sender, RoutedEventArgs e)
+        {
+            string[] mots = { "Prêt", "En cours…", "Terminé" };
+            _animTexteMotIndex = (_animTexteMotIndex + 1) % mots.Length;
+            if (animTexteMot != null)
+                Animations.SetAnimatedText(animTexteMot, mots[_animTexteMotIndex]);
+        }
+
+        private void AnimNombre_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton || bouton.Tag is not string texte
+                || animNombreDemo == null
+                || !double.TryParse(texte, CultureInfo.InvariantCulture,
+                       out double valeur)) return;
+            Animations.SetAnimatedNumber(animNombreDemo, valeur);
+            if (animNombreEtat != null)
+                animNombreEtat.Text =
+                    $"AnimatedNumber = {valeur.ToString(CultureInfo.InvariantCulture)} (compte depuis la valeur affichée)";
+        }
+
+        private bool _animTexteDureeBascule;
+        private void AnimTexteDuree_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton || bouton.Tag is not string texte
+                || animTexteDureeDemo == null
+                || !double.TryParse(texte, CultureInfo.InvariantCulture,
+                       out double duree)) return;
+            Animations.SetAnimatedTextDuration(animTexteDureeDemo, duree);
+            _animTexteDureeBascule = !_animTexteDureeBascule;
+            Animations.SetAnimatedText(animTexteDureeDemo,
+                _animTexteDureeBascule ? "256 films" : "128 films");
+            if (animTexteDureeEtat != null)
+                animTexteDureeEtat.Text =
+                    $"AnimatedTextDuration = {texte} ms";
+        }
+
+        private int _animMagnetiqueClics;
+        private void AnimMagnetique_Click(object sender, RoutedEventArgs e)
+        {
+            // Magnetic attire le controle entier : le clic doit
+            // repondre normalement, on le prouve en le comptant.
+            _animMagnetiqueClics++;
+            if (animMagnetiqueEtat != null)
+                animMagnetiqueEtat.Text = $"Clics reçus : {_animMagnetiqueClics}";
+        }
+
+        private int _animSpotlightZoneClics;
+        private void AnimSpotlightZone_Click(object sender, RoutedEventArgs e)
+        {
+            // Le halo CursorSpotlight ne bloque aucun clic.
+            _animSpotlightZoneClics++;
+            if (animSpotlightZoneEtat != null)
+                animSpotlightZoneEtat.Text =
+                    $"Clics dans la zone : {_animSpotlightZoneClics}";
+        }
+
+        private void AnimSpotlightFenetre_Changed(object sender, RoutedEventArgs e)
+        {
+            bool actif = animSpotlightFenetreDemo?.IsChecked == true;
+            if (actif)
+            {
+                Animations.SetSpotlightRadius(this, 180);
+                Animations.SetSpotlightOpacity(this, 0.35);
+                Animations.SetSpotlightBrush(this,
+                    TryFindResource("ThemeAccent") as Brush);
+            }
+            Animations.SetCursorSpotlight(this, actif);
+            if (animSpotlightFenetreEtat != null)
+                animSpotlightFenetreEtat.Text = actif
+                    ? "Fenêtre : CursorSpotlight=True (SpotlightRadius=180) — promène-toi jusqu'aux bords, le halo se coupe à la fenêtre"
+                    : "Fenêtre : CursorSpotlight éteint (défaut, rien ne suit ton curseur)";
         }
 
         private void AnimEtatShake_Click(object sender, RoutedEventArgs e)

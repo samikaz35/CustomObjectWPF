@@ -1,0 +1,7 @@
+Updates v0.2.4 — 2026-12-20, trois nouvelles animations
+
+Catalogue 37 -> 40 animations, toujours opt-in : rien de pose, rien ne bouge.
+AnimatedText : anime tout texte (TextBlock, bouton, champ, etiquette) et se joue seulement quand le texte change — rien au chargement ni au survol.
+Magnetic : l'element entier suit le curseur de facon elastique (8/14/22 px selon Subtil/Normal/Marquant), revient comme un ressort a la sortie, et le point de clic reste fixe : la cible ne glisse jamais sous le curseur.
+CursorSpotlight : une lumiere douce sous le contenu qui suit le curseur et traverse les bordures des controles, sur toute la fenetre ou limitee a une seule zone.
+Documentation EN/FR a jour (README + pages Animations, page francaise creee), historique des versions remis du plus recent au plus ancien, template de rapport : 12 nouvelles lignes jaunes section 2.3 (orange 35 / jaune 43 / bleu 1154).

@@ -1,4 +1,4 @@
-# Shard 3/4 — 122 scénarios (dénominateur 490, v0.2.2 ANIM-01..48)
+# Shard 3/4 — 124 scénarios (dénominateur 496, v0.2.4 ANIM-01..54)
 # Un ID par ligne ; l'ordre d'exécution suit le registre.
 UIA-03
 UIA-05
@@ -122,3 +122,5 @@ ANIM-34
 ANIM-39
 ANIM-43
 ANIM-47
+ANIM-49
+ANIM-52

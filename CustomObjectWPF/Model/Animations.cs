@@ -1,4 +1,4 @@
-// CustomObjectWPF — Animations (moteur partagé, v0.2.0 vague 1 +
+﻿// CustomObjectWPF — Animations (moteur partagé, v0.2.0 vague 1 +
 // v0.2.0 vague 2 : généralisation à tous les contrôles)
 //
 // Design (fiche animations 0.2.0, décisions Samuel 2026-12-13) :
@@ -21,6 +21,15 @@
 //   plein vol arrête tout et restaure l'état de base.
 // - une animation personnalisée hostile (délégué qui lève, qui
 //   modifie l'arbre) est contenue : jamais propagée à l'hôte.
+//
+// Ajouts v0.2.4 (AnimationsAjouts.cs, classe partielle) :
+// AnimatedText / AnimatedNumber (texte et chiffres, premiere
+// pose directe, valeur finale posee tout de suite pour UIA),
+// Magnetic (38e prefaite : bouton entier elastique, zone de
+// clic fixe) et CursorSpotlight (halo sous le contenu +
+// bordures illuminees, traverse les controles). Memes regles :
+// opt-in seulement, animations reduites respectees, aucune
+// exception exotique propagee a l'hote.
 //
 // Trois niveaux de personnalisation :
 // 1. Régler une préfaite : AnimationDuration / AnimationIntensity
@@ -128,7 +137,10 @@ public static class AnimationManager
     /// SearchFocus / ThumbGrow / FieldFocus (v0.2.0) et
     /// RippleOut (v0.2.2 : variante de Ripple qui se propage
     /// hors du controle, bornee a son propre rayon ; nom a
-    /// valider par Samuel).
+    /// valider par Samuel) et Magnetic (v0.2.4, 38e prefaite :
+    /// l'element entier suit le curseur en elastique au survol,
+    /// zone de clic fixe ; distances 8 / 14 / 22 selon
+    /// Subtil / Normal / Marquant, a intensite 1).
     /// </summary>
     public static IReadOnlyList<string> Catalogue => Animations.Names;
 
@@ -225,7 +237,7 @@ public static class AnimationRegistry
 /// AnimationEnabled = false bloque tout sur l'élément, = true
 /// force les défauts/signature même sans EnableDefaults.
 /// </summary>
-public static class Animations
+public static partial class Animations
 {
     internal static readonly string[] Names =
     {
@@ -236,7 +248,7 @@ public static class Animations
         "CheckDraw", "Droplet", "ElasticExpand", "TiltShine",
         "RadioRing", "StarCascade", "ToastBounce", "TabSlide",
         "PopupUnfold", "LiquidWave", "CometTrail", "PillSlide",
-        "PagePop", "TagPop", "SearchFocus", "ThumbGrow", "FieldFocus"
+        "PagePop", "TagPop", "SearchFocus", "ThumbGrow", "FieldFocus", "Magnetic"
     };
 
     private static DependencyProperty Moment(string name) =>
@@ -427,7 +439,12 @@ public static class Animations
             }
             else if (e.Property == AnimationEnabledProperty
                      && e.NewValue is false)
+            {
                 RestaurerMasque(element, EtatDe(element));
+                // Ajouts v0.2.4 : exception par element = texte
+                // final pose, Magnetic restaure, spotlight cache.
+                ArreterAjouts(element);
+            }
         }
         catch { /* élément détaché : rien */ }
     }
@@ -843,7 +860,22 @@ public static class Animations
         if (entre)
         {
             string? nom = Resoudre(element, HoverAnimationProperty, "Hover");
-            if (nom == null) return;
+            if (nom == null)
+            {
+                if (string.Equals(etat.SurvolActif, "Magnetic", StringComparison.OrdinalIgnoreCase))
+                {
+                    etat.SurvolActif = null;
+                    MagnetiqueRelacher(element, elastique: true);
+                }
+                return;
+            }
+            // HoverAnimation change pendant le survol : Magnetic
+            // actif cede la place proprement avant le nouvel effet.
+            if (string.Equals(etat.SurvolActif, "Magnetic", StringComparison.OrdinalIgnoreCase) && !string.Equals(nom, "Magnetic", StringComparison.OrdinalIgnoreCase))
+            {
+                etat.SurvolActif = null;
+                MagnetiqueRelacher(element, elastique: true);
+            }
             etat.MomentEnCours = "Hover";
             try
             {
@@ -854,6 +886,10 @@ public static class Animations
         }
         else
         {
+            // Magnetic par adorner-zone (v0.2.4) : l'adorner fixe
+            // couvre l'element, son MouseLeave a lui pilote la
+            // sortie ; celui de l'element (couvert) est ignore.
+            if (MagnetiqueParZone(element)) return;
             // Deplacement entre enfants/popup : souris toujours
             // dedans, ne rien relacher.
             if (element.IsMouseOver) return;
@@ -909,6 +945,35 @@ public static class Animations
     private static void Mouvement(FrameworkElement element, MouseEventArgs e)
     {
         Etat etat = EtatDe(element);
+        // Magnetic (v0.2.4) : cible souris, zone de clic fixe.
+        if (string.Equals(etat.SurvolActif, "Magnetic", StringComparison.OrdinalIgnoreCase) || string.Equals(etat.FocusActif, "Magnetic", StringComparison.OrdinalIgnoreCase))
+        {
+            MagnetiqueMouvement(element, e.GetPosition(element));
+            return;
+        }
+        // Re-entree dans la zone fixe apres une sortie par le
+        // visuel deplace (Magnetic jamais par defaut : explicite
+        // seulement, lecture locale directe).
+        if (element.ReadLocalValue(HoverAnimationProperty) is string survolBrut
+            && survolBrut.Trim().Equals("Magnetic", StringComparison.OrdinalIgnoreCase)
+            && element.IsMouseOver)
+        {
+            Point position = e.GetPosition(element);
+            if (position.X >= 0 && position.Y >= 0
+                && position.X <= element.ActualWidth
+                && position.Y <= element.ActualHeight
+                && string.Equals(Resoudre(element, HoverAnimationProperty, "Hover"), "Magnetic", StringComparison.OrdinalIgnoreCase))
+            {
+                etat.MomentEnCours = "Hover";
+                try
+                {
+                    if (Play(element, "Magnetic", null, tenir: true))
+                        etat.SurvolActif = "Magnetic";
+                }
+                finally { etat.MomentEnCours = null; }
+            }
+            return;
+        }
         if (etat.SurvolActif is not ("Tilt" or "TiltShine")) return;
         if (!Autorise(element) || element.ActualWidth <= 0 || element.ActualHeight <= 0) return;
         Point p = e.GetPosition(element);
@@ -2342,6 +2407,9 @@ public static class Animations
         double baseOpacite = OpaciteBase(element, etat);
         switch (nom)
         {
+            case "Magnetic":
+                MagnetiqueDemarrer(element, origine, tenir);
+                break;
             case "Ripple":
             case "RippleOut":
                 Ripple(element, origine, duree, force,
@@ -2600,6 +2668,14 @@ public static class Animations
         double duree = DureeMs(element);
         try
         {
+            // Magnetic (v0.2.4) : retour elastique a l'identite,
+            // zone fixe retiree a la fin du ressort ; les autres
+            // moments tenus (focus) ne sont pas touches.
+            if (string.Equals(nom, "Magnetic", StringComparison.OrdinalIgnoreCase))
+            {
+                MagnetiqueRelacher(element, elastique: true);
+                return;
+            }
             // Emplacement du moment seulement (v0.2.2) : relacher
             // le survol ne tue plus FieldFocus et inversement.
             Adorner? tenu = focus ? etat.AdornerFocus : etat.AdornerSurvol;
@@ -2668,9 +2744,17 @@ public static class Animations
     internal static void Stop(FrameworkElement element)
     {
         Compat.ThrowIfNull(element);
-        if (!Etats.TryGetValue(element, out Etat? etat)) return;
+        if (!Etats.TryGetValue(element, out Etat? etat))
+        {
+            ArreterAjouts(element);
+            return;
+        }
         try
         {
+            // Ajouts v0.2.4 : texte final, Magnetic restaure,
+            // spotlight cache (revisible au prochain mouvement
+            // si CursorSpotlight reste pose).
+            ArreterAjouts(element);
             etat.Echelle?.BeginAnimation(ScaleTransform.ScaleXProperty, null);
             etat.Echelle?.BeginAnimation(ScaleTransform.ScaleYProperty, null);
             etat.Translation?.BeginAnimation(TranslateTransform.XProperty, null);

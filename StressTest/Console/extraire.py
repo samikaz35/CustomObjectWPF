@@ -3180,6 +3180,123 @@ travail("DecoupageTableau.g.cs", ["System", "System.Collections.Generic"], [
 ])
 
 
+# ==================================================================
+# Animations v0.2.4 (AnimatedText / AnimatedNumber / Magnetic /
+# CursorSpotlight) — logique pure d'AnimationsAjouts.cs :
+# découpage/mélange des unités de texte, format des nombres,
+# cible magnétique, bornes spotlight, distance au périmètre
+# (bordures illuminées), durée de transition. Aucun type WPF
+# dans les corps extraits (Point/Rect -> paramètres primitifs).
+# ==================================================================
+travail("AnimationsAjouts.g.cs",
+        ["System", "System.Collections.Generic", "System.Globalization"], [
+    ("texte", "namespace StressConsole.Extractions;\n\n"
+              "public static class AnimationsAjoutsExtrait\n{\n"),
+    ("methode", "AnimationsAjouts.cs",
+     "private static List<string> DecouperUnites(string texte)",
+     [("private static List<string> DecouperUnites",
+       "public static List<string> DecouperUnites")],
+     None,
+     "verbatim sauf visibilité (paires de substitution et marques "
+     "combinantes groupées).", 4),
+    ("methode", "AnimationsAjouts.cs",
+     "private static string MelangerUnites(",
+     [("private static string MelangerUnites",
+       "public static string MelangerUnites")],
+     None,
+     "verbatim sauf visibilité (résolution gauche -> droite, "
+     "caractère de même famille).", 4),
+    ("methode", "AnimationsAjouts.cs",
+     "private static int Decimales(double valeur)",
+     [("private static int Decimales", "public static int Decimales")],
+     None,
+     "verbatim sauf visibilité (décimales de la valeur, plafond 4 ; "
+     "Compat.EstFini lié tel quel dans la console).", 4),
+    ("methode", "AnimationsAjouts.cs",
+     "private static string FormaterNombre(",
+     [("private static string FormaterNombre(\n"
+       "        FrameworkElement element, double valeur, double reference, double? autre = null)",
+       "public static string FormaterNombre(\n"
+       "        CultureInfo culture, double valeur, double reference, double? autre = null)"),
+      ("CultureElement(element)", "culture")],
+     None,
+     "culture de l'élément -> paramètre CultureInfo ; corps inchangé "
+     "(décimales de la référence, pas de -0).", 4),
+    ("corps", "AnimationsAjouts.cs",
+     "private static void MagnetiqueCible(",
+     "    public static (double X, double Y) MagnetiqueCible(\n"
+     "        double positionX, double positionY,\n"
+     "        double largeur, double hauteur, double distance)",
+     [("double w = Math.Max(1, element.ActualWidth);",
+       "double w = Math.Max(1, largeur);"),
+      ("double h = Math.Max(1, element.ActualHeight);",
+       "double h = Math.Max(1, hauteur);"),
+      ("double nx = Compat.Borner((position.X - w / 2) / (w / 2), -1, 1);",
+       "double nx = Compat.Borner((positionX - w / 2) / (w / 2), -1, 1);"),
+      ("double ny = Compat.Borner((position.Y - h / 2) / (h / 2), -1, 1);",
+       "double ny = Compat.Borner((positionY - h / 2) / (h / 2), -1, 1);"),
+      ("double distance = DistanceMagnetique(element);", ""),
+      ("etat.CibleX = 0;\n            etat.CibleY = 0;\n            return;",
+       "return (0, 0);"),
+      ("etat.CibleX = nx * facteur;\n        etat.CibleY = ny * facteur;",
+       "return (nx * facteur, ny * facteur);")],
+     None,
+     "cible magnétique : position/taille/distance -> paramètres "
+     "primitifs, etat.CibleX/Y -> retour tuple ; calcul inchangé "
+     "(direction normalisée, magnitude = distance)."),
+    ("corps", "AnimationsAjouts.cs",
+     "private static double RayonSpotlight(FrameworkElement element)",
+     "    public static double RayonSpotlight(double brut)",
+     [("double brut = GetSpotlightRadius(element);", "")],
+     None,
+     "lecture DP -> paramètre ; bornes inchangées (défaut 220 si "
+     "non fini, plafond 2000)."),
+    ("corps", "AnimationsAjouts.cs",
+     "private static double OpaciteSpotlight(FrameworkElement element)",
+     "    public static double OpaciteSpotlight(double brut)",
+     [("double brut = GetSpotlightOpacity(element);", "")],
+     None,
+     "lecture DP -> paramètre ; bornes inchangées (défaut 0,18 si "
+     "non fini, plafond 1)."),
+    ("corps", "AnimationsAjouts.cs",
+     "private static double DistancePerimetre(Point point, Rect rect)",
+     "    public static double DistancePerimetre(\n"
+     "        double pointX, double pointY,\n"
+     "        double gauche, double haut, double droite, double bas)",
+     [("double dxDehors = Math.Max(Math.Max(rect.Left - point.X, 0),\n"
+       "            point.X - rect.Right);",
+       "double dxDehors = Math.Max(Math.Max(gauche - pointX, 0),\n"
+       "            pointX - droite);"),
+      ("double dyDehors = Math.Max(Math.Max(rect.Top - point.Y, 0),\n"
+       "            point.Y - rect.Bottom);",
+       "double dyDehors = Math.Max(Math.Max(haut - pointY, 0),\n"
+       "            pointY - bas);"),
+      ("return Math.Min(\n"
+       "            Math.Min(point.X - rect.Left, rect.Right - point.X),\n"
+       "            Math.Min(point.Y - rect.Top, rect.Bottom - point.Y));",
+       "return Math.Min(\n"
+       "            Math.Min(pointX - gauche, droite - pointX),\n"
+       "            Math.Min(pointY - haut, bas - pointY));")],
+     None,
+     "Point/Rect WPF -> paramètres primitifs ; calcul inchangé "
+     "(0 sur le périmètre, croissante dedans comme dehors)."),
+    ("corps", "AnimationsAjouts.cs",
+     "private static double DureeTexteMs(FrameworkElement element)",
+     "    public static double DureeTexteMs(double brut, double facteurNiveau)",
+     [("double brut = GetAnimatedTextDuration(element);", ""),
+      ("double facteur = AnimationManager.IntensityLevel switch\n"
+       "        {\n"
+       "            AnimationIntensityLevel.Subtil => 0.8,\n"
+       "            AnimationIntensityLevel.Marquant => 1.25,\n"
+       "            _ => 1.0\n"
+       "        };",
+       "double facteur = facteurNiveau;")],
+     None,
+     "lecture DP + niveau global -> paramètres ; bornes inchangées "
+     "(défaut 450 si non fini, plafond 5000)."),
+    ("texte", "}\n"),
+])
+
 def main() -> int:
     assert MODELE.is_dir(), f"sources introuvables : {MODELE}"
     SORTIE.mkdir(parents=True, exist_ok=True)

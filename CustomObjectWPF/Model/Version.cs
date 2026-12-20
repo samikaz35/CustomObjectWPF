@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.2.3
+// VERSION : 0.2.4
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -1292,6 +1292,32 @@
 //        donner/créer son animation. StressTest : ANIM-32..36,
 //        dénominateur 478, harnais journal local (auditeurs,
 //        ANIM-02/31, DLY-06, TPL-04, SEC-25, MAX-09 discriminants).
+//   v0.2.2 — corrections du rapport v0.2.1 de Samuel (39 OK /
+//        21 Mineur / 9 Majeur) : famille halo visible dans la
+//        boîte (Glow doux sans fond, plus de rectangle néon
+//        permanent), LiquidWave/CometTrail suivis, PopupUnfold
+//        sans spawn, PillSlide borné, TagPop sur le nouveau tag,
+//        SearchFocus sans soulignement parasite, Tilt lissé +
+//        TiltShine synchronisé, Entrance différée visible,
+//        défauts ScrollViewer/Divider/ListBox, RippleOut nouveau
+//        (catalogue 37), FilePicker IsEditable défaut true,
+//        CheckBox/Radio collision = contenu, Expander multiligne,
+//        interpolation RGB linéaire une vague par image. CI 394 :
+//        OK 488/490, 99,6 %, console 403.
+//   v0.2.3 — toutes les versions WPF (demande Samuel) : 5 assets
+//        net472 (Framework 4.7.2/4.8/4.8.1), netcoreapp3.1 (Core
+//        3.0/3.1, .NET 5), net6/8/10-windows (6/7, 8/9, 10) ;
+//        couche Compat interne, aucune API publique nouvelle,
+//        dégradations avant .NET 6 documentées. Console 403
+//        compilée 5 cibles, roulée 6/8/10, Framework/Core 3.1
+//        runtime à prouver sur Windows/CI.
+//   v0.2.4 — 3 nouvelles animations opt-in (catalogue 37 -> 40) :
+//        AnimatedText (tout texte, se joue seulement quand le
+//        texte change), Magnetic (élément entier élastique vers
+//        le curseur, 8/14/22 px Subtil/Normal/Marquant, point de
+//        clic fixe), CursorSpotlight (lumière sous le contenu,
+//        traverse les bordures, fenêtre entière ou une zone).
+//        Docs EN/FR + template section 2.3 (12 lignes jaunes).
 //   RÈGLE VERSION (Samuel, 2026-12-18 15:30) : les vagues dev
 //        animations restent v0.2.0 tant que la v0.2.0 n'est pas
 //        stable et testée par Samuel — aucun incrément 0.2.1/
@@ -1309,6 +1335,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.2.3";
+    public const string Version = "0.2.4";
 }
 

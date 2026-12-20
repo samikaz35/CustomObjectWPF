@@ -31,10 +31,14 @@ internal static class ZonesTouchees
     internal const int PushVise = 282;
 
     /// <summary>
-    /// Zones du 2026-12-19 (v0.2.1 -> v0.2.2, rapport v0.2.1
-    /// Samuel + journal local, « on corrige le plus possible ») :
+    /// Zones du 2026-12-20 (v0.2.4 : AnimatedText/
+    /// AnimatedNumber/AnimatedTextDuration/Magnetic/
+    /// CursorSpotlight, ANIM-49..54 nouveaux, catalogue 38)
+    /// sur la base du 2026-12-19 (v0.2.1 -> v0.2.2, rapport
+    /// v0.2.1 Samuel + journal local, « on corrige le plus
+    /// possible ») :
     /// famille:ANIM = moteur + signatures 31 contrôles +
-    /// vague ThemeManager (ANIM-01..48, ANIM-37..48 nouveaux
+    /// vague ThemeManager (ANIM-01..54, ANIM-37..48 nouveaux
     /// v0.2.2 : halo dans la boîte, LiquidWave/CometTrail
     /// suivis, tenus simultanés, ScrollViewer/Divider,
     /// Entrance visible, Tilt, CheckDraw, PopupUnfold,

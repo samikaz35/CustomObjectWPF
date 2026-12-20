@@ -1,0 +1,2034 @@
+// CustomObjectWPF — Animations, ajouts v0.2.4 (demandes Samuel
+// 2026-12-20) : AnimatedText / AnimatedNumber, Magnetic,
+// CursorSpotlight. Classe partielle de Animations : memes
+// regles que le moteur (Animations.cs) — opt-in seulement
+// (defaut = rien), animations reduites respectees, element
+// desactive ou AnimationEnabled = false = pose directe / rien,
+// aucune exception exotique propagee a l'hote (arbre visuel
+// hostile, pinceau hostile, transform hostile : contenus).
+//
+// AnimatedText / AnimatedNumber : tout texte et tous chiffres,
+// SEULEMENT quand la valeur change ; la premiere pose est
+// directe, sans animation. La valeur FINALE est posee tout de
+// suite sur l'element (UIA lit la finale des la premiere
+// image) ; seule une surcouche visuelle (adorner, hors arbre
+// UIA, hit-test transparent) montre la transition, et le texte
+// reel est masque le temps de la transition puis restaure.
+//
+// Magnetic (HoverAnimation = "Magnetic", 38e prefaite) :
+// l'element entier (bouton : fond, bordure et contenu) suit le
+// curseur en elastique ; distance maximale 8 / 14 / 22 selon
+// Subtil / Normal / Marquant a intensite 1. La ZONE DE CLIC
+// RESTE FIXE : on deplace les enfants visuels sous une ancre
+// de hit-test immobile (grille racine du template, panneau) ;
+// a defaut (template Border, TextBlock...), l'element se
+// deplace sous un adorner-zone fixe qui recoit les clics a la
+// place d'origine et les transmet.
+//
+// CursorSpotlight : halo centre curseur EN DESSOUS du contenu
+// (premiere couche du conteneur Grid/Canvas, sinon adorner),
+// hit-test transparent (traverse les controles), plus les
+// BORDURES des controles proches illuminees par-dessus (traits
+// seuls, jamais de voile sur le texte). Rayon 220 et opacite
+// 0,18 par defaut, reglables. Pose sur un conteneur, une
+// fenetre ou n'importe quelle zone (FrameworkElement).
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace CustomObjectWPF.Model;
+
+/// <summary>
+/// Ajouts v0.2.4 du moteur d'animations : AnimatedText,
+/// AnimatedNumber, Magnetic, CursorSpotlight. Voir les
+/// proprietes attachees ci-dessous ; memes regles opt-in et
+/// animations reduites que le reste du moteur.
+/// </summary>
+public static partial class Animations
+{
+    // -----------------------------------------------------------------
+    // Proprietes attachees v0.2.4
+    // -----------------------------------------------------------------
+
+    /// <summary>
+    /// Texte anime (v0.2.4), pose sur un TextBlock, un bouton,
+    /// un libelle, un champ, tout element porteur de texte :
+    /// <c>Animations.AnimatedText="{Binding Total}"</c>. La
+    /// premiere pose est directe ; ensuite, chaque CHANGEMENT
+    /// anime la transition (lettres et chiffres se resolvent de
+    /// gauche a droite). La valeur finale est posee tout de
+    /// suite sur l'element : UIA et le layout lisent la finale
+    /// des la premiere image, seule la surcouche visuelle
+    /// transite. null = texte vide, pose directe. Jamais sur un
+    /// PasswordBox (ignore : un mot de passe ne transite pas).
+    /// Si AnimatedNumber est aussi pose, le dernier change gagne.
+    /// </summary>
+    public static readonly DependencyProperty AnimatedTextProperty =
+        DependencyProperty.RegisterAttached("AnimatedText", typeof(string),
+            typeof(Animations), new PropertyMetadata(null, OnAnimatedTextChanged));
+
+    /// <summary>
+    /// Nombre anime (v0.2.4) : <c>Animations.AnimatedNumber=
+    /// "{Binding Compteur}"</c>. La premiere pose est directe ;
+    /// ensuite chaque changement compte de l'ancienne valeur a
+    /// la nouvelle (decimales conservees, culture de l'element).
+    /// La valeur finale est posee tout de suite pour UIA.
+    /// null = texte vide direct ; NaN / infini = pose directe.
+    /// Si AnimatedText est aussi pose, le dernier change gagne.
+    /// </summary>
+    public static readonly DependencyProperty AnimatedNumberProperty =
+        DependencyProperty.RegisterAttached("AnimatedNumber", typeof(double?),
+            typeof(Animations), new PropertyMetadata(null, OnAnimatedNumberChanged));
+
+    /// <summary>
+    /// Duree en millisecondes des transitions AnimatedText /
+    /// AnimatedNumber (defaut 450, bornee 0 a 5000 ; 0 = pose
+    /// directe). Le niveau d'intensite global module la duree
+    /// comme pour les autres animations.
+    /// </summary>
+    public static readonly DependencyProperty AnimatedTextDurationProperty =
+        DependencyProperty.RegisterAttached("AnimatedTextDuration", typeof(double),
+            typeof(Animations), new PropertyMetadata(450.0, OnAttachedChanged));
+
+    /// <summary>
+    /// Halo curseur (v0.2.4), opt-in : pose a true sur un
+    /// conteneur, une fenetre ou une zone, un halo suit la
+    /// souris EN DESSOUS du contenu et illumine surtout les
+    /// bordures des controles proches. Hit-test transparent :
+    /// il traverse les controles, aucun clic intercepte.
+    /// Defaut false = rien. Animations reduites ou
+    /// AnimationEnabled = false = cache.
+    /// </summary>
+    public static readonly DependencyProperty CursorSpotlightProperty =
+        DependencyProperty.RegisterAttached("CursorSpotlight", typeof(bool),
+            typeof(Animations), new PropertyMetadata(false, OnCursorSpotlightChanged));
+
+    /// <summary>Rayon du halo CursorSpotlight en pixels (defaut 220, borne 0 a 2000).</summary>
+    public static readonly DependencyProperty SpotlightRadiusProperty =
+        DependencyProperty.RegisterAttached("SpotlightRadius", typeof(double),
+            typeof(Animations), new PropertyMetadata(220.0, OnSpotlightReglageChanged));
+
+    /// <summary>Opacite du halo CursorSpotlight (defaut 0,18, bornee 0 a 1 ; les bordures sont illuminees plus fort).</summary>
+    public static readonly DependencyProperty SpotlightOpacityProperty =
+        DependencyProperty.RegisterAttached("SpotlightOpacity", typeof(double),
+            typeof(Animations), new PropertyMetadata(0.18, OnSpotlightReglageChanged));
+
+    /// <summary>
+    /// Pinceau du halo CursorSpotlight (defaut null = accent du
+    /// theme courant, relu a chaque mouvement).
+    /// </summary>
+    public static readonly DependencyProperty SpotlightBrushProperty =
+        DependencyProperty.RegisterAttached("SpotlightBrush", typeof(Brush),
+            typeof(Animations), new PropertyMetadata(null, OnSpotlightReglageChanged));
+
+    /// <summary>AnimatedText.</summary>
+    public static string? GetAnimatedText(FrameworkElement e) => (string?)e.GetValue(AnimatedTextProperty);
+    /// <summary>AnimatedText.</summary>
+    public static void SetAnimatedText(FrameworkElement e, string? v) => e.SetValue(AnimatedTextProperty, v);
+    /// <summary>AnimatedNumber.</summary>
+    public static double? GetAnimatedNumber(FrameworkElement e) => (double?)e.GetValue(AnimatedNumberProperty);
+    /// <summary>AnimatedNumber.</summary>
+    public static void SetAnimatedNumber(FrameworkElement e, double? v) => e.SetValue(AnimatedNumberProperty, v);
+    /// <summary>AnimatedTextDuration (ms).</summary>
+    public static double GetAnimatedTextDuration(FrameworkElement e) => (double)e.GetValue(AnimatedTextDurationProperty);
+    /// <summary>AnimatedTextDuration (ms).</summary>
+    public static void SetAnimatedTextDuration(FrameworkElement e, double v) => e.SetValue(AnimatedTextDurationProperty, v);
+    /// <summary>CursorSpotlight.</summary>
+    public static bool GetCursorSpotlight(FrameworkElement e) => (bool)e.GetValue(CursorSpotlightProperty);
+    /// <summary>CursorSpotlight.</summary>
+    public static void SetCursorSpotlight(FrameworkElement e, bool v) => e.SetValue(CursorSpotlightProperty, v);
+    /// <summary>SpotlightRadius.</summary>
+    public static double GetSpotlightRadius(FrameworkElement e) => (double)e.GetValue(SpotlightRadiusProperty);
+    /// <summary>SpotlightRadius.</summary>
+    public static void SetSpotlightRadius(FrameworkElement e, double v) => e.SetValue(SpotlightRadiusProperty, v);
+    /// <summary>SpotlightOpacity.</summary>
+    public static double GetSpotlightOpacity(FrameworkElement e) => (double)e.GetValue(SpotlightOpacityProperty);
+    /// <summary>SpotlightOpacity.</summary>
+    public static void SetSpotlightOpacity(FrameworkElement e, double v) => e.SetValue(SpotlightOpacityProperty, v);
+    /// <summary>SpotlightBrush.</summary>
+    public static Brush? GetSpotlightBrush(FrameworkElement e) => (Brush?)e.GetValue(SpotlightBrushProperty);
+    /// <summary>SpotlightBrush.</summary>
+    public static void SetSpotlightBrush(FrameworkElement e, Brush? v) => e.SetValue(SpotlightBrushProperty, v);
+
+    // -----------------------------------------------------------------
+    // Etats v0.2.4 (references faibles : aucun element retenu)
+    // -----------------------------------------------------------------
+    private sealed class TexteEtat
+    {
+        public bool PremierePoseTexte;
+        public bool PremierePoseNombre;
+        public string DernierTexte = string.Empty;
+        public double DernierNombre;
+        public bool AUnNombre;
+        public int Generation;
+        public DispatcherTimer? Minuteur;
+        public Adorner? AdornerTexte;
+        public TextBlock? Surcouche;
+        public FrameworkElement? Masque;
+        public double OpaciteMasque = 1;
+        public bool CompteActif;
+        public bool BrancheDechargement;
+    }
+
+    private sealed class PartieMagnetique
+    {
+        public FrameworkElement Element = null!;
+        public TranslateTransform Translation = null!;
+        public bool HitAvant = true;
+        public bool HitModifie;
+    }
+
+    private sealed class MagnetEtat
+    {
+        public bool Actif;
+        public bool ParZone;
+        public bool Ponctuel;
+        public readonly List<PartieMagnetique> Parties = new();
+        public Panel? Ancre;
+        public bool AncreFondPose;
+        public Adorner? AdornerZone;
+        public FrameworkElement? Zone;
+        public double CibleX, CibleY, PosX, PosY, VelX, VelY;
+        public bool Boucle;
+        public bool Relachement;
+        public bool CompteActif;
+        public bool PresseZone;
+        public bool BrancheDechargement;
+        public DispatcherTimer? MinuteurPonctuel;
+    }
+
+    private sealed class SpotEtat
+    {
+        public bool Branche;
+        public bool Installe;
+        public Panel? HoteFond;
+        public CoucheSpotlight? Fond;
+        public bool FondEnAdorner;
+        public Adorner? AdornerBordures;
+        public CoucheSpotlight? Bordures;
+        public bool BorduresEnPanneau;
+        public Point Position;
+        public bool Visible;
+        public bool RenduPlanifie;
+        public bool CacheSale = true;
+        public long CacheTick = -1000;
+        public readonly List<FrameworkElement> CacheBordures = new();
+    }
+
+    private static readonly ConditionalWeakTable<FrameworkElement, TexteEtat> EtatsTexte = new();
+    private static readonly ConditionalWeakTable<FrameworkElement, MagnetEtat> EtatsMagnet = new();
+    private static readonly ConditionalWeakTable<FrameworkElement, SpotEtat> EtatsSpot = new();
+
+    private static TexteEtat TexteDe(FrameworkElement e) => EtatsTexte.GetOrCreateValue(e);
+    private static MagnetEtat MagnetDe(FrameworkElement e) => EtatsMagnet.GetOrCreateValue(e);
+    private static SpotEtat SpotDe(FrameworkElement e) => EtatsSpot.GetOrCreateValue(e);
+
+    // Arret commun (Stop, desactivation, AnimationEnabled=false) :
+    // texte final deja pose, Magnetic restaure tout de suite,
+    // spotlight cache (il se reaffichera au prochain mouvement
+    // si CursorSpotlight reste pose et autorise).
+    private static void ArreterAjouts(FrameworkElement element)
+    {
+        try
+        {
+            if (EtatsTexte.TryGetValue(element, out TexteEtat? texte))
+                TerminerTexte(element, texte);
+            if (EtatsMagnet.TryGetValue(element, out MagnetEtat? magnet)
+                && (magnet.Actif || magnet.Boucle))
+                MagnetiqueRestaurer(element, magnet);
+            if (EtatsSpot.TryGetValue(element, out SpotEtat? spot))
+                SpotlightCacher(spot);
+        }
+        catch { /* arret best-effort, jamais propage */ }
+    }
+
+    // -----------------------------------------------------------------
+    // AnimatedText / AnimatedNumber
+    // -----------------------------------------------------------------
+    private static void OnAnimatedTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement element) return;
+        Attach(element);
+        try
+        {
+            TexteEtat etat = TexteDe(element);
+            BrancherDechargementTexte(element, etat);
+            string? valeur = e.NewValue as string;
+            if (valeur == null)
+            {
+                // null = vide, direct ; ne consomme pas la
+                // premiere pose (les donnees peuvent arriver apres).
+                TerminerTexte(element, etat);
+                etat.DernierTexte = string.Empty;
+                PoserTexteFinal(element, string.Empty);
+                return;
+            }
+            bool premiere = !etat.PremierePoseTexte;
+            etat.PremierePoseTexte = true;
+            string ancien = etat.DernierTexte;
+            etat.DernierTexte = valeur;
+            // UIA / layout : la finale, tout de suite, toujours.
+            PoserTexteFinal(element, valeur);
+            if (premiere || ancien == valeur
+                || !PeutAnimerTexte(element, valeur))
+            {
+                TerminerTexte(element, etat);
+                return;
+            }
+            DemarrerTransitionTexte(element, etat, ancien, valeur);
+        }
+        catch { /* element detache / sink hostile : finale deja posee si possible */ }
+    }
+
+    private static void OnAnimatedNumberChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement element) return;
+        Attach(element);
+        try
+        {
+            TexteEtat etat = TexteDe(element);
+            BrancherDechargementTexte(element, etat);
+            double? valeur = e.NewValue as double?;
+            if (valeur == null)
+            {
+                TerminerTexte(element, etat);
+                etat.AUnNombre = false;
+                etat.DernierTexte = string.Empty;
+                PoserTexteFinal(element, string.Empty);
+                return;
+            }
+            double nouveau = valeur.Value;
+            bool premiere = !etat.PremierePoseNombre;
+            etat.PremierePoseNombre = true;
+            double ancien = etat.AUnNombre ? etat.DernierNombre : nouveau;
+            etat.DernierNombre = nouveau;
+            etat.AUnNombre = true;
+            string texteFinal = FormaterNombre(element, nouveau, nouveau);
+            etat.DernierTexte = texteFinal;
+            PoserTexteFinal(element, texteFinal);
+            if (premiere || ancien == nouveau
+                || !Compat.EstFini(ancien) || !Compat.EstFini(nouveau)
+                || !PeutAnimerTexte(element, texteFinal))
+            {
+                TerminerTexte(element, etat);
+                return;
+            }
+            DemarrerTransitionNombre(element, etat, ancien, nouveau);
+        }
+        catch { /* finale deja posee si possible */ }
+    }
+
+    private static void BrancherDechargementTexte(FrameworkElement element, TexteEtat etat)
+    {
+        if (etat.BrancheDechargement) return;
+        etat.BrancheDechargement = true;
+        element.Unloaded += (_, _) =>
+        {
+            if (EtatsTexte.TryGetValue(element, out TexteEtat? t))
+                TerminerTexte(element, t);
+        };
+    }
+
+    // Conditions d'animation (sinon pose directe, deja faite) :
+    // autorise (active, pas reduit, pas d'exception), visible et
+    // charge (animer hors ecran ne sert a rien), duree > 0,
+    // longueur bornee (chaine exotique geante = directe), jamais
+    // un PasswordBox, jamais un champ en cours d'edition.
+    private static bool PeutAnimerTexte(FrameworkElement element, string valeur)
+    {
+        if (element is PasswordBox) return false;
+        if (element is TextBox champ && champ.IsKeyboardFocusWithin) return false;
+        if (!Autorise(element)) return false;
+        if (!element.IsLoaded || !element.IsVisible) return false;
+        if (element.ActualWidth <= 0 || element.ActualHeight <= 0) return false;
+        if (DureeTexteMs(element) <= 0) return false;
+        if (valeur.Length > 512) return false;
+        return true;
+    }
+
+    private static double DureeTexteMs(FrameworkElement element)
+    {
+        double brut = GetAnimatedTextDuration(element);
+        if (!Compat.EstFini(brut)) brut = 450;
+        double facteur = AnimationManager.IntensityLevel switch
+        {
+            AnimationIntensityLevel.Subtil => 0.8,
+            AnimationIntensityLevel.Marquant => 1.25,
+            _ => 1.0
+        };
+        return Compat.Borner(brut * facteur, 0, 5000);
+    }
+
+    // Pose la valeur finale sur le porteur de texte de l'element.
+    // Ordre : TextBlock / AccessText / TextBox, en-tete, contenu,
+    // propriete Text generique. PasswordBox : jamais (securite).
+    // Aucun porteur (panneau, bordure) : rien de visuel, le nom
+    // UIA porte la finale pour ne pas la perdre.
+    private static void PoserTexteFinal(FrameworkElement element, string valeur)
+    {
+        try
+        {
+            // Conteneurs : jamais ecraser leur contenu.
+            if (element is Window or Panel or Decorator or ItemsControl)
+            {
+                AutomationProperties.SetName(element, valeur);
+                return;
+            }
+            switch (element)
+            {
+                case PasswordBox:
+                    return;
+                case TextBlock bloc:
+                    bloc.Text = valeur;
+                    return;
+                case AccessText acces:
+                    acces.Text = valeur;
+                    return;
+                case TextBox champ:
+                    if (champ.Text != valeur) champ.Text = valeur;
+                    return;
+                case HeaderedContentControl enTete
+                    when enTete.Header is null or string:
+                    enTete.Header = valeur;
+                    return;
+                case HeaderedItemsControl enTeteItems
+                    when enTeteItems.Header is null or string:
+                    enTeteItems.Header = valeur;
+                    return;
+                case ContentControl contenu
+                    when contenu.Content is null or string:
+                    // Seulement un porteur de texte : un contenu
+                    // element/objet n'est jamais detruit.
+                    contenu.Content = valeur;
+                    return;
+            }
+            // Propriete Text generique (DatePicker, ComboBox...)
+            // via son champ statique TextProperty, borne et garde.
+            DependencyProperty? proprieteTexte = null;
+            try
+            {
+                proprieteTexte = element.GetType()
+                    .GetField("TextProperty",
+                        System.Reflection.BindingFlags.Public
+                        | System.Reflection.BindingFlags.Static
+                        | System.Reflection.BindingFlags.FlattenHierarchy)
+                    ?.GetValue(null) as DependencyProperty;
+            }
+            catch { /* type hostile : pas de sink generique */ }
+            if (proprieteTexte != null
+                && proprieteTexte.PropertyType == typeof(string))
+            {
+                element.SetValue(proprieteTexte, valeur);
+                return;
+            }
+            AutomationProperties.SetName(element, valeur);
+        }
+        catch { /* sink hostile : ne jamais propager */ }
+    }
+
+    // Element visuel a masquer pendant la transition + reference
+    // de police/position pour la surcouche. TextBlock : lui-meme.
+    // Contenu/en-tete : le TextBlock qui affiche le texte.
+    // TextBox : l'hote de contenu. Introuvable : pas de
+    // transition (la finale est deja posee, on ne risque pas un
+    // double texte).
+    private static FrameworkElement? CibleMasquage(FrameworkElement element, string valeur)
+    {
+        if (element is TextBlock or AccessText) return element;
+        if (element is TextBox)
+            return Partie(element, "PART_ContentHost");
+        try
+        {
+            var pile = new Stack<DependencyObject>();
+            pile.Push(element);
+            int budget = 300;
+            while (pile.Count > 0 && budget-- > 0)
+            {
+                DependencyObject courant = pile.Pop();
+                if (courant is TextBlock bloc
+                    && !ReferenceEquals(bloc, element)
+                    && bloc.IsVisible)
+                {
+                    if (bloc.Text == valeur) return bloc;
+                }
+                int enfants = VisualTreeHelper.GetChildrenCount(courant);
+                for (int i = enfants - 1; i >= 0; i--)
+                    pile.Push(VisualTreeHelper.GetChild(courant, i));
+            }
+        }
+        catch { /* arbre hostile : pas de transition */ }
+        // Aucun TextBlock affichant exactement la finale
+        // (template personnalise, format) : pas de transition,
+        // jamais masquer le mauvais texte.
+        return null;
+    }
+
+    private static bool PreparerSurcouche(FrameworkElement element, TexteEtat etat, string valeur)
+    {
+        TerminerTexte(element, etat);
+        FrameworkElement? masque = CibleMasquage(element, valeur);
+        if (masque == null) return false;
+        var surcouche = new TexteSurcouche
+        {
+            IsHitTestVisible = false,
+            Focusable = false,
+            TextWrapping = TextWrapping.NoWrap,
+            TextTrimming = TextTrimming.None
+        };
+        // Hors arbre UIA (TexteSurcouche sans pair) : le lecteur
+        // d'ecran ne voit que la finale, deja posee.
+        // Police / couleur : depuis le texte masque si possible,
+        // sinon depuis l'element (proprietes heritables).
+        DependencyObject sourcePolice = masque is TextBlock ? masque : element;
+        surcouche.FontFamily = TextElement.GetFontFamily(sourcePolice);
+        surcouche.FontSize = TextElement.GetFontSize(sourcePolice);
+        surcouche.FontWeight = TextElement.GetFontWeight(sourcePolice);
+        surcouche.FontStyle = TextElement.GetFontStyle(sourcePolice);
+        surcouche.FontStretch = TextElement.GetFontStretch(sourcePolice);
+        surcouche.Foreground = TextElement.GetForeground(sourcePolice);
+        if (masque is TextBlock blocRef)
+        {
+            surcouche.TextAlignment = blocRef.TextAlignment;
+            surcouche.LineHeight = blocRef.LineHeight;
+        }
+        else if (element is TextBox champ)
+            surcouche.TextAlignment = champ.TextAlignment;
+        // Position : aligner sur le texte masque dans l'element.
+        Point coin;
+        try { coin = masque.TranslatePoint(new Point(0, 0), element); }
+        catch { coin = new Point(0, 0); }
+        double largeur = Math.Max(1, element.ActualWidth);
+        double centreTexte = coin.X + Math.Max(0, masque.ActualWidth) / 2;
+        double gauche = 0, droite = 0;
+        if (surcouche.TextAlignment == TextAlignment.Center)
+        {
+            double ecart = 2 * centreTexte - largeur;
+            gauche = Math.Max(0, ecart);
+            droite = Math.Max(0, -ecart);
+        }
+        else if (surcouche.TextAlignment == TextAlignment.Right)
+            droite = Math.Max(0, largeur - (coin.X + masque.ActualWidth));
+        else
+            gauche = Math.Max(0, coin.X);
+        surcouche.Padding = new Thickness(gauche, Math.Max(0, coin.Y), droite, 0);
+        surcouche.Width = largeur;
+        surcouche.Height = Math.Max(1, element.ActualHeight);
+        var toile = new Canvas { IsHitTestVisible = false };
+        toile.Children.Add(surcouche);
+        AdornerAnimation? adorner = PoserAdorner(element, toile);
+        if (adorner == null) return false;
+        etat.AdornerTexte = adorner;
+        etat.Surcouche = surcouche;
+        etat.Masque = masque;
+        etat.OpaciteMasque = masque.Opacity;
+        masque.Opacity = 0;
+        if (!etat.CompteActif)
+        {
+            EtatDe(element).Actives++;
+            etat.CompteActif = true;
+        }
+        return true;
+    }
+
+    private static void TerminerTexte(FrameworkElement element, TexteEtat etat)
+    {
+        etat.Generation++;
+        try
+        {
+            etat.Minuteur?.Stop();
+            etat.Minuteur = null;
+            if (etat.Masque != null)
+            {
+                try { etat.Masque.Opacity = etat.OpaciteMasque; } catch { /* detache */ }
+                etat.Masque = null;
+            }
+            if (etat.AdornerTexte != null)
+            {
+                RetirerAdorner(element, etat.AdornerTexte);
+                etat.AdornerTexte = null;
+            }
+            etat.Surcouche = null;
+            if (etat.CompteActif)
+            {
+                etat.CompteActif = false;
+                Etat e = EtatDe(element);
+                e.Actives = Math.Max(0, e.Actives - 1);
+            }
+        }
+        catch { /* fin best-effort */ }
+    }
+
+    private static void DemarrerTransitionTexte(
+        FrameworkElement element, TexteEtat etat, string ancien, string valeur)
+    {
+        if (!PreparerSurcouche(element, etat, valeur)) return;
+        List<string> unites = DecouperUnites(valeur);
+        double duree = DureeTexteMs(element);
+        int generation = ++etat.Generation;
+        long debut = Compat.TickCount64;
+        var minuteur = new DispatcherTimer(DispatcherPriority.Render)
+        {
+            Interval = TimeSpan.FromMilliseconds(16)
+        };
+        etat.Minuteur = minuteur;
+        int image = 0;
+        minuteur.Tick += (_, _) =>
+        {
+            if (generation != etat.Generation || etat.Surcouche == null)
+            {
+                minuteur.Stop();
+                return;
+            }
+            if (!Autorise(element) || !element.IsVisible)
+            {
+                TerminerTexte(element, etat);
+                return;
+            }
+            double brut = Compat.Borner(
+                (Compat.TickCount64 - debut) / duree, 0, 1);
+            double progres = 1 - (1 - brut) * (1 - brut);
+            etat.Surcouche.Width = Math.Max(1, element.ActualWidth);
+            etat.Surcouche.Height = Math.Max(1, element.ActualHeight);
+            image++;
+            etat.Surcouche.Text = brut >= 1
+                ? valeur
+                : MelangerUnites(unites, progres, generation, image);
+            if (brut >= 1) TerminerTexte(element, etat);
+        };
+        minuteur.Start();
+        _ = ancien; // la longueur finale cadre des le depart
+    }
+
+    private static void DemarrerTransitionNombre(
+        FrameworkElement element, TexteEtat etat, double ancien, double nouveau)
+    {
+        string texteFinal = FormaterNombre(element, nouveau, nouveau);
+        if (!PreparerSurcouche(element, etat, texteFinal)) return;
+        double duree = DureeTexteMs(element);
+        int generation = ++etat.Generation;
+        long debut = Compat.TickCount64;
+        var minuteur = new DispatcherTimer(DispatcherPriority.Render)
+        {
+            Interval = TimeSpan.FromMilliseconds(16)
+        };
+        etat.Minuteur = minuteur;
+        minuteur.Tick += (_, _) =>
+        {
+            if (generation != etat.Generation || etat.Surcouche == null)
+            {
+                minuteur.Stop();
+                return;
+            }
+            if (!Autorise(element) || !element.IsVisible)
+            {
+                TerminerTexte(element, etat);
+                return;
+            }
+            double brut = Compat.Borner(
+                (Compat.TickCount64 - debut) / duree, 0, 1);
+            double progres = 1 - (1 - brut) * (1 - brut);
+            // Interpolation sans debordement (valeurs extremes).
+            double courant = brut >= 1
+                ? nouveau
+                : ancien * (1 - progres) + nouveau * progres;
+            etat.Surcouche.Width = Math.Max(1, element.ActualWidth);
+            etat.Surcouche.Height = Math.Max(1, element.ActualHeight);
+            // Derniere image = format canonique de la finale.
+            etat.Surcouche.Text = brut >= 1
+                ? FormaterNombre(element, nouveau, nouveau)
+                : FormaterNombre(element, courant, nouveau, ancien);
+            if (brut >= 1) TerminerTexte(element, etat);
+        };
+        minuteur.Start();
+    }
+
+    // Decoupage en unites affichables : paire de substitution et
+    // marques combinantes restent groupees (emoji, accents
+    // decomposes jamais casses pendant la transition).
+    private static List<string> DecouperUnites(string texte)
+    {
+        var unites = new List<string>();
+        for (int i = 0; i < texte.Length;)
+        {
+            int debut = i;
+            i += char.IsHighSurrogate(texte[i])
+                && i + 1 < texte.Length && char.IsLowSurrogate(texte[i + 1]) ? 2 : 1;
+            while (i < texte.Length)
+            {
+                UnicodeCategory categorie = CharUnicodeInfo.GetUnicodeCategory(texte, i);
+                if (categorie is not (UnicodeCategory.NonSpacingMark
+                    or UnicodeCategory.SpacingCombiningMark
+                    or UnicodeCategory.EnclosingMark))
+                    break;
+                i += char.IsHighSurrogate(texte[i])
+                    && i + 1 < texte.Length && char.IsLowSurrogate(texte[i + 1]) ? 2 : 1;
+            }
+            unites.Add(texte.Substring(debut, i - debut));
+        }
+        return unites;
+    }
+
+    // Transition : les unites se resolvent de gauche a droite ;
+    // les non resolues montrent un caractere de meme famille
+    // (chiffre -> chiffre, lettre -> lettre meme casse, accent
+    // latin -> accent). Espaces, ponctuation, emoji, CJK et
+    // symboles montrent deja la finale (jamais mangés).
+    private static string MelangerUnites(
+        List<string> unites, double progres, int generation, int image)
+    {
+        int resolues = (int)Math.Floor(progres * unites.Count);
+        var morceaux = new string[unites.Count];
+        for (int i = 0; i < unites.Count; i++)
+        {
+            string unite = unites[i];
+            if (i < resolues || unite.Length != 1)
+            {
+                morceaux[i] = unite;
+                continue;
+            }
+            char c = unite[0];
+            int graine = unchecked(generation * 7919 + image * 104729 + i * 1299709);
+            int alea = (graine ^ (graine >> 13)) & int.MaxValue;
+            if (char.IsDigit(c))
+                morceaux[i] = ((char)('0' + alea % 10)).ToString();
+            else if (c is >= 'A' and <= 'Z')
+                morceaux[i] = ((char)('A' + alea % 26)).ToString();
+            else if (c is >= 'a' and <= 'z')
+                morceaux[i] = ((char)('a' + alea % 26)).ToString();
+            else if (char.IsLetter(c) && c <= 'ÿ')
+            {
+                const string accents = "àâäéèêëîïôöùûüçÿæœ";
+                char remplace = accents[alea % accents.Length];
+                morceaux[i] = (char.IsUpper(c)
+                    ? char.ToUpperInvariant(remplace) : remplace).ToString();
+            }
+            else
+                morceaux[i] = unite;
+        }
+        return string.Concat(morceaux);
+    }
+
+    private static CultureInfo CultureElement(FrameworkElement element)
+    {
+        try
+        {
+            return element.Language?.GetEquivalentCulture()
+                ?? CultureInfo.CurrentCulture;
+        }
+        catch { return CultureInfo.CurrentCulture; }
+    }
+
+    // Format nombre : decimales de la valeur la plus precise
+    // (plafond 4), entiers sans decimales, culture de l'element.
+    private static string FormaterNombre(
+        FrameworkElement element, double valeur, double reference, double? autre = null)
+    {
+        if (!Compat.EstFini(valeur))
+            return valeur.ToString(CultureElement(element));
+        int decimales = Math.Max(Decimales(reference),
+            autre.HasValue ? Decimales(autre.Value) : 0);
+        double affiche = valeur == 0 ? 0 : valeur; // pas de -0
+        return affiche.ToString("F" + decimales, CultureElement(element));
+    }
+
+    private static int Decimales(double valeur)
+    {
+        if (!Compat.EstFini(valeur)) return 0;
+        double absolu = Math.Abs(valeur);
+        if (absolu >= 1e15 || absolu == Math.Floor(absolu)) return 0;
+        for (int d = 1; d <= 4; d++)
+        {
+            double multiplie = absolu * Math.Pow(10, d);
+            if (Math.Abs(multiplie - Math.Round(multiplie)) < 1e-9)
+                return d;
+        }
+        return 4;
+    }
+
+    // -----------------------------------------------------------------
+    // Magnetic (HoverAnimation = "Magnetic", 38e prefaite)
+    // -----------------------------------------------------------------
+    private static double DistanceMagnetique(FrameworkElement element)
+    {
+        double baseDistance = AnimationManager.IntensityLevel switch
+        {
+            AnimationIntensityLevel.Subtil => 8,
+            AnimationIntensityLevel.Marquant => 22,
+            _ => 14
+        };
+        double brut = GetAnimationIntensity(element);
+        if (!Compat.EstFini(brut)) brut = 1;
+        // Intensite 1 = distances annoncees 8 / 14 / 22 ;
+        // plafond 44 pour garder la zone fixe credible.
+        return Compat.Borner(baseDistance * Compat.Borner(brut, 0, 4), 0, 44);
+    }
+
+    private static bool MagnetiqueParZone(FrameworkElement element)
+        => EtatsMagnet.TryGetValue(element, out MagnetEtat? etat)
+           && etat.Actif && etat.ParZone;
+
+    private static void MagnetiqueDemarrer(
+        FrameworkElement element, Point? origine, bool tenir)
+    {
+        MagnetEtat etat = MagnetDe(element);
+        if (!etat.Actif && tenir && element.IsMouseOver)
+        {
+            // Entree par le visuel deplace hors zone fixe
+            // (retour elastique en cours) : ne pas repartir.
+            Point survol = Mouse.GetPosition(element);
+            if (survol.X < 0 || survol.Y < 0
+                || survol.X > element.ActualWidth
+                || survol.Y > element.ActualHeight)
+                return;
+        }
+        if (!etat.Actif)
+        {
+            if (!MagnetiquePreparer(element, etat)) return;
+            etat.Actif = true;
+            etat.Relachement = false;
+            etat.Ponctuel = !tenir;
+            if (!etat.CompteActif)
+            {
+                EtatDe(element).Actives++;
+                etat.CompteActif = true;
+            }
+            BrancherDechargementMagnet(element, etat);
+            if (etat.ParZone) PoserZoneMagnetique(element, etat);
+        }
+        else
+        {
+            etat.Relachement = false;
+            if (tenir) etat.Ponctuel = false;
+        }
+        // Cible initiale : position reelle du curseur si dessus,
+        // sinon l'origine demandee, sinon un ecart diagonal
+        // visible pour un Play ponctuel (catalogue).
+        Point position;
+        if (element.IsMouseOver)
+            position = PositionOriginale(element, etat, Mouse.GetPosition(element));
+        else if (origine.HasValue)
+            position = origine.Value;
+        else
+            position = new Point(element.ActualWidth, element.ActualHeight);
+        MagnetiqueCible(element, etat, position);
+        MagnetiqueBoucle(element, etat);
+        if (!tenir)
+        {
+            etat.MinuteurPonctuel?.Stop();
+            var minuteur = new DispatcherTimer(DispatcherPriority.Render)
+            {
+                Interval = TimeSpan.FromMilliseconds(220)
+            };
+            etat.MinuteurPonctuel = minuteur;
+            minuteur.Tick += (_, _) =>
+            {
+                minuteur.Stop();
+                if (etat.Actif && etat.Ponctuel)
+                    MagnetiqueRelacher(element, elastique: true);
+            };
+            minuteur.Start();
+        }
+    }
+
+    // Prepare les parties deplacees sous une ancre fixe.
+    // Panneau : ses enfants bougent, son fond (hit-test) reste.
+    // Controle a template racine Panneau (ButtonCustom, Card,
+    // CheckBox...) : les enfants de la racine bougent, la racine
+    // transparente garde la zone de clic d'origine.
+    // Sinon (template Border, TextBlock, contenu direct) :
+    // l'element entier bouge sous un adorner-zone fixe.
+    private static bool MagnetiquePreparer(FrameworkElement element, MagnetEtat etat)
+    {
+        try
+        {
+            Panel? ancre = null;
+            var parties = new List<FrameworkElement>();
+            if (element is Panel panneau)
+            {
+                ancre = panneau;
+                foreach (UIElement enfant in panneau.Children)
+                    if (enfant is FrameworkElement fe && fe is not CoucheSpotlight) parties.Add(fe);
+            }
+            else if (element is Border bordure
+                     && bordure.BorderThickness is { Left: <= 0, Top: <= 0, Right: <= 0, Bottom: <= 0 }
+                     && bordure.Child is FrameworkElement enfantBordure)
+            {
+                // Bordure sans trait : l'enfant bouge, le fond fixe.
+                // (Ancre = null mais pas de zone : fond de la
+                // bordure assure ci-dessous via le repli fond.)
+                if (bordure.Background == null
+                    && BindingOperations.GetBinding(bordure, Border.BackgroundProperty) != null)
+                {
+                    // Fond lie et nul : ne pas casser la liaison,
+                    // repli zone fixe (parties vide ci-dessous).
+                }
+                else
+                {
+                parties.Add(enfantBordure);
+                if (bordure.Background == null)
+                {
+                    bordure.Background = Brushes.Transparent;
+                    etat.AncreFondPose = true;
+                    etat.Ancre = null;
+                    // Restauration par marqueur : voir Restaurer.
+                    MagnetFondBordure(element, bordure);
+                }
+                }
+            }
+            else if (PremierEnfantVisuel(element) is Panel racine)
+            {
+                ancre = racine;
+                foreach (UIElement enfant in racine.Children)
+                    if (enfant is FrameworkElement fe && fe is not CoucheSpotlight) parties.Add(fe);
+            }
+            // Fond d'ancre lie (TemplateBinding / Binding) et
+            // nul : poser Transparent casserait la liaison, et
+            // sans fond l'ancre n'a pas de hit-test stable.
+            // Repli zone fixe dans ce cas.
+            if (ancre != null && ancre.Background == null
+                && BindingOperations.GetBinding(ancre, Panel.BackgroundProperty) != null)
+                parties.Clear();
+            if (parties.Count == 0 || parties.Count > 128)
+            {
+                ancre = null;
+                parties.Clear();
+                parties.Add(element);
+                etat.ParZone = true;
+            }
+            else
+                etat.ParZone = false;
+            etat.Ancre = ancre;
+            if (ancre != null && ancre.Background == null)
+            {
+                ancre.Background = Brushes.Transparent;
+                etat.AncreFondPose = true;
+            }
+            etat.Parties.Clear();
+            foreach (FrameworkElement partie in parties)
+            {
+                TranslateTransform translation;
+                if (ReferenceEquals(partie, element))
+                {
+                    AssurerTransform(element, EtatDe(element));
+                    translation = EtatDe(element).Translation!;
+                }
+                else
+                {
+                    (_, translation) = TransformPartie(
+                        partie, partie.RenderTransformOrigin);
+                }
+                translation.BeginAnimation(TranslateTransform.XProperty, null);
+                translation.BeginAnimation(TranslateTransform.YProperty, null);
+                var entree = new PartieMagnetique
+                {
+                    Element = partie,
+                    Translation = translation,
+                    HitAvant = partie.IsHitTestVisible
+                };
+                // Bouton : les parties deplacees ne prennent plus
+                // le hit-test, seule l'ancre fixe recoit le clic
+                // (zone exactement d'origine). Autres elements :
+                // les enfants interactifs gardent leur hit-test.
+                if (element is ButtonBase && !ReferenceEquals(partie, element))
+                {
+                    partie.IsHitTestVisible = false;
+                    entree.HitModifie = true;
+                }
+                etat.Parties.Add(entree);
+            }
+            etat.PosX = etat.Parties.Count > 0
+                ? ValeurSure(etat.Parties[0].Translation.X) : 0;
+            etat.PosY = etat.Parties.Count > 0
+                ? ValeurSure(etat.Parties[0].Translation.Y) : 0;
+            etat.VelX = 0;
+            etat.VelY = 0;
+            return etat.Parties.Count > 0;
+        }
+        catch
+        {
+            MagnetiqueRestaurer(element, etat);
+            return false;
+        }
+    }
+
+    // Bordure sans trait : fond transparent pose pour le
+    // hit-test fixe, restaure a la fin via cette table faible.
+    private static readonly ConditionalWeakTable<FrameworkElement, Border> FondsBordure = new();
+    private static void MagnetFondBordure(FrameworkElement element, Border bordure)
+        => FondsBordure.AddOrUpdate(element, bordure);
+
+    private static double ValeurSure(double valeur)
+        => Compat.EstFini(valeur) ? valeur : 0;
+
+    private static DependencyObject? PremierEnfantVisuel(FrameworkElement element)
+    {
+        try
+        {
+            return VisualTreeHelper.GetChildrenCount(element) > 0
+                ? VisualTreeHelper.GetChild(element, 0) : null;
+        }
+        catch { return null; }
+    }
+
+    // Position du curseur dans les coordonnees d'ORIGINE :
+    // en mode zone, l'element deplace fausse GetPosition, on
+    // rajoute le deplacement courant.
+    private static Point PositionOriginale(
+        FrameworkElement element, MagnetEtat etat, Point position)
+        => etat.ParZone
+            ? new Point(position.X + etat.PosX, position.Y + etat.PosY)
+            : position;
+
+    private static void MagnetiqueMouvement(FrameworkElement element, Point positionBrute)
+    {
+        MagnetEtat etat = MagnetDe(element);
+        if (!etat.Actif)
+        {
+            // Re-entree dans la zone fixe pendant le meme survol
+            // (sortie par le visuel deplace, exception levee...).
+            if (positionBrute.X >= 0 && positionBrute.Y >= 0
+                && positionBrute.X <= element.ActualWidth
+                && positionBrute.Y <= element.ActualHeight
+                && string.Equals(Resoudre(element, HoverAnimationProperty, "Hover"),
+                    "Magnetic", StringComparison.OrdinalIgnoreCase))
+            {
+                EtatDe(element).SurvolActif = "Magnetic";
+                MagnetiqueDemarrer(element, null, tenir: true);
+            }
+            return;
+        }
+        Point position = PositionOriginale(element, etat, positionBrute);
+        // Sortie de la zone fixe (meme si le visuel deplace est
+        // encore sous le curseur) : relachement elastique.
+        if (!etat.ParZone
+            && (position.X < 0 || position.Y < 0
+                || position.X > element.ActualWidth
+                || position.Y > element.ActualHeight))
+        {
+            EtatDe(element).SurvolActif = null;
+            MagnetiqueRelacher(element, elastique: true);
+            return;
+        }
+        etat.Relachement = false;
+        MagnetiqueCible(element, etat, position);
+        MagnetiqueBoucle(element, etat);
+    }
+
+    private static void MagnetiqueCible(
+        FrameworkElement element, MagnetEtat etat, Point position)
+    {
+        double w = Math.Max(1, element.ActualWidth);
+        double h = Math.Max(1, element.ActualHeight);
+        double nx = Compat.Borner((position.X - w / 2) / (w / 2), -1, 1);
+        double ny = Compat.Borner((position.Y - h / 2) / (h / 2), -1, 1);
+        double norme = Math.Sqrt(nx * nx + ny * ny);
+        double distance = DistanceMagnetique(element);
+        if (norme < 0.001 || distance <= 0)
+        {
+            etat.CibleX = 0;
+            etat.CibleY = 0;
+            return;
+        }
+        double facteur = Math.Min(1, norme) / norme * distance;
+        etat.CibleX = nx * facteur;
+        etat.CibleY = ny * facteur;
+    }
+
+    // Ressort sous-amorti par image : suit le curseur avec un
+    // leger depassement elastique, retour elastique a zero.
+    private static void MagnetiqueBoucle(FrameworkElement element, MagnetEtat etat)
+    {
+        if (etat.Boucle) return;
+        etat.Boucle = true;
+        long dernier = Compat.TickCount64;
+        EventHandler? parImage = null;
+        parImage = (_, _) =>
+        {
+            try
+            {
+                if (!etat.Actif)
+                {
+                    CompositionTarget.Rendering -= parImage;
+                    etat.Boucle = false;
+                    return;
+                }
+                if (!Autorise(element) && !etat.Relachement)
+                {
+                    CompositionTarget.Rendering -= parImage;
+                    etat.Boucle = false;
+                    MagnetiqueRestaurer(element, etat);
+                    EtatDe(element).SurvolActif = null;
+                    return;
+                }
+                long maintenant = Compat.TickCount64;
+                double dt = Compat.Borner((maintenant - dernier) / 1000.0, 0.001, 0.05);
+                dernier = maintenant;
+                const double raideur = 220;
+                const double amortissement = 16;
+                etat.VelX += ((etat.CibleX - etat.PosX) * raideur
+                    - etat.VelX * amortissement) * dt;
+                etat.VelY += ((etat.CibleY - etat.PosY) * raideur
+                    - etat.VelY * amortissement) * dt;
+                etat.PosX += etat.VelX * dt;
+                etat.PosY += etat.VelY * dt;
+                foreach (PartieMagnetique partie in etat.Parties)
+                {
+                    partie.Translation.X = etat.PosX;
+                    partie.Translation.Y = etat.PosY;
+                }
+                bool converge = Math.Abs(etat.CibleX - etat.PosX) < 0.05
+                    && Math.Abs(etat.CibleY - etat.PosY) < 0.05
+                    && Math.Abs(etat.VelX) < 3 && Math.Abs(etat.VelY) < 3;
+                if (converge)
+                {
+                    etat.PosX = etat.CibleX;
+                    etat.PosY = etat.CibleY;
+                    etat.VelX = 0;
+                    etat.VelY = 0;
+                    foreach (PartieMagnetique partie in etat.Parties)
+                    {
+                        partie.Translation.X = etat.PosX;
+                        partie.Translation.Y = etat.PosY;
+                    }
+                    CompositionTarget.Rendering -= parImage;
+                    etat.Boucle = false;
+                    if (etat.Relachement)
+                        MagnetiqueRestaurer(element, etat);
+                }
+            }
+            catch
+            {
+                CompositionTarget.Rendering -= parImage;
+                etat.Boucle = false;
+                MagnetiqueRestaurer(element, etat);
+            }
+        };
+        CompositionTarget.Rendering += parImage;
+    }
+
+    private static void MagnetiqueRelacher(FrameworkElement element, bool elastique)
+    {
+        if (!EtatsMagnet.TryGetValue(element, out MagnetEtat? etat)
+            || !etat.Actif)
+            return;
+        etat.MinuteurPonctuel?.Stop();
+        etat.MinuteurPonctuel = null;
+        if (!elastique || !element.IsLoaded || !element.IsVisible
+            || AnimationManager.IsReducedMotion)
+        {
+            MagnetiqueRestaurer(element, etat);
+            return;
+        }
+        etat.Relachement = true;
+        etat.CibleX = 0;
+        etat.CibleY = 0;
+        MagnetiqueBoucle(element, etat);
+    }
+
+    private static void MagnetiqueRestaurer(FrameworkElement element, MagnetEtat etat)
+    {
+        try
+        {
+            etat.MinuteurPonctuel?.Stop();
+            etat.MinuteurPonctuel = null;
+            foreach (PartieMagnetique partie in etat.Parties)
+            {
+                try
+                {
+                    partie.Translation.BeginAnimation(TranslateTransform.XProperty, null);
+                    partie.Translation.BeginAnimation(TranslateTransform.YProperty, null);
+                    partie.Translation.X = 0;
+                    partie.Translation.Y = 0;
+                    if (partie.HitModifie)
+                        partie.Element.IsHitTestVisible = partie.HitAvant;
+                }
+                catch { /* partie detachee */ }
+            }
+            etat.Parties.Clear();
+            if (etat.AncreFondPose && etat.Ancre != null
+                && ReferenceEquals(etat.Ancre.Background, Brushes.Transparent))
+                etat.Ancre.Background = null;
+            if (FondsBordure.TryGetValue(element, out Border? bordure))
+            {
+                if (ReferenceEquals(bordure.Background, Brushes.Transparent))
+                    bordure.Background = null;
+                FondsBordure.Remove(element);
+            }
+            etat.Ancre = null;
+            etat.AncreFondPose = false;
+            if (etat.AdornerZone != null)
+            {
+                RetirerAdorner(element, etat.AdornerZone);
+                etat.AdornerZone = null;
+            }
+            etat.Zone = null;
+            etat.PresseZone = false;
+            etat.Actif = false;
+            etat.ParZone = false;
+            etat.Ponctuel = false;
+            etat.Relachement = false;
+            etat.PosX = etat.PosY = etat.VelX = etat.VelY = 0;
+            etat.CibleX = etat.CibleY = 0;
+            if (etat.CompteActif)
+            {
+                etat.CompteActif = false;
+                Etat e = EtatDe(element);
+                e.Actives = Math.Max(0, e.Actives - 1);
+            }
+        }
+        catch { /* restauration best-effort */ }
+    }
+
+    private static void BrancherDechargementMagnet(FrameworkElement element, MagnetEtat etat)
+    {
+        if (etat.BrancheDechargement) return;
+        etat.BrancheDechargement = true;
+        element.Unloaded += (_, _) =>
+        {
+            if (EtatsMagnet.TryGetValue(element, out MagnetEtat? m))
+                MagnetiqueRestaurer(element, m);
+            EtatDe(element).SurvolActif = null;
+        };
+    }
+
+    // Adorner-zone fixe (repli) : rectangle transparent exactement
+    // a la place d'origine, il recoit souris/tactile et transmet
+    // a l'element deplace. Les boutons sont invoques via leur
+    // pair UIA (Click + Command, bascule comprise) seulement si
+    // le relachement a lieu dans la zone fixe.
+    private static void PoserZoneMagnetique(FrameworkElement element, MagnetEtat etat)
+    {
+        var zone = new ZoneMagnetique
+        {
+            IsHitTestVisible = true,
+            Focusable = false,
+            Cursor = element.Cursor
+                ?? (element is ButtonBase ? Cursors.Hand : null),
+            ToolTip = element.ToolTip,
+            ContextMenu = element.ContextMenu
+        };
+        AdornerAnimation? adorner = PoserAdorner(element, zone);
+        if (adorner == null) return;
+        etat.AdornerZone = adorner;
+        etat.Zone = zone;
+        zone.MouseMove += (_, e) =>
+        {
+            MagnetiqueMouvement(element, e.GetPosition(zone));
+            LeverSouris(element, UIElement.PreviewMouseMoveEvent, e.Timestamp);
+            LeverSouris(element, UIElement.MouseMoveEvent, e.Timestamp);
+        };
+        zone.MouseLeave += (_, e) =>
+        {
+            if (etat.PresseZone) return; // capture : voir MouseUp
+            LeverSouris(element, UIElement.MouseLeaveEvent, e.Timestamp);
+            EtatDe(element).SurvolActif = null;
+            MagnetiqueRelacher(element, elastique: true);
+        };
+        zone.MouseLeftButtonDown += (_, e) =>
+        {
+            if (!element.IsEnabled) return;
+            etat.PresseZone = true;
+            zone.CaptureMouse();
+            if (element.Focusable) element.Focus();
+            LeverBoutonSouris(element, UIElement.PreviewMouseLeftButtonDownEvent, e);
+            if (element is ButtonBase bouton)
+            {
+                if (bouton.ClickMode == ClickMode.Press)
+                    InvoquerBouton(bouton);
+            }
+            else
+                LeverBoutonSouris(element, UIElement.MouseLeftButtonDownEvent, e);
+            e.Handled = true;
+        };
+        zone.MouseLeftButtonUp += (_, e) =>
+        {
+            Point position = e.GetPosition(zone);
+            bool dedans = position.X >= 0 && position.Y >= 0
+                && position.X <= element.ActualWidth
+                && position.Y <= element.ActualHeight;
+            bool etaitPresse = etat.PresseZone;
+            etat.PresseZone = false;
+            zone.ReleaseMouseCapture();
+            LeverBoutonSouris(element, UIElement.PreviewMouseLeftButtonUpEvent, e);
+            if (element is ButtonBase bouton)
+            {
+                if (etaitPresse && dedans
+                    && bouton.ClickMode == ClickMode.Release)
+                    InvoquerBouton(bouton);
+            }
+            else
+                LeverBoutonSouris(element, UIElement.MouseLeftButtonUpEvent, e);
+            e.Handled = true;
+            if (!dedans)
+            {
+                EtatDe(element).SurvolActif = null;
+                MagnetiqueRelacher(element, elastique: true);
+            }
+        };
+        zone.MouseRightButtonDown += (_, e) =>
+        {
+            if (element.ContextMenu != null) return;
+            LeverBoutonSouris(element, UIElement.PreviewMouseRightButtonDownEvent, e);
+            LeverBoutonSouris(element, UIElement.MouseRightButtonDownEvent, e);
+        };
+        zone.MouseRightButtonUp += (_, e) =>
+        {
+            if (element.ContextMenu != null) return;
+            LeverBoutonSouris(element, UIElement.PreviewMouseRightButtonUpEvent, e);
+            LeverBoutonSouris(element, UIElement.MouseRightButtonUpEvent, e);
+        };
+        zone.MouseWheel += (_, e) =>
+        {
+            try
+            {
+                var args = new MouseWheelEventArgs(
+                    Mouse.PrimaryDevice, e.Timestamp, e.Delta)
+                {
+                    RoutedEvent = UIElement.PreviewMouseWheelEvent,
+                    Source = element
+                };
+                element.RaiseEvent(args);
+                args.RoutedEvent = UIElement.MouseWheelEvent;
+                element.RaiseEvent(args);
+            }
+            catch { /* hote hostile contenu */ }
+        };
+        zone.LostMouseCapture += (_, _) =>
+        {
+            if (!etat.PresseZone) return;
+            etat.PresseZone = false;
+            Point position = Mouse.GetPosition(zone);
+            if (position.X < 0 || position.Y < 0
+                || position.X > element.ActualWidth
+                || position.Y > element.ActualHeight)
+            {
+                EtatDe(element).SurvolActif = null;
+                MagnetiqueRelacher(element, elastique: true);
+            }
+        };
+        zone.TouchDown += (_, e) =>
+        {
+            if (!element.IsEnabled) return;
+            etat.PresseZone = true;
+            zone.CaptureTouch(e.TouchDevice);
+            if (element.Focusable) element.Focus();
+            e.Handled = true;
+        };
+        zone.TouchUp += (_, e) =>
+        {
+            Point position = e.GetTouchPoint(zone).Position;
+            bool dedans = position.X >= 0 && position.Y >= 0
+                && position.X <= element.ActualWidth
+                && position.Y <= element.ActualHeight;
+            bool etaitPresse = etat.PresseZone;
+            etat.PresseZone = false;
+            zone.ReleaseTouchCapture(e.TouchDevice);
+            if (etaitPresse && dedans && element is ButtonBase bouton
+                && bouton.ClickMode != ClickMode.Hover)
+                InvoquerBouton(bouton);
+            e.Handled = true;
+        };
+    }
+
+    private static void LeverSouris(
+        FrameworkElement element, RoutedEvent evenement, int horodatage)
+    {
+        try
+        {
+            element.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, horodatage)
+            {
+                RoutedEvent = evenement,
+                Source = element
+            });
+        }
+        catch { /* gestionnaire hote contenu */ }
+    }
+
+    private static void LeverBoutonSouris(
+        FrameworkElement element, RoutedEvent evenement, MouseButtonEventArgs origine)
+    {
+        try
+        {
+            element.RaiseEvent(new MouseButtonEventArgs(
+                Mouse.PrimaryDevice, origine.Timestamp, origine.ChangedButton)
+            {
+                RoutedEvent = evenement,
+                Source = element
+            });
+        }
+        catch { /* gestionnaire hote contenu */ }
+    }
+
+    private static void InvoquerBouton(ButtonBase bouton)
+    {
+        try
+        {
+            if (!bouton.IsEnabled) return;
+            AutomationPeer? pair =
+                UIElementAutomationPeer.CreatePeerForElement(bouton);
+            if (pair is IInvokeProvider invoquer)
+            {
+                invoquer.Invoke();
+                return;
+            }
+            // Repli sans pair : bascule, Click, Commande — l'ordre
+            // de ButtonBase.OnClick. Exceptions hote contenues.
+            if (bouton is ToggleButton bascule)
+            {
+                bascule.IsChecked = bascule.IsChecked switch
+                {
+                    true => bascule.IsThreeState ? null : false,
+                    false => true,
+                    _ => true
+                };
+            }
+            bouton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, bouton));
+            if (bouton.Command != null
+                && bouton.Command.CanExecute(bouton.CommandParameter))
+                bouton.Command.Execute(bouton.CommandParameter);
+        }
+        catch { /* commande / gestionnaire hostile contenu */ }
+    }
+
+    // -----------------------------------------------------------------
+    // CursorSpotlight
+    // -----------------------------------------------------------------
+    private static void OnCursorSpotlightChanged(
+        DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement element) return;
+        Attach(element);
+        try
+        {
+            SpotEtat etat = SpotDe(element);
+            BrancherSpotlight(element, etat);
+            if (e.NewValue is true)
+            {
+                if (element.IsLoaded) SpotlightInstaller(element, etat);
+            }
+            else
+                SpotlightDesinstaller(element, etat);
+        }
+        catch { /* conteneur detache : rien */ }
+    }
+
+    private static void OnSpotlightReglageChanged(
+        DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement element) return;
+        try
+        {
+            if (EtatsSpot.TryGetValue(element, out SpotEtat? etat)
+                && etat.Visible)
+                SpotlightPlanifier(element, etat);
+        }
+        catch { /* rien */ }
+    }
+
+    private static void BrancherSpotlight(FrameworkElement element, SpotEtat etat)
+    {
+        if (etat.Branche) return;
+        etat.Branche = true;
+        // Preview (tunnel) avec handledEventsToo : le halo suit
+        // meme si un controle enfant marque le mouvement traite.
+        element.AddHandler(UIElement.PreviewMouseMoveEvent,
+            new MouseEventHandler((_, e) => SpotlightMouvement(element, e)),
+            handledEventsToo: true);
+        element.MouseLeave += (_, _) =>
+        {
+            if (EtatsSpot.TryGetValue(element, out SpotEtat? s))
+                SpotlightCacher(s);
+        };
+        element.Loaded += (_, _) =>
+        {
+            try
+            {
+                if (GetCursorSpotlight(element)
+                    && EtatsSpot.TryGetValue(element, out SpotEtat? s))
+                {
+                    s.CacheSale = true;
+                    SpotlightInstaller(element, s);
+                }
+            }
+            catch { /* rien */ }
+        };
+        element.Unloaded += (_, _) =>
+        {
+            if (EtatsSpot.TryGetValue(element, out SpotEtat? s))
+                SpotlightDesinstaller(element, s);
+        };
+        element.LayoutUpdated += (_, _) =>
+        {
+            if (EtatsSpot.TryGetValue(element, out SpotEtat? s))
+                s.CacheSale = true;
+        };
+    }
+
+    private static double RayonSpotlight(FrameworkElement element)
+    {
+        double brut = GetSpotlightRadius(element);
+        return Compat.EstFini(brut) ? Compat.Borner(brut, 0, 2000) : 220;
+    }
+
+    private static double OpaciteSpotlight(FrameworkElement element)
+    {
+        double brut = GetSpotlightOpacity(element);
+        return Compat.EstFini(brut) ? Compat.Borner(brut, 0, 1) : 0.18;
+    }
+
+    private static Brush PinceauSpotlight(FrameworkElement element)
+    {
+        try
+        {
+            return GetSpotlightBrush(element) ?? PinceauAccent(element);
+        }
+        catch { return Brushes.White; }
+    }
+
+    // Hote du halo de fond : Grid ou Canvas seulement (insertion
+    // sans effet de layout : mesure 0, etire/span complet).
+    // Conteneur lui-meme, contenu de fenetre, ou racine de
+    // template. Sinon repli adorner (au-dessus, opacite faible).
+    private static Panel? HoteSpotlight(FrameworkElement element)
+    {
+        try
+        {
+            if (element is Grid or Canvas) return (Panel)element;
+            if (element is Window fenetre
+                && fenetre.Content is Grid or Canvas)
+                return (Panel)fenetre.Content;
+            if (PremierEnfantVisuel(element) is Grid or Canvas)
+                return (Panel)PremierEnfantVisuel(element)!;
+            if (element is Window fenetre2
+                && PremierEnfantVisuel(fenetre2) is Panel racineFenetre)
+            {
+                // Template de fenetre : chercher la grille qui
+                // porte le contenu (profondeur bornee).
+                FrameworkElement? trouve = ChercherGrille(racineFenetre, 3);
+                if (trouve is Panel panneau) return panneau;
+            }
+        }
+        catch { /* arbre hostile : repli adorner */ }
+        return null;
+    }
+
+    private static FrameworkElement? ChercherGrille(DependencyObject racine, int profondeur)
+    {
+        if (profondeur < 0) return null;
+        try
+        {
+            int enfants = VisualTreeHelper.GetChildrenCount(racine);
+            for (int i = 0; i < enfants; i++)
+            {
+                DependencyObject enfant = VisualTreeHelper.GetChild(racine, i);
+                if (enfant is Grid grille) return grille;
+                FrameworkElement? trouve = ChercherGrille(enfant, profondeur - 1);
+                if (trouve != null) return trouve;
+            }
+        }
+        catch { /* arbre hostile */ }
+        return null;
+    }
+
+    private static void SpotlightInstaller(FrameworkElement element, SpotEtat etat)
+    {
+        if (etat.Installe)
+        {
+            // Adorner retire par Stop : reposer si besoin.
+            if (etat.Bordures != null && etat.Bordures.Parent == null
+                && !etat.BorduresEnPanneau)
+            {
+                AdornerAnimation? repose = PoserAdorner(element, etat.Bordures);
+                if (repose != null) etat.AdornerBordures = repose;
+            }
+            if (etat.Fond != null && etat.Fond.Parent == null
+                && etat.FondEnAdorner)
+                PoserAdorner(element, etat.Fond);
+            return;
+        }
+        var fond = new CoucheSpotlight { ModeBordures = false };
+        var bordures = new CoucheSpotlight { ModeBordures = true };
+        etat.Fond = fond;
+        etat.Bordures = bordures;
+        Panel? hote = HoteSpotlight(element);
+        etat.HoteFond = hote;
+        if (hote != null)
+        {
+            // EN DESSOUS : premiere couche du conteneur.
+            PreparerCouchePanneau(fond, hote);
+            hote.Children.Insert(0, fond);
+            etat.FondEnAdorner = false;
+        }
+        else
+        {
+            AdornerAnimation? adornerFond = PoserAdorner(element, fond);
+            etat.FondEnAdorner = adornerFond != null;
+            if (adornerFond == null) etat.Fond = null;
+        }
+        // Bordures : adorner au-dessus (traits seuls), sinon
+        // derniere couche du panneau hote. Fenetre : panneau
+        // d'abord (coordonnees du contenu, sans le chrome).
+        AdornerAnimation? adornerBordures = element is Window && hote != null
+            ? null : PoserAdorner(element, bordures);
+        if (adornerBordures != null)
+        {
+            etat.AdornerBordures = adornerBordures;
+            etat.BorduresEnPanneau = false;
+        }
+        else if (hote != null)
+        {
+            PreparerCouchePanneau(bordures, hote);
+            Panel.SetZIndex(bordures, int.MaxValue);
+            hote.Children.Add(bordures);
+            etat.BorduresEnPanneau = true;
+        }
+        else
+            etat.Bordures = null;
+        etat.Installe = true;
+        etat.CacheSale = true;
+        SpotlightCacher(etat);
+    }
+
+    private static void PreparerCouchePanneau(CoucheSpotlight couche, Panel hote)
+    {
+        couche.HorizontalAlignment = HorizontalAlignment.Stretch;
+        couche.VerticalAlignment = VerticalAlignment.Stretch;
+        couche.Margin = new Thickness(0);
+        if (hote is Grid grille)
+        {
+            Grid.SetRow(couche, 0);
+            Grid.SetColumn(couche, 0);
+            Grid.SetRowSpan(couche, Math.Max(1, grille.RowDefinitions.Count));
+            Grid.SetColumnSpan(couche, Math.Max(1, grille.ColumnDefinitions.Count));
+        }
+        else if (hote is Canvas)
+        {
+            Canvas.SetLeft(couche, 0);
+            Canvas.SetTop(couche, 0);
+            couche.Width = Math.Max(0, hote.ActualWidth);
+            couche.Height = Math.Max(0, hote.ActualHeight);
+        }
+    }
+
+    private static void SpotlightDesinstaller(FrameworkElement element, SpotEtat etat)
+    {
+        try
+        {
+            SpotlightCacher(etat);
+            if (etat.Fond != null && etat.HoteFond != null
+                && etat.HoteFond.Children.Contains(etat.Fond))
+                etat.HoteFond.Children.Remove(etat.Fond);
+            if (etat.BorduresEnPanneau && etat.Bordures != null
+                && etat.HoteFond != null
+                && etat.HoteFond.Children.Contains(etat.Bordures))
+                etat.HoteFond.Children.Remove(etat.Bordures);
+            if (etat.AdornerBordures != null)
+            {
+                RetirerAdorner(element, etat.AdornerBordures);
+                etat.AdornerBordures = null;
+            }
+            // Fond en adorner : retire via la liste du moteur.
+            if (etat.FondEnAdorner && etat.Fond != null
+                && Etats.TryGetValue(element, out Etat? moteur))
+            {
+                foreach (Adorner adorner in moteur.Adorners.ToArray())
+                    if (adorner is AdornerAnimation aa
+                        && ReferenceEquals(aa.Child, etat.Fond))
+                        RetirerAdorner(element, adorner);
+            }
+        }
+        catch { /* desinstallation best-effort */ }
+        etat.Fond = null;
+        etat.Bordures = null;
+        etat.HoteFond = null;
+        etat.FondEnAdorner = false;
+        etat.BorduresEnPanneau = false;
+        etat.Installe = false;
+        etat.CacheBordures.Clear();
+        etat.CacheSale = true;
+    }
+
+    private static void SpotlightCacher(SpotEtat etat)
+    {
+        etat.Visible = false;
+        if (etat.Fond != null) etat.Fond.Visibility = Visibility.Hidden;
+        if (etat.Bordures != null) etat.Bordures.Visibility = Visibility.Hidden;
+    }
+
+    private static void SpotlightMouvement(FrameworkElement element, MouseEventArgs e)
+    {
+        try
+        {
+            if (!GetCursorSpotlight(element)) return;
+            SpotEtat etat = SpotDe(element);
+            if (!Autorise(element))
+            {
+                SpotlightCacher(etat);
+                return;
+            }
+            etat.Position = e.GetPosition(element);
+            if (!etat.Installe) SpotlightInstaller(element, etat);
+            else if (etat.Bordures != null && etat.Bordures.Parent == null
+                     && !etat.BorduresEnPanneau)
+                SpotlightInstaller(element, etat);
+            etat.Visible = true;
+            SpotlightPlanifier(element, etat);
+        }
+        catch { /* mouvement contenu */ }
+    }
+
+    // Rendu coalesce a la priorite Render : les MouseMove en
+    // rafale ne recalculent les bordures qu'une fois par image.
+    private static void SpotlightPlanifier(FrameworkElement element, SpotEtat etat)
+    {
+        if (etat.RenduPlanifie) return;
+        etat.RenduPlanifie = true;
+        element.Dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
+        {
+            etat.RenduPlanifie = false;
+            try { SpotlightRendre(element, etat); }
+            catch { /* rendu contenu */ }
+        });
+    }
+
+    private static void SpotlightRendre(FrameworkElement element, SpotEtat etat)
+    {
+        if (!etat.Visible || !GetCursorSpotlight(element)
+            || !Autorise(element))
+        {
+            SpotlightCacher(etat);
+            return;
+        }
+        double rayon = RayonSpotlight(element);
+        double opacite = OpaciteSpotlight(element);
+        Brush pinceau = PinceauSpotlight(element);
+        if (etat.Fond != null)
+        {
+            // Centre converti dans les coordonnees de l'hote
+            // (contenu de fenetre decale par le chrome, etc.).
+            Point centre = etat.Position;
+            if (etat.HoteFond != null && !etat.FondEnAdorner)
+            {
+                try { centre = element.TranslatePoint(etat.Position, etat.HoteFond); }
+                catch { /* garde la position element */ }
+                if (etat.HoteFond is Canvas)
+                {
+                    etat.Fond.Width = Math.Max(0, etat.HoteFond.ActualWidth);
+                    etat.Fond.Height = Math.Max(0, etat.HoteFond.ActualHeight);
+                }
+            }
+            etat.Fond.Centre = centre;
+            etat.Fond.Rayon = rayon;
+            etat.Fond.Pinceau = pinceau;
+            etat.Fond.Opacity = opacite;
+            etat.Fond.Visibility = Visibility.Visible;
+            etat.Fond.InvalidateVisual();
+        }
+        if (etat.Bordures != null)
+        {
+            etat.Bordures.Centre = etat.Position;
+            etat.Bordures.Rayon = rayon;
+            etat.Bordures.Pinceau = pinceau;
+            var traits = CalculerTraits(element, etat, rayon, opacite);
+            if (etat.BorduresEnPanneau && etat.HoteFond != null
+                && !ReferenceEquals(etat.HoteFond, element))
+            {
+                try
+                {
+                    Point decalage = element.TranslatePoint(
+                        new Point(0, 0), etat.HoteFond);
+                    for (int i = 0; i < traits.Count; i++)
+                    {
+                        Rect r = traits[i].Rect;
+                        traits[i] = (new Rect(r.X + decalage.X,
+                            r.Y + decalage.Y, r.Width, r.Height),
+                            traits[i].Coin, traits[i].Epaisseur,
+                            traits[i].Force);
+                    }
+                    etat.Bordures.Centre = new Point(
+                        etat.Position.X + decalage.X,
+                        etat.Position.Y + decalage.Y);
+                }
+                catch { /* garde les coordonnees element */ }
+            }
+            etat.Bordures.Traits = traits;
+            etat.Bordures.Visibility = Visibility.Visible;
+            etat.Bordures.InvalidateVisual();
+        }
+    }
+
+    // Bordures candidates : controles et Border avec trait reel,
+    // parcours borne, cache rafraichi au plus 4 fois/seconde
+    // quand le layout a change. Force selon la distance du
+    // curseur au PERIMETRE (illumine surtout les bordures).
+    private static List<(Rect Rect, double Coin, double Epaisseur, double Force)>
+        CalculerTraits(FrameworkElement element, SpotEtat etat,
+            double rayon, double opacite)
+    {
+        var traits = new List<(Rect Rect, double Coin, double Epaisseur, double Force)>();
+        if (rayon <= 0 || opacite <= 0) return traits;
+        long maintenant = Compat.TickCount64;
+        if (etat.CacheSale && maintenant - etat.CacheTick >= 250)
+        {
+            etat.CacheTick = maintenant;
+            etat.CacheSale = false;
+            RafraichirCacheBordures(element, etat);
+        }
+        double forceMax = Compat.Borner(opacite * 3.2, 0, 0.9);
+        foreach (FrameworkElement candidat in etat.CacheBordures)
+        {
+            try
+            {
+                if (!candidat.IsVisible
+                    || candidat.ActualWidth <= 4 || candidat.ActualHeight <= 4)
+                    continue;
+                Rect rect = ReferenceEquals(candidat, element)
+                    ? new Rect(0, 0, element.ActualWidth, element.ActualHeight)
+                    : candidat.TransformToAncestor(element).TransformBounds(
+                        new Rect(0, 0, candidat.ActualWidth, candidat.ActualHeight));
+                if (!Compat.EstFini(rect.X) || !Compat.EstFini(rect.Y)
+                    || !Compat.EstFini(rect.Width) || !Compat.EstFini(rect.Height)
+                    || rect.Width <= 4 || rect.Height <= 4
+                    || rect.Width > 10000 || rect.Height > 10000)
+                    continue;
+                double distance = DistancePerimetre(etat.Position, rect);
+                if (distance >= rayon) continue;
+                double chute = 1 - distance / rayon;
+                double force = forceMax * chute * chute;
+                if (force < 0.01) continue;
+                double epaisseur = EpaisseurBordure(candidat);
+                double coin = CoinBordure(candidat, rect);
+                // Dedoublonnage : controle + sa bordure interne de
+                // template occupent le meme rectangle.
+                bool doublon = false;
+                for (int i = 0; i < traits.Count; i++)
+                {
+                    Rect autre = traits[i].Rect;
+                    if (Math.Abs(autre.X - rect.X) < 1.5
+                        && Math.Abs(autre.Y - rect.Y) < 1.5
+                        && Math.Abs(autre.Width - rect.Width) < 3
+                        && Math.Abs(autre.Height - rect.Height) < 3)
+                    {
+                        if (force > traits[i].Force)
+                            traits[i] = (rect, coin,
+                                Math.Max(epaisseur, traits[i].Epaisseur), force);
+                        doublon = true;
+                        break;
+                    }
+                }
+                if (!doublon)
+                    traits.Add((rect, coin, epaisseur, force));
+            }
+            catch { /* candidat detache / transform hostile */ }
+        }
+        traits.Sort((a, b) => b.Force.CompareTo(a.Force));
+        if (traits.Count > 64) traits.RemoveRange(64, traits.Count - 64);
+        return traits;
+    }
+
+    private static void RafraichirCacheBordures(FrameworkElement element, SpotEtat etat)
+    {
+        etat.CacheBordures.Clear();
+        if (EstBordure(element)) etat.CacheBordures.Add(element);
+        try
+        {
+            var pile = new Stack<(DependencyObject Noeud, int Profondeur)>();
+            pile.Push((element, 0));
+            int budget = 2000;
+            while (pile.Count > 0 && budget-- > 0
+                   && etat.CacheBordures.Count < 256)
+            {
+                (DependencyObject noeud, int profondeur) = pile.Pop();
+                if (profondeur > 32) continue;
+                int enfants;
+                try { enfants = VisualTreeHelper.GetChildrenCount(noeud); }
+                catch { continue; }
+                for (int i = enfants - 1; i >= 0; i--)
+                {
+                    DependencyObject enfant;
+                    try { enfant = VisualTreeHelper.GetChild(noeud, i); }
+                    catch { continue; }
+                    if (enfant is FrameworkElement fe
+                        && !ReferenceEquals(fe, element)
+                        && fe is not CoucheSpotlight
+                        && EstBordure(fe))
+                        etat.CacheBordures.Add(fe);
+                    pile.Push((enfant, profondeur + 1));
+                }
+            }
+        }
+        catch { /* arbre hostile : cache partiel */ }
+    }
+
+    private static bool EstBordure(FrameworkElement element)
+    {
+        try
+        {
+            return element switch
+            {
+                Border bordure => bordure.BorderBrush != null
+                    && EpaisseurMax(bordure.BorderThickness) > 0,
+                Control controle => controle.BorderBrush != null
+                    && EpaisseurMax(controle.BorderThickness) > 0,
+                _ => false
+            };
+        }
+        catch { return false; }
+    }
+
+    private static double EpaisseurMax(Thickness epaisseur)
+        => Math.Max(Math.Max(epaisseur.Left, epaisseur.Right),
+                    Math.Max(epaisseur.Top, epaisseur.Bottom));
+
+    private static double EpaisseurBordure(FrameworkElement element)
+    {
+        double brute = element switch
+        {
+            Border bordure => EpaisseurMax(bordure.BorderThickness),
+            Control controle => EpaisseurMax(controle.BorderThickness),
+            _ => 1
+        };
+        return Compat.Borner(ValeurSure(brute) + 1, 1.5, 4);
+    }
+
+    private static double CoinBordure(FrameworkElement element, Rect rect)
+    {
+        double coin = element switch
+        {
+            Border bordure => bordure.CornerRadius.TopLeft,
+            ButtonCustom bouton => bouton.CornerRadius.TopLeft,
+            CardCustom carte => carte.CornerRadius.TopLeft,
+            _ => 6
+        };
+        return Compat.Borner(ValeurSure(coin),
+            0, Math.Min(rect.Width, rect.Height) / 2);
+    }
+
+    // Distance du point au perimetre du rectangle (0 sur le
+    // bord, croissante dedans comme dehors).
+    private static double DistancePerimetre(Point point, Rect rect)
+    {
+        double dxDehors = Math.Max(Math.Max(rect.Left - point.X, 0),
+            point.X - rect.Right);
+        double dyDehors = Math.Max(Math.Max(rect.Top - point.Y, 0),
+            point.Y - rect.Bottom);
+        if (dxDehors > 0 || dyDehors > 0)
+            return Math.Sqrt(dxDehors * dxDehors + dyDehors * dyDehors);
+        return Math.Min(
+            Math.Min(point.X - rect.Left, rect.Right - point.X),
+            Math.Min(point.Y - rect.Top, rect.Bottom - point.Y));
+    }
+
+    // Surcouche de transition texte : aucun pair UIA, le
+    // lecteur d'ecran ne voit que la valeur finale posee.
+    private sealed class TexteSurcouche : TextBlock
+    {
+        protected override AutomationPeer OnCreateAutomationPeer() => null!;
+    }
+
+    // Zone de clic fixe Magnetic : aucun pair UIA (l'element
+    // deplace garde le sien, a sa place logique).
+    private sealed class ZoneMagnetique : FrameworkElement
+    {
+        protected override AutomationPeer OnCreateAutomationPeer() => null!;
+
+        protected override void OnRender(DrawingContext contexte)
+        {
+            // Remplissage transparent : hit-test sur toute la
+            // zone fixe, aucun rendu visible.
+            contexte.DrawRectangle(Brushes.Transparent, null,
+                new Rect(0, 0, ActualWidth, ActualHeight));
+        }
+    }
+
+    // Couche de rendu du spotlight : mesure 0 (aucun effet de
+    // layout), hit-test transparent (traverse les controles),
+    // hors arbre UIA, clippee a ses bornes.
+    private sealed class CoucheSpotlight : FrameworkElement
+    {
+        public bool ModeBordures;
+        public Point Centre;
+        public double Rayon = 220;
+        public Brush? Pinceau;
+        public List<(Rect Rect, double Coin, double Epaisseur, double Force)> Traits
+            = new();
+        private RadialGradientBrush? _masque;
+
+        public CoucheSpotlight()
+        {
+            IsHitTestVisible = false;
+            Focusable = false;
+            ClipToBounds = true;
+        }
+
+        // Aucun pair UIA : couche purement visuelle.
+        protected override AutomationPeer OnCreateAutomationPeer() => null!;
+
+        protected override Size MeasureOverride(Size availableSize)
+            => new Size(0, 0);
+
+        protected override void OnRender(DrawingContext contexte)
+        {
+            try
+            {
+                if (Rayon <= 0) return;
+                Brush pinceau = Pinceau ?? Brushes.White;
+                if (!ModeBordures)
+                {
+                    _masque ??= CreerMasque();
+                    _masque.Center = Centre;
+                    _masque.GradientOrigin = Centre;
+                    _masque.RadiusX = Rayon;
+                    _masque.RadiusY = Rayon;
+                    var bornes = new Rect(
+                        Centre.X - Rayon, Centre.Y - Rayon,
+                        Rayon * 2, Rayon * 2);
+                    _ = bornes;
+                    contexte.PushOpacityMask(_masque);
+                    contexte.DrawEllipse(pinceau, null, Centre, Rayon, Rayon);
+                    contexte.Pop();
+                    return;
+                }
+                foreach ((Rect rect, double coin, double epaisseur, double force)
+                         in Traits)
+                {
+                    if (force <= 0) continue;
+                    var stylo = new Pen(pinceau, epaisseur);
+                    contexte.PushOpacity(Compat.Borner(force, 0, 1));
+                    contexte.DrawRoundedRectangle(
+                        null, stylo, rect, coin, coin);
+                    contexte.Pop();
+                }
+            }
+            catch { /* pinceau hostile : rien ne se dessine */ }
+        }
+
+        private static RadialGradientBrush CreerMasque()
+        {
+            var masque = new RadialGradientBrush
+            {
+                MappingMode = BrushMappingMode.Absolute
+            };
+            masque.GradientStops.Add(new GradientStop(
+                Color.FromArgb(255, 255, 255, 255), 0));
+            masque.GradientStops.Add(new GradientStop(
+                Color.FromArgb(140, 255, 255, 255), 0.55));
+            masque.GradientStops.Add(new GradientStop(
+                Color.FromArgb(0, 255, 255, 255), 1));
+            return masque;
+        }
+    }
+}
