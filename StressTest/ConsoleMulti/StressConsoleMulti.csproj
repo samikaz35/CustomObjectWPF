@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Tests console multi-cible (demande Samuel 2026-12-20) : les mêmes
-       403 tests de logique pure que StressConsole (net10.0, projet
+       413 tests de logique pure que StressConsole (net10.0, projet
        d'origine inchangé pour le workflow CI existant), liés tels quels
        et roulés sur les runtimes .NET 6, 8 et 10 pour vérifier que le
        code de logique se comporte pareil sur chaque version.
