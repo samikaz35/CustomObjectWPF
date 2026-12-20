@@ -2,4 +2,5 @@
   <Project Path="StressTest.csproj" />
   <Project Path="../CustomObjectWPF/CustomObjectWPF.csproj" />
   <Project Path="Console/StressConsole.csproj" />
+  <Project Path="ConsoleMulti/StressConsoleMulti.csproj" />
 </Solution>

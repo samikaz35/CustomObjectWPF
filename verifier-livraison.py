@@ -1834,6 +1834,43 @@ def _run_console(ctx, dll, suffixe):
     return code, sortie, m, echecs_lignes
 
 
+def _console_multi(ctx, res):
+    """Console multi-cible net6/8/10 (demande Samuel 2026-12-20) :
+    compile les 3 cibles, roule chaque runtime installé. Runtime
+    absent = avertissement nommé, jamais un échec silencieux."""
+    proj = ctx.root / "StressTest" / "ConsoleMulti" / "StressConsoleMulti.csproj"
+    if not proj.is_file():
+        res.avertir("console multi-cible : projet introuvable, étape sautée")
+        return
+    code, sortie = run_cmd([ctx.dotnet, "build", str(proj), "-c", "Release",
+                            "--artifacts-path", str(ctx.artifacts), "--nologo", "-v:q"],
+                           ctx.root, BUILD_TIMEOUT)
+    (ctx.logs / "09-console-multi-build.log").write_text(sortie, encoding="utf-8")
+    erreurs, _w = parse_msbuild(sortie, ctx.root)
+    if code != 0 or erreurs:
+        res.echec("console multi-cible : build en échec (code %s)" % code)
+        for e in erreurs[:20]:
+            out("    ERREUR %s" % e)
+        return
+    _c, runtimes = run_cmd([ctx.dotnet, "--list-runtimes"], ctx.root, 60)
+    for tfm, majeur in (("net6.0", "6."), ("net8.0", "8."), ("net10.0", "10.")):
+        dlls = sorted((ctx.artifacts / "bin" / "StressConsoleMulti").rglob(
+            "StressConsole.dll"), key=lambda p: p.stat().st_mtime)
+        dlls = [d for d in dlls if tfm in str(d)]
+        if not dlls:
+            res.echec("console multi-cible : DLL %s introuvable" % tfm)
+            continue
+        if ("Microsoft.NETCore.App " + majeur) not in runtimes:
+            res.avertir("console multi-cible %s : compilée, runtime absent "
+                        "ici, non roulée" % tfm)
+            continue
+        code, sortie, bilan, _e = _run_console(ctx, dlls[-1], "-multi-" + tfm)
+        if bilan and int(bilan.group(2)) == 0 and code == 0:
+            out("  console multi-cible %s : %s OK, 0 échec" % (tfm, bilan.group(1)))
+        else:
+            res.echec("console multi-cible %s : bilan en échec (code %s)" % (tfm, code))
+
+
 def etape9_console(ctx, res):
     if not ctx.build_ok:
         res.statut = "SAUTEE"
@@ -1860,6 +1897,7 @@ def etape9_console(ctx, res):
     code, sortie, bilan, echecs_lignes = _run_console(ctx, dll, "")
     if bilan and int(bilan.group(2)) == 0 and code == 0:
         out("  bilan : %s OK, 0 échec" % bilan.group(1))
+        _console_multi(ctx, res)
         return
     # Premier passage en échec : relance unique (seuil temporel connu).
     out("  premier passage en échec (code %s%s) : relance unique (Test_Data_GeantPerf est sensible à la charge)"
@@ -1870,6 +1908,7 @@ def etape9_console(ctx, res):
     if bilan2 and int(bilan2.group(2)) == 0 and code2 == 0:
         res.avertir("console : premier passage en échec, relance verte (%s OK) — flaky probable, sorties dans .verif/logs/09-console*.log" % bilan2.group(1))
         out("  bilan relance : %s OK, 0 échec" % bilan2.group(1))
+        _console_multi(ctx, res)
         return
     if not bilan2:
         res.echec("console : bilan introuvable dans la sortie (code %s) — journal : .verif/logs/09-console-relance.log" % code2)

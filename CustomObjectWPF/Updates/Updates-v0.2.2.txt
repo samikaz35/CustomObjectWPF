@@ -14,3 +14,5 @@ Template rapport : colonne Commentaire placee avant Commentaires de la derniere 
 Documentation : README professionnel multi-pages, accueil court et docs/ separees (31 pages controles), sans increment.
 
 Documentation : liaison XAML automatique explicitee (aucun xmlns, aucun ResourceDictionary manuel, prefixe co: optionnel), sans increment.
+
+Tests console .NET 6/8/10 : nouveau projet ConsoleMulti, 403/403 sur chaque runtime. README francais avec bouton de langue. Version affichee corrigee en 0.2.2.

@@ -23,7 +23,7 @@ That's it — just the reference. **The XAML wiring is automatic**, whether you 
 
 - **No extra `xmlns` declaration and no prefix required.** The library maps its `CustomObjectWPF.Model` namespace into the default WPF presentation namespace with `XmlnsDefinition`, the one every XAML file already declares, so `<ButtonCustom />` resolves as-is.
 - **No `ResourceDictionary` to merge in `App.xaml`.** WPF loads the default control templates from the library assembly itself (`ThemeInfo` pointing at `Themes/Generic.xaml`, which merges one template dictionary per control).
-- The only `App.xaml` entries you may still add are the ten `Theme*` brushes, and only so the Visual Studio designer can resolve `{DynamicResource Theme*}` before `ThemeManager.ApplyTheme` runs — see [Themes](themes.md). The controls render without them.
+- The only `App.xaml` entries you may still add are the ten theme brushes, and only so the Visual Studio designer can resolve keys such as `{DynamicResource ThemeBackground}` before `ThemeManager.ApplyTheme` runs — see [Themes](themes.md). The controls render without them.
 
 Prefer an explicit prefix? The optional `co:` prefix is built in (`XmlnsPrefix` on `urn:customobjectwpf`):
 
@@ -66,7 +66,7 @@ To launch it:
 - Open `CustomObject.slnx` in Visual Studio 2022 (the solution: showcase + library), then **F5** (or `dotnet run`).
 - The search bar at the top of the sidebar filters the control list (type “pass”: only the passwords remain).
 - Click a control in the list (or a home card): its page shows.
-- The theme picker is a `ComboBoxCustom` in the sidebar with the nine built-in themes; the whole app theme goes through `ThemeManager` (the `Theme*` resources in `Application.Resources`).
+- The theme picker is a `ComboBoxCustom` in the sidebar with the nine built-in themes; the whole app theme goes through `ThemeManager` (the theme brushes in `Application.Resources`).
 - The showcase is French-only since v59 (its English mode and `LanguageManager` were removed; the library is the public part, the showcase is the author's test bench). The controls with their own texts localize themselves: `RichTextBoxCustom` (toolbar tooltips, status-bar counts, spell checker), `FilePickerCustom` (button, dialog texts) and, since v57, `ColorPickerCustom` (“No color” button, Copy/Copied, slider letters) follow `UiLanguage` (or the inherited `Language`), with French, English, German and Spanish texts embedded in the controls, and any other language falls back to English for the texts. Data values, city names and handler names stay in French in both languages (as decided for v50); event history (a toast that was just closed, a search result…) keeps the language of the moment and switches on the next event.
 - **At the bottom of each page, a “Code to copy-paste” block**: the control's full XAML, with all its properties (example values = the defaults). You select, copy, paste into your XAML — no `xmlns` to add, the wiring is automatic (see above).
 - The example cards are **dark** (the showcase decor): the controls there show their real defaults (white background, black text). Each example only changes the property it shows — the rest is the default.

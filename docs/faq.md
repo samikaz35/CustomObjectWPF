@@ -20,7 +20,7 @@ Animations are opt-in. Add a moment property such as `custom:Animations.HoverAni
 
 ## Why does my theme not follow a switch?
 
-Use `{DynamicResource ThemeBackground}` and the other `Theme*` keys. `{StaticResource}` resolves once at load. Declare the ten keys in `App.xaml` for the designer, then call `ThemeManager.ApplyTheme("Dark")`. See [Themes](themes.md).
+Use `{DynamicResource ThemeBackground}` and the other nine theme keys. `{StaticResource}` resolves once at load. Declare the ten keys in `App.xaml` for the designer, then call `ThemeManager.ApplyTheme("Dark")`. See [Themes](themes.md).
 
 ## Why does validation reserve space?
 

@@ -3,7 +3,10 @@ using System.Diagnostics;
 namespace StressConsole;
 
 /// <summary>Échec de test : le message porte l'entrée exacte qui a cassé.</summary>
-public sealed class TestEchecException(string message) : Exception(message);
+public sealed class TestEchecException : Exception
+{
+    public TestEchecException(string message) : base(message) { }
+}
 
 /// <summary>
 /// Cadre minimal des tests console : vérifications, égalités,

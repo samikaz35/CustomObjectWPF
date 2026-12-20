@@ -1,0 +1,116 @@
+# CustomObjectWPF
+
+[![Version](https://img.shields.io/badge/version-v0.2.2-blue)](docs/version-history.md)
+[![.NET](https://img.shields.io/badge/.NET-6%20%7C%208%20%7C%2010-512BD4)](docs/getting-started.md#prerequisites)
+[![Plateforme](https://img.shields.io/badge/plateforme-Windows%20WPF-0078D4)](docs/getting-started.md)
+[![Licence : Unlicense](https://img.shields.io/badge/licence-Unlicense-green)](LICENSE)
+[![English](https://img.shields.io/badge/README-English-lightgrey)](README.md)
+
+**[English](README.md)** · **Français**
+
+**31 contrôles WPF personnalisés avec thèmes, animations opt-in, validation et texte riche — sans abandonner le comportement WPF normal.**
+
+Créé par [samikaz35](https://github.com/samikaz35). Fait avec l'IA.
+
+CustomObjectWPF est une bibliothèque de classes WPF pour les applications qui veulent des contrôles plus riches tout en gardant `Style`, `Trigger` et `Binding` fonctionnels comme d'habitude. Les défauts restent neutres, les fonctionnalités restent explicites, et rien ne s'anime ni ne change le thème de votre application tant que vous ne le demandez pas.
+
+## Points forts
+
+- **31 contrôles** — saisie, sélection, navigation, progression, rétroaction et `RichTextBoxCustom`. [Parcourir le catalogue](docs/controls/README.md) (en anglais)
+- **9 thèmes intégrés** — Light, Dark, Green, Sunset, Ocean, Violet, Sakura, Crimson et Neon, plus des thèmes personnalisés que vous pouvez enregistrer et cloner. [Thèmes](docs/themes.md) (en anglais)
+- **37 animations opt-in** — moments survol, clic, focus, entrée et changement d'état, animations personnalisées et vague de thème en goutte d'eau. [Animations](docs/animations.md) (en anglais)
+- **Validation partagée** — `ValidationState` nullable, espace de message qui n'écrase jamais le champ et `MessageBoxCustom` thématisé. [Validation et dialogues](docs/validation-and-dialogs.md) (en anglais)
+- **Texte riche** — barre d'outils de formatage, vues Markdown et texte stylé, recherche, zoom, compteurs et gestion durcie du collage. [Texte riche](docs/rich-text.md) (en anglais)
+- **Liaison XAML automatique** — référencer la bibliothèque (référence de projet ou paquet NuGet) suffit : aucun `xmlns` supplémentaire, aucun `ResourceDictionary` à fusionner. Écrivez `<ButtonCustom />` directement, ou utilisez le préfixe optionnel `co:`.
+- **Multi-cible** — `net6.0-windows`, `net8.0-windows` et `net10.0-windows`. Les 403 tests console de logique pure roulent sur les runtimes .NET 6, 8 et 10 (projet `StressTest/ConsoleMulti`).
+
+## Démarrage rapide
+
+Référencez le projet de la bibliothèque depuis votre application WPF (ou installez le paquet NuGet une fois publié) :
+
+```xml
+<ItemGroup>
+  <ProjectReference Include="..\CustomObjectWPF\CustomObjectWPF.csproj" />
+</ItemGroup>
+```
+
+Utilisez ensuite un contrôle. **La liaison XAML est automatique** — cette référence est la seule étape :
+
+- La bibliothèque mappe ses contrôles dans l'espace de noms de présentation WPF par défaut (`XmlnsDefinition`), donc ils fonctionnent **sans aucune déclaration `xmlns` supplémentaire** et sans préfixe.
+- WPF charge lui-même les gabarits de contrôle par défaut depuis l'assembly de la bibliothèque (`ThemeInfo` + `Themes/Generic.xaml`), donc il n'y a **aucun `ResourceDictionary` à fusionner** dans `App.xaml` pour que les contrôles s'affichent.
+
+```xml
+<StackPanel Margin="24">
+    <TextBoxCustom Watermark="Nom d'utilisateur" Height="42" Margin="0,0,0,12" />
+    <PasswordRevealCustom Watermark="Mot de passe" Height="42" Margin="0,0,0,16" />
+    <ButtonCustom Content="Se connecter" Height="42" CornerRadius="10" />
+</StackPanel>
+```
+
+Vous préférez un préfixe explicite ? Le préfixe optionnel `co:` est intégré :
+
+```xml
+<Window xmlns:co="urn:customobjectwpf">
+    <co:ButtonCustom Content="Se connecter" Height="42" />
+</Window>
+```
+
+> **État NuGet :** l'empaquetage est préparé pour `1.0.0-beta.1`, mais il n'est pas présenté ici comme publié. Utilisez une référence de projet depuis ce dépôt jusqu'à ce qu'une annonce de version dise le contraire.
+
+Installation complète, prérequis et vitrine : **[Getting started](docs/getting-started.md)** (en anglais).
+
+## Les thèmes en une minute
+
+Déclarez les dix pinceaux de thème (`ThemeBackground`, `ThemeSurface` et les huit autres listés dans [Thèmes](docs/themes.md)) dans `App.xaml` pour le concepteur, liez avec `{DynamicResource ThemeBackground}`, puis changez à l'exécution :
+
+```csharp
+using CustomObjectWPF.Model;
+
+ThemeManager.ApplyTheme("Dark");
+```
+
+Envie de mouvement ? Les changements de thème peuvent s'interpoler, ou se répandre en vague de goutte d'eau depuis le centre ou le point de clic. Les deux sont opt-in. Voir [Thèmes](docs/themes.md) (en anglais).
+
+## Les animations en une minute
+
+Les animations sont éteintes par défaut. Marquez seulement les moments que vous voulez :
+
+```xml
+<ButtonCustom Content="Envoyer"
+              Animations.HoverAnimation="Lift"
+              Animations.PressAnimation="Ripple"
+              Animations.FocusAnimation="Glow" />
+```
+
+Un contrôle sans propriété d'animation ne bouge jamais, même quand l'interrupteur global des défauts est allumé. Voir [Animations](docs/animations.md) (en anglais).
+
+## Documentation
+
+Les pages de documentation détaillées sont en anglais pour le moment ; cette page d'accueil française couvre l'essentiel.
+
+| Guide | Ce que vous y trouverez |
+| --- | --- |
+| [Getting started](docs/getting-started.md) | Installation, première fenêtre, vitrine, prérequis |
+| [Controls](docs/controls/README.md) | Les 31 contrôles, groupés, une page de référence chacun |
+| [Core concepts](docs/concepts.md) | Badge, Watermark, Neon, défauts de liaison, chargement silencieux |
+| [Themes](docs/themes.md) | Thèmes intégrés et personnalisés, clonage, transitions |
+| [Animations](docs/animations.md) | Moments, catalogue, animations personnalisées, vague de thème |
+| [Validation and dialogs](docs/validation-and-dialogs.md) | États de validation, événements, `MessageBoxCustom` |
+| [Rich text](docs/rich-text.md) | Markdown, texte stylé, recherche, sécurité du collage |
+| [Recipes](docs/recipes.md) | Combinaisons pratiques |
+| [FAQ](docs/faq.md) | Questions fréquentes et dépannage |
+| [Contracts](docs/contracts.md) | Comportement arrêté avant la 1.0.0 |
+| [Contributing](docs/contributing.md) | Structure du dépôt et vérification |
+| [Version history](docs/version-history.md) | Ce qui a changé, version par version |
+
+## Vitrine
+
+L'application `CustomObject/` est le catalogue vivant : une page par contrôle, un exemple par propriété, pages de thèmes et d'animations, et du XAML à copier-coller. Ouvrez `CustomObject.slnx` dans Visual Studio 2022 et appuyez sur **F5**. L'interface de la vitrine est en français ; la bibliothèque localise ses propres textes de contrôle en FR/EN/DE/ES.
+
+## État du projet
+
+Version documentée actuelle : **v0.2.2**. La bibliothèque est pré-1.0.0 et encore en stabilisation ; les contrats de comportement déjà arrêtés sont listés dans [Behavior contracts](docs/contracts.md). Le rendu visuel est vérifié sur Windows via la vitrine et le harnais StressTest.
+
+## Licence
+
+Publié sous la [Unlicense](LICENSE).

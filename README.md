@@ -4,6 +4,9 @@
 [![.NET](https://img.shields.io/badge/.NET-6%20%7C%208%20%7C%2010-512BD4)](docs/getting-started.md#prerequisites)
 [![Platform](https://img.shields.io/badge/platform-Windows%20WPF-0078D4)](docs/getting-started.md)
 [![License: Unlicense](https://img.shields.io/badge/license-Unlicense-green)](LICENSE)
+[![Français](https://img.shields.io/badge/README-Fran%C3%A7ais-blue)](README.fr.md)
+
+**English** · **[Français](README.fr.md)**
 
 **31 custom WPF controls with themes, opt-in animations, validation, and rich text — without giving up normal WPF behavior.**
 
@@ -19,7 +22,7 @@ CustomObjectWPF is a WPF class library for applications that want richer control
 - **Shared validation** — nullable `ValidationState`, message space that never crushes the field, and a themed `MessageBoxCustom`. [Validation and dialogs](docs/validation-and-dialogs.md)
 - **Rich text** — formatting toolbar, Markdown and styled-text views, search, zoom, counts, and hardened paste handling. [Rich text](docs/rich-text.md)
 - **Automatic XAML wiring** — referencing the library (project reference or NuGet package) is enough: no extra `xmlns`, no `ResourceDictionary` to merge. Write `<ButtonCustom />` directly, or use the optional `co:` prefix.
-- **Multi-targeted** — `net6.0-windows`, `net8.0-windows`, and `net10.0-windows`.
+- **Multi-targeted** — `net6.0-windows`, `net8.0-windows`, and `net10.0-windows`. The 403 pure-logic console tests run on the .NET 6, 8, and 10 runtimes (`StressTest/ConsoleMulti` project).
 
 ## Quick start
 
@@ -58,7 +61,7 @@ Full setup, prerequisites, and the showcase: **[Getting started](docs/getting-st
 
 ## Themes in one minute
 
-Declare the ten `Theme*` brushes in `App.xaml` for the designer, bind with `{DynamicResource}`, then switch at runtime:
+Declare the ten theme brushes (`ThemeBackground`, `ThemeSurface`, and the eight others listed in [Themes](docs/themes.md)) in `App.xaml` for the designer, bind with `{DynamicResource ThemeBackground}`, then switch at runtime:
 
 ```csharp
 using CustomObjectWPF.Model;

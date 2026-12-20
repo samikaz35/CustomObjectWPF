@@ -6,5 +6,6 @@
     <Project Path="TestApp/MesFilms.csproj" />
     <Project Path="StressTest/StressTest.csproj" />
     <Project Path="StressTest/Console/StressConsole.csproj" />
+      <Project Path="StressTest/ConsoleMulti/StressConsoleMulti.csproj" />
   </Folder>
 </Solution>
