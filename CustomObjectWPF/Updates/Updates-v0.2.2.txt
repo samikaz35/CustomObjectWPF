@@ -12,3 +12,5 @@ CI 394 : Crash 0, Gel 0, Lent 2 nommes (HORM-18 hote, PERF-09 episodique), Anoma
 Template rapport : colonne Commentaire placee avant Commentaires de la derniere batch, a la demande de Samuel.
 
 Documentation : README professionnel multi-pages, accueil court et docs/ separees (31 pages controles), sans increment.
+
+Documentation : liaison XAML automatique explicitee (aucun xmlns, aucun ResourceDictionary manuel, prefixe co: optionnel), sans increment.

@@ -18,12 +18,12 @@ CustomObjectWPF is a WPF class library for applications that want richer control
 - **37 opt-in animations** — hover, press, focus, entrance, and state-change moments, custom animations, and a water-drop theme wave. [Animations](docs/animations.md)
 - **Shared validation** — nullable `ValidationState`, message space that never crushes the field, and a themed `MessageBoxCustom`. [Validation and dialogs](docs/validation-and-dialogs.md)
 - **Rich text** — formatting toolbar, Markdown and styled-text views, search, zoom, counts, and hardened paste handling. [Rich text](docs/rich-text.md)
-- **No extra `xmlns` required** — write `<ButtonCustom />` directly, or use the explicit `custom:` prefix.
+- **Automatic XAML wiring** — referencing the library (project reference or NuGet package) is enough: no extra `xmlns`, no `ResourceDictionary` to merge. Write `<ButtonCustom />` directly, or use the optional `co:` prefix.
 - **Multi-targeted** — `net6.0-windows`, `net8.0-windows`, and `net10.0-windows`.
 
 ## Quick start
 
-Reference the library project from your WPF application:
+Reference the library project from your WPF application (or install the NuGet package once it is published):
 
 ```xml
 <ItemGroup>
@@ -31,7 +31,10 @@ Reference the library project from your WPF application:
 </ItemGroup>
 ```
 
-Then use a control. No namespace declaration is required:
+Then use a control. **The XAML wiring is automatic** — that reference is the only step:
+
+- The library maps its controls into the default WPF presentation namespace (`XmlnsDefinition`), so they work **without any extra `xmlns` declaration** and without a prefix.
+- WPF loads the default control templates itself from the library assembly (`ThemeInfo` + `Themes/Generic.xaml`), so there is **no `ResourceDictionary` to merge** in `App.xaml` for the controls to render.
 
 ```xml
 <StackPanel Margin="24">
@@ -41,10 +44,12 @@ Then use a control. No namespace declaration is required:
 </StackPanel>
 ```
 
-Prefer an explicit prefix? This also works:
+Prefer an explicit prefix? The optional `co:` prefix is built in:
 
 ```xml
-xmlns:custom="clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF"
+<Window xmlns:co="urn:customobjectwpf">
+    <co:ButtonCustom Content="Sign in" Height="42" />
+</Window>
 ```
 
 > **NuGet status:** packaging is prepared for `1.0.0-beta.1`, but it is not presented here as published. Use a project reference from this repository until a release announcement says otherwise.
@@ -69,9 +74,9 @@ Animations are off by default. Mark only the moments you want:
 
 ```xml
 <ButtonCustom Content="Send"
-              custom:Animations.HoverAnimation="Lift"
-              custom:Animations.PressAnimation="Ripple"
-              custom:Animations.FocusAnimation="Glow" />
+              Animations.HoverAnimation="Lift"
+              Animations.PressAnimation="Ripple"
+              Animations.FocusAnimation="Glow" />
 ```
 
 A control with no animation property never moves, even when the global defaults switch is on. See [Animations](docs/animations.md).
