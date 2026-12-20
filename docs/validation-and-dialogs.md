@@ -1,3 +1,5 @@
+**[Français](fr/validation-and-dialogs.md)** · English
+
 # Validation, events, and dialogs
 
 Shared validation states, library events, and the themed message box.

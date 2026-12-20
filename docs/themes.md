@@ -1,3 +1,5 @@
+**[Français](fr/themes.md)** · English
+
 # Themes
 
 Nine built-in themes, custom themes, cloning, and optional interpolation or water-drop wave transitions.

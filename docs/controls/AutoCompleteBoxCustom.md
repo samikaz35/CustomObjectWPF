@@ -1,3 +1,5 @@
+**[Français](../fr/controls/AutoCompleteBoxCustom.md)** · English
+
 ## AutoCompleteBoxCustom
 
 An input field that suggests options as you type. It's a

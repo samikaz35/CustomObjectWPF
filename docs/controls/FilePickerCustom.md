@@ -1,3 +1,5 @@
+**[Français](../fr/controls/FilePickerCustom.md)** · English
+
 ## FilePickerCustom
 
 A field showing a file path + a “Browse…” button opening the Windows dialog. If you cancel the dialog, nothing changes. The selected path is in `SelectedFilePath` (readable and changeable in code, bindable), and the `FilePicked` event fires when a file is picked.

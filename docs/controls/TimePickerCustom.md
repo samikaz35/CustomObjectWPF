@@ -1,3 +1,5 @@
+**[Français](../fr/controls/TimePickerCustom.md)** · English
+
 ## TimePickerCustom
 
 A time field: type the time on the keyboard, or click the clock icon to pick

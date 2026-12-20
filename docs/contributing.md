@@ -1,3 +1,5 @@
+**[Français](fr/contributing.md)** · English
+
 # Contributing and repository guide
 
 How this repository is organized and how to verify a change.

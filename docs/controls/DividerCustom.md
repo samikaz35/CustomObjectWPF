@@ -1,3 +1,5 @@
+**[Français](../fr/controls/DividerCustom.md)** · English
+
 ## DividerCustom
 
 A line to separate two areas, with text in the middle if needed

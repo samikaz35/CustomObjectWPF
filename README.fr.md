@@ -1,8 +1,8 @@
 # CustomObjectWPF
 
-[![Version](https://img.shields.io/badge/version-v0.2.2-blue)](docs/version-history.md)
-[![.NET](https://img.shields.io/badge/.NET-6%20%7C%208%20%7C%2010-512BD4)](docs/getting-started.md#prerequisites)
-[![Plateforme](https://img.shields.io/badge/plateforme-Windows%20WPF-0078D4)](docs/getting-started.md)
+[![Version](https://img.shields.io/badge/version-v0.2.2-blue)](docs/fr/version-history.md)
+[![.NET](https://img.shields.io/badge/.NET-6%20%7C%208%20%7C%2010-512BD4)](docs/fr/getting-started.md#prerequisites)
+[![Plateforme](https://img.shields.io/badge/plateforme-Windows%20WPF-0078D4)](docs/fr/getting-started.md)
 [![Licence : Unlicense](https://img.shields.io/badge/licence-Unlicense-green)](LICENSE)
 [![English](https://img.shields.io/badge/README-English-lightgrey)](README.md)
 
@@ -16,11 +16,11 @@ CustomObjectWPF est une bibliothèque de classes WPF pour les applications qui v
 
 ## Points forts
 
-- **31 contrôles** — saisie, sélection, navigation, progression, rétroaction et `RichTextBoxCustom`. [Parcourir le catalogue](docs/controls/README.md) (en anglais)
-- **9 thèmes intégrés** — Light, Dark, Green, Sunset, Ocean, Violet, Sakura, Crimson et Neon, plus des thèmes personnalisés que vous pouvez enregistrer et cloner. [Thèmes](docs/themes.md) (en anglais)
-- **37 animations opt-in** — moments survol, clic, focus, entrée et changement d'état, animations personnalisées et vague de thème en goutte d'eau. [Animations](docs/animations.md) (en anglais)
-- **Validation partagée** — `ValidationState` nullable, espace de message qui n'écrase jamais le champ et `MessageBoxCustom` thématisé. [Validation et dialogues](docs/validation-and-dialogs.md) (en anglais)
-- **Texte riche** — barre d'outils de formatage, vues Markdown et texte stylé, recherche, zoom, compteurs et gestion durcie du collage. [Texte riche](docs/rich-text.md) (en anglais)
+- **31 contrôles** — saisie, sélection, navigation, progression, rétroaction et `RichTextBoxCustom`. [Parcourir le catalogue](docs/fr/controls/README.md)
+- **9 thèmes intégrés** — Light, Dark, Green, Sunset, Ocean, Violet, Sakura, Crimson et Neon, plus des thèmes personnalisés que vous pouvez enregistrer et cloner. [Thèmes](docs/fr/themes.md)
+- **37 animations opt-in** — moments survol, clic, focus, entrée et changement d'état, animations personnalisées et vague de thème en goutte d'eau. [Animations](docs/fr/animations.md)
+- **Validation partagée** — `ValidationState` nullable, espace de message qui n'écrase jamais le champ et `MessageBoxCustom` thématisé. [Validation et dialogues](docs/fr/validation-and-dialogs.md)
+- **Texte riche** — barre d'outils de formatage, vues Markdown et texte stylé, recherche, zoom, compteurs et gestion durcie du collage. [Texte riche](docs/fr/rich-text.md)
 - **Liaison XAML automatique** — référencer la bibliothèque (référence de projet ou paquet NuGet) suffit : aucun `xmlns` supplémentaire, aucun `ResourceDictionary` à fusionner. Écrivez `<ButtonCustom />` directement, ou utilisez le préfixe optionnel `co:`.
 - **Multi-cible** — `net6.0-windows`, `net8.0-windows` et `net10.0-windows`. Les 403 tests console de logique pure roulent sur les runtimes .NET 6, 8 et 10 (projet `StressTest/ConsoleMulti`).
 
@@ -57,11 +57,11 @@ Vous préférez un préfixe explicite ? Le préfixe optionnel `co:` est intégr�
 
 > **État NuGet :** l'empaquetage est préparé pour `1.0.0-beta.1`, mais il n'est pas présenté ici comme publié. Utilisez une référence de projet depuis ce dépôt jusqu'à ce qu'une annonce de version dise le contraire.
 
-Installation complète, prérequis et vitrine : **[Getting started](docs/getting-started.md)** (en anglais).
+Installation complète, prérequis et vitrine : **[Démarrage](docs/fr/getting-started.md)**.
 
 ## Les thèmes en une minute
 
-Déclarez les dix pinceaux de thème (`ThemeBackground`, `ThemeSurface` et les huit autres listés dans [Thèmes](docs/themes.md)) dans `App.xaml` pour le concepteur, liez avec `{DynamicResource ThemeBackground}`, puis changez à l'exécution :
+Déclarez les dix pinceaux de thème (`ThemeBackground`, `ThemeSurface` et les huit autres listés dans [Thèmes](docs/fr/themes.md)) dans `App.xaml` pour le concepteur, liez avec `{DynamicResource ThemeBackground}`, puis changez à l'exécution :
 
 ```csharp
 using CustomObjectWPF.Model;
@@ -69,7 +69,7 @@ using CustomObjectWPF.Model;
 ThemeManager.ApplyTheme("Dark");
 ```
 
-Envie de mouvement ? Les changements de thème peuvent s'interpoler, ou se répandre en vague de goutte d'eau depuis le centre ou le point de clic. Les deux sont opt-in. Voir [Thèmes](docs/themes.md) (en anglais).
+Envie de mouvement ? Les changements de thème peuvent s'interpoler, ou se répandre en vague de goutte d'eau depuis le centre ou le point de clic. Les deux sont opt-in. Voir [Thèmes](docs/fr/themes.md).
 
 ## Les animations en une minute
 
@@ -82,26 +82,26 @@ Les animations sont éteintes par défaut. Marquez seulement les moments que vou
               Animations.FocusAnimation="Glow" />
 ```
 
-Un contrôle sans propriété d'animation ne bouge jamais, même quand l'interrupteur global des défauts est allumé. Voir [Animations](docs/animations.md) (en anglais).
+Un contrôle sans propriété d'animation ne bouge jamais, même quand l'interrupteur global des défauts est allumé. Voir [Animations](docs/fr/animations.md).
 
 ## Documentation
 
-Les pages de documentation détaillées sont en anglais pour le moment ; cette page d'accueil française couvre l'essentiel.
+Toute la documentation existe en français : en mode français, chaque lien reste dans les pages françaises, et chaque page a son bouton pour passer à l'anglais.
 
 | Guide | Ce que vous y trouverez |
 | --- | --- |
-| [Getting started](docs/getting-started.md) | Installation, première fenêtre, vitrine, prérequis |
-| [Controls](docs/controls/README.md) | Les 31 contrôles, groupés, une page de référence chacun |
-| [Core concepts](docs/concepts.md) | Badge, Watermark, Neon, défauts de liaison, chargement silencieux |
-| [Themes](docs/themes.md) | Thèmes intégrés et personnalisés, clonage, transitions |
-| [Animations](docs/animations.md) | Moments, catalogue, animations personnalisées, vague de thème |
-| [Validation and dialogs](docs/validation-and-dialogs.md) | États de validation, événements, `MessageBoxCustom` |
-| [Rich text](docs/rich-text.md) | Markdown, texte stylé, recherche, sécurité du collage |
-| [Recipes](docs/recipes.md) | Combinaisons pratiques |
-| [FAQ](docs/faq.md) | Questions fréquentes et dépannage |
-| [Contracts](docs/contracts.md) | Comportement arrêté avant la 1.0.0 |
-| [Contributing](docs/contributing.md) | Structure du dépôt et vérification |
-| [Version history](docs/version-history.md) | Ce qui a changé, version par version |
+| [Démarrage](docs/fr/getting-started.md) | Installation, première fenêtre, vitrine, prérequis |
+| [Contrôles](docs/fr/controls/README.md) | Les 31 contrôles, groupés, une page de référence chacun |
+| [Concepts de base](docs/fr/concepts.md) | Badge, Watermark, Neon, défauts de liaison, chargement silencieux |
+| [Thèmes](docs/fr/themes.md) | Thèmes intégrés et personnalisés, clonage, transitions |
+| [Animations](docs/fr/animations.md) | Moments, catalogue, animations personnalisées, vague de thème |
+| [Validation et dialogues](docs/fr/validation-and-dialogs.md) | États de validation, événements, `MessageBoxCustom` |
+| [Texte riche](docs/fr/rich-text.md) | Markdown, texte stylé, recherche, sécurité du collage |
+| [Recettes](docs/fr/recipes.md) | Combinaisons pratiques |
+| [FAQ](docs/fr/faq.md) | Questions fréquentes et dépannage |
+| [Contrats](docs/fr/contracts.md) | Comportement arrêté avant la 1.0.0 |
+| [Contribuer](docs/fr/contributing.md) | Structure du dépôt et vérification |
+| [Historique des versions](docs/fr/version-history.md) | Ce qui a changé, version par version |
 
 ## Vitrine
 
@@ -109,7 +109,7 @@ L'application `CustomObject/` est le catalogue vivant : une page par contrôle, 
 
 ## État du projet
 
-Version documentée actuelle : **v0.2.2**. La bibliothèque est pré-1.0.0 et encore en stabilisation ; les contrats de comportement déjà arrêtés sont listés dans [Behavior contracts](docs/contracts.md). Le rendu visuel est vérifié sur Windows via la vitrine et le harnais StressTest.
+Version documentée actuelle : **v0.2.2**. La bibliothèque est pré-1.0.0 et encore en stabilisation ; les contrats de comportement déjà arrêtés sont listés dans [Contrats de comportement](docs/fr/contracts.md). Le rendu visuel est vérifié sur Windows via la vitrine et le harnais StressTest.
 
 ## Licence
 

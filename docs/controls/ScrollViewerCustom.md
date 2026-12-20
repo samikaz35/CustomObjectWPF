@@ -1,3 +1,5 @@
+**[Français](../fr/controls/ScrollViewerCustom.md)** · English
+
 ## ScrollViewerCustom
 
 A scroll area whose scrollbar is fully customizable: you wrap

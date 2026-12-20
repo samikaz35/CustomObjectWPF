@@ -1,3 +1,5 @@
+**[Français](../fr/controls/RatingCustom.md)** · English
+
 ## RatingCustom
 
 A star rating: click a star to pick the rating, hover to preview (HoverBrush). For reviews, polls, favorites. The stars are drawn in code (no image): they follow IconSize.

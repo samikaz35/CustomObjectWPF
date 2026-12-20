@@ -1,3 +1,5 @@
+**[Français](fr/rich-text.md)** · English
+
 # Rich text and Markdown
 
 `RichTextBoxCustom`, Markdown and styled-text views, search, zoom, formatting, and paste safety. The complete property reference stays on the control page.

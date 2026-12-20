@@ -1,3 +1,5 @@
+**[Français](../fr/controls/ToastCustom.md)** · English
+
 ## ToastCustom
 
 A small message in a window corner: a title, a text, an X to close it. It stays

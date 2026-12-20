@@ -1,0 +1,92 @@
+**[English](../getting-started.md)** · Français
+
+# Démarrage
+
+Installer CustomObjectWPF depuis les sources, ajouter un premier contrôle et lancer la vitrine.
+
+<a id="using-it-2-steps"></a>
+# Utilisation (2 étapes)
+
+**1.** Référencer le projet `CustomObjectWPF` dans votre projet : clic droit sur votre projet → **Ajouter** → **Référence de projet** → cocher `CustomObjectWPF`. Ou ajouter ceci dans votre `.csproj` :
+
+```xml
+<ItemGroup>
+  <ProjectReference Include="..\CustomObjectWPF\CustomObjectWPF.csproj" />
+</ItemGroup>
+```
+
+**2.** Utiliser un contrôle directement dans votre XAML :
+
+```xml
+<PasswordRevealCustom Width="320" Height="42"
+                      CornerRadius="10" Watermark="Password" />
+```
+
+C'est tout — juste la référence. **La liaison XAML est automatique**, que vous référenciez le projet ou installiez le paquet NuGet :
+
+- **Aucune déclaration `xmlns` supplémentaire et aucun préfixe requis.** La librairie associe son espace de noms `CustomObjectWPF.Model` à l'espace de noms de présentation WPF par défaut avec `XmlnsDefinition`, celui que chaque fichier XAML déclare déjà, donc `<ButtonCustom />` se résout tel quel.
+- **Aucun `ResourceDictionary` à fusionner dans `App.xaml`.** WPF charge les modèles de contrôle par défaut depuis l'assembly de la librairie elle-même (`ThemeInfo` pointant sur `Themes/Generic.xaml`, qui fusionne un dictionnaire de modèles par contrôle).
+- Les seules entrées `App.xaml` que vous pouvez encore ajouter sont les dix pinceaux de thème, et uniquement pour que le designer de Visual Studio puisse résoudre des clés comme `{DynamicResource ThemeBackground}` avant que `ThemeManager.ApplyTheme` ne s'exécute — voir [Thèmes](themes.md). Les contrôles s'affichent sans eux.
+
+Vous préférez un préfixe explicite ? Le préfixe optionnel `co:` est intégré (`XmlnsPrefix` sur `urn:customobjectwpf`) :
+
+```xml
+<Window xmlns:co="urn:customobjectwpf">
+    <co:PasswordRevealCustom Watermark="Password" Width="320" Height="42" />
+</Window>
+```
+
+L'empaquetage NuGet est préparé pour `1.0.0-beta.1`, mais cette documentation ne prétend pas que ce paquet est publié ; la liaison automatique ci-dessus s'appliquera de la même façon au paquet une fois qu'il le sera.
+
+## Un exemple complet (fenêtre de connexion)
+
+Remarquez que la fenêtre ne déclare que les espaces de noms WPF standard — aucun `xmlns` de librairie, aucun dictionnaire fusionné :
+
+```xml
+<Window x:Class="MonApp.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Login" Width="400" Height="300">
+    <StackPanel Margin="24" VerticalAlignment="Center">
+        <TextBoxCustom Watermark="Username"
+                       Height="42" FontSize="16" Margin="0,0,0,12" />
+        <PasswordRevealCustom Watermark="Password"
+                              Height="42" FontSize="16" Margin="0,0,0,16" />
+        <ButtonCustom Content="Sign in" Height="42" FontSize="16"
+                      CornerRadius="10" />
+    </StackPanel>
+</Window>
+```
+
+---
+
+# La vitrine (démo)
+
+Le projet `Vitrine/` montre **tous les contrôles** avec navigation : **une page par contrôle, un exemple par propriété**, avec des cas d'utilisation concrets (quantité, note sur 10, prix, courriel, téléphone...). Les groupes de la barre latérale sont des sections repliables (`ExpanderCustom`, dépliées par défaut — nouveau en v54) : cliquer sur l'en-tête d'un groupe pour le replier ; pendant une recherche, les groupes contenant des résultats se déplient automatiquement et vos replis reviennent quand la recherche est effacée.
+
+Pour la lancer :
+
+- Ouvrir `CustomObject.slnx` dans Visual Studio 2022 (la solution : vitrine + librairie), puis **F5** (ou `dotnet run`).
+- La barre de recherche en haut de la barre latérale filtre la liste des contrôles (tapez « pass » : seuls les mots de passe restent).
+- Cliquer sur un contrôle dans la liste (ou sur une carte d'accueil) : sa page s'affiche.
+- Le sélecteur de thème est un `ComboBoxCustom` dans la barre latérale avec les neuf thèmes intégrés ; tout le thème de l'application passe par `ThemeManager` (les pinceaux de thème dans `Application.Resources`).
+- La vitrine est en français seulement depuis la v59 (son mode anglais et `LanguageManager` ont été retirés ; la librairie est la partie publique, la vitrine est le banc d'essai de l'auteur). Les contrôles ayant leurs propres textes se localisent eux-mêmes : `RichTextBoxCustom` (info-bulles de la barre d'outils, compteurs de la barre d'état, correcteur orthographique), `FilePickerCustom` (bouton, textes des dialogues) et, depuis la v57, `ColorPickerCustom` (bouton « No color », Copy/Copied, lettres des curseurs) suivent `UiLanguage` (ou le `Language` hérité), avec des textes en français, anglais, allemand et espagnol intégrés aux contrôles, et toute autre langue retombe sur l'anglais pour les textes. Les valeurs de données, les noms de villes et les noms de gestionnaires restent en français dans les deux langues (comme décidé pour la v50) ; l'historique des événements (un toast qui vient d'être fermé, un résultat de recherche…) garde la langue du moment et bascule au prochain événement.
+- **Au bas de chaque page, un bloc « Code à copier-coller »** : le XAML complet du contrôle, avec toutes ses propriétés (valeurs d'exemple = les valeurs par défaut). Vous sélectionnez, copiez, collez dans votre XAML — aucun `xmlns` à ajouter, la liaison est automatique (voir ci-dessus).
+- Les cartes d'exemple sont **sombres** (le décor de la vitrine) : les contrôles y montrent leurs vraies valeurs par défaut (fond blanc, texte noir). Chaque exemple ne change que la propriété qu'il montre — le reste est la valeur par défaut.
+
+La vitrine est habillée en sombre (c'est son décor), mais **l'apparence par défaut de la librairie n'a pas changé** : fond blanc classique, texte noir, lisible sur un thème blanc.
+
+---
+
+<a id="prerequisites"></a>
+## Prérequis
+
+- Windows avec prise en charge de WPF.
+- Un SDK .NET capable de cibler `net6.0-windows`, `net8.0-windows` ou `net10.0-windows`.
+- Visual Studio 2022 ou la CLI `dotnet`.
+
+> **État NuGet :** les métadonnées d'empaquetage sont préparées pour `1.0.0-beta.1`, mais le paquet n'est pas présenté ici comme publié. Utiliser une référence de projet depuis ce dépôt jusqu'à ce qu'une annonce de version dise le contraire.
+
+---
+
+[← Index de la documentation](../../README.fr.md) · [README du projet](../../README.fr.md)

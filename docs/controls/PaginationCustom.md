@@ -1,3 +1,5 @@
+**[Français](../fr/controls/PaginationCustom.md)** · English
+
 ## PaginationCustom
 
 Page navigation: numbers + Previous / Next (+ First / Last in

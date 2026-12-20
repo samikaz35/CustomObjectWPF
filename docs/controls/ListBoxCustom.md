@@ -1,3 +1,5 @@
+**[Français](../fr/controls/ListBoxCustom.md)** · English
+
 ## ListBoxCustom
 
 A list. The selection is styled, and rows can hold anything (text, or even cards).

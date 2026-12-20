@@ -1,3 +1,5 @@
+**[Français](../fr/controls/ColorPickerCustom.md)** · English
+
 ## ColorPickerCustom
 
 A color picker. The field shows the selected color — a preview (rectangle) and its hex code — visible even when the Popup is closed. On click, a `Popup` opens (a floating window): a preset color palette (clickable), three R / G / B sliders (0-255, with their value) and a Hex field (`#RRGGBB`). The Popup follows the field when scrolling, closes on Escape / click elsewhere / preset color selection, and you can navigate with the keyboard from the opening (Down / Enter / Space to open, Escape to close).

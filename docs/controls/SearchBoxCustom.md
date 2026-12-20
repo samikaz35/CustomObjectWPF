@@ -1,3 +1,5 @@
+**[Français](../fr/controls/SearchBoxCustom.md)** · English
+
 ## SearchBoxCustom
 
 A search bar: a magnifier on the left, an X to clear (it only appears when there's text), a Watermark, and two events.

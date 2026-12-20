@@ -1,3 +1,5 @@
+**[Français](../fr/controls/RangeSliderCustom.md)** · English
+
 ## RangeSliderCustom
 
 A two-thumb slider to pick a RANGE (min / max): you drag

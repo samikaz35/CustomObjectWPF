@@ -1,3 +1,5 @@
+**[Français](fr/animations.md)** · English
+
 # Animations
 
 Opt-in animation moments, a 37-animation catalogue, custom animations, and theme transitions. Nothing moves until you ask for it.

@@ -1,3 +1,5 @@
+**[Français](../fr/controls/RichTextBoxCustom.md)** · English
+
 ## RichTextBoxCustom
 
 A rich text field, like Word's editing area: a formatting toolbar

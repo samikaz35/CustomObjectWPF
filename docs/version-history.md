@@ -1,3 +1,5 @@
+**[Français](fr/version-history.md)** · English
+
 # Version history
 
 Release notes and project history. Current documented version: **v0.2.2**.

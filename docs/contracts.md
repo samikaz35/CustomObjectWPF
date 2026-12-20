@@ -1,3 +1,5 @@
+**[Français](fr/contracts.md)** · English
+
 # Behavior contracts
 
 Settled behavior that will not change silently before 1.0.0.

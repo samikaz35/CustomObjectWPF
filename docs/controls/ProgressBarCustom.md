@@ -1,3 +1,5 @@
+**[Français](../fr/controls/ProgressBarCustom.md)** · English
+
 ## ProgressBarCustom
 
 A progress bar: a track + a fill + an optional centered percentage. For downloads, loading, goals.

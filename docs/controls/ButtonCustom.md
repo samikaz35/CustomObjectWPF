@@ -1,3 +1,5 @@
+**[Français](../fr/controls/ButtonCustom.md)** · English
+
 ## ButtonCustom
 
 A button. It stays “held” even if the mouse slides off the button afterwards (the pressed background follows the click, not just the hover).

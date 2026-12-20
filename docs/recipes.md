@@ -1,10 +1,12 @@
+**[Français](fr/recipes.md)** · English
+
 # Recipes
 
 Practical combinations copied from real application needs.
 
 # Use cases (recipes)
 
-**A login form** — `TextBoxCustom` (name) + `PasswordRevealCustom` (password) + `ButtonCustom` (submit). See [the complete example](getting-started.md#using-it-3-steps).
+**A login form** — `TextBoxCustom` (name) + `PasswordRevealCustom` (password) + `ButtonCustom` (submit). See [the complete example](getting-started.md#using-it-2-steps).
 
 **A 4-digit PIN code** — `PasswordBoxCustom` with `PasswordChar="*"` and `MaxLength="4"`.
 

@@ -1,3 +1,5 @@
+**[Français](../fr/controls/CheckBoxCustom.md)** · English
+
 ## CheckBoxCustom
 
 A checkbox. The checkmark adapts automatically to the box size.

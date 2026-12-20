@@ -1,3 +1,5 @@
+**[Français](fr/README.md)** · English
+
 # CustomObjectWPF documentation
 
 Start with the [project README](../README.md) for the overview and quick start. Use this index when you need the details.

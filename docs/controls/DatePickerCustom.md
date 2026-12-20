@@ -1,3 +1,5 @@
+**[Français](../fr/controls/DatePickerCustom.md)** · English
+
 ## DatePickerCustom
 
 A date field: type the date on the keyboard, or click the calendar icon to pick in the calendar (a real WPF `Calendar`). The typed date is validated when you leave the field or on Enter (`DateFormat` format, otherwise free date); an invalid date restores the already selected date (not today's), and an **empty field clears the date** (`SelectedDate` becomes `null`).

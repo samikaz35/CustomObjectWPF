@@ -16,3 +16,5 @@ Documentation : README professionnel multi-pages, accueil court et docs/ separee
 Documentation : liaison XAML automatique explicitee (aucun xmlns, aucun ResourceDictionary manuel, prefixe co: optionnel), sans increment.
 
 Tests console .NET 6/8/10 : nouveau projet ConsoleMulti, 403/403 sur chaque runtime. README francais avec bouton de langue. Version affichee corrigee en 0.2.2.
+
+- Documentation : version francaise complete, chaque page docs a sa page docs/fr/ (44 pages), bouton langue sur chaque page, en mode francais on navigue dans les pages francaises.

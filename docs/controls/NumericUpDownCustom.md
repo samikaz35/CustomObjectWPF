@@ -1,3 +1,5 @@
+**[Français](../fr/controls/NumericUpDownCustom.md)** · English
+
 ## NumericUpDownCustom
 
 A number with +/− buttons, mouse wheel and arrows. Holding a button = repeat. An invalid number = back to the last value.

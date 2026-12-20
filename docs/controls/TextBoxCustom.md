@@ -1,3 +1,5 @@
+**[Français](../fr/controls/TextBoxCustom.md)** · English
+
 ## TextBoxCustom
 
 A classic text field (it's a real WPF `TextBox`, with `Text`, `MaxLength`, `IsReadOnly`...), plus:

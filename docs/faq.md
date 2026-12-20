@@ -1,3 +1,5 @@
+**[Français](fr/faq.md)** · English
+
 # FAQ and troubleshooting
 
 Short answers to the questions new users usually hit first.

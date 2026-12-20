@@ -1,3 +1,5 @@
+**[Français](fr/concepts.md)** · English
+
 # Core concepts
 
 Shared behavior used across controls: badges, watermarks, binding defaults, silent loading, and data attributes.

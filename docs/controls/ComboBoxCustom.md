@@ -1,3 +1,5 @@
+**[Français](../fr/controls/ComboBoxCustom.md)** · English
+
 ## ComboBoxCustom
 
 A dropdown list. The list is a `Popup` (a floating window): it follows the field when scrolling, closes on Enter / Escape / click elsewhere, and you can navigate with arrows from the opening. The field text is bound to the control's `Foreground` (black by default), and **when you hover an already selected item in the list, its selection stays** (like for the ListBox).

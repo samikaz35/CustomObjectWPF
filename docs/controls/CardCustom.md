@@ -1,3 +1,5 @@
+**[Français](../fr/controls/CardCustom.md)** · English
+
 ## CardCustom
 
 A card: a panel with an optional title and any content (text, image, button, list...). Useful to structure sections.

@@ -1,3 +1,5 @@
+**[Français](../fr/controls/ToggleSwitchCustom.md)** · English
+
 ## ToggleSwitchCustom
 
 An on/off switch. The thumb slides from one side to the other.

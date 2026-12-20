@@ -1,3 +1,5 @@
+**[Français](../fr/controls/PasswordBoxCustom.md)** · English
+
 ## PasswordBoxCustom
 
 A classic password. In WPF, `PasswordBox` is **sealed** (you can't inherit from it), so it's a wrapper (`Control`) around a real `PasswordBox`. Since v59 the password contract matches the native one exactly: `Password` is a plain CLR property, **not bindable** — there is no `PasswordProperty`, so a `Binding` on it has no effect and the plain text never travels into a binding source. Read it in code, react to `PasswordChanged`, take a `SecurePassword` copy for real secrets, empty the field with `Clear()`. Internally the password lives in a `SecureString`; the unavoidable transient strings (the `Password` getter, the inner field, the regex match) are documented on the property. `MaxLength` constrains typing and pasting only: a longer password set in code is kept whole (the native precedent).

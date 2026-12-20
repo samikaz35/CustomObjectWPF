@@ -1,3 +1,5 @@
+**[Français](../fr/controls/TabControlCustom.md)** · English
+
 ## TabControlCustom
 
 Tabs: a tab bar + a content area. It's a real WPF `TabControl` underneath (all behavior is inherited: `Items`, `SelectedIndex` / `SelectedItem`, `SelectionChanged`, keyboard/arrows) — only the style is redone.

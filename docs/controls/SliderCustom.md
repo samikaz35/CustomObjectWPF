@@ -1,3 +1,5 @@
+**[Français](../fr/controls/SliderCustom.md)** · English
+
 ## SliderCustom
 
 A slider (track + thumb). The value, minimum and maximum are the base properties of WPF's `Slider` (`Value`, `Minimum`, `Maximum`, `SmallChange`, `LargeChange`).

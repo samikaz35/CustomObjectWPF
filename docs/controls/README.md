@@ -1,3 +1,5 @@
+**[Français](../fr/controls/README.md)** · English
+
 # Controls
 
 The library ships **31 custom WPF controls**. Every control keeps normal WPF `Style`, `Trigger`, and `Binding` behavior. Pick a control for its properties, events, defaults, and examples.

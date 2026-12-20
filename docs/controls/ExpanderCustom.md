@@ -1,3 +1,5 @@
+**[Français](../fr/controls/ExpanderCustom.md)** · English
+
 ## ExpanderCustom
 
 A collapsible section: a clickable header (title + ▸ / ▾ arrow) and content that expands / collapses. For settings, details, advanced sections.

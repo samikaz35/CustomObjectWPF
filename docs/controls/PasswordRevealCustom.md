@@ -1,3 +1,5 @@
+**[Français](../fr/controls/PasswordRevealCustom.md)** · English
+
 ## PasswordRevealCustom
 
 The fusion of both: a password + an eye button to reveal the text. Both fields (masked and visible) share the same visual properties, so **the field doesn't change its look when you switch**.

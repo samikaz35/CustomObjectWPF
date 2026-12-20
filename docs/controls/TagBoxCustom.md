@@ -1,3 +1,5 @@
+**[Français](../fr/controls/TagBoxCustom.md)** · English
+
 ## TagBoxCustom
 
 A tag field (chips): you type a word, Enter or comma, and the word becomes a chip with an X to remove it. Backspace on the empty field removes the last tag. The field clears after each add (only if at least one tag was added). If you paste “flour, sugar, butter” then Enter, the comma splits: that's 3 tags at once. The field grows taller when the chips wrap onto several lines.

@@ -1,3 +1,5 @@
+**[Français](../fr/controls/RadioButtonCustom.md)** · English
+
 ## RadioButtonCustom
 
 A radio button: a circle + a label. One choice possible in a group: radios sharing the same `GroupName` (property inherited from `RadioButton`) uncheck each other.

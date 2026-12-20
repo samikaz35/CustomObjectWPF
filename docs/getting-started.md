@@ -1,3 +1,5 @@
+**[Français](fr/getting-started.md)** · English
+
 # Getting started
 
 Install CustomObjectWPF from source, add your first control, and run the showcase.

@@ -1,3 +1,5 @@
+**[Français](../fr/controls/SegmentedControlCustom.md)** · English
+
 ## SegmentedControlCustom
 
 Buttons stuck together, one active at a time: a filter (Day / Week /

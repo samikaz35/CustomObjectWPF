@@ -1,3 +1,5 @@
+**[Français](../fr/controls/CircularProgressBarCustom.md)** · English
+
 ## CircularProgressBarCustom
 
 A progress ring: a circular track + a fill arc + an optional percentage in the center. For downloads, loading, goals — when a bar isn't enough and you want a round indicator.
