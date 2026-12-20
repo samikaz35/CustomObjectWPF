@@ -8,3 +8,5 @@ Interpolation de theme : couleurs reparties egalement sur la duree (RGB lineaire
 Vitrine : EnableDefaults evident (temoins A/B/C), generateur complete (duree/intensite/courbe/activation), exemple IsThemeTransitionInProgress autonome, cartes RippleOut et Expander multiligne (834 cartes).
 StressTest : ANIM-37..48, denominateur 490, console 403. VAL-08/SEC-39 locaux : signatures documentees, seuils de reouverture nommes, aucun plafond touche.
 CI 394 : Crash 0, Gel 0, Lent 2 nommes (HORM-18 hote, PERF-09 episodique), Anomalie 0, OK 488/490, 99,6 % (vs CI 391 : 477/478, 99,8 %).
+
+Template rapport : colonne Commentaire placee avant Commentaires de la derniere batch, a la demande de Samuel.
