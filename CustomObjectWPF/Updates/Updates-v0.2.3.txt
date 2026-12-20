@@ -4,3 +4,4 @@ La librairie branche maintenant sur toutes les versions utilisees pour WPF : .NE
 Anciennes cibles, honnetement : notifications lecteur d'ecran en repli region live avant .NET 6, annonces "element 3 sur 10" absentes en Framework, redirections de liaison a ajouter dans l'app.config seulement pour les hotes plug-in/old-style.
 Tests console 403 compiles sur les 5 cibles, roules sur Core 3.1/6/8/10. README EN/FR et pages Demarrage a jour.
 README EN/FR : version documentee affichee corrigee en v0.2.3 dans la section statut (badge deja v0.2.3).
+Historique des versions EN/FR remis en ordre, du plus recent au plus ancien, aucune entree perdue.
