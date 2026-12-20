@@ -3,3 +3,4 @@ Updates v0.2.3 — 2026-12-20, toutes les versions WPF
 La librairie branche maintenant sur toutes les versions utilisees pour WPF : .NET Framework 4.7.2/4.8/4.8.1, .NET Core 3.0/3.1, .NET 5, 6/7, 8/9 et 10, un seul paquet, NuGet choisit le bon asset tout seul. Liaison XAML automatique inchangee, aucune API nouvelle.
 Anciennes cibles, honnetement : notifications lecteur d'ecran en repli region live avant .NET 6, annonces "element 3 sur 10" absentes en Framework, redirections de liaison a ajouter dans l'app.config seulement pour les hotes plug-in/old-style.
 Tests console 403 compiles sur les 5 cibles, roules sur Core 3.1/6/8/10. README EN/FR et pages Demarrage a jour.
+README EN/FR : version documentee affichee corrigee en v0.2.3 dans la section statut (badge deja v0.2.3).

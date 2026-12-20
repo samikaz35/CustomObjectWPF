@@ -109,7 +109,7 @@ L'application `CustomObject/` est le catalogue vivant : une page par contrôle, 
 
 ## État du projet
 
-Version documentée actuelle : **v0.2.2**. La bibliothèque est pré-1.0.0 et encore en stabilisation ; les contrats de comportement déjà arrêtés sont listés dans [Contrats de comportement](docs/fr/contracts.md). Le rendu visuel est vérifié sur Windows via la vitrine et le harnais StressTest.
+Version documentée actuelle : **v0.2.3**. La bibliothèque est pré-1.0.0 et encore en stabilisation ; les contrats de comportement déjà arrêtés sont listés dans [Contrats de comportement](docs/fr/contracts.md). Le rendu visuel est vérifié sur Windows via la vitrine et le harnais StressTest.
 
 ## Licence
 

@@ -107,7 +107,7 @@ The `CustomObject/` application is the living catalogue: one page per control, o
 
 ## Project status
 
-Current documented version: **v0.2.2**. The library is pre-1.0.0 and still stabilizing; behavior contracts that are already settled are listed in [Behavior contracts](docs/contracts.md). Visual rendering is verified on Windows through the showcase and StressTest harness.
+Current documented version: **v0.2.3**. The library is pre-1.0.0 and still stabilizing; behavior contracts that are already settled are listed in [Behavior contracts](docs/contracts.md). Visual rendering is verified on Windows through the showcase and StressTest harness.
 
 ## License
 
