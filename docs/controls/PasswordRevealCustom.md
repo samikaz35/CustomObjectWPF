@@ -1,0 +1,46 @@
+## PasswordRevealCustom
+
+The fusion of both: a password + an eye button to reveal the text. Both fields (masked and visible) share the same visual properties, so **the field doesn't change its look when you switch**.
+
+| Property | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `Password` | `string` | `""` | The password. **Not bindable** (v59, like the native `PasswordBox`): read/write in code only, never `null`. The inner text field holds the plain text only while revealed — masking (and `Clear()`) wipes its text and its undo history. |
+| `SecurePassword` | `SecureString` | — | A defensive copy of the password (read-only property), same contract as `PasswordBoxCustom`. |
+| `Clear()` | method | — | Empties both inner fields (undo history included). Raises `PasswordChanged` only if the field was not already empty. |
+| `IsPasswordRevealed` | `bool` | `False` | The switch: `True` = visible text, `False` = masked. Read and change in code (`get`/`set`); TwoWay by default since v56, so a bound “show password” checkbox stays in sync with the eye. |
+| `RevealOnHover` | `bool` | `False` | The password reveals while the mouse hovers the field (no click). When `True`, the eye disappears (it's useless). The hover reveal writes through `SetCurrentValue` (v56 fix): it updates a TwoWay-bound source instead of destroying the binding. |
+| `ShowPasswordStrength` | `bool` | `False` | Shows 4 segments under the field: the password strength. False by default (you have to turn it on, like Neon). The strength is also readable in code: `Strength` (`PasswordStrength` enum: `Weak` / `Fair` / `Good` / `Strong`) — e.g.: `if (password.Strength >= PasswordStrength.Good)` to check your standard. Since v57 the strength counts Unicode letters (accented letters are letters — `É` is uppercase) and an emoji counts as one character. |
+| `PasswordChar` | `char` | `•` | The character shown instead of the letters. |
+| `MaxLength` | `int` | `0` (= unlimited) | The max length. |
+| `RevealImage` | `ImageSource` | Open eye (built-in) | The eye image when the text is visible. |
+| `HideImage` | `ImageSource` | Closed eye (built-in) | The eye image when the text is masked. |
+| `EyeColor` | `Brush` | `null` (original black) | The eye color (it's re-tinted pixel by pixel). |
+| `EyeHoverColor` | `Brush` | `null` | The eye color on hover (wins over `EyeColor`, works even without `EyeColor`). |
+| `EyeWidth` | `double` | `45` | The eye button width. |
+| `CornerRadius` | `CornerRadius` | `10` | The field's rounded corners. |
+| `FocusedBorderBrush` | `Brush` | `null` (= `BorderBrush`) | The border color when the field has focus. |
+| `Watermark` | `string` | `""` (no help) | The help text when the field is empty. |
+| `WatermarkColor` | `Brush` | Gray `#FF808080` | The help text color. |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](../concepts.md#the-badge)). |
+
+```xml
+<custom:PasswordRevealCustom Password="secret" Watermark="Password" />
+<custom:PasswordRevealCustom Password="secret" IsPasswordRevealed="True" EyeColor="Red" EyeHoverColor="Orange" />
+<custom:PasswordRevealCustom Password="secret" RevealImage="Images/oeil-ouvert.png" HideImage="Images/oeil-ferme.png" />
+```
+
+**In code** (the switch):
+
+```csharp
+// Read: is the password visible?
+bool visible = pwd.IsPasswordRevealed;
+// Change: show the password in plain text.
+pwd.IsPasswordRevealed = true;
+```
+
+**Revealed mode and the clipboard (read this)**: while the password is revealed, the field behaves like a plain text box — Copy, Cut and drag-and-drop put the **plain text** on the clipboard, where the Windows clipboard history (Win+V) and cloud clipboard sync can keep it. The native masked `PasswordBox` blocks Copy/Cut; `PasswordRevealCustom` deliberately does **not** block them in revealed mode, because revealing the password to copy it is a legitimate use. Masking wipes the inner field's text and undo history, but it cannot wipe a copy the user already made. If your app handles high-value secrets, treat revealed mode as plain text exposure and prefer `PasswordBoxCustom` (always masked, native clipboard behavior).
+
+---
+
+[PasswordBoxCustom](PasswordBoxCustom.md) · [All controls](README.md) · [SearchBoxCustom](SearchBoxCustom.md) · [Documentation](../README.md) · [Project README](../../README.md)

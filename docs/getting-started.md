@@ -1,0 +1,79 @@
+# Getting started
+
+Install CustomObjectWPF from source, add your first control, and run the showcase.
+
+# Using it (3 steps)
+
+**1.** Reference the `CustomObjectWPF` project in your project: right-click your project → **Add** → **Project Reference** → check `CustomObjectWPF`. Or add this in your `.csproj`:
+
+```xml
+<ItemGroup>
+  <ProjectReference Include="..\CustomObjectWPF\CustomObjectWPF.csproj" />
+</ItemGroup>
+```
+
+**2.** Add the namespace in your XAML:
+
+```xml
+xmlns:custom="clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF"
+```
+
+**3.** Use a control:
+
+```xml
+<custom:PasswordRevealCustom Password="secret123" Width="320" Height="42"
+                             CornerRadius="10" Watermark="Password" />
+```
+
+That's it — just a project reference. NuGet packaging is prepared for `1.0.0-beta.1`, but this documentation does not claim that package is published.
+
+## A complete example (login window)
+
+```xml
+<Window x:Class="MonApp.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:custom="clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF"
+        Title="Login" Width="400" Height="300">
+    <StackPanel Margin="24" VerticalAlignment="Center">
+        <custom:TextBoxCustom Watermark="Username"
+                              Height="42" FontSize="16" Margin="0,0,0,12" />
+        <custom:PasswordRevealCustom Watermark="Password"
+                                    Height="42" FontSize="16" Margin="0,0,0,16" />
+        <custom:ButtonCustom Content="Sign in" Height="42" FontSize="16"
+                             CornerRadius="10" />
+    </StackPanel>
+</Window>
+```
+
+---
+
+# The showcase (demo)
+
+The `Vitrine/` project shows **all the controls** with navigation: **one page per control, one example per property**, with concrete use cases (quantity, rating out of 10, price, email, phone...). The sidebar groups are collapsible sections (`ExpanderCustom`, expanded by default — new in v54): click a group header to fold it; while you search, groups with results unfold automatically and your folds come back when the search is cleared.
+
+To launch it:
+
+- Open `CustomObject.slnx` in Visual Studio 2022 (the solution: showcase + library), then **F5** (or `dotnet run`).
+- The search bar at the top of the sidebar filters the control list (type “pass”: only the passwords remain).
+- Click a control in the list (or a home card): its page shows.
+- The theme picker is a `ComboBoxCustom` in the sidebar with the nine built-in themes; the whole app theme goes through `ThemeManager` (the `Theme*` resources in `Application.Resources`).
+- The showcase is French-only since v59 (its English mode and `LanguageManager` were removed; the library is the public part, the showcase is the author's test bench). The controls with their own texts localize themselves: `RichTextBoxCustom` (toolbar tooltips, status-bar counts, spell checker), `FilePickerCustom` (button, dialog texts) and, since v57, `ColorPickerCustom` (“No color” button, Copy/Copied, slider letters) follow `UiLanguage` (or the inherited `Language`), with French, English, German and Spanish texts embedded in the controls, and any other language falls back to English for the texts. Data values, city names and handler names stay in French in both languages (as decided for v50); event history (a toast that was just closed, a search result…) keeps the language of the moment and switches on the next event.
+- **At the bottom of each page, a “Code to copy-paste” block**: the control's full XAML, with all its properties (example values = the defaults). You select, copy, paste into your XAML (you just need the `xmlns:custom`, already at the top of the showcase window).
+- The example cards are **dark** (the showcase decor): the controls there show their real defaults (white background, black text). Each example only changes the property it shows — the rest is the default.
+
+The showcase is dressed in dark (that's its decor), but **the library's default look hasn't changed**: classic white background, black text, readable on a white theme.
+
+---
+
+## Prerequisites
+
+- Windows with WPF support.
+- A .NET SDK that can target `net6.0-windows`, `net8.0-windows`, or `net10.0-windows`.
+- Visual Studio 2022 or the `dotnet` CLI.
+
+> **NuGet status:** packaging metadata is prepared for `1.0.0-beta.1`, but the package is not presented here as published. Use a project reference from this repository until a release announcement says otherwise.
+
+---
+
+[← Documentation index](../README.md) · [Project README](../README.md)
