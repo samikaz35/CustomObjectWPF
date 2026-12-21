@@ -7,7 +7,7 @@ on:
     paths:
       - "CustomObjectWPF/**"
       - "CustomObjectWPF.Design/**"
-      - "StressTest/Console/**"
+      - "StressTest/ConsoleMulti/**"
       - ".github/workflows/build-multicible.yml"
 
 permissions:
@@ -58,7 +58,7 @@ jobs:
 
       # SDK 10 pour compiler, runtime de la cible pour rouler :
       # la console est multi-cible net6.0/net8.0/net10.0 et ses
-      # 413 tests de logique pure (v0.2.4) roulent sur chaque runtime.
+      # 416 tests de logique pure (v0.2.5) roulent sur chaque runtime.
       - name: Installer .NET 10 (SDK) et le runtime ${{ matrix.dotnet }}
         uses: actions/setup-dotnet@v4
         with:
@@ -67,4 +67,4 @@ jobs:
             ${{ matrix.dotnet }}
 
       - name: Rouler les tests console (${{ matrix.tfm }})
-        run: dotnet run --project StressTest/Console/StressConsole.csproj -c Release -f ${{ matrix.tfm }}
+        run: dotnet run --project StressTest/ConsoleMulti/StressConsoleMulti.csproj -c Release -f ${{ matrix.tfm }}
