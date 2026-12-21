@@ -11,3 +11,5 @@ Documentation sans doublon : page Validation/evenements/dialogues EN/FR dedupliq
 Documentation verifiee page par page (90 pages EN/FR) : exemples XAML sans prefixe comme la liaison automatique le promet, chiffres a jour (catalogue 38, 5 cibles), API et defauts alignes sur le code, navigation francaise qui reste en francais. Sans increment, v0.2.4.
 
 Harness renforce (sans increment) : le verificateur de livraison controle maintenant aussi la documentation, le template de rapport, les deux README et les logs (etape 12). Compte bleu du template corrige : 1152 lignes de test (annonce 1154 par erreur, en-tetes de bilan comptes a tort).
+
+Template de rapport allege (sans increment) : le bleu ne couvre plus tout, seulement 34 lignes critiques a tester (demarrage, vague, moteur d'animations) ; orange 35 et jaune 43 inchanges, reste sans couleur. Analyse complete seulement avant le NuGet.
