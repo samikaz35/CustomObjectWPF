@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Boîte à outils Visual Studio (consommateur NuGet) :
+     ce manifeste, packé dans tools/ du package, est le mécanisme
+     par lequel Visual Studio sait quels contrôles afficher dans
+     l'onglet « CustomObjectWPF » de la boîte à outils quand le
+     package est installé. Sans lui, une référence de package ne
+     peuple pas la boîte à outils (une référence de projet, elle,
+     est scannée par Visual Studio après un build réussi).
+     Les 31 contrôles ci-dessous = la même liste que
+     MetadataStore.TaillesDepot ; MessageBoxCustom (une Window)
+     n'est pas un contrôle de boîte à outils. -->
+<FileList>
+  <File Reference="CustomObjectWPF.dll">
+    <ContainsControls>True</ContainsControls>
+    <ToolboxItems UIFramework="WPF" VSCategory="CustomObjectWPF" BlendCategory="CustomObjectWPF">
+      <Item Type="CustomObjectWPF.Model.AutoCompleteBoxCustom" />
+      <Item Type="CustomObjectWPF.Model.ButtonCustom" />
+      <Item Type="CustomObjectWPF.Model.CardCustom" />
+      <Item Type="CustomObjectWPF.Model.CheckBoxCustom" />
+      <Item Type="CustomObjectWPF.Model.CircularProgressBarCustom" />
+      <Item Type="CustomObjectWPF.Model.ColorPickerCustom" />
+      <Item Type="CustomObjectWPF.Model.ComboBoxCustom" />
+      <Item Type="CustomObjectWPF.Model.DatePickerCustom" />
+      <Item Type="CustomObjectWPF.Model.DividerCustom" />
+      <Item Type="CustomObjectWPF.Model.ExpanderCustom" />
+      <Item Type="CustomObjectWPF.Model.FilePickerCustom" />
+      <Item Type="CustomObjectWPF.Model.ListBoxCustom" />
+      <Item Type="CustomObjectWPF.Model.NumericUpDownCustom" />
+      <Item Type="CustomObjectWPF.Model.PaginationCustom" />
+      <Item Type="CustomObjectWPF.Model.PasswordBoxCustom" />
+      <Item Type="CustomObjectWPF.Model.PasswordRevealCustom" />
+      <Item Type="CustomObjectWPF.Model.ProgressBarCustom" />
+      <Item Type="CustomObjectWPF.Model.RadioButtonCustom" />
+      <Item Type="CustomObjectWPF.Model.RangeSliderCustom" />
+      <Item Type="CustomObjectWPF.Model.RatingCustom" />
+      <Item Type="CustomObjectWPF.Model.RichTextBoxCustom" />
+      <Item Type="CustomObjectWPF.Model.ScrollViewerCustom" />
+      <Item Type="CustomObjectWPF.Model.SearchBoxCustom" />
+      <Item Type="CustomObjectWPF.Model.SegmentedControlCustom" />
+      <Item Type="CustomObjectWPF.Model.SliderCustom" />
+      <Item Type="CustomObjectWPF.Model.TabControlCustom" />
+      <Item Type="CustomObjectWPF.Model.TagBoxCustom" />
+      <Item Type="CustomObjectWPF.Model.TextBoxCustom" />
+      <Item Type="CustomObjectWPF.Model.TimePickerCustom" />
+      <Item Type="CustomObjectWPF.Model.ToastCustom" />
+      <Item Type="CustomObjectWPF.Model.ToggleSwitchCustom" />
+    </ToolboxItems>
+  </File>
+</FileList>

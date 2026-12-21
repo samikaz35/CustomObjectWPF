@@ -10,7 +10,9 @@ namespace StressConsole.Tests;
 /// élastique bornée), CursorSpotlight (bornes rayon/opacité,
 /// distance au périmètre des bordures illuminées), durée de
 /// transition. Le rendu WPF (surcouche, halo, ressort) est
-/// prouvé sous Windows par ANIM-49..54.
+/// prouvé sous Windows par ANIM-49..54. v0.2.5 : bornages
+/// Magnetic (distance/proximité) et coins bornés du halo,
+/// prouvés sous Windows par ANIM-55..62.
 /// </summary>
 public static class TestsAnimationsAjouts
 {
@@ -238,5 +240,78 @@ public static class TestsAnimationsAjouts
             Cadre.Verifier(melange.StartsWith(prefixe, StringComparison.Ordinal),
                 $"fuzz {essai} : préfixe résolu exact");
         }
+    }
+
+    public static void Test_MagneticDistance_BornesV025()
+    {
+        // Posée absolue : le niveau (base) ne module plus.
+        Cadre.VerifierPresque(30,
+            AnimationsAjoutsExtrait.DistanceMagnetique(30, 8, 1), 0.001,
+            "30 posé en Subtil = 30, pas 8");
+        Cadre.VerifierPresque(64,
+            AnimationsAjoutsExtrait.DistanceMagnetique(200, 14, 1), 0.001,
+            "200 borné à 64");
+        Cadre.VerifierPresque(0,
+            AnimationsAjoutsExtrait.DistanceMagnetique(-10, 14, 1), 0.001,
+            "négatif borné à 0");
+        // NaN/infini = automatique base x intensité, plafond 44.
+        Cadre.VerifierPresque(14,
+            AnimationsAjoutsExtrait.DistanceMagnetique(double.NaN, 14, 1), 0.001,
+            "NaN = auto Normal 14");
+        Cadre.VerifierPresque(8,
+            AnimationsAjoutsExtrait.DistanceMagnetique(
+                double.PositiveInfinity, 8, 1), 0.001,
+            "infini = auto Subtil 8");
+        Cadre.VerifierPresque(44,
+            AnimationsAjoutsExtrait.DistanceMagnetique(double.NaN, 22, 4), 0.001,
+            "auto Marquant x4 plafonné 44");
+        Cadre.VerifierPresque(14,
+            AnimationsAjoutsExtrait.DistanceMagnetique(double.NaN, 14, double.NaN), 0.001,
+            "intensité NaN = 1");
+    }
+
+    public static void Test_MagneticProximity_BornesV025()
+    {
+        Cadre.VerifierPresque(56,
+            AnimationsAjoutsExtrait.ProximiteMagnetique(56), 0.001,
+            "défaut 56 inchangé");
+        Cadre.VerifierPresque(0,
+            AnimationsAjoutsExtrait.ProximiteMagnetique(0), 0.001,
+            "0 = survol seul");
+        Cadre.VerifierPresque(0,
+            AnimationsAjoutsExtrait.ProximiteMagnetique(-5), 0.001,
+            "négatif borné à 0");
+        Cadre.VerifierPresque(400,
+            AnimationsAjoutsExtrait.ProximiteMagnetique(1e9), 0.001,
+            "huge borné à 400");
+        Cadre.VerifierPresque(56,
+            AnimationsAjoutsExtrait.ProximiteMagnetique(double.NaN), 0.001,
+            "NaN = défaut 56");
+        Cadre.VerifierPresque(56,
+            AnimationsAjoutsExtrait.ProximiteMagnetique(
+                double.PositiveInfinity), 0.001,
+            "infini = défaut 56");
+    }
+
+    public static void Test_CoinsBornes_HaloAnneauV025()
+    {
+        // Halo Glow : +5 sur le CornerRadius réel.
+        var halo = AnimationsAjoutsExtrait.CoinsBornes(
+            18, 18, 18, 18, 320, 80, delta: 5);
+        Cadre.VerifierPresque(23, halo.TL, 0.001, "Glow 18 + 5 = 23");
+        // Anneau Ring asymétrique : -1 par coin.
+        var anneau = AnimationsAjoutsExtrait.CoinsBornes(
+            20, 4, 20, 4, 320, 80, delta: -1);
+        Cadre.VerifierPresque(19, anneau.TL, 0.001, "Ring TL 20 - 1");
+        Cadre.VerifierPresque(3, anneau.TR, 0.001, "Ring TR 4 - 1");
+        Cadre.VerifierPresque(19, anneau.BR, 0.001, "Ring BR 20 - 1");
+        Cadre.VerifierPresque(3, anneau.BL, 0.001, "Ring BL 4 - 1");
+        // Bornes : moitié du petit côté, jamais négatif, non fini = 0.
+        var borne = AnimationsAjoutsExtrait.CoinsBornes(
+            500, -3, double.NaN, double.PositiveInfinity, 320, 80, delta: 5);
+        Cadre.VerifierPresque(40, borne.TL, 0.001, "plafond moitié hauteur");
+        Cadre.VerifierPresque(2, borne.TR, 0.001, "-3 + 5 borné bas");
+        Cadre.VerifierPresque(5, borne.BR, 0.001, "NaN = 0 + delta");
+        Cadre.VerifierPresque(5, borne.BL, 0.001, "infini = 0 + delta");
     }
 }

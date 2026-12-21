@@ -1,4 +1,9 @@
-// CustomObjectWPF.Design — métadonnées design-time Visual Studio
+// CustomObjectWPF.DesignTools — métadonnées design-time Visual Studio
+// (assembly CustomObjectWPF.DesignTools.dll, net472, découverte
+// par le designer moderne dans lib/<tfm>/Design/ du package ou
+// à côté de la DLL référencée ; la boîte à outils du
+// consommateur NuGet est peuplée par
+// VisualStudioToolsManifest.xml, packé dans tools/)
 // (2026-12-04, demande de Samuel : un contrôle glissé-déposé de la
 // boîte à outils ne doit pas arriver vide ni à taille zéro, et ses
 // poignées doivent éditer Width/Height, pas les Margin).
@@ -24,7 +29,8 @@ namespace CustomObjectWPF.Design;
 /// <summary>
 /// Fournit la table d'attributs design-time de CustomObjectWPF :
 /// taille par défaut, initializer et catégorie pour les
-/// 31 contrôles.
+/// 31 contrôles (MessageBoxCustom, une Window, n'en fait pas
+/// partie : ce n'est pas un contrôle de boîte à outils).
 /// </summary>
 public sealed class MetadataStore : IProvideAttributeTable
 {

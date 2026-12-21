@@ -25,6 +25,15 @@
 // deplace sous un adorner-zone fixe qui recoit les clics a la
 // place d'origine et les transmet.
 //
+// Corrections v0.2.5 (rapport Samuel) : Magnetic s'active en
+// APPROCHE (MagneticProximity, defaut 56 px, 0 = survol seul)
+// et son amplitude se choisit (MagneticDistance, opt-in) ;
+// CursorSpotlight suit le CornerRadius reel de chaque
+// controle (Card comprise), reconnait les controles de la
+// librairie meme sans BorderBrush pose, couvre les grandes
+// fenetres (budget elargi, hote cherche plus profond) et
+// n'illumine plus les bordures lointaines non visees.
+//
 // CursorSpotlight : halo centre curseur EN DESSOUS du contenu
 // (premiere couche du conteneur Grid/Canvas, sinon adorner),
 // hit-test transparent (traverse les controles), plus les
@@ -134,6 +143,31 @@ public static partial class Animations
         DependencyProperty.RegisterAttached("SpotlightBrush", typeof(Brush),
             typeof(Animations), new PropertyMetadata(null, OnSpotlightReglageChanged));
 
+    /// <summary>
+    /// Amplitude Magnetic en pixels (v0.2.5, opt-in) :
+    /// distance maximale d'attraction, bornee 0 a 64.
+    /// Defaut NaN = automatique (8 / 14 / 22 selon le niveau
+    /// d'intensite, module par AnimationIntensity). Une
+    /// valeur posee est absolue (le niveau ne la module plus).
+    /// Simple reglage : ne marque pas le controle.
+    /// </summary>
+    public static readonly DependencyProperty MagneticDistanceProperty =
+        DependencyProperty.RegisterAttached("MagneticDistance", typeof(double),
+            typeof(Animations), new PropertyMetadata(double.NaN, OnAttachedChanged));
+
+    /// <summary>
+    /// Zone d'approche Magnetic en pixels (v0.2.5) : le
+    /// controle commence a suivre le curseur avant le survol,
+    /// des qu'il entre dans ce perimetre autour de la boite.
+    /// Defaut 56, borne 0 a 400 ; 0 = survol seul (ancien
+    /// comportement). Ne vaut que pour HoverAnimation =
+    /// "Magnetic" pose explicitement (opt-in) ; la zone de
+    /// clic reste fixe comme avant.
+    /// </summary>
+    public static readonly DependencyProperty MagneticProximityProperty =
+        DependencyProperty.RegisterAttached("MagneticProximity", typeof(double),
+            typeof(Animations), new PropertyMetadata(56.0, OnMagnetReglageChanged));
+
     /// <summary>AnimatedText.</summary>
     public static string? GetAnimatedText(FrameworkElement e) => (string?)e.GetValue(AnimatedTextProperty);
     /// <summary>AnimatedText.</summary>
@@ -162,6 +196,14 @@ public static partial class Animations
     public static Brush? GetSpotlightBrush(FrameworkElement e) => (Brush?)e.GetValue(SpotlightBrushProperty);
     /// <summary>SpotlightBrush.</summary>
     public static void SetSpotlightBrush(FrameworkElement e, Brush? v) => e.SetValue(SpotlightBrushProperty, v);
+    /// <summary>MagneticDistance (px, NaN = automatique).</summary>
+    public static double GetMagneticDistance(FrameworkElement e) => (double)e.GetValue(MagneticDistanceProperty);
+    /// <summary>MagneticDistance (px, NaN = automatique).</summary>
+    public static void SetMagneticDistance(FrameworkElement e, double v) => e.SetValue(MagneticDistanceProperty, v);
+    /// <summary>MagneticProximity (px, defaut 56, 0 = survol seul).</summary>
+    public static double GetMagneticProximity(FrameworkElement e) => (double)e.GetValue(MagneticProximityProperty);
+    /// <summary>MagneticProximity (px, defaut 56, 0 = survol seul).</summary>
+    public static void SetMagneticProximity(FrameworkElement e, double v) => e.SetValue(MagneticProximityProperty, v);
 
     // -----------------------------------------------------------------
     // Etats v0.2.4 (references faibles : aucun element retenu)
@@ -217,6 +259,12 @@ public static partial class Animations
         // MouseEnter / Play explicite leve le verrou
         // (CI405 ANIM-51).
         public bool Sorti;
+        // Proximite (v0.2.5) : suivi PreviewMouseMove sur la
+        // racine (fenetre ou ancetre), retire au dechargement.
+        public FrameworkElement? RacineProximite;
+        public MouseEventHandler? GestionnaireProximite;
+        public bool BrancheProximite;
+        public bool ProximiteActive;
     }
 
     private sealed class SpotEtat
@@ -778,6 +826,11 @@ public static partial class Animations
     // -----------------------------------------------------------------
     private static double DistanceMagnetique(FrameworkElement element)
     {
+        // Amplitude choisie par l'utilisateur (v0.2.5) :
+        // absolue, bornee, le niveau ne la module plus.
+        double posee = GetMagneticDistance(element);
+        if (Compat.EstFini(posee))
+            return Compat.Borner(posee, 0, 64);
         double baseDistance = AnimationManager.IntensityLevel switch
         {
             AnimationIntensityLevel.Subtil => 8,
@@ -1050,6 +1103,15 @@ public static partial class Animations
             return;
         }
         Point position = PositionOriginale(element, etat, positionBrute);
+        // Sortie de la boite mais encore en zone d'approche
+        // (v0.2.5) : on garde l'attraction, cible recalee.
+        if (etat.ProximiteActive && MagnetiqueDansProximite(element, position))
+        {
+            etat.Relachement = false;
+            MagnetiqueCible(element, etat, position);
+            MagnetiqueBoucle(element, etat);
+            return;
+        }
         // Sortie de la zone fixe (meme si le visuel deplace est
         // encore sous le curseur) : relachement elastique.
         if (!etat.ParZone
@@ -1071,8 +1133,11 @@ public static partial class Animations
     {
         double w = Math.Max(1, element.ActualWidth);
         double h = Math.Max(1, element.ActualHeight);
-        double nx = Compat.Borner((position.X - w / 2) / (w / 2), -1, 1);
-        double ny = Compat.Borner((position.Y - h / 2) / (h / 2), -1, 1);
+        // Hors boite (approche, v0.2.5) nx/ny depassent 1 : la
+        // normalisation ci-dessous borne le deplacement a la
+        // distance maximale, direction vers le curseur.
+        double nx = Compat.Borner((position.X - w / 2) / (w / 2), -2, 2);
+        double ny = Compat.Borner((position.Y - h / 2) / (h / 2), -2, 2);
         double norme = Math.Sqrt(nx * nx + ny * ny);
         double distance = DistanceMagnetique(element);
         if (norme < 0.001 || distance <= 0)
@@ -1119,8 +1184,11 @@ public static partial class Animations
                 // ~200 ms apres relachement, stable au dt
                 // plafonne 0,05 (amortissement*dt < 1). Survol
                 // inchange : 220 / 16, retour elastique doux.
-                double raideur = etat.Ponctuel ? 360 : 220;
-                double amortissement = etat.Ponctuel ? 19 : 16;
+                // Ressort plus vif (v0.2.5, fluidite) : suit
+                // l'approche sans retard perceptible, toujours
+                // sous-amorti (retour elastique conserve).
+                double raideur = etat.Ponctuel ? 360 : 300;
+                double amortissement = etat.Ponctuel ? 19 : 20;
                 etat.VelX += ((etat.CibleX - etat.PosX) * raideur
                     - etat.VelX * amortissement) * dt;
                 etat.VelY += ((etat.CibleY - etat.PosY) * raideur
@@ -1250,6 +1318,7 @@ public static partial class Animations
             etat.Zone = null;
             etat.PresseZone = false;
             etat.Actif = false;
+            etat.ProximiteActive = false;
             etat.ParZone = false;
             etat.Ponctuel = false;
             etat.Relachement = false;
@@ -1272,9 +1341,188 @@ public static partial class Animations
         element.Unloaded += (_, _) =>
         {
             if (EtatsMagnet.TryGetValue(element, out MagnetEtat? m))
+            {
                 MagnetiqueRestaurer(element, m);
+                DebrancherProximite(element, m);
+            }
             EtatDe(element).SurvolActif = null;
         };
+    }
+
+
+    // -----------------------------------------------------------------
+    // Magnetic en approche (v0.2.5) : suivi PreviewMouseMove sur
+    // la racine (fenetre, sinon plus haut ancetre visuel borne),
+    // seulement pour un HoverAnimation = "Magnetic" explicite et
+    // MagneticProximity > 0. Le controle commence a suivre
+    // avant le survol ; hysteresis de sortie (+16 px) pour ne
+    // pas clignoter au bord. Zone de clic fixe inchangee.
+    // -----------------------------------------------------------------
+    private static double ProximiteMagnetique(FrameworkElement element)
+    {
+        double brut = GetMagneticProximity(element);
+        return Compat.EstFini(brut) ? Compat.Borner(brut, 0, 400) : 56;
+    }
+
+    private static bool EstMagnetiqueExplicite(FrameworkElement element)
+        => element.ReadLocalValue(HoverAnimationProperty) is string nom
+           && nom.Trim().Equals("Magnetic", StringComparison.OrdinalIgnoreCase);
+
+    private static void OnMagnetReglageChanged(
+        DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement element) return;
+        Attach(element);
+        try { BrancherProximite(element); }
+        catch { /* element detache : rien */ }
+    }
+
+    private static void BrancherProximite(FrameworkElement element)
+    {
+        MagnetEtat etat = MagnetDe(element);
+        BrancherDechargementMagnet(element, etat);
+        if (!etat.BrancheProximite)
+        {
+            etat.BrancheProximite = true;
+            // Pose avant chargement (XAML) : la racine n'existe
+            // pas encore, on reessaie au Loaded.
+            element.Loaded += (_, _) =>
+            {
+                try { BrancherProximite(element); }
+                catch { /* rien */ }
+            };
+        }
+        if (!EstMagnetiqueExplicite(element) || ProximiteMagnetique(element) <= 0)
+        {
+            DebrancherProximite(element, etat);
+            return;
+        }
+        FrameworkElement? racine = RacineProximite(element);
+        if (racine == null) return; // pas encore dans l'arbre
+        if (ReferenceEquals(etat.RacineProximite, racine)
+            && etat.GestionnaireProximite != null)
+            return;
+        DebrancherProximite(element, etat);
+        MouseEventHandler gestionnaire = (_, e) =>
+            MagnetiqueProximiteMouvement(element, e);
+        etat.RacineProximite = racine;
+        etat.GestionnaireProximite = gestionnaire;
+        // Tunnel + handledEventsToo : l'approche est vue meme si
+        // un controle voisin marque le mouvement traite.
+        racine.AddHandler(UIElement.PreviewMouseMoveEvent,
+            gestionnaire, handledEventsToo: true);
+    }
+
+    private static void DebrancherProximite(FrameworkElement element, MagnetEtat etat)
+    {
+        try
+        {
+            if (etat.RacineProximite != null && etat.GestionnaireProximite != null)
+                etat.RacineProximite.RemoveHandler(
+                    UIElement.PreviewMouseMoveEvent, etat.GestionnaireProximite);
+        }
+        catch { /* racine detachee */ }
+        etat.RacineProximite = null;
+        etat.GestionnaireProximite = null;
+        etat.ProximiteActive = false;
+    }
+
+    private static FrameworkElement? RacineProximite(FrameworkElement element)
+    {
+        try
+        {
+            Window? fenetre = Window.GetWindow(element);
+            if (fenetre != null && !ReferenceEquals(fenetre, element))
+                return fenetre;
+            DependencyObject courant = element;
+            for (int i = 0; i < 64; i++)
+            {
+                DependencyObject? parent = VisualTreeHelper.GetParent(courant);
+                if (parent == null) break;
+                courant = parent;
+            }
+            return courant is FrameworkElement racine
+                && !ReferenceEquals(racine, element) ? racine : null;
+        }
+        catch { return null; }
+    }
+
+    // Curseur dans la zone d'approche (boite elargie de
+    // MagneticProximity + marge), coordonnees d'origine.
+    private static bool MagnetiqueDansProximite(
+        FrameworkElement element, Point? position = null, double marge = 0)
+    {
+        try
+        {
+            if (!EstMagnetiqueExplicite(element)) return false;
+            double proximite = ProximiteMagnetique(element);
+            if (proximite <= 0) return false;
+            Point p = position ?? Mouse.GetPosition(element);
+            if (EtatsMagnet.TryGetValue(element, out MagnetEtat? etat) && etat.ParZone)
+                p = PositionOriginale(element, etat, p);
+            double zone = proximite + marge;
+            return p.X >= -zone && p.Y >= -zone
+                && p.X <= element.ActualWidth + zone
+                && p.Y <= element.ActualHeight + zone;
+        }
+        catch { return false; }
+    }
+
+    private static void MagnetiqueProximiteMouvement(
+        FrameworkElement element, MouseEventArgs e)
+    {
+        try
+        {
+            if (!element.IsLoaded || !element.IsVisible
+                || !EstMagnetiqueExplicite(element)
+                || ProximiteMagnetique(element) <= 0)
+                return;
+            MagnetEtat etat = MagnetDe(element);
+            Point position = e.GetPosition(element);
+            if (etat.ParZone)
+                position = PositionOriginale(element, etat, position);
+            bool dedans = position.X >= 0 && position.Y >= 0
+                && position.X <= element.ActualWidth
+                && position.Y <= element.ActualHeight;
+            if (dedans)
+            {
+                // Survol reel : le moment Hover normal possede
+                // l'attraction (MouseEnter / zone), l'approche
+                // se retire sans relacher.
+                etat.ProximiteActive = false;
+                return;
+            }
+            if (MagnetiqueDansProximite(element, position))
+            {
+                if (!Autorise(element)
+                    || !string.Equals(Resoudre(element, HoverAnimationProperty, "Hover"),
+                        "Magnetic", StringComparison.OrdinalIgnoreCase))
+                    return;
+                etat.ProximiteActive = true;
+                etat.Sorti = false;
+                EtatDe(element).SurvolActif = "Magnetic";
+                if (!etat.Actif)
+                    MagnetiqueDemarrer(element, position, tenir: true);
+                else
+                {
+                    etat.Relachement = false;
+                    MagnetiqueCible(element, etat, position);
+                    MagnetiqueBoucle(element, etat);
+                }
+                return;
+            }
+            // Eloignement franc (hysteresis) : relachement
+            // elastique, comme une vraie sortie.
+            if (etat.ProximiteActive
+                && !MagnetiqueDansProximite(element, position, marge: 16))
+            {
+                etat.ProximiteActive = false;
+                etat.Sorti = true;
+                EtatDe(element).SurvolActif = null;
+                MagnetiqueRelacher(element, elastique: true);
+            }
+        }
+        catch { /* mouvement contenu, jamais propage */ }
     }
 
     // Adorner-zone fixe (repli) : rectangle transparent exactement
@@ -1307,6 +1555,13 @@ public static partial class Animations
         zone.MouseLeave += (_, e) =>
         {
             if (etat.PresseZone) return; // capture : voir MouseUp
+            // Sortie vers la zone d'approche (v0.2.5) : garder
+            // l'attraction, le suivi racine relachera plus loin.
+            if (MagnetiqueDansProximite(element))
+            {
+                etat.ProximiteActive = true;
+                return;
+            }
             etat.Sorti = true;
             LeverSouris(element, UIElement.MouseLeaveEvent, e.Timestamp);
             EtatDe(element).SurvolActif = null;
@@ -1602,7 +1857,13 @@ public static partial class Animations
         element.LayoutUpdated += (_, _) =>
         {
             if (EtatsSpot.TryGetValue(element, out SpotEtat? s))
+            {
                 s.CacheSale = true;
+                // Traits recales apres scroll / redimensionnement
+                // (v0.2.5 : bordure illuminee restee a l'ancienne
+                // place, « toujours visible »). Rendu coalesce.
+                if (s.Visible) SpotlightPlanifier(element, s);
+            }
         };
     }
 
@@ -1636,18 +1897,36 @@ public static partial class Animations
         try
         {
             if (element is Grid or Canvas) return (Panel)element;
-            if (element is Window fenetre
-                && fenetre.Content is Grid or Canvas)
-                return (Panel)fenetre.Content;
-            if (PremierEnfantVisuel(element) is Grid or Canvas)
-                return (Panel)PremierEnfantVisuel(element)!;
-            if (element is Window fenetre2
-                && PremierEnfantVisuel(fenetre2) is Panel racineFenetre)
+            if (element is Window fenetre)
             {
-                // Template de fenetre : chercher la grille qui
-                // porte le contenu (profondeur bornee).
-                FrameworkElement? trouve = ChercherGrille(racineFenetre, 3);
-                if (trouve is Panel panneau) return panneau;
+                // Contenu direct, ou premier Grid/Canvas du
+                // contenu (Border / ScrollViewer / Decorator
+                // interposes : avant, repli adorner de fenetre,
+                // halo derriere le chrome ou absent sur une
+                // partie des controles, rapport Samuel).
+                if (fenetre.Content is Grid or Canvas)
+                    return (Panel)fenetre.Content;
+                if (fenetre.Content is FrameworkElement contenu)
+                {
+                    FrameworkElement? grilleContenu = ChercherGrille(contenu, 4);
+                    if (grilleContenu is Panel panneauContenu)
+                        return panneauContenu;
+                }
+                if (PremierEnfantVisuel(fenetre) is Panel racineFenetre)
+                {
+                    FrameworkElement? trouve = ChercherGrille(racineFenetre, 3);
+                    if (trouve is Panel panneau) return panneau;
+                }
+                return null;
+            }
+            // Zone quelconque : descendre les decorateurs /
+            // bordures jusqu'au premier Grid/Canvas (borne).
+            DependencyObject? courant = PremierEnfantVisuel(element);
+            for (int i = 0; i < 4 && courant != null; i++)
+            {
+                if (courant is Grid or Canvas) return (Panel)courant;
+                courant = courant is FrameworkElement fe
+                    ? PremierEnfantVisuel(fe) : null;
             }
         }
         catch { /* arbre hostile : repli adorner */ }
@@ -1657,6 +1936,7 @@ public static partial class Animations
     private static FrameworkElement? ChercherGrille(DependencyObject racine, int profondeur)
     {
         if (profondeur < 0) return null;
+        if (racine is Grid or Canvas) return (FrameworkElement)racine;
         try
         {
             int enfants = VisualTreeHelper.GetChildrenCount(racine);
@@ -2012,11 +2292,11 @@ public static partial class Animations
     // parcours borne, cache rafraichi au plus 4 fois/seconde
     // quand le layout a change. Force selon la distance du
     // curseur au PERIMETRE (illumine surtout les bordures).
-    private static List<(Rect Rect, double Coin, double Epaisseur, double Force)>
+    private static List<(Rect Rect, CornerRadius Coin, double Epaisseur, double Force)>
         CalculerTraits(FrameworkElement element, SpotEtat etat,
             double rayon, double opacite)
     {
-        var traits = new List<(Rect Rect, double Coin, double Epaisseur, double Force)>();
+        var traits = new List<(Rect Rect, CornerRadius Coin, double Epaisseur, double Force)>();
         if (rayon <= 0 || opacite <= 0) return traits;
         long maintenant = Compat.TickCount64;
         if (etat.CacheSale && maintenant - etat.CacheTick >= 250)
@@ -2026,6 +2306,10 @@ public static partial class Animations
             RafraichirCacheBordures(element, etat);
         }
         double forceMax = Compat.Borner(opacite * 3.2, 0, 0.9);
+        // Bordures seulement pres du curseur (v0.2.5) : rayon
+        // effectif reduit et chute cubique, une bordure
+        // lointaine non visee ne reste plus illuminee.
+        double rayonBordures = rayon * 0.7;
         foreach (FrameworkElement candidat in etat.CacheBordures)
         {
             try
@@ -2043,12 +2327,12 @@ public static partial class Animations
                     || rect.Width > 10000 || rect.Height > 10000)
                     continue;
                 double distance = DistancePerimetre(etat.Position, rect);
-                if (distance >= rayon) continue;
-                double chute = 1 - distance / rayon;
-                double force = forceMax * chute * chute;
-                if (force < 0.01) continue;
+                if (distance >= rayonBordures) continue;
+                double chute = 1 - distance / rayonBordures;
+                double force = forceMax * chute * chute * chute;
+                if (force < 0.015) continue;
                 double epaisseur = EpaisseurBordure(candidat);
-                double coin = CoinBordure(candidat, rect);
+                CornerRadius coin = CoinBordure(candidat, rect);
                 // Dedoublonnage : controle + sa bordure interne de
                 // template occupent le meme rectangle.
                 bool doublon = false;
@@ -2073,7 +2357,7 @@ public static partial class Animations
             catch { /* candidat detache / transform hostile */ }
         }
         traits.Sort((a, b) => b.Force.CompareTo(a.Force));
-        if (traits.Count > 64) traits.RemoveRange(64, traits.Count - 64);
+        if (traits.Count > 96) traits.RemoveRange(96, traits.Count - 96);
         return traits;
     }
 
@@ -2085,12 +2369,15 @@ public static partial class Animations
         {
             var pile = new Stack<(DependencyObject Noeud, int Profondeur)>();
             pile.Push((element, 0));
-            int budget = 2000;
+            // Budget elargi (v0.2.5, fenetre entiere) : un
+            // grand arbre depassait 2000 noeuds avant d'atteindre
+            // les controles du bas, jamais illumines.
+            int budget = 8000;
             while (pile.Count > 0 && budget-- > 0
-                   && etat.CacheBordures.Count < 256)
+                   && etat.CacheBordures.Count < 512)
             {
                 (DependencyObject noeud, int profondeur) = pile.Pop();
-                if (profondeur > 32) continue;
+                if (profondeur > 40) continue;
                 int enfants;
                 try { enfants = VisualTreeHelper.GetChildrenCount(noeud); }
                 catch { continue; }
@@ -2115,6 +2402,14 @@ public static partial class Animations
     {
         try
         {
+            // Controles de la librairie (v0.2.5) : candidats
+            // meme si BorderBrush/BorderThickness ne sont pas
+            // poses sur le controle (le trait vit dans le
+            // template) — avant, la plupart etaient ignores en
+            // mode fenetre entiere.
+            if (element is Control
+                && element.GetType().Namespace == "CustomObjectWPF.Model")
+                return true;
             return element switch
             {
                 Border bordure => bordure.BorderBrush != null
@@ -2139,21 +2434,14 @@ public static partial class Animations
             Control controle => EpaisseurMax(controle.BorderThickness),
             _ => 1
         };
+        if (ValeurSure(brute) <= 0) brute = 1;
         return Compat.Borner(ValeurSure(brute) + 1, 1.5, 4);
     }
 
-    private static double CoinBordure(FrameworkElement element, Rect rect)
-    {
-        double coin = element switch
-        {
-            Border bordure => bordure.CornerRadius.TopLeft,
-            ButtonCustom bouton => bouton.CornerRadius.TopLeft,
-            CardCustom carte => carte.CornerRadius.TopLeft,
-            _ => 6
-        };
-        return Compat.Borner(ValeurSure(coin),
-            0, Math.Min(rect.Width, rect.Height) / 2);
-    }
+    // Coins par coin du controle (v0.2.5, Card comprise) :
+    // meme lecture que le halo (CoinElement), bornee au rect.
+    private static CornerRadius CoinBordure(FrameworkElement element, Rect rect)
+        => CoinsBornes(CoinElement(element), rect.Width, rect.Height);
 
     // Distance du point au perimetre du rectangle (0 sur le
     // bord, croissante dedans comme dehors).
@@ -2201,7 +2489,7 @@ public static partial class Animations
         public Point Centre;
         public double Rayon = 220;
         public Brush? Pinceau;
-        public List<(Rect Rect, double Coin, double Epaisseur, double Force)> Traits
+        public List<(Rect Rect, CornerRadius Coin, double Epaisseur, double Force)> Traits
             = new();
         private RadialGradientBrush? _masque;
 
@@ -2240,14 +2528,17 @@ public static partial class Animations
                     contexte.Pop();
                     return;
                 }
-                foreach ((Rect rect, double coin, double epaisseur, double force)
+                foreach ((Rect rect, CornerRadius coin, double epaisseur, double force)
                          in Traits)
                 {
                     if (force <= 0) continue;
                     var stylo = new Pen(pinceau, epaisseur);
                     contexte.PushOpacity(Compat.Borner(force, 0, 1));
-                    contexte.DrawRoundedRectangle(
-                        null, stylo, rect, coin, coin);
+                    // Forme par coin (v0.2.5) : suit le
+                    // CornerRadius reel, coins asymetriques
+                    // compris (Card, segments, champs).
+                    contexte.DrawGeometry(null, stylo,
+                        GeometrieArrondie(rect, coin));
                     contexte.Pop();
                 }
             }

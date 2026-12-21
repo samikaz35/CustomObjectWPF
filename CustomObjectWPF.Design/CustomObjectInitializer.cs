@@ -1,4 +1,4 @@
-// CustomObjectWPF.Design — initializer de dépôt (2026-12-04).
+// CustomObjectWPF.DesignTools — initializer de dépôt (2026-12-04).
 //
 // Au glisser-déposer depuis la boîte à outils, Visual Studio
 // appelle InitializeDefaults : on pose Width ET Height

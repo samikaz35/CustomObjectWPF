@@ -286,6 +286,45 @@ internal static class AnimAide
             ? bordures.Traits : 0;
     }
 
+    // v0.2.5 : curseur a un decalage (px) de l'origine de
+    // l'element, hors boite compris (approche Magnetic).
+    public static void DeplacerCurseurDecale(
+        FrameworkElement e, double x, double y)
+    {
+        Point ecran = e.PointToScreen(new Point(x, y));
+        SetCursorPos((int)Math.Round(ecran.X), (int)Math.Round(ecran.Y));
+    }
+
+    // Traits bordures detailles (rect + coins) de la couche
+    // bordures CursorSpotlight, par reflexion comme Halo :
+    // prouve la forme (CornerRadius suivi) sans pixels.
+    public static List<(Rect Rect, CornerRadius Coin)> TraitsDetails(
+        params FrameworkElement[] hotes)
+    {
+        var details = new List<(Rect, CornerRadius)>();
+        HaloTrouve? bordures = ChercherCouche(modeBordures: true, hotes);
+        if (bordures == null || !bordures.Couche.IsVisible)
+            return details;
+        if (ChampHalo(bordures.Couche, "Traits")
+            is System.Collections.IEnumerable traits)
+            foreach (object trait in traits)
+            {
+                Type type = trait.GetType();
+                if (type.GetField("Item1")?.GetValue(trait) is Rect rect
+                    && type.GetField("Item2")?.GetValue(trait)
+                        is CornerRadius coin)
+                    details.Add((rect, coin));
+            }
+        return details;
+    }
+
+    // Premiere bordure d'adorner (halo/anneau) de l'element.
+    public static Border? BordAdorner(FrameworkElement e)
+        => DescendantsAdorners(e).OfType<Border>().FirstOrDefault();
+
+    public static Color? CouleurUnie(Brush? pinceau)
+        => pinceau is SolidColorBrush uni ? uni.Color : null;
+
     public static bool HaloVisible(params FrameworkElement[] hotes)
     {
         HaloTrouve? halo = Halo(hotes);
@@ -2555,7 +2594,8 @@ public sealed class Anim37HaloDansBoite : ScenarioBase
     public override string Description =>
         "Focus Ring : bordure Margin=1 dans le contrôle (avant Margin=-4 " +
         "coupée par le clip). Glow : aucun fond, clip élargi fini de 16. " +
-        "FieldFocus : anneau + soulignement rentré. RadioRing : clip " +
+        "FieldFocus : anneau contour seul (v0.2.5, sans fond ni " +
+        "soulignement). RadioRing : clip " +
         "élargi, anneau non coupé par la boîte de collision.";
     public override long SeuilLentMs => 10000;
 
@@ -2605,9 +2645,8 @@ public sealed class Anim37HaloDansBoite : ScenarioBase
         await ctx.PomperAsync();
         var barre = AnimAide.DescendantsAdorners(champs["FieldFocus"])
             .OfType<System.Windows.Shapes.Rectangle>().FirstOrDefault();
-        ctx.Verifier(barre != null, "ANIM-37 : soulignement FieldFocus absent");
-        ctx.Verifier(barre!.Margin.Left >= 8 && barre.Margin.Bottom >= 2,
-            $"ANIM-37 : soulignement collé au bord (Margin={barre.Margin})");
+        ctx.Verifier(barre == null,
+            "ANIM-37 : soulignement FieldFocus survivant (v0.2.5 : anneau seul)");
         var bordField = AnimAide.DescendantsAdorners(champs["FieldFocus"])
             .OfType<Border>().FirstOrDefault();
         ctx.Verifier(bordField != null && bordField.Margin.Left >= 0,
@@ -4061,5 +4100,809 @@ public sealed class Anim54NouveautesHostiles : ScenarioBase
             AnimationManager.Stop(zone);
         }
         ctx.Journal("ANIM-54 : v0.2.4 éteint sec, hostiles contenus");
+    }
+}
+// =====================================================================
+// Scénarios ANIM v0.2.5 (rapport Samuel, passe v0.2.4) :
+// AnimationBrush opt-in, Magnetic en approche
+// (MagneticProximity défaut 56 / MagneticDistance absolue ou
+// NaN automatique), CornerRadius suivi par halo/anneau et
+// CursorSpotlight (Card + contrôles sans BorderBrush),
+// PopupUnfold vertical seul, FieldFocus anneau contour seul,
+// valeurs hostiles contenues. Assertions structurelles
+// (géométrie d'adorner, traits spotlight, translations) plutôt
+// que pixels : le rendu exact reste la passe visuelle.
+// =====================================================================
+
+public sealed class Anim55AnimationBrush : ScenarioBase
+{
+    public override string Id => "ANIM-55";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "AnimationBrush (v0.2.5) : posé gagne, défaut accent, opt-in";
+    public override string Controle => "TextBox";
+    public override string Description =>
+        "AnimationBrush posé : l'anneau Ring prend sa couleur (pas " +
+        "l'accent du thème), changement à chaud suivi au refocus. " +
+        "Sans brush : accent du thème. Brush seul sans propriété " +
+        "de moment : rien ne démarre (simple réglage, opt-in).";
+    public override long SeuilLentMs => 10000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var panneau = new StackPanel();
+        var pose = new TextBoxCustom { Width = 320, Height = 42, Text = "Posé" };
+        Animations.SetFocusAnimation(pose, "Ring");
+        Animations.SetAnimationDuration(pose, 300);
+        Animations.SetAnimationBrush(pose,
+            new SolidColorBrush(Colors.OrangeRed));
+        var defaut = new TextBoxCustom { Width = 320, Height = 42, Text = "Défaut" };
+        Animations.SetFocusAnimation(defaut, "Ring");
+        Animations.SetAnimationDuration(defaut, 300);
+        var reglageSeul = new TextBoxCustom
+            { Width = 320, Height = 42, Text = "Réglage seul" };
+        Animations.SetAnimationBrush(reglageSeul,
+            new SolidColorBrush(Colors.LimeGreen));
+        panneau.Children.Add(pose);
+        panneau.Children.Add(defaut);
+        panneau.Children.Add(reglageSeul);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+
+        Color? accent = AnimAide.CouleurUnie(
+            pose.TryFindResource("ThemeAccent") as Brush);
+        ctx.Journal($"ANIM-55 : accent thème = {accent}");
+        ctx.Verifier(accent != null && accent != Colors.OrangeRed,
+            "ANIM-55 : accent introuvable ou confondu avec la couleur posée");
+        ctx.Verifier(Animations.GetAnimationBrush(defaut) == null,
+            "ANIM-55 : AnimationBrush par défaut non null (opt-in attendu)");
+
+        // Pose : gagne sur l'accent.
+        pose.Focus();
+        await ctx.PomperAsync();
+        Border? bord = AnimAide.BordAdorner(pose);
+        ctx.Verifier(bord != null, "ANIM-55 : anneau Ring absent au focus");
+        ctx.Journal($"ANIM-55 : anneau posé = {AnimAide.CouleurUnie(bord!.BorderBrush)}");
+        ctx.Verifier(AnimAide.CouleurUnie(bord.BorderBrush) == Colors.OrangeRed,
+            "ANIM-55 : AnimationBrush posé ignoré (accent gardé)");
+
+        // Defaut : accent du theme.
+        defaut.Focus();
+        await ctx.PomperAsync();
+        bord = AnimAide.BordAdorner(defaut);
+        ctx.Verifier(bord != null, "ANIM-55 : anneau Ring défaut absent");
+        ctx.Journal($"ANIM-55 : anneau défaut = {AnimAide.CouleurUnie(bord!.BorderBrush)}");
+        ctx.Verifier(AnimAide.CouleurUnie(bord.BorderBrush) == accent,
+            "ANIM-55 : sans AnimationBrush, l'anneau n'est pas l'accent");
+
+        // Reglage seul : aucun moment, rien ne demarre au focus.
+        reglageSeul.Focus();
+        await ctx.AttendreAsync(400);
+        ctx.Verifier(AnimAide.Adorners(reglageSeul) == 0
+                && !AnimationManager.IsAnimating(reglageSeul),
+            "ANIM-55 : AnimationBrush seul a démarré une animation");
+
+        // Changement a chaud : suivi au prochain focus.
+        Animations.SetAnimationBrush(pose,
+            new SolidColorBrush(Colors.LimeGreen));
+        pose.Focus();
+        await ctx.PomperAsync();
+        bord = AnimAide.BordAdorner(pose);
+        ctx.Verifier(bord != null
+                && AnimAide.CouleurUnie(bord.BorderBrush) == Colors.LimeGreen,
+            "ANIM-55 : AnimationBrush changé à chaud non suivi");
+        ctx.Journal("ANIM-55 : AnimationBrush posé gagne, défaut accent, opt-in");
+    }
+}
+
+public sealed class Anim56MagneticProximity : ScenarioBase
+{
+    public override string Id => "ANIM-56";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "MagneticProximity (v0.2.5) : approche avant survol, 0 = survol seul";
+    public override string Controle => "Button";
+    public override string Description =>
+        "Défauts : MagneticProximity=56, MagneticDistance=NaN. " +
+        "Curseur à 30 px hors boîte : attraction avant tout survol " +
+        "(IsMouseOver faux), éloignement franc = retour identité. " +
+        "Proximity=0 : l'approche ne bouge rien, le survol attire.";
+    public override long SeuilLentMs => 14000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var bouton = new ButtonCustom
+        {
+            Content = "Approche", Width = 320, Height = 56,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+        Animations.SetHoverAnimation(bouton, "Magnetic");
+        ctx.Zone.Children.Add(bouton);
+        await ctx.PomperAsync();
+        bouton.UpdateLayout();
+        await ctx.PomperAsync();
+        ctx.Verifier(Math.Abs(Animations.GetMagneticProximity(bouton) - 56) < 0.001,
+            $"ANIM-56 : MagneticProximity par défaut != 56 ({Animations.GetMagneticProximity(bouton)})");
+        ctx.Verifier(double.IsNaN(Animations.GetMagneticDistance(bouton)),
+            "ANIM-56 : MagneticDistance par défaut non NaN (auto attendu)");
+        Window fenetre = Window.GetWindow(ctx.Zone)!;
+        var curseurInitial = AnimAide.CurseurActuel();
+        try
+        {
+            // Approche : 30 px a droite de la boite, aucun survol.
+            AnimAide.DeplacerCurseurDecale(bouton, bouton.ActualWidth + 30, 28);
+            await ctx.AttendreAsync(120);
+            AnimAide.Souris(fenetre,
+                System.Windows.Input.Mouse.PreviewMouseMoveEvent);
+            bool attire = await AnimAide.AttendreCondition(ctx,
+                () => AnimAide.TranslationMax(bouton).X > 3, 3000);
+            ctx.Journal($"ANIM-56 : approche translation = " +
+                $"{AnimAide.TranslationMax(bouton).X:F1}, IsMouseOver={bouton.IsMouseOver}");
+            ctx.Verifier(attire,
+                "ANIM-56 : aucune attraction en approche (30 px, défaut 56)");
+            ctx.Verifier(!bouton.IsMouseOver,
+                "ANIM-56 : attraction seulement au survol (approche non prouvée)");
+
+            // Eloignement franc : retour elastique a l'identite.
+            AnimAide.DeplacerCurseurDecale(bouton, bouton.ActualWidth + 320, 28);
+            await ctx.AttendreAsync(80);
+            AnimAide.Souris(fenetre,
+                System.Windows.Input.Mouse.PreviewMouseMoveEvent);
+            bool retour = await AnimAide.AttendreCondition(ctx,
+                () =>
+                {
+                    Point t = AnimAide.TranslationMax(bouton);
+                    return Math.Abs(t.X) < 0.5 && Math.Abs(t.Y) < 0.5;
+                }, 4000);
+            ctx.Verifier(retour,
+                $"ANIM-56 : pas de retour identité après éloignement ({AnimAide.TranslationMax(bouton)})");
+
+            // Proximity = 0 : survol seul (ancien comportement).
+            Animations.SetMagneticProximity(bouton, 0);
+            AnimAide.DeplacerCurseurDecale(bouton, bouton.ActualWidth + 30, 28);
+            await ctx.AttendreAsync(80);
+            AnimAide.Souris(fenetre,
+                System.Windows.Input.Mouse.PreviewMouseMoveEvent);
+            await ctx.AttendreAsync(600);
+            ctx.Verifier(Math.Abs(AnimAide.TranslationMax(bouton).X) < 0.5,
+                "ANIM-56 : MagneticProximity=0 attire encore en approche");
+            AnimAide.DeplacerCurseur(bouton, 0.92, 0.5);
+            await ctx.AttendreAsync(80);
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseEnterEvent);
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseMoveEvent);
+            attire = await AnimAide.AttendreCondition(ctx,
+                () => AnimAide.TranslationMax(bouton).X > 3, 3000);
+            ctx.Verifier(attire,
+                "ANIM-56 : MagneticProximity=0 a tué l'attraction au survol");
+            AnimAide.RestaurerCurseur(curseurInitial);
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseLeaveEvent);
+            retour = await AnimAide.AttendreCondition(ctx,
+                () => Math.Abs(AnimAide.TranslationMax(bouton).X) < 0.5, 4000);
+            ctx.Verifier(retour, "ANIM-56 : retour identité final absent");
+        }
+        finally
+        {
+            AnimAide.RestaurerCurseur(curseurInitial);
+            AnimationManager.Stop(bouton);
+        }
+        ctx.Journal("ANIM-56 : approche avant survol, 0 = survol seul");
+    }
+}
+
+public sealed class Anim57MagneticDistance : ScenarioBase
+{
+    public override string Id => "ANIM-57";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "MagneticDistance (v0.2.5) : absolue bornée 64, NaN automatique";
+    public override string Controle => "Button";
+    public override string Description =>
+        "MagneticDistance=30 en niveau Subtil (auto vaudrait 8) : " +
+        "attraction ~30, le niveau ne module plus. 200 : bornée " +
+        "à 64. NaN en Normal : automatique ~14. Ressort élastique " +
+        "inclus, dépassement borné à chaque phase.";
+    public override long SeuilLentMs => 16000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var bouton = new ButtonCustom
+        {
+            Content = "Distance", Width = 320, Height = 56,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+        Animations.SetHoverAnimation(bouton, "Magnetic");
+        Animations.SetMagneticProximity(bouton, 0);
+        ctx.Zone.Children.Add(bouton);
+        await ctx.PomperAsync();
+        bouton.UpdateLayout();
+        await ctx.PomperAsync();
+        var curseurInitial = AnimAide.CurseurActuel();
+
+        async Task<(double Max, double Repos)> SurvolerDroite()
+        {
+            AnimAide.DeplacerCurseur(bouton, 0.99, 0.5);
+            await ctx.AttendreAsync(80);
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseEnterEvent);
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseMoveEvent);
+            double max = 0;
+            var chrono = System.Diagnostics.Stopwatch.StartNew();
+            while (chrono.ElapsedMilliseconds < 3500)
+            {
+                max = Math.Max(max, AnimAide.TranslationMax(bouton).X);
+                if (chrono.ElapsedMilliseconds > 1600) break;
+                await ctx.AttendreAsync(25);
+            }
+            return (max, AnimAide.TranslationMax(bouton).X);
+        }
+
+        async Task Partir()
+        {
+            AnimAide.RestaurerCurseur(curseurInitial);
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseLeaveEvent);
+            bool retour = await AnimAide.AttendreCondition(ctx,
+                () => Math.Abs(AnimAide.TranslationMax(bouton).X) < 0.5, 4000);
+            ctx.Verifier(retour, "ANIM-57 : retour identité entre phases absent");
+        }
+
+        try
+        {
+            // Absolue : 30 en Subtil (auto = 8 si le niveau modulait).
+            AnimationManager.IntensityLevel = AnimationIntensityLevel.Subtil;
+            Animations.SetMagneticDistance(bouton, 30);
+            (double max, double repos) = await SurvolerDroite();
+            ctx.Journal($"ANIM-57 : distance 30/Subtil max={max:F1} repos={repos:F1}");
+            ctx.Verifier(repos > 22 && repos < 38 && max < 42,
+                $"ANIM-57 : MagneticDistance=30 non absolue (repos {repos:F1}, max {max:F1})");
+            await Partir();
+
+            // Bornee : 200 -> 64 maximum.
+            Animations.SetMagneticDistance(bouton, 200);
+            (max, repos) = await SurvolerDroite();
+            ctx.Journal($"ANIM-57 : distance 200 max={max:F1} repos={repos:F1}");
+            ctx.Verifier(repos > 50 && repos < 74 && max < 82,
+                $"ANIM-57 : MagneticDistance=200 non bornée à 64 (repos {repos:F1}, max {max:F1})");
+            await Partir();
+
+            // NaN : automatique Normal ~14.
+            AnimationManager.IntensityLevel = AnimationIntensityLevel.Normal;
+            Animations.SetMagneticDistance(bouton, double.NaN);
+            (max, repos) = await SurvolerDroite();
+            ctx.Journal($"ANIM-57 : distance NaN/Normal max={max:F1} repos={repos:F1}");
+            ctx.Verifier(repos > 8 && repos < 20 && max < 24,
+                $"ANIM-57 : MagneticDistance=NaN non automatique ~14 (repos {repos:F1}, max {max:F1})");
+            await Partir();
+        }
+        finally
+        {
+            AnimAide.RestaurerCurseur(curseurInitial);
+            AnimationManager.Stop(bouton);
+        }
+        ctx.Journal("ANIM-57 : distance absolue bornée, NaN automatique");
+    }
+}
+
+public sealed class Anim58CornerRadiusSuivi : ScenarioBase
+{
+    public override string Id => "ANIM-58";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "CornerRadius suivi (v0.2.5) : halo/anneau à la forme du contrôle";
+    public override string Controle => "Border";
+    public override string Description =>
+        "Glow sur Border CornerRadius=18 : bordure d'adorner à 23 " +
+        "(18 + expansion 5) ; sur 2 : à 7, pas une forme fixe. " +
+        "Ring asymétrique (20,4,20,4) : (19,3,19,3), retrait 1 " +
+        "par coin. Géométrie d'adorner lue, pixels non jugés ici.";
+    public override long SeuilLentMs => 10000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        Border Creer(string effet, CornerRadius coins)
+        {
+            var bordure = new Border
+            {
+                Width = 320, Height = 80,
+                Background = Brushes.WhiteSmoke,
+                BorderBrush = Brushes.Gray,
+                BorderThickness = new Thickness(1),
+                CornerRadius = coins,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0, 0, 0, 12),
+            };
+            Animations.SetHoverAnimation(bordure, effet);
+            Animations.SetAnimationDuration(bordure, 600);
+            return bordure;
+        }
+        Border glow18 = Creer("Glow", new CornerRadius(18));
+        Border glow2 = Creer("Glow", new CornerRadius(2));
+        Border ringAsym = Creer("Ring", new CornerRadius(20, 4, 20, 4));
+        var panneau = new StackPanel();
+        panneau.Children.Add(glow18);
+        panneau.Children.Add(glow2);
+        panneau.Children.Add(ringAsym);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+
+        async Task<CornerRadius> CoinsAuSurvol(Border bordure, string nom)
+        {
+            AnimAide.Souris(bordure, System.Windows.Input.Mouse.MouseEnterEvent);
+            await ctx.PomperAsync();
+            Border? bord = AnimAide.BordAdorner(bordure);
+            ctx.Verifier(bord != null, $"ANIM-58 : adorner {nom} absent au survol");
+            CornerRadius coins = bord!.CornerRadius;
+            ctx.Journal($"ANIM-58 : {nom} coins adorner = {coins}");
+            AnimAide.Souris(bordure, System.Windows.Input.Mouse.MouseLeaveEvent);
+            await ctx.PomperAsync();
+            return coins;
+        }
+
+        CornerRadius coins = await CoinsAuSurvol(glow18, "Glow 18");
+        ctx.Verifier(Math.Abs(coins.TopLeft - 23) < 0.6
+                && Math.Abs(coins.BottomRight - 23) < 0.6,
+            $"ANIM-58 : halo Glow ne suit pas CornerRadius=18 (adorner {coins})");
+        coins = await CoinsAuSurvol(glow2, "Glow 2");
+        ctx.Verifier(Math.Abs(coins.TopLeft - 7) < 0.6,
+            $"ANIM-58 : halo Glow forme fixe suspectée sur CornerRadius=2 (adorner {coins})");
+        coins = await CoinsAuSurvol(ringAsym, "Ring asymétrique");
+        ctx.Verifier(Math.Abs(coins.TopLeft - 19) < 0.6
+                && Math.Abs(coins.TopRight - 3) < 0.6
+                && Math.Abs(coins.BottomRight - 19) < 0.6
+                && Math.Abs(coins.BottomLeft - 3) < 0.6,
+            $"ANIM-58 : anneau Ring asymétrique non suivi par coin (adorner {coins})");
+        ctx.Journal("ANIM-58 : halo/anneau suivent le CornerRadius réel");
+    }
+}
+
+public sealed class Anim59SpotlightCardSansBordure : ScenarioBase
+{
+    public override string Id => "ANIM-59";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "CursorSpotlight (v0.2.5) : Card coins suivis, contrôle sans BorderBrush";
+    public override string Controle => "Card/TextBox";
+    public override string Description =>
+        "Zone CursorSpotlight : trait illuminé sur la Card " +
+        "(CornerRadius=24 suivi dans le trait, rect de la carte) " +
+        "et sur un TextBoxCustom BorderBrush=null (reconnu comme " +
+        "contrôle de la librairie). Traits lus par réflexion, " +
+        "pixels non jugés ici. Extinction sans survivant.";
+    public override long SeuilLentMs => 14000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var carte = new CardCustom
+        {
+            Content = "Carte", Width = 300, Height = 130,
+            CornerRadius = new CornerRadius(24),
+            BorderBrush = null,
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+        var champ = new TextBoxCustom
+        {
+            Width = 220, Height = 44, Text = "Sans BorderBrush",
+            BorderBrush = null,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(16, 0, 0, 0),
+        };
+        var panneau = new StackPanel
+            { Orientation = System.Windows.Controls.Orientation.Horizontal };
+        panneau.Children.Add(carte);
+        panneau.Children.Add(champ);
+        var zone = new Border
+        {
+            Width = 600, Height = 230,
+            Background = Brushes.WhiteSmoke,
+            BorderBrush = Brushes.Gray, BorderThickness = new Thickness(2),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(14),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Child = panneau,
+        };
+        Animations.SetSpotlightRadius(zone, 170);
+        Animations.SetSpotlightOpacity(zone, 0.45);
+        Animations.SetSpotlightBrush(zone, Brushes.Orange);
+        Animations.SetCursorSpotlight(zone, true);
+        ctx.Zone.Children.Add(zone);
+        await ctx.PomperAsync();
+        zone.UpdateLayout();
+        await ctx.PomperAsync();
+        ctx.Verifier(carte.BorderBrush == null && champ.BorderBrush == null,
+            "ANIM-59 : BorderBrush non null, prémisse du scénario fausse");
+        Rect RectDansZone(FrameworkElement e) =>
+            e.TransformToAncestor(zone).TransformBounds(
+                new Rect(0, 0, e.ActualWidth, e.ActualHeight));
+        bool TraitSur(Rect cible, out CornerRadius coin)
+        {
+            foreach ((Rect rect, CornerRadius c) in AnimAide.TraitsDetails(zone))
+                if (Math.Abs(rect.X - cible.X) < 4
+                    && Math.Abs(rect.Y - cible.Y) < 4
+                    && Math.Abs(rect.Width - cible.Width) < 5
+                    && Math.Abs(rect.Height - cible.Height) < 5)
+                {
+                    coin = c;
+                    return true;
+                }
+            coin = new CornerRadius(0);
+            return false;
+        }
+        var curseurInitial = AnimAide.CurseurActuel();
+        try
+        {
+            // Card : trait sur son rect, coins ~24 suivis.
+            AnimAide.DeplacerCurseur(carte, 0.5, 0.5);
+            await ctx.AttendreAsync(120);
+            AnimAide.Souris(zone, System.Windows.Input.Mouse.MouseEnterEvent);
+            AnimAide.Souris(zone,
+                System.Windows.Input.Mouse.PreviewMouseMoveEvent);
+            Rect rectCarte = RectDansZone(carte);
+            CornerRadius coinCarte = new(0);
+            bool traitCarte = await AnimAide.AttendreCondition(ctx,
+                () => TraitSur(rectCarte, out coinCarte), 4000);
+            ctx.Journal($"ANIM-59 : trait Card rect={rectCarte} coin={coinCarte} " +
+                $"traits={AnimAide.TraitsBordures(zone)}");
+            ctx.Verifier(traitCarte,
+                "ANIM-59 : aucun trait CursorSpotlight sur la Card");
+            ctx.Verifier(coinCarte.TopLeft >= 20 && coinCarte.TopLeft <= 25,
+                $"ANIM-59 : coins Card non suivis dans le trait ({coinCarte})");
+
+            // Controle sans BorderBrush : reconnu quand meme.
+            AnimAide.DeplacerCurseur(champ, 0.5, 0.5);
+            await ctx.AttendreAsync(80);
+            AnimAide.Souris(zone,
+                System.Windows.Input.Mouse.PreviewMouseMoveEvent);
+            Rect rectChamp = RectDansZone(champ);
+            CornerRadius coinChamp = new(0);
+            bool traitChamp = await AnimAide.AttendreCondition(ctx,
+                () => TraitSur(rectChamp, out coinChamp), 4000);
+            ctx.Journal($"ANIM-59 : trait champ rect={rectChamp} coin={coinChamp}");
+            ctx.Verifier(traitChamp,
+                "ANIM-59 : contrôle sans BorderBrush non illuminé");
+
+            Animations.SetCursorSpotlight(zone, false);
+            bool eteint = await AnimAide.AttendreCondition(ctx,
+                () => !AnimAide.HaloVisible(zone), 4000);
+            ctx.Verifier(eteint, "ANIM-59 : halo survivant après extinction");
+        }
+        finally
+        {
+            AnimAide.RestaurerCurseur(curseurInitial);
+            Animations.SetCursorSpotlight(zone, false);
+            AnimationManager.Stop(zone);
+        }
+        ctx.Journal("ANIM-59 : Card coins suivis, sans BorderBrush reconnu");
+    }
+}
+
+public sealed class Anim60PopupUnfoldVertical : ScenarioBase
+{
+    public override string Id => "ANIM-60";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "PopupUnfold (v0.2.5) : dépliage vertical seul, aucun écrasement latéral";
+    public override string Controle => "ComboBox";
+    public override string Description =>
+        "Ouverture ComboBox : ScaleY part sous 0,92 et remonte à 1, " +
+        "ScaleX reste 1 à chaque échantillon (pas d'écrasement " +
+        "latéral), opacité 0,35 -> 1. Seconde ouverture après " +
+        "ScaleX empoisonné à 0,6 : forcé à 1 dès le départ.";
+    public override long SeuilLentMs => 12000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var combo = new ComboBoxCustom { Width = 300 };
+        combo.ItemsSource = new List<string> { "Alpha", "Beta", "Gamma" };
+        Animations.SetStateChangedAnimation(combo, "PopupUnfold");
+        Animations.SetAnimationDuration(combo, 900);
+        ctx.Zone.Children.Add(combo);
+        await ctx.PomperAsync();
+        combo.UpdateLayout();
+        await ctx.PomperAsync();
+
+        ScaleTransform? EchellePopup(FrameworkElement e) =>
+            e.RenderTransform is TransformGroup g
+                ? g.Children.OfType<ScaleTransform>().FirstOrDefault()
+                : e.RenderTransform as ScaleTransform;
+
+        async Task<(double MinY, double MaxDevX, FrameworkElement Enfant)>
+            OuvrirEtMesurer()
+        {
+            combo.IsDropDownOpen = true;
+            await ctx.PomperAsync();
+            FrameworkElement? popup = AnimAide.Partie(combo, "PART_Popup");
+            FrameworkElement? enfant =
+                (popup as System.Windows.Controls.Primitives.Popup)?.Child
+                    as FrameworkElement;
+            ctx.Verifier(enfant != null, "ANIM-60 : enfant popup introuvable");
+            ScaleTransform? echelle = EchellePopup(enfant!);
+            ctx.Verifier(echelle != null, "ANIM-60 : échelle popup introuvable");
+            double minY = echelle!.ScaleY;
+            double maxDevX = Math.Abs(echelle.ScaleX - 1);
+            var chrono = System.Diagnostics.Stopwatch.StartNew();
+            while (chrono.ElapsedMilliseconds < 4000)
+            {
+                minY = Math.Min(minY, echelle.ScaleY);
+                maxDevX = Math.Max(maxDevX, Math.Abs(echelle.ScaleX - 1));
+                if (enfant!.Opacity > 0.99 && echelle.ScaleY > 0.99) break;
+                await ctx.AttendreAsync(25);
+            }
+            ctx.Journal($"ANIM-60 : minScaleY={minY:F2} maxDevScaleX={maxDevX:F3} " +
+                 $"opacité={enfant!.Opacity:F2} ScaleY={echelle.ScaleY:F2}");
+            ctx.Verifier(enfant!.Opacity > 0.99 && echelle.ScaleY > 0.99,
+                "ANIM-60 : popup jamais déplié complètement");
+            return (minY, maxDevX, enfant!);
+        }
+
+        (double minY, double maxDevX, FrameworkElement enfant) =
+            await OuvrirEtMesurer();
+        ctx.Verifier(minY < 0.92,
+            $"ANIM-60 : aucun dépliage vertical observé (min ScaleY {minY:F2})");
+        ctx.Verifier(maxDevX < 0.001,
+            $"ANIM-60 : écrasement latéral pendant l'ouverture (dev ScaleX {maxDevX:F3})");
+        combo.IsDropDownOpen = false;
+        await ctx.AttendreAsync(250);
+
+        // Residu lateral empoisonne : la reouverture force ScaleX = 1.
+        ScaleTransform echelle = EchellePopup(enfant)!;
+        echelle.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        echelle.ScaleX = 0.6;
+        (minY, maxDevX, _) = await OuvrirEtMesurer();
+        ctx.Verifier(maxDevX < 0.001,
+            $"ANIM-60 : ScaleX résiduel 0,6 non effacé à la réouverture (dev {maxDevX:F3})");
+        ctx.Verifier(minY < 0.92,
+            "ANIM-60 : second dépliage vertical absent");
+        combo.IsDropDownOpen = false;
+        await ctx.AttendreAsync(200);
+        AnimationManager.Stop(combo);
+        ctx.Journal("ANIM-60 : PopupUnfold vertical seul, ScaleX forcé 1");
+    }
+}
+
+public sealed class Anim61FieldFocusAnneauSeul : ScenarioBase
+{
+    public override string Id => "ANIM-61";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "FieldFocus (v0.2.5) : anneau contour seul, ni fond ni soulignement";
+    public override string Controle => "TextBox/RichTextBox";
+    public override string Description =>
+        "Focus FieldFocus (TextBox et RichTextBox) : anneau tenu " +
+        "visible, Background null, aucun Rectangle de " +
+        "soulignement, texte intact, retiré à la perte de focus. " +
+        "Underline explicite garde sa barre (opt-in conservé).";
+    public override long SeuilLentMs => 10000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var champ = new TextBoxCustom
+            { Width = 320, Height = 42, Text = "FieldFocus" };
+        Animations.SetFocusAnimation(champ, "FieldFocus");
+        Animations.SetAnimationDuration(champ, 300);
+        var riche = new RichTextBoxCustom { Width = 320, Height = 90 };
+        Animations.SetFocusAnimation(riche, "FieldFocus");
+        Animations.SetAnimationDuration(riche, 300);
+        var souligne = new TextBoxCustom
+            { Width = 320, Height = 42, Text = "Underline" };
+        Animations.SetFocusAnimation(souligne, "Underline");
+        Animations.SetAnimationDuration(souligne, 300);
+        var panneau = new StackPanel();
+        panneau.Children.Add(champ);
+        panneau.Children.Add(riche);
+        panneau.Children.Add(souligne);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+
+        void VerifierAnneauSeul(FrameworkElement e, string nom)
+        {
+            Border? bord = AnimAide.BordAdorner(e);
+            ctx.Verifier(bord != null, $"ANIM-61 : anneau FieldFocus absent ({nom})");
+            ctx.Journal($"ANIM-61 : {nom} fond={bord!.Background} " +
+                $"trait={bord.BorderThickness.Left} opacité={bord.Opacity:F2}");
+            ctx.Verifier(bord.Background == null,
+                $"ANIM-61 : fond teinté FieldFocus survivant ({nom})");
+            ctx.Verifier(bord.BorderThickness.Left >= 2,
+                $"ANIM-61 : anneau FieldFocus trop fin ({nom})");
+            ctx.Verifier(!AnimAide.DescendantsAdorners(e)
+                    .OfType<System.Windows.Shapes.Rectangle>().Any(),
+                $"ANIM-61 : soulignement FieldFocus survivant ({nom})");
+        }
+
+        champ.Focus();
+        await ctx.PomperAsync();
+        VerifierAnneauSeul(champ, "TextBox");
+        Border bordChamp = AnimAide.BordAdorner(champ)!;
+        bool tenu = await AnimAide.AttendreCondition(ctx,
+            () => bordChamp.Opacity > 0.9, 2000);
+        ctx.Verifier(tenu, "ANIM-61 : anneau FieldFocus non tenu visible");
+        ctx.Verifier(champ.Text == "FieldFocus",
+            "ANIM-61 : texte modifié par FieldFocus");
+
+        riche.Focus();
+        await ctx.PomperAsync();
+        VerifierAnneauSeul(riche, "RichTextBox");
+        bool retire = await AnimAide.AttendreCondition(ctx,
+            () => AnimAide.Adorners(champ) == 0, 2000);
+        ctx.Verifier(retire,
+            "ANIM-61 : anneau FieldFocus survivant après perte de focus");
+
+        // Underline explicite : la barre reste disponible.
+        souligne.Focus();
+        await ctx.PomperAsync();
+        ctx.Verifier(AnimAide.DescendantsAdorners(souligne)
+                .OfType<System.Windows.Shapes.Rectangle>().Any(),
+            "ANIM-61 : Underline explicite a perdu sa barre");
+        ctx.Journal("ANIM-61 : FieldFocus anneau seul, Underline opt-in intact");
+    }
+}
+
+public sealed class Anim62V025Hostiles : ScenarioBase
+{
+    public override string Id => "ANIM-62";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "v0.2.5 hostile : brush null/hostile, Magnetic NaN/infini/négatif/huge";
+    public override string Controle => "TextBox/Button";
+    public override string Description =>
+        "AnimationBrush null puis hostile (affinité de thread) : " +
+        "repli accent, aucun crash. MagneticDistance -10 (immobile), " +
+        "+infini (auto). MagneticProximity -5 (approche morte, " +
+        "survol vivant), 1e9 borné 400 (500 px : rien, 300 px : " +
+        "attire). Retour sain exact, filet Dispatcher du harnais.";
+    public override long SeuilLentMs => 20000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var champ = new TextBoxCustom
+            { Width = 320, Height = 42, Text = "Hostile" };
+        Animations.SetFocusAnimation(champ, "Ring");
+        Animations.SetAnimationDuration(champ, 300);
+        var bouton = new ButtonCustom
+        {
+            Content = "Hostile", Width = 320, Height = 56,
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        Animations.SetHoverAnimation(bouton, "Magnetic");
+        var panneau = new StackPanel();
+        panneau.Children.Add(champ);
+        panneau.Children.Add(bouton);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+        Color? accent = AnimAide.CouleurUnie(
+            champ.TryFindResource("ThemeAccent") as Brush);
+        Window fenetre = Window.GetWindow(ctx.Zone)!;
+        var curseurInitial = AnimAide.CurseurActuel();
+
+        async Task<bool> Identite() =>
+            await AnimAide.AttendreCondition(ctx,
+                () => Math.Abs(AnimAide.TranslationMax(bouton).X) < 0.5, 4000);
+
+        try
+        {
+            // Brush null : repli accent.
+            Animations.SetAnimationBrush(champ, null);
+            champ.Focus();
+            await ctx.PomperAsync();
+            Border? bord = AnimAide.BordAdorner(champ);
+            ctx.Verifier(bord != null
+                    && AnimAide.CouleurUnie(bord.BorderBrush) == accent,
+                "ANIM-62 : AnimationBrush null sans repli accent");
+
+            // Brush hostile (thread mort) : contenu, repli accent.
+            bool poseOk = true;
+            try { Animations.SetAnimationBrush(champ, PinceauHostile.Creer()); }
+            catch { poseOk = false; }
+            ctx.Verifier(poseOk,
+                "ANIM-62 : pose d'un AnimationBrush hostile a levé");
+            bouton.Focus();
+            await ctx.PomperAsync();
+            champ.Focus();
+            await ctx.PomperAsync();
+            bord = AnimAide.BordAdorner(champ);
+            ctx.Journal($"ANIM-62 : anneau brush hostile = " +
+                $"{AnimAide.CouleurUnie(bord?.BorderBrush)} (accent {accent})");
+            ctx.Verifier(bord != null
+                    && AnimAide.CouleurUnie(bord.BorderBrush) == accent
+                    && AnimAide.CouleurUnie(bord.BorderBrush) != Colors.Magenta,
+                "ANIM-62 : AnimationBrush hostile non contenu (repli accent attendu)");
+
+            // Distance negative : bornee 0, immobile au survol.
+            Animations.SetMagneticProximity(bouton, 0);
+            Animations.SetMagneticDistance(bouton, -10);
+            AnimAide.DeplacerCurseur(bouton, 0.99, 0.5);
+            await ctx.AttendreAsync(80);
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseEnterEvent);
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseMoveEvent);
+            await ctx.AttendreAsync(600);
+            ctx.Verifier(Math.Abs(AnimAide.TranslationMax(bouton).X) < 0.5,
+                "ANIM-62 : MagneticDistance négative attire (bornée 0 attendue)");
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseLeaveEvent);
+
+            // Distance infinie : automatique, attraction bornee.
+            Animations.SetMagneticDistance(bouton, double.PositiveInfinity);
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseEnterEvent);
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseMoveEvent);
+            bool attire = await AnimAide.AttendreCondition(ctx,
+                () => AnimAide.TranslationMax(bouton).X > 5, 3000);
+            ctx.Verifier(attire
+                    && AnimAide.TranslationMax(bouton).X < 30,
+                $"ANIM-62 : MagneticDistance infinie non automatique bornée ({AnimAide.TranslationMax(bouton).X:F1})");
+            AnimAide.RestaurerCurseur(curseurInitial);
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseLeaveEvent);
+            ctx.Verifier(await Identite(), "ANIM-62 : identité après infini absente");
+
+            // Proximity negative : approche morte, survol vivant.
+            Animations.SetMagneticDistance(bouton, double.NaN);
+            Animations.SetMagneticProximity(bouton, -5);
+            AnimAide.DeplacerCurseurDecale(bouton, bouton.ActualWidth + 30, 28);
+            await ctx.AttendreAsync(80);
+            AnimAide.Souris(fenetre,
+                System.Windows.Input.Mouse.PreviewMouseMoveEvent);
+            await ctx.AttendreAsync(600);
+            ctx.Verifier(Math.Abs(AnimAide.TranslationMax(bouton).X) < 0.5,
+                "ANIM-62 : MagneticProximity négative attire en approche");
+            AnimAide.DeplacerCurseur(bouton, 0.92, 0.5);
+            await ctx.AttendreAsync(80);
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseEnterEvent);
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseMoveEvent);
+            attire = await AnimAide.AttendreCondition(ctx,
+                () => AnimAide.TranslationMax(bouton).X > 3, 3000);
+            ctx.Verifier(attire,
+                "ANIM-62 : proximité négative a tué le survol");
+            AnimAide.RestaurerCurseur(curseurInitial);
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseLeaveEvent);
+            ctx.Verifier(await Identite(), "ANIM-62 : identité après négatif absente");
+
+            // Proximity huge : bornee 400.
+            Animations.SetMagneticProximity(bouton, 1e9);
+            AnimAide.DeplacerCurseurDecale(bouton, bouton.ActualWidth + 500, 28);
+            await ctx.AttendreAsync(80);
+            AnimAide.Souris(fenetre,
+                System.Windows.Input.Mouse.PreviewMouseMoveEvent);
+            await ctx.AttendreAsync(600);
+            ctx.Verifier(Math.Abs(AnimAide.TranslationMax(bouton).X) < 0.5,
+                "ANIM-62 : MagneticProximity=1e9 non bornée (attire à 500 px)");
+            AnimAide.DeplacerCurseurDecale(bouton, bouton.ActualWidth + 300, 28);
+            await ctx.AttendreAsync(80);
+            AnimAide.Souris(fenetre,
+                System.Windows.Input.Mouse.PreviewMouseMoveEvent);
+            attire = await AnimAide.AttendreCondition(ctx,
+                () => AnimAide.TranslationMax(bouton).X > 3, 3000);
+            ctx.Verifier(attire,
+                "ANIM-62 : MagneticProximity bornée 400 n'attire pas à 300 px");
+            AnimAide.DeplacerCurseurDecale(bouton, bouton.ActualWidth + 700, 28);
+            await ctx.AttendreAsync(80);
+            AnimAide.Souris(fenetre,
+                System.Windows.Input.Mouse.PreviewMouseMoveEvent);
+            ctx.Verifier(await Identite(), "ANIM-62 : identité finale absente");
+
+            // Retour sain exact.
+            Animations.SetMagneticProximity(bouton, 56);
+            Animations.SetAnimationBrush(champ,
+                new SolidColorBrush(Colors.OrangeRed));
+            champ.Focus();
+            await ctx.PomperAsync();
+            bord = AnimAide.BordAdorner(champ);
+            ctx.Verifier(bord != null
+                    && AnimAide.CouleurUnie(bord.BorderBrush) == Colors.OrangeRed
+                    && Math.Abs(Animations.GetMagneticProximity(bouton) - 56) < 0.001
+                    && double.IsNaN(Animations.GetMagneticDistance(bouton)),
+                "ANIM-62 : retour au sain inexact après hostiles");
+        }
+        finally
+        {
+            AnimAide.RestaurerCurseur(curseurInitial);
+            AnimationManager.Stop(champ);
+            AnimationManager.Stop(bouton);
+        }
+        ctx.Journal("ANIM-62 : hostiles v0.2.5 contenus, retour sain");
     }
 }

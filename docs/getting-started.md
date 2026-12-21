@@ -37,6 +37,16 @@ Prefer an explicit prefix? The optional `co:` prefix is built in (`XmlnsPrefix` 
 
 NuGet packaging is prepared for `1.0.0-beta.1`, but this documentation does not claim that package is published; the automatic wiring above applies the same way to the package once it is.
 
+### New Window, missing `xmlns`, and the toolbox
+
+Creating a new Window does **not** add any library `xmlns` — Visual Studio's template only writes the standard WPF declarations (presentation, `x`, and usually `d`/`mc`/`local`). That is normal, and it is enough: the presentation declaration already in the file is the one the library maps its controls into, so `<ButtonCustom />` resolves with no prefix and no extra declaration. The one condition is the reference itself: the project must reference the library (project reference, built once, or the NuGet package installed). Without that reference, neither the unprefixed form nor `co:` resolves — add the reference first, rebuild, then reopen the XAML designer. If you want the `co:` prefix, write `xmlns:co="urn:customobjectwpf"` yourself on the root element; nothing adds it for you when the file is created.
+
+The **toolbox** follows the same split:
+
+- **NuGet package:** the package ships `tools/VisualStudioToolsManifest.xml`, which is how Visual Studio knows to show the 31 controls in a **CustomObjectWPF** toolbox tab once the package is installed and a XAML designer is open. The design-time metadata behind that tab (drop size, example content, category) ships as `CustomObjectWPF.DesignTools.dll` in `lib/<tfm>/Design/`; it is never a compile reference and never copied to your output.
+- **Project reference:** Visual Studio scans the referenced project and populates the toolbox after a successful build. The same design-time metadata applies when `CustomObjectWPF.DesignTools.dll` sits next to the referenced library DLL — building the `CustomObjectWPF.Design` project copies it into the library's output folders for exactly that.
+- **Nothing shows up?** Check, in order: the reference/package is really in the project, the solution builds, a XAML file is open in the designer (not just the code editor), and the toolbox search box is empty. Dragging a control in writes the XAML for you; typing `<ButtonCustom />` by hand works just as well.
+
 ## A complete example (login window)
 
 Note the window declares only the standard WPF namespaces — no library `xmlns`, no merged dictionary:

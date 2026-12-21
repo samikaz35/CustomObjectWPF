@@ -382,6 +382,10 @@ namespace Vitrine
             // page Thèmes soit habillée tout de suite.
             ThemeManager.ApplyTheme("Dark");
             ActualiserThemeActuel();
+            if (txtDotNetVitrine != null)
+                txtDotNetVitrine.Text = "Cette vitrine roule sur : "
+                    + System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription
+                    + " (Environment.Version = " + Environment.Version + ").";
             AppliquerItemHoverNav();
             // Sélecteur de thème (v52) : les noms affichés sont en
             // français, la sélection reste la clé du registre (Light...).
@@ -389,6 +393,15 @@ namespace Vitrine
             // existe maintenant sur ComboBoxCustom).
             ReconstruireThemesCombo();
             themeCombo.SelectionChanged += (s, e) => AppliquerThemeChoisi();
+            // Le dropdown suit ThemeManager.Current, peu importe qui
+            // a bascule (boutons des pages Themes/Animations, veto,
+            // retrait du theme actif...) : ThemeChanged part apres
+            // l'installation, Current/CurrentName sont deja a jour.
+            ThemeManager.ThemeChanged += (s, e) =>
+            {
+                ReconstruireThemesCombo();
+                ApresChangementTheme();
+            };
             // Textes posés en C# (v59) : posés une fois au démarrage
             // (la vitrine est française seulement, plus de bascule).
             ActualiserTextesDynamiques();
@@ -3719,10 +3732,15 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
 
         // Le thème choisi dans la barre latérale : on l'applique, et la
         // page Thèmes (si elle est affichée) est mise à jour aussi.
+        private bool _syncThemeCombo;
+
         private void AppliquerThemeChoisi()
         {
             // RA6.1 : SelectionChanged peut partir pendant l'initialisation.
-            if (themeCombo == null) return;
+            // _syncThemeCombo : selection posee par la synchro sur
+            // Current (ReconstruireThemesCombo), pas par l'utilisateur :
+            // ne pas re-appliquer le theme deja actif.
+            if (themeCombo == null || _syncThemeCombo) return;
             if (themeCombo.SelectedItem is ChoixTheme choix && ThemeManager.ApplyTheme(choix.Cle))
                 ApresChangementTheme();
         }
@@ -3748,9 +3766,16 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 return;
             _signatureThemesCombo = signature;
             _choixThemesCombo = ThemesChoix();
-            themeCombo.ItemsSource = _choixThemesCombo;
-            themeCombo.DisplayMemberPath = "Nom";
-            themeCombo.SelectedItem = _choixThemesCombo.FirstOrDefault(c => c.Cle == cle);
+            _syncThemeCombo = true;
+            try
+            {
+                themeCombo.ItemsSource = _choixThemesCombo;
+                themeCombo.DisplayMemberPath = "Nom";
+                // Suit Current : si le theme actif n'est pas dans la
+                // liste (retire), aucune selection plutot qu'une fausse.
+                themeCombo.SelectedItem = _choixThemesCombo.FirstOrDefault(c => c.Cle == cle);
+            }
+            finally { _syncThemeCombo = false; }
         }
 
         // « Thème actif : Dark. » — le nom affiché est français
@@ -5098,6 +5123,18 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             ApresTransitionDemo("Vague depuis le point de clic (ce bouton).");
         }
 
+        private void VaguePointFixe_Click(object sender, RoutedEventArgs e)
+        {
+            // Point concret fixe : 120,80 en coordonnees du contenu
+            // de la fenetre, peu importe le bouton clique.
+            ThemeManager.TransitionMode = ThemeTransitionMode.Wave;
+            ThemeManager.ThemeWaveOrigin = ThemeWaveOrigin.ClickPoint;
+            if (ThemeManager.ThemeWaveDuration == 0)
+                ThemeManager.ThemeWaveDuration = 500;
+            ThemeManager.ApplyTheme(ThemeOpposeDemo(), new Point(120, 80));
+            ApresTransitionDemo("Vague depuis le point fixe (120, 80).");
+        }
+
         private void VagueDistorsionDemo_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not Button bouton || bouton.Tag is not string force) return;
@@ -5361,8 +5398,6 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 RejouerAvecDelai(animEntreeDemo, nom);
         }
 
-        private void AnimEntreeDemo_Click(object sender, RoutedEventArgs e)
-            => RejouerAvecDelai(animEntreeDemo, "FadeUp");
 
         private int _animLiftClics;
         private void AnimLift_Click(object sender, RoutedEventArgs e)
@@ -5669,6 +5704,19 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 animRegistreCible.Content = nom;
         }
 
+        private void AnimRegistreRetirer_Click(object sender, RoutedEventArgs e)
+        {
+            string nom = AnimGenNom();
+            bool connu = AnimationRegistry.Contains(nom);
+            bool retire = connu && AnimationRegistry.Unregister(nom);
+            if (animRegistreEtat != null)
+                animRegistreEtat.Text =
+                    $"AnimationRegistry.Contains(\"{nom}\") = {connu} ; "
+                    + $"Unregister(\"{nom}\") = {retire} ; "
+                    + $"Contains apres = {AnimationRegistry.Contains(nom)}. "
+                    + "« Enregistrer + jouer » la re-enregistre.";
+        }
+
         private void AnimRegistre_Click(object sender, RoutedEventArgs e)
         {
             // Enregistre pour de vrai l'animation du générateur,
@@ -5745,6 +5793,13 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                     : animGenEnabled?.SelectedItem is string en2 && en2 == "False" ? false : null);
                 AnimationManager.Play(animRegistreCible, nom);
             }
+            if (animRegistreEtat != null)
+                animRegistreEtat.Text =
+                    $"AnimationRegistry.Register(\"{nom}\", ...) fait ; "
+                    + $"Contains(\"{nom}\") = {AnimationRegistry.Contains(nom)}. "
+                    + "Donne-la comme une préfaite : "
+                    + $"custom:Animations.HoverAnimation=\"{nom}\" ou "
+                    + $"Animations.SetHoverAnimation(monBouton, \"{nom}\").";
         }
 
         private void AnimLibre_Click(object sender, RoutedEventArgs e)
@@ -5806,6 +5861,22 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
         private void AnimThemeEtatVague_Click(object sender, RoutedEventArgs e)
         {
             VagueLente_Click(sender, e);
+            DemarrerLectureEtatTheme(sender, e);
+        }
+
+        private void AnimThemeEtatInterpolation_Click(object sender, RoutedEventArgs e)
+        {
+            // Interpolation lente : IsThemeTransitionInProgress=True
+            // pendant, IsThemeWaveInProgress=False (pas de vague).
+            ThemeManager.TransitionMode = ThemeTransitionMode.Interpolation;
+            ThemeManager.ThemeTransitionDuration = 2000;
+            ThemeManager.ApplyTheme(ThemeOpposeDemo());
+            ApresTransitionDemo("Interpolation lente 2000 ms.");
+            DemarrerLectureEtatTheme(sender, e);
+        }
+
+        private void DemarrerLectureEtatTheme(object sender, RoutedEventArgs e)
+        {
             _minuteurEtatTheme?.Stop();
             var minuteur = new System.Windows.Threading.DispatcherTimer
             {

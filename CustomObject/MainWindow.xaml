@@ -205,6 +205,13 @@
                 <StackPanel x:Name="page_Home">
                     <TextBlock Text="Tous les contrôles" Style="{StaticResource TitrePage}" />
                     <TextBlock Text="31 contrôles custom + 2 systèmes (ThemeManager et Data) + les propriétés partagées (Neon, CornerRadius, BadgeText, BorderBrush, Watermark, Hover, ScrollBarThumbBrush, ValidationState, Animations) + 1 Generator, prêts à copier dans ton projet. Clique une carte pour voir les exemples — chaque exemple montre une propriété et ce qu'elle fait." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text=".NET de la vitrine (Framework / Core / .NET 6 à 10)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="La librairie est multi-cible (net472 = Framework 4.7.2/4.8/4.8.1, netcoreapp3.1 = Core 3.0/3.1 et .NET 5, net6.0-windows / net8.0-windows / net10.0-windows), mais cette vitrine-ci roule en net10.0-windows : c'est la ligne &lt;TargetFramework&gt;net10.0-windows&lt;/TargetFramework&gt; dans CustomObject/CustomObject.csproj. Pour essayer un autre .NET : 1) ferme la vitrine, 2) dans CustomObject.csproj remplace net10.0-windows par net8.0-windows ou net6.0-windows (même famille, rien d'autre à changer), rebuild. Pour Framework/Core, ne change pas juste cette ligne dans la vitrine : son code utilise du C# moderne (ImplicitUsings, Nullable, records) que net472/netcoreapp3.1 ne compilent pas tels quels. Le bon test : crée une petite app WPF séparée en net472 (Framework) ou netcoreapp3.1 (Core), référence le projet CustomObjectWPF (ou le package) — la référence multi-cible choisit toute seule l'asset net472/netcoreapp3.1 — et mets-y quelques contrôles. C'est ce consommateur-là qui prouve Framework/Core, pas la vitrine convertie. La ligne ci-dessous dit sur quoi CETTE fenêtre roule en ce moment." Style="{StaticResource Description}" />
+                            <TextBlock x:Name="txtDotNetVitrine" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource ThemeForeground}" />
+                        </StackPanel>
+                    </Border>
                                         <TextBlock Text="Contrôles" Style="{StaticResource TitreSectionAccueil}" />
                     <UniformGrid Columns="2">
 <Border Style="{StaticResource CarteAccueil}" Tag="AutoCompleteBoxCustom" MouseLeftButtonUp="HomeCard_Click">
@@ -5682,7 +5689,38 @@
                             <TextBlock Text="ScrollBarArrowBackground / ScrollBarArrowForeground / ScrollBarArrowHoverBackground / ScrollBarCornerRadius / ScrollBarHoverBrush / ScrollBarOpacity / ScrollBarPressedBrush / ScrollBarThumbBrush / ScrollBarTrackBrush / ScrollBarTrackCornerRadius / ScrollBarWidth / ShowArrowButtons" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Les propriétés partagées de ce contrôle, toutes posées d'un coup sur l'exemple ci-dessous pour les voir ensemble : ScrollBarArrowBackground, ScrollBarArrowForeground, ScrollBarArrowHoverBackground, ScrollBarCornerRadius, ScrollBarHoverBrush, ScrollBarOpacity, ScrollBarPressedBrush, ScrollBarThumbBrush, ScrollBarTrackBrush, ScrollBarTrackCornerRadius, ScrollBarWidth, ShowArrowButtons. Badge* = la pastille (texte, position, fond, texte, bordure, épaisseur). Neon / NeonColor / NeonRadius = la lueur. CornerRadius = les coins. Watermark / WatermarkColor = le texte d'aide quand le champ est vide. FocusedBorderBrush = la bordure au focus. ScrollBar* / ShowArrowButtons = la barre de défilement. Chaque famille a aussi sa page dédiée dans la barre latérale (Neon, CornerRadius, Badge, BorderBrush / BorderThickness, Watermark, Hover, ScrollBarThumbBrush / ScrollBarTrackBrush, ValidationState) avec un playground pour régler une valeur à la fois. Les couleurs ici sont fixes, déliées du thème : l'exemple reste lisible dans les 9 thèmes fournis." Style="{StaticResource Description}" />
                             <ScrollViewerCustom Width="320" Height="140" ScrollBarArrowBackground="#FFFFF9C4" ScrollBarArrowForeground="DarkBlue" ScrollBarArrowHoverBackground="Orange" ScrollBarCornerRadius="7" ScrollBarHoverBrush="Orange" ScrollBarOpacity="1" ScrollBarPressedBrush="DarkRed" ScrollBarThumbBrush="DarkBlue" ScrollBarTrackBrush="#FFE0E0E0" ScrollBarTrackCornerRadius="7" ScrollBarWidth="14" ShowArrowButtons="True">
-                                <StackPanel><TextBlock Text="Ligne 1" Margin="8,4" /><TextBlock Text="Ligne 2" Margin="8,4" /><TextBlock Text="Ligne 3" Margin="8,4" /><TextBlock Text="Ligne 4" Margin="8,4" /><TextBlock Text="Ligne 5" Margin="8,4" /><TextBlock Text="Ligne 6" Margin="8,4" /><TextBlock Text="Ligne 7" Margin="8,4" /><TextBlock Text="Ligne 8" Margin="8,4" /><TextBlock Text="Ligne 9" Margin="8,4" /><TextBlock Text="Ligne 10" Margin="8,4" /><TextBlock Text="Ligne 11" Margin="8,4" /><TextBlock Text="Ligne 12" Margin="8,4" /><TextBlock Text="Ligne 13" Margin="8,4" /><TextBlock Text="Ligne 14" Margin="8,4" /><TextBlock Text="Ligne 15" Margin="8,4" /></StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="Ligne 1" Margin="8,4" />
+                                    <TextBlock Text="Ligne 2" Margin="8,4" />
+                                    <TextBlock Text="Ligne 3" Margin="8,4" />
+                                    <TextBlock Text="Ligne 4" Margin="8,4" />
+                                    <TextBlock Text="Ligne 5" Margin="8,4" />
+                                    <TextBlock Text="Ligne 6" Margin="8,4" />
+                                    <TextBlock Text="Ligne 7" Margin="8,4" />
+                                    <TextBlock Text="Ligne 8" Margin="8,4" />
+                                    <TextBlock Text="Ligne 9" Margin="8,4" />
+                                    <TextBlock Text="Ligne 10" Margin="8,4" />
+                                    <TextBlock Text="Ligne 11" Margin="8,4" />
+                                    <TextBlock Text="Ligne 12" Margin="8,4" />
+                                    <TextBlock Text="Ligne 13" Margin="8,4" />
+                                    <TextBlock Text="Ligne 14" Margin="8,4" />
+                                    <TextBlock Text="Ligne 15" Margin="8,4" />
+                                    <TextBlock Text="Ligne 16" Margin="8,4" />
+                                    <TextBlock Text="Ligne 17" Margin="8,4" />
+                                    <TextBlock Text="Ligne 18" Margin="8,4" />
+                                    <TextBlock Text="Ligne 19" Margin="8,4" />
+                                    <TextBlock Text="Ligne 20" Margin="8,4" />
+                                    <TextBlock Text="Ligne 21" Margin="8,4" />
+                                    <TextBlock Text="Ligne 22" Margin="8,4" />
+                                    <TextBlock Text="Ligne 23" Margin="8,4" />
+                                    <TextBlock Text="Ligne 24" Margin="8,4" />
+                                    <TextBlock Text="Ligne 25" Margin="8,4" />
+                                    <TextBlock Text="Ligne 26" Margin="8,4" />
+                                    <TextBlock Text="Ligne 27" Margin="8,4" />
+                                    <TextBlock Text="Ligne 28" Margin="8,4" />
+                                    <TextBlock Text="Ligne 29" Margin="8,4" />
+                                    <TextBlock Text="Ligne 30" Margin="8,4" />
+                                </StackPanel>
                             </ScrollViewerCustom>
                         </StackPanel>
                     </Border>
@@ -6079,9 +6117,9 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="LineStyle" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Le style du trait : Solid (plein, défaut), Dashed (tirets) ou Dotted (pointillés). Ici, les trois, en 2 px pour bien voir le motif. Besoin d'un motif précis (tirets longs/courts) ? Voir LinePattern, page DividerCustom." Style="{StaticResource Description}" />
-                            <TextBlock Text="Solid (défaut)" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,0,0,4" />
-                            <DividerCustom />
+                            <TextBlock Text="Le style du trait : Solid (plein, défaut), Dashed (tirets) ou Dotted (pointillés). Ici, les trois étiquetés, en 2 px pour bien voir le motif (le premier pose LineStyle=Solid explicitement, ce n'est pas un doublon du défaut). Besoin d'un motif précis (tirets longs/courts) ? Voir LinePattern, page DividerCustom." Style="{StaticResource Description}" />
+                            <TextBlock Text="LineStyle=Solid (défaut, posé explicitement)" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,0,0,4" />
+                            <DividerCustom LineStyle="Solid" Thickness="2" />
                             <TextBlock Text="Dashed (tirets)" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,12,0,4" />
                             <DividerCustom LineStyle="Dashed" Thickness="2" />
                             <TextBlock Text="Dotted (pointillés)" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,12,0,4" />
@@ -6115,7 +6153,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="TextSpacing" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="L'espace entre le texte et le trait, de chaque côté, en px. Défaut : NaN = automatique (TextPadding décide : 8 px dans le sens du trait). Ici, 24 : le texte est bien dégagé du trait. Négatif = 0." Style="{StaticResource Description}" />
+                            <TextBlock Text="L'espace entre le texte et le trait, de chaque côté, en px. Défaut : NaN = automatique (TextPadding décide : 8 px dans le sens du trait). Ici, 24 : le texte est bien dégagé du trait. Négatif = 0. À ne pas confondre avec TextLineGap (plus bas) : TextSpacing = le rembourrage dans la pastille, TextLineGap = le jour transparent entre la pastille et le trait." Style="{StaticResource Description}" />
                             <DividerCustom Text="ou" TextSpacing="24" />
                         </StackPanel>
                     </Border>
@@ -6960,7 +6998,6 @@
                             <StackPanel Orientation="Horizontal" Margin="0,3,0,0"><Border Width="28" Height="20" CornerRadius="4" BorderBrush="#FF9E9E9E" BorderThickness="1" Background="{DynamicResource ThemeWarning}" Margin="0,0,10,0" /><TextBlock Text="Warning  →  ThemeWarning  (état avertissement)" FontSize="14" Foreground="{DynamicResource ThemeForeground}" VerticalAlignment="Center" /></StackPanel>
                         </StackPanel>
                     </Border>
-
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ApplyTheme" Style="{StaticResource TitrePropriete}" />
@@ -6995,12 +7032,25 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ThemeBackground / ThemeSurface / ThemeForeground / ThemeAccent / ThemeBorder" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ThemeBackground / ThemeSurface / ThemeForeground / ThemeForegroundSecondary / ThemeAccent / ThemeAccentForeground / ThemeBorder / ThemeError / ThemeSuccess / ThemeWarning" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le piège à connaître : les contrôles de la librairie ne suivent pas le thème tout seuls. Leurs défauts sont blancs/noirs (pensés pour un fond clair) ; appliquer Dark ne repeint pas un champ en sombre. C'est ton application qui lie les fonds et bordures aux pinceaux Theme*, en XAML avec DynamicResource ou en code avec SetResourceReference. La coquille de cette vitrine fait exactement ça." Style="{StaticResource Description}" />
                                                         <TextBlock Text="Délié du thème (défaut librairie, toujours blanc/noir) :" Style="{StaticResource Description}" Margin="0,0,0,4" />
                             <TextBoxCustom Text="Champ délié" Width="320" Height="42" FontSize="16" Margin="0,0,0,10" />
                             <TextBlock Text="Lié au thème (suit Light / Dark / Green / Sunset) :" Style="{StaticResource Description}" Margin="0,0,0,4" />
                             <TextBoxCustom Text="Champ lié" Background="{DynamicResource ThemeSurface}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" Width="320" Height="42" FontSize="16" Margin="0,0,0,10" />
+                            <TextBlock Text="La zone ci-dessous consomme les clés Theme* en DynamicResource : elle suit le thème actif tout de suite (change de thème dans la barre latérale ou avec les boutons ApplyTheme plus haut). C'est la seule carte des clés de ressources : la liste complète des 10 clés est dans la carte BackgroundKey / SurfaceKey / … plus bas, pas répétée ici." Style="{StaticResource Description}" />
+                            <Border x:Name="zoneDemoTheme" Background="{DynamicResource ThemeBackground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,8,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Titre de la zone" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource ThemeForeground}" />
+                                    <TextBlock Text="Un texte secondaire, plus discret." FontSize="14" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,4,0,12" />
+                                    <Border Background="{DynamicResource ThemeSurface}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="8" Padding="12">
+                                        <StackPanel>
+                                            <TextBlock Text="Une carte dans la zone." FontSize="14" Foreground="{DynamicResource ThemeForeground}" />
+                                            <Button Content="Bouton accent" Background="{DynamicResource ThemeAccent}" Foreground="{DynamicResource ThemeAccentForeground}" BorderThickness="0" Padding="12,6" Margin="0,10,0,0" HorizontalAlignment="Left" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
 <TextBox x:Name="code_ThemesConsommer" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" />
                             <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_ThemesConsommer" />
                         </StackPanel>
@@ -7063,24 +7113,6 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ThemeBackground / ThemeSurface / ThemeForeground / ThemeForegroundSecondary / ThemeAccent / ThemeAccentForeground / ThemeBorder" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Cette zone est DISTINCTE du reste de la page, et c'est voulu : c'est la seule zone dont chaque élément consomme les pinceaux Theme* en DynamicResource, donc la seule qui change quand tu appliques Light, Dark, Green ou Sunset. Les exemples des autres pages sont déliés du thème (couleurs fixes, défauts blancs/noirs de la librairie) pour rester lisibles et montrer le vrai défaut. Si tu veux qu'un élément suive le thème dans ton app, fais comme cette zone : Background={DynamicResource ThemeBackground}, Foreground={DynamicResource ThemeForeground}, etc." Style="{StaticResource Description}" />
-                            <Border x:Name="zoneDemoTheme" Background="{DynamicResource ThemeBackground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,8,0,0">
-                                <StackPanel>
-                                    <TextBlock Text="Titre de la zone" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource ThemeForeground}" />
-                                    <TextBlock Text="Un texte secondaire, plus discret." FontSize="14" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,4,0,12" />
-                                    <Border Background="{DynamicResource ThemeSurface}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="8" Padding="12">
-                                        <StackPanel>
-                                            <TextBlock Text="Une carte dans la zone." FontSize="14" Foreground="{DynamicResource ThemeForeground}" />
-                                            <Button Content="Bouton accent" Background="{DynamicResource ThemeAccent}" Foreground="{DynamicResource ThemeAccentForeground}" BorderThickness="0" Padding="12,6" Margin="0,10,0,0" HorizontalAlignment="Left" />
-                                        </StackPanel>
-                                    </Border>
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
                             <TextBlock Text="CloneTheme" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="CloneTheme(&quot;Dark&quot;) te donne une COPIE indépendante du thème Dark : tu changes ce que tu veux dessus (ici Accent), tu l'enregistres sous ton nom, tu l'appliques — Dark lui-même n'est jamais touché, et revenir à Dark redonne l'original exact. En code : Theme perso = ThemeManager.CloneTheme(&quot;Dark&quot;); perso.Accent = ton pinceau; ThemeManager.RegisterTheme(&quot;Perso&quot;, perso); ThemeManager.ApplyTheme(&quot;Perso&quot;); CloneTheme rend null si le nom est inconnu." Style="{StaticResource Description}" />
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
@@ -7137,11 +7169,6 @@
                             <TextBlock Text="ThemeChanging (événement)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="ThemeChanging part AVANT l'installation des ressources (ThemeChanged part après) : pendant ThemeChanging, ThemeManager.Current vaut encore l'ancien thème. Le journal ci-dessous écrit « avant » puis « après » à chaque bascule — change de thème avec les boutons du haut de la page et regarde l'ordre." Style="{StaticResource Description}" />
                             <TextBox x:Name="txtThemeChangingJournal" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Height="120" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" Margin="0,8,0,0" Text="(aucune bascule pour l'instant)" />
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ThemeChanging (événement)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Un handler peut vetoer une bascule demandée par ApplyTheme (e.Cancel = true) : rien ne change et ApplyTheme retourne false. Coche « Verrouiller le thème », puis essaie de basculer : le veto bloque. Les bascules internes (retrait du thème actif, remplacement) ne sont jamais vetoables." Style="{StaticResource Description}" />
                             <CheckBoxCustom x:Name="chkVerrouillerTheme" Content="Verrouiller le thème (veto actif)" Margin="0,8,0,0" />
                             <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
@@ -7153,7 +7180,6 @@
                             <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_ThemesChanging" />
                         </StackPanel>
                     </Border>
-                    <!-- IMPL-MSGTHEME fin -->
                                         <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Current / CurrentName / Themes / UnregisterTheme" Style="{StaticResource TitrePropriete}" />
@@ -8416,23 +8442,6 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="AnimationEnabled=False / EnableDefaults=False" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Éteint = identique, vérifiable ici. Les deux cases ont la même animation posée explicitement (StateChangedAnimation=CheckDraw). La première la joue. La seconde a en plus AnimationEnabled=False : elle est strictement identique à un contrôle sans animation, même si EnableDefaults est actif plus haut. Coche les deux, dans les deux états de l'interrupteur global." Style="{StaticResource Description}" />
-                            <CheckBoxCustom Content="StateChangedAnimation=CheckDraw (joue)" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="CheckDraw" />
-                            <CheckBoxCustom Content="AnimationEnabled=False (identique, ne joue jamais)" Margin="0,10,0,0" custom:Animations.AnimationEnabled="False" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="CheckDraw" />
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ForceReducedMotion / IsReducedMotion" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Reduced motion : si Windows demande de réduire les animations (réglage d'accessibilité), le moteur ne joue rien, partout, y compris les transitions de thème. AnimationManager.IsReducedMotion dit l'état courant ; AnimationManager.ForceReducedMotion = true force ce mode (null = suivre Windows, le défaut). Active la bascule puis clique le bouton : son PressAnimation=Pop explicite ne joue plus. Éteins-la : l'animation revient." Style="{StaticResource Description}" />
-                            <ToggleSwitchCustom x:Name="animReduitDemo" Content="AnimationManager.ForceReducedMotion = true" Checked="AnimReduit_Changed" Unchecked="AnimReduit_Changed" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
-                            <TextBlock x:Name="animReduitEtat" Text="IsReducedMotion = False (animations permises)" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,8,0,0" />
-                            <ButtonCustom Content="PressAnimation=Pop — clique-moi" Width="300" Height="44" Margin="0,12,0,0" HorizontalAlignment="Left" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="Pop" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
                             <TextBlock Text="IntensityLevel (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le niveau global Subtil / Normal / Marquant module l'amplitude ET la durée : Subtil = amplitude x0,5, durée x0,8 ; Normal = x1 ; Marquant = amplitude x1,6, durée x1,25. Choisis un niveau, le bouton Pop joue tout de suite pour comparer. Le bouton cible n'a aucun moment actif : seul le Pop joué par le niveau se voit." Style="{StaticResource Description}" />
                             <StackPanel Orientation="Horizontal">
@@ -8446,8 +8455,8 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="EntranceAnimation (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="L'animation à l'arrivée à l'écran (une fois, au Loaded). Ici FadeUp posé en XAML, et c'est la seule animation du bouton (les autres moments sont à None). Pour la revoir : clique directement le bouton FadeUp, ou le bouton Rejouer — l'effet part tout de suite, en même temps que le clic. Catalogue d'entrée : Fade, FadeUp, SlideIn, ZoomIn, DropIn — et en fait n'importe quel nom du catalogue, partout." Style="{StaticResource Description}" />
-                            <ButtonCustom x:Name="animEntreeDemo" Content="FadeUp — clique pour rejouer" Width="300" Height="44" HorizontalAlignment="Left" Click="AnimEntreeDemo_Click" custom:Animations.EntranceAnimation="FadeUp" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <TextBlock Text="L'animation à l'arrivée à l'écran (une fois, au Loaded). Ici FadeUp posé en XAML, et c'est la seule animation du bouton (les autres moments sont à None). Elle joue toute seule quand la page Animations devient visible (différée jusqu'à la première visibilité, aucun flash). Le bouton FadeUp ne se clique pas : pour la revoir, clique seulement « Rejouer FadeUp » en dessous. Catalogue d'entrée : Fade, FadeUp, SlideIn, ZoomIn, DropIn — et en fait n'importe quel nom du catalogue, partout." Style="{StaticResource Description}" />
+                            <ButtonCustom x:Name="animEntreeDemo" Content="FadeUp — entrée à l'écran (pas un clic)" Width="340" Height="44" HorizontalAlignment="Left" IsHitTestVisible="False" custom:Animations.EntranceAnimation="FadeUp" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
                             <Button Content="Rejouer FadeUp" Width="160" Height="36" Margin="0,12,0,0" HorizontalAlignment="Left" Click="AnimRejouer_Click" Tag="FadeUp" />
                         </StackPanel>
                     </Border>
@@ -8523,10 +8532,10 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="AnimationEnabled (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="L'exception par contrôle, qui gagne toujours sur le global : False = jamais d'animation sur cet élément ; True = défauts et signature même sans EnableDefaults ; non posé = suivre le global. Ici chaque case ne montre qu'une animation : la première est bloquée par False malgré son CheckDraw explicite ; la seconde, AnimationEnabled=True avec les autres moments à None, joue seulement son crochet dessiné, sans interrupteur global." Style="{StaticResource Description}" />
-                            <CheckBoxCustom Content="AnimationEnabled=False (muette)" custom:Animations.AnimationEnabled="False" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="CheckDraw" />
-                            <CheckBoxCustom Content="AnimationEnabled=True (crochet dessiné seulement)" Margin="0,10,0,0" custom:Animations.AnimationEnabled="True" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" />
+                            <TextBlock Text="AnimationEnabled=False / EnableDefaults=False" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Éteint = identique, vérifiable ici. Les deux cases ont la même animation posée explicitement (StateChangedAnimation=CheckDraw). La première la joue. La seconde a en plus AnimationEnabled=False : elle est strictement identique à un contrôle sans animation, même si EnableDefaults est actif plus haut. Coche les deux, dans les deux états de l'interrupteur global." Style="{StaticResource Description}" />
+                            <CheckBoxCustom Content="StateChangedAnimation=CheckDraw (joue)" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="CheckDraw" />
+                            <CheckBoxCustom Content="AnimationEnabled=False (identique, ne joue jamais)" Margin="0,10,0,0" custom:Animations.AnimationEnabled="False" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="CheckDraw" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}" x:Name="carteAnim_AnimatedText">
@@ -8589,7 +8598,7 @@
                     <Border Style="{StaticResource CarteExemple}" x:Name="carteAnim_CursorSpotlight">
                         <StackPanel>
                             <TextBlock Text="CursorSpotlight (nouveau v0.2.4)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Quoi : un halo de lumière qui suit ton curseur dans une zone, posé par CursorSpotlight=True sur cette zone (sur un conteneur Grid ou une fenêtre, il passe en dessous du contenu), et qui illumine surtout les bordures des contrôles proches (ici SpotlightRadius=160, SpotlightOpacity=0.35, SpotlightBrush = accent du thème ; défauts : rayon 220, opacité 0.18, pinceau = accent du thème — les trois cartes suivantes règlent chacun). Avec quoi : promène la souris dans la zone, jusqu'aux coins et aux bordures : le halo est coupé au bord de la zone, il ne déborde pas sur la carte. Exemple concret : le bouton dans la zone reste cliquable, le halo ne bloque aucun clic. La bascule en dessous pose le même CursorSpotlight sur la fenêtre entière : promène-toi jusqu'aux bords de la fenêtre, puis éteins-la, tout redevient comme avant." Style="{StaticResource Description}" />
+                            <TextBlock Text="Quoi : un halo de lumière qui suit ton curseur dans une zone, posé par CursorSpotlight=True sur cette zone (sur un conteneur Grid ou une fenêtre, il passe en dessous du contenu), et qui illumine surtout les bordures des contrôles proches (ici SpotlightRadius=160, SpotlightOpacity=0.35, SpotlightBrush = accent du thème ; défauts : rayon 220, opacité 0.18, pinceau = accent du thème — les trois cartes suivantes règlent chacun). Avec quoi : promène la souris dans la zone, jusqu'aux coins et aux bordures : le halo est coupé au bord de la zone, il ne déborde pas sur la carte. Exemple concret : le bouton dans la zone reste cliquable, le halo ne bloque aucun clic. La bascule en dessous pose le même CursorSpotlight sur la fenêtre entière : promène-toi jusqu'aux bords de la fenêtre, puis éteins-la, tout redevient comme avant. Zone contre fenêtre, en code : zone = custom:Animations.CursorSpotlight=&quot;True&quot; sur le Border/Grid de la zone (ou Animations.SetCursorSpotlight(maZone, true)), le halo est coupé aux bords de cette zone ; fenêtre = le même attribut sur la Window (ou Animations.SetCursorSpotlight(this, true) dans le code-behind de la fenêtre), le halo suit partout et n'est coupé qu'aux bords de la fenêtre. Même propriété, seul l'élément qui la porte change. " Style="{StaticResource Description}" />
                             <Border Height="190" Background="{DynamicResource ThemeBackground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="12" Padding="16" custom:Animations.CursorSpotlight="True" custom:Animations.SpotlightRadius="160" custom:Animations.SpotlightOpacity="0.35" custom:Animations.SpotlightBrush="{DynamicResource ThemeAccent}">
                                 <StackPanel>
                                     <TextBlock Text="Zone CursorSpotlight=True — promène la souris jusqu'aux coins." FontSize="14" FontWeight="Bold" Foreground="{DynamicResource ThemeForeground}" IsHitTestVisible="False" />
@@ -8675,7 +8684,7 @@
                         <StackPanel>
                             <TextBlock Text="StarCascade (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Signature RatingCustom, posée sur StateChangedAnimation seulement (aucun Ripple, aucun survol) : les étoiles pop une par une en cascade avec un éclat. Clique une étoile pour changer la note." Style="{StaticResource Description}" />
-                            <RatingCustom Maximum="5" Value="2" HorizontalAlignment="Left" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="StarCascade" />
+                            <RatingCustom Maximum="10" Value="4" HorizontalAlignment="Left" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="StarCascade" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}" x:Name="carteAnim_ToastBounce">
@@ -8865,6 +8874,8 @@
                             </StackPanel>
                             <ButtonCustom x:Name="animRegistreCible" Content="Cible" Width="260" Height="46" Margin="0,14,0,0" HorizontalAlignment="Left" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
                             <Button Content="Enregistrer + jouer" Width="190" Height="36" Margin="0,12,0,0" HorizontalAlignment="Left" Click="AnimRegistre_Click" />
+                            <Button Content="Contains / Unregister" Width="200" Height="36" Margin="0,8,0,0" HorizontalAlignment="Left" Click="AnimRegistreRetirer_Click" />
+                            <TextBlock x:Name="animRegistreEtat" Text="AnimationRegistry.Contains(nom) = ? — enregistre d'abord, puis vérifie / retire ici. Exemple : AnimationRegistry.Register(&quot;MonEffet&quot;, (element, duree) =&gt; { /* ton effet */ }); Animations.SetHoverAnimation(monBouton, &quot;MonEffet&quot;); bool connu = AnimationRegistry.Contains(&quot;MonEffet&quot;); AnimationRegistry.Unregister(&quot;MonEffet&quot;);" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" TextWrapping="Wrap" Margin="0,8,0,0" />
                             <TextBlock Text="XAML — donner l'animation créée à un contrôle" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,14,0,4" />
                             <TextBox x:Name="code_AnimationRegistry" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" />
                             <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_AnimationRegistry" />
@@ -8879,6 +8890,15 @@
                             <TextBlock Text="Créer ton animation, niveau 3 : un délégué libre branché sur un contrôle précis (joué au changement d'état), ou AnimationManager.PlayCustom en code. Ici un seul délégué, un seul effet : le fondu du bouton cible, joué par le bouton du dessous sur la même cible. Les Storyboard WPF habituels restent possibles : on ajoute un raccourci, on ne bloque rien. Une exception du délégué est contenue, jamais propagée à ton application." Style="{StaticResource Description}" />
                             <ButtonCustom x:Name="animLibreCible" Content="Délégué libre (fondu seulement)" Width="320" Height="46" HorizontalAlignment="Left" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
                             <Button Content="Jouer le délégué" Width="190" Height="36" Margin="0,12,0,0" HorizontalAlignment="Left" Click="AnimLibre_Click" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ForceReducedMotion / IsReducedMotion" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Reduced motion : si Windows demande de réduire les animations (réglage d'accessibilité), le moteur ne joue rien, partout, y compris les transitions de thème. AnimationManager.IsReducedMotion dit l'état courant ; AnimationManager.ForceReducedMotion = true force ce mode (null = suivre Windows, le défaut). Active la bascule puis clique le bouton : son PressAnimation=Pop explicite ne joue plus. Éteins-la : l'animation revient." Style="{StaticResource Description}" />
+                            <ToggleSwitchCustom x:Name="animReduitDemo" Content="AnimationManager.ForceReducedMotion = true" Checked="AnimReduit_Changed" Unchecked="AnimReduit_Changed" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <TextBlock x:Name="animReduitEtat" Text="IsReducedMotion = False (animations permises)" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,8,0,0" />
+                            <ButtonCustom Content="PressAnimation=Pop — clique-moi" Width="300" Height="44" Margin="0,12,0,0" HorizontalAlignment="Left" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="Pop" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -8952,10 +8972,11 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ApplyTheme (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="ApplyTheme(nom) applique un thème avec le mode courant ; ApplyTheme(nom, point) lance la vague depuis le point fourni, en coordonnées du contenu de la fenêtre. Les deux boutons basculent Dark / Light, depuis le centre puis depuis le bouton cliqué." Style="{StaticResource Description}" />
+                            <TextBlock Text="ApplyTheme(nom) applique un thème avec le mode courant ; ApplyTheme(nom, point) lance la vague depuis le point fourni, en coordonnées du contenu de la fenêtre. Point concret : ThemeManager.ApplyTheme(&quot;Dark&quot;, new Point(120, 80)) part à 120 px du bord gauche et 80 px du haut du contenu — le troisième bouton fait exactement ça (coin haut-gauche, point fixe 120,80, peu importe où tu cliques). Pour partir d'un bouton : var point = bouton.TranslatePoint(new Point(bouton.ActualWidth / 2, bouton.ActualHeight / 2), (FrameworkElement)Content); puis ApplyTheme(nom, point) — c'est le deuxième bouton. Les boutons basculent Dark / Light." Style="{StaticResource Description}" />
                             <WrapPanel Margin="0,8,0,0">
                                 <Button Content="ApplyTheme(nom)" Width="200" Height="40" Margin="0,0,8,8" Click="VagueOrigineCentre_Click" />
                                 <Button Content="ApplyTheme(nom, point)" Width="240" Height="40" Margin="0,0,8,8" Click="VagueOrigineClic_Click" />
+                                <Button Content="ApplyTheme(nom, new Point(120, 80))" Width="300" Height="40" Margin="0,0,8,8" Click="VaguePointFixe_Click" />
                             </WrapPanel>
                         </StackPanel>
                     </Border>
@@ -8972,9 +8993,10 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="IsThemeTransitionInProgress / IsThemeWaveInProgress (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Quoi : deux lectures d'état, en lecture seule. Avec quoi : clique « Vague lente + lire en direct » et regarde la ligne d'état pendant les 2 secondes d'effet — aucun autre bouton à synchroniser. Exemple concret : pendant la vague, IsThemeTransitionInProgress=True et IsThemeWaveInProgress=True ; à la fin, les deux retombent à False tout seuls. En interpolation (pas de vague), le premier serait True et le second False. En code : if (ThemeManager.IsThemeTransitionInProgress) { /* attendre ou StopThemeTransition() */ }" Style="{StaticResource Description}" />
+                            <TextBlock Text="Quoi : deux lectures d'état, en lecture seule. Avec quoi : clique « Vague lente + lire en direct » et regarde la ligne d'état pendant les 2 secondes d'effet — aucun autre bouton à synchroniser. Exemple concret : pendant la vague, IsThemeTransitionInProgress=True et IsThemeWaveInProgress=True ; à la fin, les deux retombent à False tout seuls. Le bouton interpolation le prouve en direct : pendant les 2 secondes, IsThemeTransitionInProgress=True et IsThemeWaveInProgress=False (transition oui, vague non). En code : if (ThemeManager.IsThemeTransitionInProgress) { /* attendre ou StopThemeTransition() */ }" Style="{StaticResource Description}" />
                             <WrapPanel Margin="0,8,0,0">
                                 <Button Content="Vague lente 2000 ms + lire en direct" Width="300" Height="36" Margin="0,0,8,8" Click="AnimThemeEtatVague_Click" />
+                                <Button Content="Interpolation lente 2000 ms + lire en direct" Width="330" Height="36" Margin="0,0,8,8" Click="AnimThemeEtatInterpolation_Click" />
                                 <Button Content="Lire l'état (une fois)" Width="190" Height="36" Margin="0,0,8,8" Click="AnimThemeEtat_Click" />
                             </WrapPanel>
                             <TextBlock x:Name="animThemeEtat" Text="IsThemeTransitionInProgress = False, IsThemeWaveInProgress = False." FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,8,0,0" />

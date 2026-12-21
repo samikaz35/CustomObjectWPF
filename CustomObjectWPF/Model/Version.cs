@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.2.4
+// VERSION : 0.2.5
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -1318,6 +1318,16 @@
 //        clic fixe), CursorSpotlight (lumière sous le contenu,
 //        traverse les bordures, fenêtre entière ou une zone).
 //        Docs EN/FR + template section 2.3 (12 lignes jaunes).
+//   v0.2.5 — patch suite au rapport v0.2.4 de Samuel
+//        (2026-12-21) : animations sur coins arrondis
+//        (CornerRadius réel), AnimationBrush opt-in
+//        (défaut accent du thème), Magnetic en approche
+//        (MagneticProximity, défaut 56 px, 0 = survol
+//        seul) et amplitude au choix (MagneticDistance,
+//        NaN = auto 8/14/22, bornée), CursorSpotlight et
+//        PopupUnfold corrigés, FieldFocus anneau contour
+//        seul, vitrine réordonnée, boîte à outils VS
+//        (manifeste + DesignTools), documentation.
 //   RÈGLE VERSION (Samuel, 2026-12-18 15:30) : les vagues dev
 //        animations restent v0.2.0 tant que la v0.2.0 n'est pas
 //        stable et testée par Samuel — aucun incrément 0.2.1/
@@ -1335,6 +1345,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.2.4";
+    public const string Version = "0.2.5";
 }
 

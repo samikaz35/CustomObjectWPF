@@ -23,6 +23,18 @@ using System.Windows.Markup;
 // pour qui préfère un préfixe explicite. Aucun nom de type de
 // la librairie ne collisionne avec les types WPF de base
 // (suffixe Custom partout).
+//
+// Ce que ça ne fait PAS : Visual Studio n'ajoute aucune
+// déclaration xmlns de librairie quand on crée une nouvelle
+// Window — le gabarit ne pose que les xmlns WPF standard
+// (présentation, x, d, mc, local). C'est normal et suffisant :
+// sans préfixe, <ButtonCustom /> se résout par le mapping
+// présentation ci-dessous, mais seulement si le projet
+// référence la librairie (référence de projet buildée ou
+// package NuGet installé) ; sans référence, ni la forme sans
+// préfixe ni co: ne se résolvent. Pour co:, la déclaration
+// xmlns:co="urn:customobjectwpf" s'écrit à la main (ou est
+// posée par un dépôt depuis la boîte à outils).
 [assembly: XmlnsDefinition(
     "http://schemas.microsoft.com/winfx/2006/xaml/presentation",
     "CustomObjectWPF.Model")]

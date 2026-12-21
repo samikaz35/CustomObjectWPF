@@ -1,36 +1,34 @@
 <Project>
-  <!-- CustomObjectWPF.Design.dll est une assembly design-time :
-       Visual Studio la charge depuis le dossier lib du package
-       (à côté de CustomObjectWPF.dll), mais elle ne doit jamais
-       devenir une référence de compilation — ses dépendances
-       d'extensibilité designer casseraient MarkupCompile chez
-       le consommateur (MC1000). On retire donc la référence
-       générée par NuGet après la résolution des références. -->
+  <!-- Filet de sécurité seulement. L'assembly design-time
+       CustomObjectWPF.DesignTools.dll est livrée dans
+       lib/<tfm>/Design/ du package : NuGet n'en fait ni une
+       référence de compilation ni un fichier copié en sortie
+       ou publié, et Visual Studio la découvre là pour la
+       boîte à outils et les initializers de dépôt.
+       Les retraits ci-dessous ne servent que si une référence
+       à l'assembly design-time apparaît quand même (ancien
+       package où elle vivait directement dans lib/<tfm>/ sous
+       le nom CustomObjectWPF.Design, référence manuelle...) :
+       ses dépendances d'extensibilité designer casseraient
+       MarkupCompile chez le consommateur (MC1000) et elle n'a
+       rien à faire dans la sortie publiée. -->
   <Target Name="CustomObjectWPF_RetirerReferenceDesign" AfterTargets="ResolveAssemblyReferences">
     <ItemGroup>
       <Reference Remove="@(Reference)"
-                 Condition="'%(Reference.Filename)' == 'CustomObjectWPF.Design'" />
+                 Condition="'%(Reference.Filename)' == 'CustomObjectWPF.DesignTools' or '%(Reference.Filename)' == 'CustomObjectWPF.Design'" />
       <ReferencePath Remove="@(ReferencePath)"
-                     Condition="'%(ReferencePath.Filename)' == 'CustomObjectWPF.Design'" />
+                     Condition="'%(ReferencePath.Filename)' == 'CustomObjectWPF.DesignTools' or '%(ReferencePath.Filename)' == 'CustomObjectWPF.Design'" />
       <ReferencePathWithRefAssemblies Remove="@(ReferencePathWithRefAssemblies)"
-                     Condition="'%(ReferencePathWithRefAssemblies.Filename)' == 'CustomObjectWPF.Design'" />
+                     Condition="'%(ReferencePathWithRefAssemblies.Filename)' == 'CustomObjectWPF.DesignTools' or '%(ReferencePathWithRefAssemblies.Filename)' == 'CustomObjectWPF.Design'" />
       <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)"
-                     Condition="'%(ReferenceCopyLocalPaths.Filename)' == 'CustomObjectWPF.Design'" />
+                     Condition="'%(ReferenceCopyLocalPaths.Filename)' == 'CustomObjectWPF.DesignTools' or '%(ReferenceCopyLocalPaths.Filename)' == 'CustomObjectWPF.Design'" />
     </ItemGroup>
   </Target>
 
-  <!-- Audit profond 2026-12-05 : le retrait ci-dessus couvre le
-       build (la DLL design n'est pas copiée en sortie), mais
-       dotnet publish copie quand même l'asset runtime du package
-       (lib/<tfm>/CustomObjectWPF.Design.dll) dans la sortie
-       publiée du consommateur — une assembly design-time, qui
-       référence l'extensibilité Visual Studio absente chez
-       l'utilisateur final, n'a rien à y faire. On la retire des
-       fichiers à publier. -->
   <Target Name="CustomObjectWPF_RetirerDesignPublication" BeforeTargets="ComputeFilesToPublish">
     <ItemGroup>
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
-                 Condition="'%(ResolvedFileToPublish.Filename)' == 'CustomObjectWPF.Design'" />
+                 Condition="'%(ResolvedFileToPublish.Filename)' == 'CustomObjectWPF.DesignTools' or '%(ResolvedFileToPublish.Filename)' == 'CustomObjectWPF.Design'" />
     </ItemGroup>
   </Target>
 </Project>

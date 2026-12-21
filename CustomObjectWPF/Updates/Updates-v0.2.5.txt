@@ -1,0 +1,8 @@
+Updates v0.2.5 - 2026-12-21, patch suite au rapport v0.2.4 de Samuel
+
+Rapport v0.2.4 : 112 lignes, OK 60 / Mineur 20 / Majeur 1. Journal local du 2026-12-21 : OK 489, Lent 4, Anomalie 3 sur 496, durees connues, aucun fonctionnement prouve en defaut ; console 100 % en local.
+Animations : les effets dessines (halo, anneau, voile, reflet) suivent maintenant le vrai CornerRadius du controle. CursorSpotlight suit aussi les coins reels, reconnait les controles de la librairie sans BorderBrush pose, couvre les grandes fenetres et n'illumine plus les bordures lointaines. PopupUnfold n'ecrase plus lateralement, FieldFocus est un anneau contour seul.
+AnimationBrush (nouveau, opt-in) : choisit la couleur des effets dessines Ripple, RippleOut, Glow, Ring, FieldFocus et soulignement ; defaut null = accent du theme. Le poser seul ne demarre rien.
+Magnetic demarre en approche : MagneticProximity (defaut 56 px, 0 = survol seul) fait suivre le curseur avant le survol, et MagneticDistance regle l'amplitude (defaut NaN = automatique 8/14/22 px, bornee 0 a 64). Point de clic toujours fixe.
+Vitrine reordonnee. Boite a outils Visual Studio : manifeste pour les 31 controles, DesignTools net472 dans lib/<tfm>/Design/ pour les 5 assets, buildTransitive a la racine du paquet. Documentation EN/FR a jour (README, Animations, historique des versions).
+Reste a valider sur le Windows de Samuel : boite a outils et passe visuelle. Attention cache NuGet : meme version de paquet 1.0.0-beta.1, vider le cache local avant de retester un paquet re-emballe, sinon l'ancien contenu peut etre servi.

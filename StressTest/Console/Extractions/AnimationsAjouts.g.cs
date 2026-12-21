@@ -1,13 +1,16 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de AnimationsAjouts.cs:661 le 2026-12-20 — adaptations : verbatim sauf visibilité (paires de substitution et marques combinantes groupées).
-// Extrait de AnimationsAjouts.cs:689 le 2026-12-20 — adaptations : verbatim sauf visibilité (résolution gauche -> droite, caractère de même famille).
-// Extrait de AnimationsAjouts.cs:747 le 2026-12-20 — adaptations : verbatim sauf visibilité (décimales de la valeur, plafond 4 ; Compat.EstFini lié tel quel dans la console).
-// Extrait de AnimationsAjouts.cs:736 le 2026-12-20 — adaptations : culture de l'élément -> paramètre CultureInfo ; corps inchangé (décimales de la référence, pas de -0).
-// Extrait de AnimationsAjouts.cs:1030 le 2026-12-20 — adaptations : cible magnétique : position/taille/distance -> paramètres primitifs, etat.CibleX/Y -> retour tuple ; calcul inchangé (direction normalisée, magnitude = distance).
-// Extrait de AnimationsAjouts.cs:1480 le 2026-12-20 — adaptations : lecture DP -> paramètre ; bornes inchangées (défaut 220 si non fini, plafond 2000).
-// Extrait de AnimationsAjouts.cs:1486 le 2026-12-20 — adaptations : lecture DP -> paramètre ; bornes inchangées (défaut 0,18 si non fini, plafond 1).
-// Extrait de AnimationsAjouts.cs:1922 le 2026-12-20 — adaptations : Point/Rect WPF -> paramètres primitifs ; calcul inchangé (0 sur le périmètre, croissante dedans comme dehors).
-// Extrait de AnimationsAjouts.cs:362 le 2026-12-20 — adaptations : lecture DP + niveau global -> paramètres ; bornes inchangées (défaut 450 si non fini, plafond 5000).
+// Extrait de AnimationsAjouts.cs:724 le 2026-12-21 — adaptations : verbatim sauf visibilité (paires de substitution et marques combinantes groupées).
+// Extrait de AnimationsAjouts.cs:752 le 2026-12-21 — adaptations : verbatim sauf visibilité (résolution gauche -> droite, caractère de même famille).
+// Extrait de AnimationsAjouts.cs:810 le 2026-12-21 — adaptations : verbatim sauf visibilité (décimales de la valeur, plafond 4 ; Compat.EstFini lié tel quel dans la console).
+// Extrait de AnimationsAjouts.cs:799 le 2026-12-21 — adaptations : culture de l'élément -> paramètre CultureInfo ; corps inchangé (décimales de la référence, pas de -0).
+// Extrait de AnimationsAjouts.cs:1131 le 2026-12-21 — adaptations : cible magnétique : position/taille/distance -> paramètres primitifs, etat.CibleX/Y -> retour tuple ; calcul inchangé (direction normalisée, magnitude = distance).
+// Extrait de AnimationsAjouts.cs:1870 le 2026-12-21 — adaptations : lecture DP -> paramètre ; bornes inchangées (défaut 220 si non fini, plafond 2000).
+// Extrait de AnimationsAjouts.cs:1876 le 2026-12-21 — adaptations : lecture DP -> paramètre ; bornes inchangées (défaut 0,18 si non fini, plafond 1).
+// Extrait de AnimationsAjouts.cs:2448 le 2026-12-21 — adaptations : Point/Rect WPF -> paramètres primitifs ; calcul inchangé (0 sur le périmètre, croissante dedans comme dehors).
+// Extrait de AnimationsAjouts.cs:425 le 2026-12-21 — adaptations : lecture DP + niveau global -> paramètres ; bornes inchangées (défaut 450 si non fini, plafond 5000).
+// Extrait de AnimationsAjouts.cs:827 le 2026-12-21 — adaptations : lectures DP + niveau global -> paramètres ; bornes inchangées (posée absolue 0..64, NaN/infini = auto base x intensité plafonné 44).
+// Extrait de AnimationsAjouts.cs:1361 le 2026-12-21 — adaptations : lecture DP -> paramètre ; bornes inchangées (défaut 56 si non fini, 0..400, 0 = survol seul).
+// Extrait de Animations.cs:1369 le 2026-12-21 — adaptations : CornerRadius WPF -> 4 paramètres + retour tuple ; calcul inchangé (delta halo/anneau, jamais négatif, jamais plus que la moitié du petit côté, non fini = 0).
 
 #nullable enable
 
@@ -104,8 +107,11 @@ public static class AnimationsAjoutsExtrait
     {
         double w = Math.Max(1, largeur);
         double h = Math.Max(1, hauteur);
-        double nx = Compat.Borner((positionX - w / 2) / (w / 2), -1, 1);
-        double ny = Compat.Borner((positionY - h / 2) / (h / 2), -1, 1);
+        // Hors boite (approche, v0.2.5) nx/ny depassent 1 : la
+        // normalisation ci-dessous borne le deplacement a la
+        // distance maximale, direction vers le curseur.
+        double nx = Compat.Borner((positionX - w / 2) / (w / 2), -2, 2);
+        double ny = Compat.Borner((positionY - h / 2) / (h / 2), -2, 2);
         double norme = Math.Sqrt(nx * nx + ny * ny);
         
         if (norme < 0.001 || distance <= 0)
@@ -145,5 +151,35 @@ public static class AnimationsAjoutsExtrait
         if (!Compat.EstFini(brut)) brut = 450;
         double facteur = facteurNiveau;
         return Compat.Borner(brut * facteur, 0, 5000);
+        }
+    public static double DistanceMagnetique(
+        double posee, double baseDistance, double brut)
+    {
+        // Amplitude choisie par l'utilisateur (v0.2.5) :
+        // absolue, bornee, le niveau ne la module plus.
+        
+        if (Compat.EstFini(posee))
+            return Compat.Borner(posee, 0, 64);
+        
+        
+        if (!Compat.EstFini(brut)) brut = 1;
+        // Intensite 1 = distances annoncees 8 / 14 / 22 ;
+        // plafond 44 pour garder la zone fixe credible.
+        return Compat.Borner(baseDistance * Compat.Borner(brut, 0, 4), 0, 44);
+        }
+    public static double ProximiteMagnetique(double brut)
+    {
+        
+        return Compat.EstFini(brut) ? Compat.Borner(brut, 0, 400) : 56;
+        }
+    public static (double TL, double TR, double BR, double BL) CoinsBornes(
+        double tl, double tr, double br, double bl,
+        double largeur, double hauteur, double delta = 0)
+    {
+        double max = Math.Max(0, Math.Min(largeur, hauteur) / 2);
+        double BornerCoin(double v) =>
+            Compat.Borner((Compat.EstFini(v) ? v : 0) + delta, 0, max);
+        return (BornerCoin(tl), BornerCoin(tr),
+            BornerCoin(br), BornerCoin(bl));
         }
 }

@@ -1,44 +1,85 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net472;netcoreapp3.1-windows;net6.0-windows;net8.0-windows;net10.0-windows</TargetFrameworks>
+    <!-- Assembly design-time du designer XAML moderne (VS 2022+) :
+         UNE seule cible, net472, quel que soit le TFM du
+         consommateur (Framework, Core 3.1 ou .NET 6/8/10). Elle
+         tourne dans le processus/hôte design de Visual Studio
+         (.NET Framework) et parle au designer via
+         Microsoft.VisualStudio.DesignTools.Extensibility ; ce
+         n'est pas une assembly runtime du consommateur.
+         Le nom est imposé par le mécanisme de découverte :
+         pour CustomObjectWPF.dll, Visual Studio cherche
+         CustomObjectWPF.DesignTools.dll — dans le sous-dossier
+         Design/ à côté de l'asset lib/<tfm>/ du package NuGet,
+         ou à côté de la DLL référencée (référence de projet,
+         voir la cible de copie ci-dessous). L'ancien nom
+         CustomObjectWPF.Design.dll (modèle .design.dll de
+         l'ancien designer Framework, abandonné par VS 2022) et
+         son dépôt directement dans lib/<tfm>/ faisaient qu'elle
+         n'était jamais découverte : ni catégorie boîte à
+         outils, ni taille/initializer au dépôt. -->
+    <TargetFramework>net472</TargetFramework>
     <LangVersion>12</LangVersion>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
-    <ImplicitUsings Condition="'$(TargetFramework)' != 'net472' and '$(TargetFramework)' != 'netcoreapp3.1-windows'">enable</ImplicitUsings>
-    <ImplicitUsings Condition="'$(TargetFramework)' == 'net472' or '$(TargetFramework)' == 'netcoreapp3.1-windows'">disable</ImplicitUsings>
-    <Nullable Condition="'$(TargetFramework)' != 'net472' and '$(TargetFramework)' != 'netcoreapp3.1-windows'">enable</Nullable>
-    <!-- Cibles anciennes : références Framework/Core non annotées,
-         l'analyse de flux nullable y produit de faux avertissements ;
-         annotations conservées, avertissements de flux éteints. -->
-    <Nullable Condition="'$(TargetFramework)' == 'net472' or '$(TargetFramework)' == 'netcoreapp3.1-windows'">annotations</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <!-- Références Framework non annotées : annotations
+         conservées, avertissements de flux éteints. -->
+    <Nullable>annotations</Nullable>
     <UseWPF>true</UseWPF>
-    <AssemblyName>CustomObjectWPF.Design</AssemblyName>
+    <AssemblyName>CustomObjectWPF.DesignTools</AssemblyName>
     <RootNamespace>CustomObjectWPF.Design</RootNamespace>
-    <!-- Assembly design-time : livrée dans le package de la
-         librairie (lib/<tfm>/CustomObjectWPF.Design.dll), jamais
-         packée séparément. -->
+    <!-- Livrée dans le package de la librairie
+         (lib/<tfm>/Design/CustomObjectWPF.DesignTools.dll),
+         jamais packée séparément, jamais référencée à la
+         compilation par le consommateur. -->
     <IsPackable>false</IsPackable>
-    <!-- NU1701 attendu : Microsoft.VisualStudio.DesignTools.Extensibility est un package .NET Framework, consommé en design-time seulement. -->
-    <NoWarn>$(NoWarn);NU1701;NETSDK1138</NoWarn>
+    <!-- NETSDK1138 : net472 est la cible design-time imposée
+         ci-dessus, pas une cible runtime en fin de vie. -->
+    <NoWarn>$(NoWarn);NETSDK1138</NoWarn>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../CustomObjectWPF/CustomObjectWPF.csproj" />
+    <!-- Aucune référence au projet librairie : les métadonnées
+         nomment les contrôles par chaînes (MetadataStore),
+         l'initializer passe par le modèle design-time. Une
+         référence runtime ici forcerait un TFM consommateur
+         dans une assembly qui doit rester net472. -->
     <PackageReference Include="Microsoft.VisualStudio.DesignTools.Extensibility" Version="17.10.34916.79" />
+    <!-- Polyfills langage/attributs en source générée, jamais livrés. -->
+    <PackageReference Include="PolySharp" Version="1.15.0" PrivateAssets="all" />
+    <!-- Références de compilation Framework pour builder sous Linux. -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
   </ItemGroup>
 
-
-  <ItemGroup Condition="'$(TargetFramework)' == 'net472' or '$(TargetFramework)' == 'netcoreapp3.1-windows'">
+  <!-- Équivalent des implicit usings (désactivés en net472). -->
+  <ItemGroup>
     <Using Include="System" />
     <Using Include="System.Collections.Generic" />
     <Using Include="System.Linq" />
     <Using Include="System.Threading" />
     <Using Include="System.Threading.Tasks" />
-    <PackageReference Include="PolySharp" Version="1.15.0" PrivateAssets="all" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(TargetFramework)' == 'net472'">
-    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  <!-- Référence de projet : Visual Studio cherche l'assembly
+       design-time à côté de la DLL référencée, donc dans le
+       dossier de sortie de la librairie pour le TFM consommé.
+       On copie la même DLL net472 dans chaque dossier de
+       sortie de la librairie (créés au besoin : un build de
+       la librairie ne les nettoie pas). Sans cette copie, les
+       contrôles d'une référence de projet apparaissent quand
+       même dans la boîte à outils (scan du projet référencé
+       après build), mais sans catégorie, taille de dépôt ni
+       contenu d'exemple. -->
+  <Target Name="CopierDesignToolsVersSortiesLibrairie" AfterTargets="Build">
+    <Copy SourceFiles="$(TargetPath)"
+          DestinationFolder="../CustomObjectWPF/bin/$(Configuration)/%(DestinationTfm.Identity)"
+          SkipUnchangedFiles="true">
+      <Output TaskParameter="CopiedFiles" ItemName="DesignToolsCopie" />
+    </Copy>
+  </Target>
+  <ItemGroup>
+    <DestinationTfm Include="net472;netcoreapp3.1-windows;net6.0-windows;net8.0-windows;net10.0-windows" />
   </ItemGroup>
 </Project>

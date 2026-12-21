@@ -38,6 +38,16 @@ Vous préférez un préfixe explicite ? Le préfixe optionnel `co:` est intégr�
 
 L'empaquetage NuGet est préparé pour `1.0.0-beta.1`, mais cette documentation ne prétend pas que ce paquet est publié ; la liaison automatique ci-dessus s'appliquera de la même façon au paquet une fois qu'il le sera.
 
+### Nouvelle Window, `xmlns` absent et boîte à outils
+
+Créer une nouvelle Window n'ajoute **aucun** `xmlns` de librairie — le gabarit de Visual Studio n'écrit que les déclarations WPF standard (présentation, `x`, et habituellement `d`/`mc`/`local`). C'est normal, et c'est suffisant : la déclaration de présentation déjà dans le fichier est celle dans laquelle la librairie mappe ses contrôles, donc `<ButtonCustom />` se résout sans préfixe et sans déclaration supplémentaire. La seule condition est la référence elle-même : le projet doit référencer la librairie (référence de projet, buildée une fois, ou paquet NuGet installé). Sans cette référence, ni la forme sans préfixe ni `co:` ne se résolvent — ajoutez d'abord la référence, rebuildez, puis rouvrez le designer XAML. Si vous voulez le préfixe `co:`, écrivez vous-même `xmlns:co="urn:customobjectwpf"` sur l'élément racine ; rien ne l'ajoute à la création du fichier.
+
+La **boîte à outils** suit la même logique :
+
+- **Paquet NuGet :** le paquet livre `tools/VisualStudioToolsManifest.xml`, le mécanisme par lequel Visual Studio sait afficher les 31 contrôles dans un onglet **CustomObjectWPF** de la boîte à outils une fois le paquet installé et un designer XAML ouvert. Les métadonnées design-time derrière cet onglet (taille au dépôt, contenu d'exemple, catégorie) sont livrées comme `CustomObjectWPF.DesignTools.dll` dans `lib/<tfm>/Design/` ; ce n'est jamais une référence de compilation et elle n'est jamais copiée dans votre sortie.
+- **Référence de projet :** Visual Studio scanne le projet référencé et peuple la boîte à outils après un build réussi. Les mêmes métadonnées design-time s'appliquent quand `CustomObjectWPF.DesignTools.dll` se trouve à côté de la DLL de librairie référencée — builder le projet `CustomObjectWPF.Design` la copie dans les dossiers de sortie de la librairie exactement pour ça.
+- **Rien n'apparaît ?** Vérifiez, dans l'ordre : la référence/le paquet est bien dans le projet, la solution build, un fichier XAML est ouvert dans le designer (pas seulement l'éditeur de code), et la boîte de recherche de la boîte à outils est vide. Glisser un contrôle écrit le XAML pour vous ; taper `<ButtonCustom />` à la main fonctionne tout aussi bien.
+
 ## Un exemple complet (fenêtre de connexion)
 
 Remarquez que la fenêtre ne déclare que les espaces de noms WPF standard — aucun `xmlns` de librairie, aucun dictionnaire fusionné :

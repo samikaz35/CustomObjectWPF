@@ -31,14 +31,19 @@ internal static class ZonesTouchees
     internal const int PushVise = 282;
 
     /// <summary>
-    /// Zones du 2026-12-20 (v0.2.4 : AnimatedText/
+    /// Zones du 2026-12-21 (v0.2.5 : AnimationBrush,
+    /// MagneticProximity/MagneticDistance, CornerRadius
+    /// suivi, CursorSpotlight Card/sans BorderBrush,
+    /// PopupUnfold vertical, FieldFocus anneau seul,
+    /// ANIM-55..62 nouveaux, dénominateur 504) sur la
+    /// base du 2026-12-20 (v0.2.4 : AnimatedText/
     /// AnimatedNumber/AnimatedTextDuration/Magnetic/
     /// CursorSpotlight, ANIM-49..54 nouveaux, catalogue 38)
     /// sur la base du 2026-12-19 (v0.2.1 -> v0.2.2, rapport
     /// v0.2.1 Samuel + journal local, « on corrige le plus
     /// possible ») :
     /// famille:ANIM = moteur + signatures 31 contrôles +
-    /// vague ThemeManager (ANIM-01..54, ANIM-37..48 nouveaux
+    /// vague ThemeManager (ANIM-01..62, ANIM-37..48 nouveaux
     /// v0.2.2 : halo dans la boîte, LiquidWave/CometTrail
     /// suivis, tenus simultanés, ScrollViewer/Divider,
     /// Entrance visible, Tilt, CheckDraw, PopupUnfold,
@@ -74,6 +79,14 @@ internal static class ZonesTouchees
     internal static readonly IReadOnlyList<string> Declarations = new[]
     {
         "famille:ANIM",
+        "id:ANIM-55",
+        "id:ANIM-56",
+        "id:ANIM-57",
+        "id:ANIM-58",
+        "id:ANIM-59",
+        "id:ANIM-60",
+        "id:ANIM-61",
+        "id:ANIM-62",
         "famille:VALSTATE",
         "id:TPL-04",
         "id:PERF-12",

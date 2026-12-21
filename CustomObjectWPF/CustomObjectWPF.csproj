@@ -62,38 +62,49 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="buildTransitive\CustomObjectWPF.props" Pack="true" PackagePath="buildTransitive\$(TargetFramework)" />
+    <!-- buildTransitive à la racine (sans sous-dossier TFM) :
+         importé pour tout consommateur, quel que soit son TFM.
+         Un sous-dossier $(TargetFramework) (net6.0-windows,
+         netcoreapp3.1-windows) ne correspond pas aux TFM
+         consommateurs réels (net6.0-windows7.0, netcoreapp3.1)
+         et risquait de ne jamais être importé. -->
+    <None Include="buildTransitive\CustomObjectWPF.props" Pack="true" PackagePath="buildTransitive" />
+    <!-- Boîte à outils du consommateur NuGet : Visual Studio
+         lit tools/VisualStudioToolsManifest.xml pour peupler
+         l'onglet « CustomObjectWPF » (31 contrôles). Sans ce
+         manifeste, un package installé ne met aucun contrôle
+         dans la boîte à outils. -->
+    <None Include="../CustomObjectWPF.Design/VisualStudioToolsManifest.xml" Pack="true" PackagePath="tools" />
     <None Include="../README.md" Pack="true" PackagePath="\" />
     <None Include="../icon.png" Pack="true" PackagePath="\" />
-    <!-- Assembly design-time (2026-12-04) : Visual Studio la
-         charge depuis lib/<tfm>/ à côté de la librairie pour la
-         boîte à outils et les initializers de dépôt. Construite
+    <!-- Assembly design-time : le designer XAML moderne
+         (VS 2022+) la découvre sous le nom
+         CustomObjectWPF.DesignTools.dll dans le sous-dossier
+         Design/ de l'asset lib/<tfm>/ consommé. Une seule DLL
+         net472 sert tous les TFM consommateurs (elle tourne
+         dans l'hôte design de Visual Studio, pas dans l'app).
+         Dans Design/, NuGet ne la transforme pas en référence
+         de compilation et ne la copie pas en sortie : aucun
+         retrait à faire chez le consommateur. L'ancien dépôt
+         CustomObjectWPF.Design.dll directement dans lib/<tfm>/
+         n'était découvert par aucun designer moderne et
+         devenait une fausse référence à retirer. Construite
          par la cible ci-dessous avant la génération du package. -->
-    <TfmSpecificPackageFile Include="../CustomObjectWPF.Design/bin/$(Configuration)/$(TargetFramework)/CustomObjectWPF.Design.dll"
-          PackagePath="lib/$(TargetFramework)$(TargetPlatformVersion)/"
+    <TfmSpecificPackageFile Include="../CustomObjectWPF.Design/bin/$(Configuration)/net472/CustomObjectWPF.DesignTools.dll"
+          PackagePath="lib/$(TargetFramework)$(TargetPlatformVersion)/Design/"
           Condition="'$(TargetFramework)' != 'net472' and '$(TargetFramework)' != 'netcoreapp3.1-windows'" />
-    <TfmSpecificPackageFile Include="../CustomObjectWPF.Design/bin/$(Configuration)/net472/CustomObjectWPF.Design.dll"
-          PackagePath="lib/net472/" Condition="'$(TargetFramework)' == 'net472'" />
-    <TfmSpecificPackageFile Include="../CustomObjectWPF.Design/bin/$(Configuration)/netcoreapp3.1-windows/CustomObjectWPF.Design.dll"
-          PackagePath="lib/netcoreapp3.1/" Condition="'$(TargetFramework)' == 'netcoreapp3.1-windows'" />
+    <TfmSpecificPackageFile Include="../CustomObjectWPF.Design/bin/$(Configuration)/net472/CustomObjectWPF.DesignTools.dll"
+          PackagePath="lib/net472/Design/" Condition="'$(TargetFramework)' == 'net472'" />
+    <TfmSpecificPackageFile Include="../CustomObjectWPF.Design/bin/$(Configuration)/net472/CustomObjectWPF.DesignTools.dll"
+          PackagePath="lib/netcoreapp3.1/Design/" Condition="'$(TargetFramework)' == 'netcoreapp3.1-windows'" />
   </ItemGroup>
 
   <Target Name="BuildDesignAssembly" BeforeTargets="GenerateNuspec">
+    <!-- Une seule assembly design-time net472 pour les cinq
+         assets (voir le commentaire des TfmSpecificPackageFile). -->
     <MSBuild Projects="../CustomObjectWPF.Design/CustomObjectWPF.Design.csproj"
              Targets="Build"
-             Properties="Configuration=$(Configuration);TargetFramework=net472" />
-    <MSBuild Projects="../CustomObjectWPF.Design/CustomObjectWPF.Design.csproj"
-             Targets="Build"
-             Properties="Configuration=$(Configuration);TargetFramework=netcoreapp3.1-windows" />
-    <MSBuild Projects="../CustomObjectWPF.Design/CustomObjectWPF.Design.csproj"
-             Targets="Build"
-             Properties="Configuration=$(Configuration);TargetFramework=net6.0-windows" />
-    <MSBuild Projects="../CustomObjectWPF.Design/CustomObjectWPF.Design.csproj"
-             Targets="Build"
-             Properties="Configuration=$(Configuration);TargetFramework=net8.0-windows" />
-    <MSBuild Projects="../CustomObjectWPF.Design/CustomObjectWPF.Design.csproj"
-             Targets="Build"
-             Properties="Configuration=$(Configuration);TargetFramework=net10.0-windows" />
+             Properties="Configuration=$(Configuration)" />
   </Target>
 
 

@@ -1,0 +1,19 @@
+Log v0.2.5 - 2026-12-21, patch suite au rapport v0.2.4 de Samuel (animations coins arrondis, AnimationBrush, Magnetic en approche, CursorSpotlight/PopupUnfold/FieldFocus, vitrine reordonnee, boite a outils Visual Studio)
+
+Declencheur : rapport v0.2.4 de Samuel, 112 lignes, OK 60 / Mineur 20 / Majeur 1. Journal local Samuel 2026-12-21 : Crash 0, Gel 0, Lent 4, Anomalie 3, OK 489/496 (98,6 %) ; durees connues, aucun fonctionnement prouve en defaut (Lent/Anomalie = durees, pas un comportement casse prouve) ; console 100 % chez lui. Aucun plafond touche.
+Version : CustomObjectWPF/Model/Version.cs passe a 0.2.5 (en-tete + constante + entree historique v0.2.5 ; fichier converti en CRLF UTF-8 sans BOM, comme le verificateur l'attend a l'etape 8).
+
+Animations, corrections :
+- Coins arrondis : halo / anneau / voile / reflet suivent le CornerRadius reel du controle au lieu d'un rayon fixe ; focus immediat et sans halo persistant au clic, Brighten discret, Droplet plus mou et ample, TiltShine borne a la boite, LiquidWave / CometTrail contrastees derivees de la couleur de remplissage, PillSlide coins pleins pendant le glissement.
+- AnimationBrush (nouveau, opt-in) : pinceau des effets dessines Ripple, RippleOut, Glow, Ring, FieldFocus et soulignement. Defaut null = accent du theme courant. Simple reglage : le poser ne marque pas le controle et ne demarre aucune animation sans propriete de moment volontaire ; pinceau hostile contenu, repli accent.
+- Magnetic : demarre en approche, plus seulement au survol. MagneticProximity (nouveau) : zone d'approche en pixels autour de la boite, defaut 56, bornee 0 a 400, 0 = survol seul (ancien comportement) ; seulement pour un HoverAnimation = "Magnetic" explicite, zone de clic fixe inchangee. MagneticDistance (nouveau, opt-in) : amplitude en pixels, defaut NaN = automatique 8 / 14 / 22 selon Subtil / Normal / Marquant, modulee par AnimationIntensity ; valeur posee absolue (le niveau ne la module plus), bornee 0 a 64.
+- CursorSpotlight : suit le CornerRadius reel de chaque controle (Card comprise), reconnait les controles de la librairie meme sans BorderBrush pose, couvre les grandes fenetres, n'illumine plus les bordures lointaines non visees.
+- PopupUnfold : sans ecrasement lateral. FieldFocus : anneau contour seul, fond teinte seulement si demande.
+Tout reste opt-in : aucune propriete posee = aucun effet, contrat v0.2.1 inchange.
+
+Vitrine : pages reordonnees (ordre de lecture revu suite au rapport).
+Boite a outils Visual Studio : VisualStudioToolsManifest.xml livre dans le paquet (tools/) pour les 31 controles (onglet CustomObjectWPF) ; CustomObjectWPF.DesignTools.dll compile net472, livre dans lib/<tfm>/Design/ pour les 5 assets (net472, netcoreapp3.1, net6.0-windows, net8.0-windows, net10.0-windows), jamais une reference de compilation ; buildTransitive a la racine du paquet (sans sous-dossier TFM).
+Documentation : README EN/FR (badge v0.2.5, version documentee v0.2.5, nouveautes v0.2.5), docs/animations.md + docs/fr/animations.md (AnimationBrush, MagneticDistance, MagneticProximity documentes avec exemples XAML sans prefixe, defauts exacts, parite EN/FR, bouton langue conserve), docs/version-history.md + docs/fr/version-history.md (entree v0.2.5 en tete, miroir).
+
+Reste a valider sur le Windows de Samuel : boite a outils Visual Studio (onglet, depot des controles, tailles/contenu design-time) et passe visuelle des corrections animations.
+Piege cache NuGet : le paquet garde la meme version 1.0.0-beta.1 ; un paquet re-emballe sous la meme version peut etre servi depuis le cache local NuGet/Visual Studio (ancien contenu) - vider le cache (dotnet nuget locals all --clear) ou supprimer le dossier du paquet dans le cache avant de retester, sinon le test peut porter sur l'ancien paquet sans le dire.

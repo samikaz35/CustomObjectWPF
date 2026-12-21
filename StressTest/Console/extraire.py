@@ -3231,10 +3231,10 @@ travail("AnimationsAjouts.g.cs",
        "double w = Math.Max(1, largeur);"),
       ("double h = Math.Max(1, element.ActualHeight);",
        "double h = Math.Max(1, hauteur);"),
-      ("double nx = Compat.Borner((position.X - w / 2) / (w / 2), -1, 1);",
-       "double nx = Compat.Borner((positionX - w / 2) / (w / 2), -1, 1);"),
-      ("double ny = Compat.Borner((position.Y - h / 2) / (h / 2), -1, 1);",
-       "double ny = Compat.Borner((positionY - h / 2) / (h / 2), -1, 1);"),
+      ("double nx = Compat.Borner((position.X - w / 2) / (w / 2), -2, 2);",
+       "double nx = Compat.Borner((positionX - w / 2) / (w / 2), -2, 2);"),
+      ("double ny = Compat.Borner((position.Y - h / 2) / (h / 2), -2, 2);",
+       "double ny = Compat.Borner((positionY - h / 2) / (h / 2), -2, 2);"),
       ("double distance = DistanceMagnetique(element);", ""),
       ("etat.CibleX = 0;\n            etat.CibleY = 0;\n            return;",
        "return (0, 0);"),
@@ -3294,6 +3294,46 @@ travail("AnimationsAjouts.g.cs",
      None,
      "lecture DP + niveau global -> paramètres ; bornes inchangées "
      "(défaut 450 si non fini, plafond 5000)."),
+    # v0.2.5 : bornages Magnetic (distance absolue/NaN auto,
+    # proximite defaut 56 bornee 400) et coins bornes du
+    # halo/anneau (CornerRadius suivi) — logique pure.
+    ("corps", "AnimationsAjouts.cs",
+     "private static double DistanceMagnetique(FrameworkElement element)",
+     "    public static double DistanceMagnetique(\n"
+     "        double posee, double baseDistance, double brut)",
+     [("double posee = GetMagneticDistance(element);", ""),
+      ("double baseDistance = AnimationManager.IntensityLevel switch\n"
+       "        {\n"
+       "            AnimationIntensityLevel.Subtil => 8,\n"
+       "            AnimationIntensityLevel.Marquant => 22,\n"
+       "            _ => 14\n"
+       "        };", ""),
+      ("double brut = GetAnimationIntensity(element);", "")],
+     None,
+     "lectures DP + niveau global -> paramètres ; bornes "
+     "inchangées (posée absolue 0..64, NaN/infini = auto "
+     "base x intensité plafonné 44)."),
+    ("corps", "AnimationsAjouts.cs",
+     "private static double ProximiteMagnetique(FrameworkElement element)",
+     "    public static double ProximiteMagnetique(double brut)",
+     [("double brut = GetMagneticProximity(element);", "")],
+     None,
+     "lecture DP -> paramètre ; bornes inchangées (défaut 56 "
+     "si non fini, 0..400, 0 = survol seul)."),
+    ("corps", "Animations.cs",
+     "private static CornerRadius CoinsBornes(CornerRadius coins,",
+     "    public static (double TL, double TR, double BR, double BL) CoinsBornes(\n"
+     "        double tl, double tr, double br, double bl,\n"
+     "        double largeur, double hauteur, double delta = 0)",
+     [("return new CornerRadius(BornerCoin(coins.TopLeft),\n"
+       "            BornerCoin(coins.TopRight), BornerCoin(coins.BottomRight),\n"
+       "            BornerCoin(coins.BottomLeft));",
+       "return (BornerCoin(tl), BornerCoin(tr),\n"
+       "            BornerCoin(br), BornerCoin(bl));")],
+     None,
+     "CornerRadius WPF -> 4 paramètres + retour tuple ; "
+     "calcul inchangé (delta halo/anneau, jamais négatif, "
+     "jamais plus que la moitié du petit côté, non fini = 0)."),
     ("texte", "}\n"),
 ])
 

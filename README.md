@@ -1,6 +1,6 @@
 # CustomObjectWPF
 
-[![Version](https://img.shields.io/badge/version-v0.2.4-blue)](docs/version-history.md)
+[![Version](https://img.shields.io/badge/version-v0.2.5-blue)](docs/version-history.md)
 [![.NET](https://img.shields.io/badge/.NET%20Framework%204.7.2%20%7C%20Core%203.1%20%7C%206%20%7C%208%20%7C%2010-512BD4)](docs/getting-started.md#prerequisites)
 [![Platform](https://img.shields.io/badge/platform-Windows%20WPF-0078D4)](docs/getting-started.md)
 [![License: Unlicense](https://img.shields.io/badge/license-Unlicense-green)](LICENSE)
@@ -18,10 +18,11 @@ CustomObjectWPF is a WPF class library for applications that want richer control
 
 - **31 controls** — inputs, selection, navigation, progress, feedback, and `RichTextBoxCustom`. [Browse the catalogue](docs/controls/README.md)
 - **9 built-in themes** — Light, Dark, Green, Sunset, Ocean, Violet, Sakura, Crimson, and Neon, plus custom themes you can register and clone. [Themes](docs/themes.md)
-- **38 opt-in animations** — hover, press, focus, entrance, and state-change moments, custom animations, and a water-drop theme wave. New in v0.2.4: `AnimatedText` (any text, plays only when the text changes), `Magnetic` (the whole element elastically follows the cursor, 8/14/22 px by intensity, click point stays fixed), and `CursorSpotlight` (a light under the content that crosses control borders, on the whole window or one zone). [Animations](docs/animations.md)
+- **38 opt-in animations** — hover, press, focus, entrance, and state-change moments, custom animations, and a water-drop theme wave. New in v0.2.5: drawn effects follow the real `CornerRadius`, `AnimationBrush` picks their color (opt-in, theme accent by default), `Magnetic` starts on approach (`MagneticProximity`, 56 px by default, `0` = hover only) with a choosable amplitude (`MagneticDistance`), plus `CursorSpotlight`/`PopupUnfold`/`FieldFocus` corrections and the Visual Studio toolbox. (v0.2.4 added `AnimatedText`, `Magnetic`, and `CursorSpotlight`.) [Animations](docs/animations.md)
 - **Shared validation** — nullable `ValidationState`, message space that never crushes the field, and a themed `MessageBoxCustom`. [Validation and dialogs](docs/validation-and-dialogs.md)
 - **Rich text** — formatting toolbar, Markdown and styled-text views, search, zoom, counts, and hardened paste handling. [Rich text](docs/rich-text.md)
 - **Automatic XAML wiring** — referencing the library (project reference or NuGet package) is enough: no extra `xmlns`, no `ResourceDictionary` to merge. Write `<ButtonCustom />` directly, or use the optional `co:` prefix.
+- **Visual Studio toolbox** — the NuGet package ships a `VisualStudioToolsManifest.xml` so the 31 controls appear in a **CustomObjectWPF** toolbox tab, with design-time drop sizes and example content (`CustomObjectWPF.DesignTools.dll` in `lib/<tfm>/Design/`, never a compile reference). A new Window gets no library `xmlns` from the template — that is normal: the standard presentation declaration is enough once the project references the library. See [Getting started](docs/getting-started.md).
 - **Every WPF version** — one package, five assets: `net472` (.NET Framework 4.7.2/4.8/4.8.1), `netcoreapp3.1` (.NET Core 3.0/3.1 and .NET 5), `net6.0-windows` (6/7), `net8.0-windows` (8/9), and `net10.0-windows`. NuGet picks the nearest compatible asset automatically. The 413 pure-logic console tests compile for all five targets and run on .NET Core 3.1, 6, 8, and 10 (`StressTest/ConsoleMulti`). Framework runtime proof happens on Windows; see [Getting started](docs/getting-started.md#prerequisites) for the honest degradations on old targets (screen-reader notifications, binding redirects).
 
 ## Quick start
@@ -82,7 +83,7 @@ Animations are off by default. Mark only the moments you want:
               Animations.FocusAnimation="Glow" />
 ```
 
-A control with no animation property never moves, even when the global defaults switch is on. New in v0.2.4: `AnimatedText` animates any text and plays only when that text changes, `Magnetic` pulls the whole element elastically toward the cursor (8/14/22 px for Subtil/Normal/Marquant) while the click point stays fixed, and `CursorSpotlight` puts a light under the content that crosses control borders, over the whole window or a single zone. See [Animations](docs/animations.md).
+A control with no animation property never moves, even when the global defaults switch is on. New in v0.2.5: drawn effects follow the real `CornerRadius`; `AnimationBrush` sets their color (opt-in, theme accent by default); `Magnetic` starts on approach within `MagneticProximity` (56 px by default, `0` = hover only) and its amplitude can be set with `MagneticDistance` (automatic 8/14/22 px by default); `CursorSpotlight`, `PopupUnfold`, and `FieldFocus` are corrected. (v0.2.4 added `AnimatedText`, `Magnetic`, and `CursorSpotlight`.) See [Animations](docs/animations.md).
 
 ## Documentation
 
@@ -107,7 +108,7 @@ The `CustomObject/` application is the living catalogue: one page per control, o
 
 ## Project status
 
-Current documented version: **v0.2.4**. The library is pre-1.0.0 and still stabilizing; behavior contracts that are already settled are listed in [Behavior contracts](docs/contracts.md). Visual rendering is verified on Windows through the showcase and StressTest harness.
+Current documented version: **v0.2.5**. The library is pre-1.0.0 and still stabilizing; behavior contracts that are already settled are listed in [Behavior contracts](docs/contracts.md). Visual rendering is verified on Windows through the showcase and StressTest harness.
 
 ## License
 
