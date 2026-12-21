@@ -11,23 +11,23 @@ The library is a WPF class library project (`CustomObjectWPF.csproj`, since v39)
 To put **your own images** instead of the built-in icons, there's one property per icon (`RevealImage`, `HideImage`, `SearchIcon`, `ClearIcon`, `Icon`). In XAML:
 
 ```xml
-<custom:SearchBoxCustom SearchIcon="Images/loupe.png" />
+<SearchBoxCustom SearchIcon="Images/loupe.png" />
 ```
 
 The PNG must be in your project with **Build Action = Resource**, otherwise the app crashes at startup (the image can't be found).
 
 ## The Neon
 
-All controls have the same 3 properties:
+28 of the 31 controls have the same 3 properties (exceptions: `DividerCustom`, `ListBoxCustom`, `ScrollViewerCustom`):
 
 | Property | Type | Default | What it does |
 | --- | --- | --- | --- |
 | `Neon` | `bool` | `False` | Turns the glow on around the control. |
 | `NeonRadius` | `double` | `20` | The glow size (the bigger, the more it spreads). |
-| `NeonColor` | `Color` | `Cyan` | The glow color. |
+| `NeonColor` | `Color` | `Cyan` or `#FF00D1FF` (per control, see its page) | The glow color. |
 
 ```xml
-<custom:ButtonCustom Content="Validate" Neon="True" NeonColor="Magenta" NeonRadius="30" />
+<ButtonCustom Content="Validate" Neon="True" NeonColor="Magenta" NeonRadius="30" />
 ```
 
 The glow is painted on a layer **behind** the text: the text stays crisp (an effect on the whole control would kill the text smoothing).
@@ -42,21 +42,23 @@ The glow is painted on a layer **behind** the text: the text stays crisp (an eff
 | `BadgePosition` | `BadgePosition` | `TopRight` | The corner: `TopRight` (default), `TopLeft`, `BottomRight` (the “inline” dot of an avatar), `BottomLeft`. |
 | `BadgeBackground` | `Brush` | `null` (= bright red `#FFE53935`) | The badge background. Deliberately non-neutral (exception to RA5.1): it's the expected badge look, readable on light and dark backgrounds. |
 | `BadgeForeground` | `Brush` | `null` (= white) | The badge text color. |
+| `BadgeBorderBrush` | `Brush` | `null` (= white) | The badge border color. |
+| `BadgeBorderThickness` | `Thickness` | `2` | The badge border thickness. |
 
 ```xml
-<custom:ButtonCustom Content="Messages" BadgeText="3" Width="140" Height="42" />
-<custom:CardCustom Title="New product" BadgeText="New" BadgeBackground="#FF42A227" Width="220" />
+<ButtonCustom Content="Messages" BadgeText="3" Width="140" Height="42" />
+<CardCustom Title="New product" BadgeText="New" BadgeBackground="#FF42A227" Width="220" />
 ```
 
-The badge has pill corners (`CornerRadius` 1000), a Padding of 6,2 in text mode, 11 px bold text, and a 2 px white border (to detach it from a red background or a photo) — these 4 values are fixed, there's no property to change them. In text mode, the badge is at least 20 x 20 px; in dot mode, 12 x 12 px, with no Padding or text. Like the Neon, the rendering is factored into `BadgeHelper` (`Common.cs`): the same badge everywhere, on all 28 controls.
+The badge has pill corners (`CornerRadius` 1000), a Padding of 6,2 in text mode, 11 px bold text, and a 2 px white border (to detach it from a red background or a photo) — these values are fixed, there's no property to change them. In text mode, the badge is at least 20 x 20 px; in dot mode, 12 x 12 px, with no Padding or text. Like the Neon, the rendering is factored into `BadgeHelper` (`Common.cs`): the same badge everywhere, on all 28 controls.
 
 ## The Watermark (help text)
 
-11 controls have a Watermark (`TextBoxCustom`, `PasswordBoxCustom`, `PasswordRevealCustom`, `SearchBoxCustom`, `DatePickerCustom`, `FilePickerCustom`, `TimePickerCustom`, `TagBoxCustom`, `AutoCompleteBoxCustom`, `ColorPickerCustom` — the hex field's `HexWatermark` — and `RichTextBoxCustom`): a help text shown when the field is empty, disappearing as soon as you type, and coming back if the field becomes empty again.
+12 controls have a Watermark (`TextBoxCustom`, `ComboBoxCustom`, `PasswordBoxCustom`, `PasswordRevealCustom`, `SearchBoxCustom`, `DatePickerCustom`, `FilePickerCustom`, `TimePickerCustom`, `TagBoxCustom`, `AutoCompleteBoxCustom`, `ColorPickerCustom` — the hex field's `HexWatermark` — and `RichTextBoxCustom`): a help text shown when the field is empty, disappearing as soon as you type, and coming back if the field becomes empty again.
 
 | Property | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `Watermark` | `string` | `""` (empty = no help) | The help text. For search, the default is `"Search..."`. |
+| `Watermark` | `string` | `""` (empty = no help) | The help text. For search, the default is `"Rechercher..."`. |
 | `WatermarkColor` | `Brush` | Gray `#FF808080` | The help text color. |
 
 Two fixed rules (no property to change them):
@@ -66,7 +68,7 @@ Two fixed rules (no property to change them):
 - It is **aligned with the caret**: the help text starts exactly where the caret blinks (shifted one Padding to the right, because the field shifts its text internally).
 
 ```xml
-<custom:TextBoxCustom Watermark="E.g.: jean@email.com" WatermarkColor="DarkBlue" />
+<TextBoxCustom Watermark="E.g.: jean@email.com" WatermarkColor="DarkBlue" />
 ```
 
 ## Neutral defaults (white theme)
@@ -116,8 +118,8 @@ Two honest notes:
 
 ```xml
 <!-- No Mode needed: the source receives every change. -->
-<custom:NumericUpDownCustom Value="{Binding Quantity}" Minimum="0" Maximum="99" />
-<custom:ComboBoxCustom ItemsSource="{Binding Genres}" SelectedValuePath="Id"
+<NumericUpDownCustom Value="{Binding Quantity}" Minimum="0" Maximum="99" />
+<ComboBoxCustom ItemsSource="{Binding Genres}" SelectedValuePath="Id"
                        SelectedValue="{Binding GenreId}" />
 ```
 
@@ -152,7 +154,7 @@ Rules of use: scopes nest safely (a counter per thread); `Dispose` is idempotent
 **Load-order recipe** (the other loading trap, learned in v52): a handler wired in XAML fires during `InitializeComponent`, **before** the fields declared after the control exist. Guard every such handler against null fields:
 
 ```csharp
-// XAML: <custom:ToggleSwitchCustom Checked="OptActif_Checked" /> placed
+// XAML: <ToggleSwitchCustom Checked="OptActif_Checked" /> placed
 // BEFORE the TextBlock it touches in the XAML file.
 private void OptActif_Checked(object sender, RoutedEventArgs e)
 {
@@ -168,7 +170,7 @@ private void OptActif_Checked(object sender, RoutedEventArgs e)
 `DataHelper` (since v46) sticks HTML-style `name=value` pairs on **any** `DependencyObject` — the library's controls, but also plain WPF `Button`/`TextBox` — through the attached property `DataHelper.Data`. Names are case-insensitive, values are not; a token without `=` becomes a key with an empty value.
 
 ```xml
-<custom:ButtonCustom local:DataHelper.Data="groupe=menu;priorite=1" />
+<ButtonCustom DataHelper.Data="groupe=menu;priorite=1" />
 ```
 
 ```csharp

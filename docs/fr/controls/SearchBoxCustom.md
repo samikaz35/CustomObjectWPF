@@ -1,12 +1,12 @@
 **[English](../../controls/SearchBoxCustom.md)** · Français
 
-## SearchBoxCustom
+# SearchBoxCustom
 
 Une barre de recherche : une loupe à gauche, un X pour effacer (il n'apparaît que quand il y a du texte), un Watermark, et deux événements.
 
 | Propriété | Type | Défaut | Rôle |
 | --- | --- | --- | --- |
-| `Watermark` | `string` | `"Search..."` | Le texte d'aide quand la barre est vide. |
+| `Watermark` | `string` | `"Rechercher..."` | Le texte d'aide quand la barre est vide. |
 | `SearchDelay` | `int` | `0` (immédiat) | Anti-rebond en millisecondes (nouveau en v0.1.60, borné 0–10 000) : la frappe ne refiltre qu'après cette pause. Entrée, la loupe, le choix d'une suggestion et `TextChanged` ne sont jamais retardés. |
 | `WatermarkColor` | `Brush` | Gris `#FF808080` | La couleur du texte d'aide. |
 | `IconColor` | `Brush` | `null` (= `Foreground`) | La couleur de la loupe. |
@@ -28,23 +28,23 @@ Une barre de recherche : une loupe à gauche, un X pour effacer (il n'apparaît 
 | `ScrollBarThumbBrush` / `ScrollBarTrackBrush` / `ScrollBarHoverBrush` / `ScrollBarPressedBrush` / `ScrollBarWidth` / `ScrollBarCornerRadius` / `ScrollBarOpacity` / `ShowArrowButtons` / `ScrollBarTrackCornerRadius` / `ScrollBarArrowBackground` / `ScrollBarArrowHoverBackground` / `ScrollBarArrowForeground` | `Brush` / `double` / `CornerRadius` / `bool` | comme `ScrollViewerCustom` | La barre de défilement de la liste de suggestions — les mêmes 12 propriétés que `ScrollViewerCustom` (curseur, piste, survol, appui, largeur, coins, opacité, flèches, coins de la piste, couleurs des flèches), mêmes noms et défauts. Voir [ScrollViewerCustom](ScrollViewerCustom.md) pour les détails. |
 | `WheelScrollEnabled` | `bool` | `True` | L'arbitrage tunnel de la molette de la librairie pour cette liste (même contrat que `ScrollViewerCustom`) : `False` laisse la molette au comportement natif de base. Voir le contrat 17. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | Le halo. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) / `null` (= blanc) / `2` | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
 
 Les icônes par défaut sont **noires** (comme les yeux) : `IconColor` / `ClearIconColor` les teintent. Une image personnalisée garde ses propres couleurs (elle n'est pas teintée).
 
 **Plafond de la source de suggestions (v59)** : la matérialisation de la source de suggestions s'arrête à **100 000 items** (même plafond dans `AutoCompleteBoxCustom`). Une source hostile ou cassée dont l'énumérateur ne se termine jamais gèlerait sinon le thread UI pour toujours ; le WPF natif n'a pas un tel plafond, c'est une borne de sécurité délibérée. Les sources légitimes de 100 000 items restent entièrement utilisables.
 
 ```xml
-<custom:SearchBoxCustom Watermark="Search for a document..." />
-<custom:SearchBoxCustom Text="test" IconColor="DarkBlue" ClearIconColor="Red" />
-<custom:SearchBoxCustom SearchIcon="Images/loupe.png" ClearIcon="Images/x.png" />
-<custom:SearchBoxCustom SearchIconHoverBackground="LightBlue" ClearIconHoverBackground="LightCoral" />
+<SearchBoxCustom Watermark="Recherche un document..." />
+<SearchBoxCustom Text="test" IconColor="DarkBlue" ClearIconColor="Red" />
+<SearchBoxCustom SearchIcon="Images/loupe.png" ClearIcon="Images/x.png" />
+<SearchBoxCustom SearchIconHoverBackground="LightBlue" ClearIconHoverBackground="LightCoral" />
 ```
 
 **Recherche fonctionnelle** (filtrer une liste en direct) :
 
 ```xml
-<custom:SearchBoxCustom x:Name="search" Watermark="Search for a document..." Search="Search_Search" />
+<SearchBoxCustom x:Name="search" Watermark="Recherche un document..." Search="Search_Search" />
 <ListBox x:Name="resultats" />
 ```
 

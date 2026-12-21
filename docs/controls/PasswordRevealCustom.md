@@ -1,6 +1,6 @@
 **[Français](../fr/controls/PasswordRevealCustom.md)** · English
 
-## PasswordRevealCustom
+# PasswordRevealCustom
 
 The fusion of both: a password + an eye button to reveal the text. Both fields (masked and visible) share the same visual properties, so **the field doesn't change its look when you switch**.
 
@@ -12,7 +12,7 @@ The fusion of both: a password + an eye button to reveal the text. Both fields (
 | `IsPasswordRevealed` | `bool` | `False` | The switch: `True` = visible text, `False` = masked. Read and change in code (`get`/`set`); TwoWay by default since v56, so a bound “show password” checkbox stays in sync with the eye. |
 | `RevealOnHover` | `bool` | `False` | The password reveals while the mouse hovers the field (no click). When `True`, the eye disappears (it's useless). The hover reveal writes through `SetCurrentValue` (v56 fix): it updates a TwoWay-bound source instead of destroying the binding. |
 | `ShowPasswordStrength` | `bool` | `False` | Shows 4 segments under the field: the password strength. False by default (you have to turn it on, like Neon). The strength is also readable in code: `Strength` (`PasswordStrength` enum: `Weak` / `Fair` / `Good` / `Strong`) — e.g.: `if (password.Strength >= PasswordStrength.Good)` to check your standard. Since v57 the strength counts Unicode letters (accented letters are letters — `É` is uppercase) and an emoji counts as one character. |
-| `PasswordChar` | `char` | `•` | The character shown instead of the letters. |
+| `PasswordChar` | `char` | `●` | The character shown instead of the letters. |
 | `MaxLength` | `int` | `0` (= unlimited) | The max length. |
 | `RevealImage` | `ImageSource` | Open eye (built-in) | The eye image when the text is visible. |
 | `HideImage` | `ImageSource` | Closed eye (built-in) | The eye image when the text is masked. |
@@ -24,12 +24,12 @@ The fusion of both: a password + an eye button to reveal the text. Both fields (
 | `Watermark` | `string` | `""` (no help) | The help text when the field is empty. |
 | `WatermarkColor` | `Brush` | Gray `#FF808080` | The help text color. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](../concepts.md#the-badge)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) / `null` (= white) / `2` | The badge (see [The Badge](../concepts.md#the-badge)). |
 
 ```xml
-<custom:PasswordRevealCustom Password="secret" Watermark="Password" />
-<custom:PasswordRevealCustom Password="secret" IsPasswordRevealed="True" EyeColor="Red" EyeHoverColor="Orange" />
-<custom:PasswordRevealCustom Password="secret" RevealImage="Images/oeil-ouvert.png" HideImage="Images/oeil-ferme.png" />
+<PasswordRevealCustom Password="secret" Watermark="Password" />
+<PasswordRevealCustom Password="secret" IsPasswordRevealed="True" EyeColor="Red" EyeHoverColor="Orange" />
+<PasswordRevealCustom Password="secret" RevealImage="Images/oeil-ouvert.png" HideImage="Images/oeil-ferme.png" />
 ```
 
 **In code** (the switch):

@@ -1,6 +1,6 @@
 **[Français](../fr/controls/ToggleSwitchCustom.md)** · English
 
-## ToggleSwitchCustom
+# ToggleSwitchCustom
 
 An on/off switch. The thumb slides from one side to the other.
 
@@ -18,16 +18,16 @@ An on/off switch. The thumb slides from one side to the other.
 | `OnContent` | `object` | `null` (= `Content`) | The text on the right when on (e.g.: “On”). |
 | `OffContent` | `object` | `null` (= `Content`) | The text on the right when off (e.g.: “Off”). |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](../concepts.md#the-badge)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) / `null` (= white) / `2` | The badge (see [The Badge](../concepts.md#the-badge)). |
 
 ```xml
-<custom:ToggleSwitchCustom IsChecked="True" OnBrush="Green" OffBrush="Red" ThumbBrush="Yellow" />
+<ToggleSwitchCustom IsChecked="True" OnBrush="Green" OffBrush="Red" ThumbBrush="Yellow" />
 ```
 
 **Day / night images** (day when off, night when on): the 4 images together. The track image is clipped by the pill shape, the thumb's by the circle.
 
 ```xml
-<custom:ToggleSwitchCustom OffTrackImage="Images/jour.png" OnTrackImage="Images/nuit.png" OffThumbImage="Images/soleil.png" OnThumbImage="Images/lune.png" />
+<ToggleSwitchCustom OffTrackImage="Images/jour.png" OnTrackImage="Images/nuit.png" OffThumbImage="Images/soleil.png" OnThumbImage="Images/lune.png" />
 ```
 
 You can set only part of them: just the track images (the thumb stays white), or just the thumb's (the track keeps its colors). A `null` image = the color for that state.

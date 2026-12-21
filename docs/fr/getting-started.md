@@ -5,7 +5,7 @@
 Installer CustomObjectWPF depuis les sources, ajouter un premier contrôle et lancer la vitrine.
 
 <a id="using-it-2-steps"></a>
-# Utilisation (2 étapes)
+## Utilisation (2 étapes)
 
 **1.** Référencer le projet `CustomObjectWPF` dans votre projet : clic droit sur votre projet → **Ajouter** → **Référence de projet** → cocher `CustomObjectWPF`. Ou ajouter ceci dans votre `.csproj` :
 
@@ -19,7 +19,7 @@ Installer CustomObjectWPF depuis les sources, ajouter un premier contrôle et la
 
 ```xml
 <PasswordRevealCustom Width="320" Height="42"
-                      CornerRadius="10" Watermark="Password" />
+                      CornerRadius="10" Watermark="Mot de passe" />
 ```
 
 C'est tout — juste la référence. **La liaison XAML est automatique**, que vous référenciez le projet ou installiez le paquet NuGet :
@@ -32,7 +32,7 @@ Vous préférez un préfixe explicite ? Le préfixe optionnel `co:` est intégr�
 
 ```xml
 <Window xmlns:co="urn:customobjectwpf">
-    <co:PasswordRevealCustom Watermark="Password" Width="320" Height="42" />
+    <co:PasswordRevealCustom Watermark="Mot de passe" Width="320" Height="42" />
 </Window>
 ```
 
@@ -46,13 +46,13 @@ Remarquez que la fenêtre ne déclare que les espaces de noms WPF standard — a
 <Window x:Class="MonApp.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Login" Width="400" Height="300">
+        Title="Connexion" Width="400" Height="300">
     <StackPanel Margin="24" VerticalAlignment="Center">
-        <TextBoxCustom Watermark="Username"
+        <TextBoxCustom Watermark="Nom d'utilisateur"
                        Height="42" FontSize="16" Margin="0,0,0,12" />
-        <PasswordRevealCustom Watermark="Password"
+        <PasswordRevealCustom Watermark="Mot de passe"
                               Height="42" FontSize="16" Margin="0,0,0,16" />
-        <ButtonCustom Content="Sign in" Height="42" FontSize="16"
+        <ButtonCustom Content="Se connecter" Height="42" FontSize="16"
                       CornerRadius="10" />
     </StackPanel>
 </Window>
@@ -60,7 +60,7 @@ Remarquez que la fenêtre ne déclare que les espaces de noms WPF standard — a
 
 ---
 
-# La vitrine (démo)
+## La vitrine (démo)
 
 Le projet `Vitrine/` montre **tous les contrôles** avec navigation : **une page par contrôle, un exemple par propriété**, avec des cas d'utilisation concrets (quantité, note sur 10, prix, courriel, téléphone...). Les groupes de la barre latérale sont des sections repliables (`ExpanderCustom`, dépliées par défaut — nouveau en v54) : cliquer sur l'en-tête d'un groupe pour le replier ; pendant une recherche, les groupes contenant des résultats se déplient automatiquement et vos replis reviennent quand la recherche est effacée.
 

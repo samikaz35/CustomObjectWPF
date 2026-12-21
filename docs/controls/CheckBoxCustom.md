@@ -1,6 +1,6 @@
 **[Français](../fr/controls/CheckBoxCustom.md)** · English
 
-## CheckBoxCustom
+# CheckBoxCustom
 
 A checkbox. The checkmark adapts automatically to the box size.
 
@@ -11,13 +11,13 @@ A checkbox. The checkmark adapts automatically to the box size.
 | `BoxSize` | `double` | `14` | The box size (side, in px). |
 | `BoxSpacing` | `double` | `5` | The spacing between the box and the label. |
 | `BorderHover` | `Brush` | Blue `#FF2997DE` | The box border color on hover. |
-| `CornerRadius` | `CornerRadius` | `0` (square) | The box's rounded corners. |
+| `CornerRadius` | `CornerRadius` | `3` | The box's rounded corners. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](../concepts.md#the-badge)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) / `null` (= white) / `2` | The badge (see [The Badge](../concepts.md#the-badge)). |
 
 ```xml
-<custom:CheckBoxCustom Content="Remember me" IsChecked="True" CheckColor="Green" />
-<custom:CheckBoxCustom Content="Big box" BoxSize="28" BoxSpacing="20" />
+<CheckBoxCustom Content="Remember me" IsChecked="True" CheckColor="Green" />
+<CheckBoxCustom Content="Big box" BoxSize="28" BoxSpacing="20" />
 ```
 
 ---

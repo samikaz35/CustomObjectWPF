@@ -58,7 +58,7 @@ ThemeManager.ThemeChanging += (s, e) => { /* before the switch; e.Cancel = true 
 
 **Cloner un thème et l'ajuster** (nouveau en v56) — partir d'un thème livré et ne changer que ce que vous voulez (une base sombre + votre accent, par exemple). `Theme.Clone()` copie le nom et les 10 pinceaux (les pinceaux non figés sont copiés en profondeur, donc modifier la copie ne touche jamais l'original) ; `ThemeManager.CloneTheme(name)` retourne une telle copie d'un thème enregistré, ou `null` si le nom est inconnu. Le clonage n'enregistre rien : vous enregistrez la copie sous votre propre nom. Le clone **garde le `Name` d'origine** (confirmé en v57) : c'est le même thème jusqu'à ce que vous le renommiez, comme dans l'exemple ci-dessous.
 
-**Retirer ou remplacer le thème actif (v58)** : `RemoveTheme` sur le thème actuellement appliqué retombe immédiatement sur `DefaultTheme` (le Light intégré) au lieu de laisser les anciens pinceaux à l'écran, et réenregistrer un thème sous le nom actif l'applique tout de suite. La fenêtre montre toujours un vrai thème enregistré.
+**Retirer ou remplacer le thème actif (v58)** : `UnregisterTheme` sur le thème actuellement appliqué retombe immédiatement sur `DefaultTheme` (le Light intégré) au lieu de laisser les anciens pinceaux à l'écran, et réenregistrer un thème sous le nom actif l'applique tout de suite. La fenêtre montre toujours un vrai thème enregistré.
 
 ```csharp
 Theme? perso = ThemeManager.CloneTheme("Dark");

@@ -1,27 +1,27 @@
 **[English](../../controls/DatePickerCustom.md)** · Français
 
-## DatePickerCustom
+# DatePickerCustom
 
 Un champ de date : tapez la date au clavier, ou cliquez l'icône de calendrier pour choisir dans le calendrier (un vrai `Calendar` WPF). La date tapée est validée quand vous quittez le champ ou sur Entrée (format `DateFormat`, sinon date libre) ; une date invalide restaure la date déjà sélectionnée (pas celle d'aujourd'hui), et un **champ vide efface la date** (`SelectedDate` devient `null`).
 
 **Fond avec une image** : aucune propriété nécessaire — le `Background` hérité accepte un `ImageBrush`. L'image est découpée aux coins arrondis du champ :
 
 ```xml
-<custom:DatePickerCustom>
-    <custom:DatePickerCustom.Background>
+<DatePickerCustom>
+    <DatePickerCustom.Background>
         <ImageBrush ImageSource="Images/fond.png" Stretch="UniformToFill" />
-    </custom:DatePickerCustom.Background>
-</custom:DatePickerCustom>
+    </DatePickerCustom.Background>
+</DatePickerCustom>
 ```
 
 **Fond du calendrier avec une image** : même chose, mais sur `CalendarBackground` (c'est le fond du Popup qui s'ouvre, pas du champ) :
 
 ```xml
-<custom:DatePickerCustom>
-    <custom:DatePickerCustom.CalendarBackground>
+<DatePickerCustom>
+    <DatePickerCustom.CalendarBackground>
         <ImageBrush ImageSource="Images/fond.png" Stretch="UniformToFill" />
-    </custom:DatePickerCustom.CalendarBackground>
-</custom:DatePickerCustom>
+    </DatePickerCustom.CalendarBackground>
+</DatePickerCustom>
 ```
 
 | Propriété | Type | Défaut | Rôle |
@@ -37,11 +37,11 @@ Un champ de date : tapez la date au clavier, ou cliquez l'icône de calendrier p
 | `CalendarIconColor` | `Brush` | `null` (= `Foreground`) | La couleur de l'icône de calendrier (le petit calendrier à droite du champ). |
 | `CalendarBackground` | `Brush` | `null` (blanc) | Le fond du calendrier qui s'ouvre (le Popup). Le calendrier lui-même suit aussi ce fond (plus de bordure blanche quand vous changez la couleur). Accepte aussi une image (`ImageBrush`), comme le fond du champ. |
 | `IsDropDownOpen` | `bool` | `False` | Ouvre/ferme le calendrier (liable, en code). |
-| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | L'effet Neon. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `#FF00D1FF` | L'effet Neon. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) / `null` (= blanc) / `2` | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
 
 ```xml
-<custom:DatePickerCustom SelectedDate="2026-12-25" DateFormat="dd/MM/yyyy" Watermark="Choose a date..." />
+<DatePickerCustom SelectedDate="2026-12-25" DateFormat="dd/MM/yyyy" Watermark="Choisis une date..." />
 ```
 
 ---

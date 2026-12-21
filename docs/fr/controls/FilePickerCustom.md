@@ -1,6 +1,6 @@
 **[English](../../controls/FilePickerCustom.md)** · Français
 
-## FilePickerCustom
+# FilePickerCustom
 
 Un champ affichant un chemin de fichier + un bouton « Parcourir… » qui ouvre la boîte de dialogue Windows. Si vous annulez la boîte de dialogue, rien ne change. Le chemin sélectionné se trouve dans `SelectedFilePath` (lisible et modifiable en code, liable), et l'événement `FilePicked` se déclenche quand un fichier est choisi.
 
@@ -29,19 +29,21 @@ Un champ affichant un chemin de fichier + un bouton « Parcourir… » qui ouvre
 | `ButtonHoverBackground` | `Brush` | `null` (= garde `ButtonBackground`) | Le fond du bouton quand la souris est dessus. `null` n'impose aucune couleur de survol. |
 | `ButtonForeground` | `Brush` | `null` (= Foreground) | La couleur du texte du bouton. |
 | `Neon` | `bool` | `False` | Lueur autour du champ (sur la bordure, le texte reste net). |
+| `NeonRadius` | `double` | `20` | La taille du halo. |
+| `NeonColor` | `Color` | `Cyan` | La couleur du halo. |
 | `NeonColor` | `Color` | `Cyan` | La couleur de la lueur. |
 | `NeonRadius` | `double` | `20` | La taille de la lueur. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) / `null` (= blanc) / `2` | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
 
 Propriétés héritées de `Control` (déjà dans WPF, sans doublon — RA4.1) : `Background` (blanc par défaut), `BorderBrush` (`#FFABADB3`), `BorderThickness` (`1`), `Foreground` (noir par défaut — défini avec `SetValue`, RA5.4 : un attribut XAML prend le dessus, un `Setter` de `Style` non), `FontSize`, `Padding`, `IsEnabled`.
 
 ```xml
-<custom:FilePickerCustom Watermark="No file chosen" FilePicked="MonPicker_FilePicked" />
-<custom:FilePickerCustom Filter="Images|*.png;*.jpg;*.jpeg" DialogTitle="Choose an image" />
-<custom:FilePickerCustom Mode="Save" DialogTitle="Save as..." Filter="Text|*.txt|All files|*.*" />
-<custom:FilePickerCustom ButtonContent="Choose..." IsEditable="True" />
-<custom:FilePickerCustom Mode="Save" DefaultExt="json" Filter="JSON files|*.json" />
-<custom:FilePickerCustom Mode="Save" ShowTextBox="False" ButtonContent="Save as..." />
+<FilePickerCustom Watermark="Aucun fichier choisi" FilePicked="MonPicker_FilePicked" />
+<FilePickerCustom Filter="Images|*.png;*.jpg;*.jpeg" DialogTitle="Choose an image" />
+<FilePickerCustom Mode="Save" DialogTitle="Save as..." Filter="Text|*.txt|All files|*.*" />
+<FilePickerCustom ButtonContent="Choose..." IsEditable="True" />
+<FilePickerCustom Mode="Save" DefaultExt="json" Filter="JSON files|*.json" />
+<FilePickerCustom Mode="Save" ShowTextBox="False" ButtonContent="Save as..." />
 ```
 
 **Récupérer le chemin en code :**

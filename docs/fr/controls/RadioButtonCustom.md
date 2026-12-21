@@ -1,6 +1,6 @@
 **[English](../../controls/RadioButtonCustom.md)** · Français
 
-## RadioButtonCustom
+# RadioButtonCustom
 
 Un bouton radio : un cercle + une étiquette. Un seul choix possible dans un groupe : les radios partageant le même `GroupName` (propriété héritée de `RadioButton`) se décochent les uns les autres.
 
@@ -13,13 +13,13 @@ Un bouton radio : un cercle + une étiquette. Un seul choix possible dans un gro
 | `BoxSpacing` | `double` | `5` | L'espace entre le cercle et le texte, en px. |
 | `BorderHover` | `Brush` | `#FF2997DE` | La couleur de bordure du cercle au survol. |
 | `HoverBackground` | `Brush` | `null` (= `Background`) | Le fond du cercle au survol. `null` = le cercle garde son `Background`. |
-| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `#FF00D1FF` | La lueur. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) / `null` (= blanc) / `2` | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
 
 ```xml
-<custom:RadioButtonCustom Content="Small" GroupName="Size" IsChecked="True" />
-<custom:RadioButtonCustom Content="Medium" GroupName="Size" />
-<custom:RadioButtonCustom Content="Large" GroupName="Size" />
+<RadioButtonCustom Content="Petit" GroupName="Size" IsChecked="True" />
+<RadioButtonCustom Content="Moyen" GroupName="Size" />
+<RadioButtonCustom Content="Grand" GroupName="Size" />
 ```
 
 ---

@@ -1,6 +1,6 @@
 **[English](../../controls/TimePickerCustom.md)** · Français
 
-## TimePickerCustom
+# TimePickerCustom
 
 Un champ d'heure : tapez l'heure au clavier, ou cliquez l'icône d'horloge pour choisir
 avec les flèches + / − (heures et minutes) dans le sélecteur qui s'ouvre (un `Popup`).
@@ -14,22 +14,22 @@ changent les minutes d'un pas (`MinuteStep`).
 `ImageBrush`. L'image est découpée aux coins arrondis du champ :
 
 ```xml
-<custom:TimePickerCustom>
-    <custom:TimePickerCustom.Background>
+<TimePickerCustom>
+    <TimePickerCustom.Background>
         <ImageBrush ImageSource="Images/fond.png" Stretch="UniformToFill" />
-    </custom:TimePickerCustom.Background>
-</custom:TimePickerCustom>
+    </TimePickerCustom.Background>
+</TimePickerCustom>
 ```
 
 **Fond du sélecteur avec une image** : même chose, mais sur `PopupBackground` (c'est le
 fond du Popup qui s'ouvre, pas du champ) :
 
 ```xml
-<custom:TimePickerCustom>
-    <custom:TimePickerCustom.PopupBackground>
+<TimePickerCustom>
+    <TimePickerCustom.PopupBackground>
         <ImageBrush ImageSource="Images/fond.png" Stretch="UniformToFill" />
-    </custom:TimePickerCustom.PopupBackground>
-</custom:TimePickerCustom>
+    </TimePickerCustom.PopupBackground>
+</TimePickerCustom>
 ```
 
 | Propriété | Type | Défaut | Rôle |
@@ -52,11 +52,11 @@ fond du Popup qui s'ouvre, pas du champ) :
 | `HoverBorderBrush` | `Brush` | `null` (= `BorderBrush`) | La couleur de la bordure du champ quand la souris le survole. |
 | `ClockButtonHoverBackground` | `Brush` | `null` (= un voile gris clair) | Le fond du bouton horloge quand la souris le survole. |
 | `ButtonCornerRadius` | `CornerRadius` | `6` | Les coins arrondis du bouton horloge (aussi les flèches ▲ / ▼ du Popup). |
-| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | Le halo. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `#FF00D1FF` | Le halo. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) / `null` (= blanc) / `2` | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
 
 ```xml
-<custom:TimePickerCustom SelectedTime="14:30:00" TimeFormat="HH:mm" Watermark="Choose a time..." />
+<TimePickerCustom SelectedTime="14:30:00" TimeFormat="HH:mm" Watermark="Choose a time..." />
 ```
 
 **Événements :** `TimeChanged` — déclenché quand l'heure change (flèches du sélecteur,

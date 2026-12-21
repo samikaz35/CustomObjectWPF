@@ -14,7 +14,7 @@ Commencer par le [README du projet](../../README.fr.md) pour la vue d'ensemble e
 
 - [Contrôles](controls/README.md) — les 31 contrôles, une page chacun.
 - [Thèmes](themes.md) — neuf thèmes intégrés, thèmes personnalisés, transitions.
-- [Animations](animations.md) — moments opt-in et le catalogue de 37 animations.
+- [Animations](animations.md) — moments opt-in et le catalogue de 38 animations.
 - [Validation, événements et dialogues](validation-and-dialogs.md)
 - [Texte riche et Markdown](rich-text.md)
 - [Contrats de comportement](contracts.md)

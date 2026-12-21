@@ -1,6 +1,6 @@
 **[English](../../controls/ListBoxCustom.md)** · Français
 
-## ListBoxCustom
+# ListBoxCustom
 
 Une liste. La sélection est stylée, et les lignes peuvent contenir n'importe quoi (du texte, ou même des cartes).
 
@@ -20,25 +20,25 @@ Une liste. La sélection est stylée, et les lignes peuvent contenir n'importe q
 | `ItemHoverBackground` | `Brush` | `null` (= bleu clair `#FFE5F1FB`) | Le fond de la ligne pendant que la souris la survole (nouveau en v58). `null` garde le bleu clair historique ; définissez-le par thème (par ex. `{DynamicResource ThemeSurface}`) pour les fenêtres sombres. |
 | `ScrollBarThumbBrush` / `ScrollBarTrackBrush` / `ScrollBarHoverBrush` / `ScrollBarPressedBrush` / `ScrollBarWidth` / `ScrollBarCornerRadius` / `ScrollBarOpacity` / `ShowArrowButtons` / `ScrollBarTrackCornerRadius` / `ScrollBarArrowBackground` / `ScrollBarArrowHoverBackground` / `ScrollBarArrowForeground` | `Brush` / `double` / `CornerRadius` / `bool` | mêmes que `ScrollViewerCustom` | La barre de défilement de la liste — les mêmes 12 propriétés que `ScrollViewerCustom` (curseur, piste, survol, appui, largeur, coins, opacité, flèches, coins de piste, couleurs de flèche), mêmes noms et défauts. Voir [ScrollViewerCustom](ScrollViewerCustom.md) pour les détails. |
 | `WheelScrollEnabled` | `bool` | `True` | L'arbitrage de molette en tunnel de la librairie pour cette liste (même contrat que `ScrollViewerCustom`) : `False` laisse la molette au comportement natif de base. Voir le contrat 17. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) / `null` (= blanc) / `2` | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
 
 Survoler une ligne affiche un fond bleu très clair et le texte devient **noir** (lisible sur le fond clair, même si le texte de la liste est blanc, comme la navigation). **Quand vous survolez une ligne déjà sélectionnée, sa sélection reste** (son fond et son texte) : le survol ne masque jamais la sélection, donc un texte blanc sur fond bleu foncé reste lisible.
 
 ```xml
-<custom:ListBoxCustom Width="320" Height="180" SelectedItem="Code">
+<ListBoxCustom Width="320" Height="180" SelectedItem="Code">
     <ListBoxItem>Documents</ListBoxItem>
     <ListBoxItem>Images</ListBoxItem>
     <ListBoxItem>Code</ListBoxItem>
-</custom:ListBoxCustom>
+</ListBoxCustom>
 ```
 
 **Des cartes dans la liste** (bon à savoir) : les lignes peuvent contenir des `CardCustom` — le contenu d'une ligne peut être n'importe quoi, et `SelectedItem` vous donne directement l'objet sélectionné.
 
 ```xml
-<custom:ListBoxCustom Width="320">
-    <ListBoxItem><custom:CardCustom Title="Rapport.docx" CornerRadius="8" /></ListBoxItem>
-    <ListBoxItem><custom:CardCustom Title="Budget.xlsx" CornerRadius="8" /></ListBoxItem>
-</custom:ListBoxCustom>
+<ListBoxCustom Width="320">
+    <ListBoxItem><CardCustom Title="Rapport.docx" CornerRadius="8" /></ListBoxItem>
+    <ListBoxItem><CardCustom Title="Budget.xlsx" CornerRadius="8" /></ListBoxItem>
+</ListBoxCustom>
 ```
 
 ---

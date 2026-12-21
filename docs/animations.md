@@ -10,12 +10,12 @@ New in v0.2.0, corrected in v0.2.1 and v0.2.2 after the author's reports (wave 3
 
 ```xml
 <ButtonCustom Content="Send"
-              custom:Animations.HoverAnimation="Lift"
-              custom:Animations.PressAnimation="Ripple"
-              custom:Animations.FocusAnimation="Glow"
-              custom:Animations.EntranceAnimation="FadeUp"
-              custom:Animations.AnimationDuration="150"
-              custom:Animations.AnimationIntensity="1" />
+              Animations.HoverAnimation="Lift"
+              Animations.PressAnimation="Ripple"
+              Animations.FocusAnimation="Glow"
+              Animations.EntranceAnimation="FadeUp"
+              Animations.AnimationDuration="150"
+              Animations.AnimationIntensity="1" />
 ```
 
 - Moments: `EntranceAnimation`, `HoverAnimation`, `PressAnimation`, `FocusAnimation`, `StateChangedAnimation` (default `null`; explicit `"None"` blocks that moment). Settings: `AnimationDuration` (ms, default 150), `AnimationIntensity` (default 1.0), `AnimationEasing` (`EaseOut` default, `EaseIn`, `EaseInOut`, `Linear`, `Bounce`, `Elastic`).
@@ -24,6 +24,16 @@ New in v0.2.0, corrected in v0.2.1 and v0.2.2 after the author's reports (wave 3
   - `AnimatedText` — animates **any text** (a `TextBlock`, a button's content, a field, a label): the animation plays **only when the text changes**. Nothing plays on load, on hover, or when the same text is set again; a real change (typing result, binding update, code set) is the only trigger.
   - `Magnetic` — the **whole element** is elastically attracted toward the cursor while it hovers, and springs back when the cursor leaves. Amplitude follows `IntensityLevel`: **8 px (Subtil) / 14 px (Normal) / 22 px (Marquant)**. The **click point stays fixed**: the element moves visually, but clicking still lands where the element sits, so the target never slides out from under the cursor.
   - `CursorSpotlight` — a soft light that follows the cursor **under the content** (text and controls stay readable and clickable on top of it). The light **crosses control borders** instead of being clipped by each element: put it on the **whole window**, or limit it to **one zone** (a panel or card) — inside that scope it flows across every border it meets.
+```xml
+<TextBlock Animations.AnimatedText="{Binding Status}" />
+<TextBlock Animations.AnimatedNumber="{Binding Total}" Animations.NumberFormat="C2" />
+<ButtonCustom Content="Send" Animations.HoverAnimation="Magnetic" />
+<Grid Animations.CursorSpotlight="True" Animations.SpotlightRadius="220">
+    <!-- content: the light stays under it and crosses borders -->
+</Grid>
+```
+
+Attached settings: `AnimatedTextDuration` (ms, default 450), `NumberFormat`, `SpotlightRadius` (default 220), `SpotlightOpacity` (default 0.18), `SpotlightBrush`.
 - **No default or mandatory animation (v0.2.1 contract)**: a control with no animation property never moves, global switch on or off. Global opt-in: `AnimationManager.EnableDefaults = true` only completes the unset moments of controls you already marked (a moment property, `CustomAnimation`, or `AnimationEnabled="True"`); a mere setting (duration/intensity/easing) does not mark a control. Signatures play only when explicitly given or on a marked control (Button ripple from the click point, CheckBox drawn check, ToggleSwitch droplet thumb, Expander elastic unfold, Card tilt + shine, RadioButton growing dot + expanding ring, Rating star cascade, Toast bounce entrance, TabControl content sliding in the change direction, popups unfolding from their button, ProgressBar scrolling stripes + liquid head, CircularProgressBar comet head + trail, SegmentedControl sliding/stretching pill, Pagination active-number pop, TagBox tag pop, SearchBox rotating magnifier + widening bar, Slider/RangeSlider growing thumbs, field focus ring + underline; ListBox selection Pop, ScrollViewer thumb grow on scroll, Divider line drawing itself, RichTextBox field focus). `AnimationManager.IntensityLevel` = `Subtil` / `Normal` (default) / `Marquant` scales amplitude and duration. A per-control exception always wins: `Animations.AnimationEnabled="False"` blocks everything on that element, `"True"` forces defaults/signature without the global switch.
 - Your own animations: level 2, `AnimationRegistry.Register("MyLift", (element, duration) => { ... })` then `HoverAnimation="MyLift"` anywhere; level 3, a free delegate (`Animations.CustomAnimation` / `AnimationManager.PlayCustom`) — plain WPF Storyboards stay available, nothing is blocked. Hostile delegates are contained, never propagated to the host.
 - Theme transitions (new in v0.2.0, opt-in): `ThemeManager.TransitionMode` = `None` (default, instant switch, exact current behavior), `Interpolation` (the 10 brushes glide color to color, linear RGB steps evenly spread over the duration, one invalidation wave per frame; `ThemeTransitionDuration` ms, default 250, 0 = classic instant switch even in Interpolation mode, no imposed bound, interruption restarts from the displayed color, a custom gradient brush switches instantly while solid brushes glide, exact theme brushes reinstalled at the end), or `Wave` (water-drop: a circle grows from `ThemeWaveOrigin.Center` or from the click point via `ApplyTheme(name, point)`, new theme inside, old theme outside, wavy geometric border + secondary rings, `ThemeWaveDistortion.Subtle` (current default) or `Strong` to compare visually, `ThemeWaveDuration` 500 ms default, any speed honored, no imposed cap). The wave captures the old display (capped at 4.2 Mpx, even-odd mask, frozen ring pens — fluidity v0.2.1) into a non-clickable adorner over the already-installed new theme — the real state is the new theme during the whole effect, clicks pass through, resizing cancels cleanly, only the active window waves (others switch instantly), open popups/menus are not captured. Fallbacks never block the theme change: capture failure, `ThemeWaveDuration = 0`, reduced motion, or a `ThemeChanging` veto (no animation at all) fall back to instant (the mode decides: `ThemeWaveDuration = 0` in Wave mode is a classic instant switch, never an imposed interpolation). `StopThemeTransition()`, `IsThemeTransitionInProgress`, `IsThemeWaveInProgress` complete the API. Distortion is geometric (border + rings), not a refraction shader — the captured image is not deformed pixel by pixel. Showcase pages: **Themes** and **Animations**.
@@ -31,4 +41,4 @@ New in v0.2.0, corrected in v0.2.1 and v0.2.2 after the author's reports (wave 3
 
 ---
 
-[← Documentation index](../README.md) · [Project README](../README.md)
+[← Documentation index](README.md) · [Project README](../README.md)

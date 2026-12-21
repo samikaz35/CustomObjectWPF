@@ -1,6 +1,6 @@
 **[Français](../fr/controls/CircularProgressBarCustom.md)** · English
 
-## CircularProgressBarCustom
+# CircularProgressBarCustom
 
 A progress ring: a circular track + a fill arc + an optional percentage in the center. For downloads, loading, goals — when a bar isn't enough and you want a round indicator.
 
@@ -11,24 +11,24 @@ A progress ring: a circular track + a fill arc + an optional percentage in the c
 | `Value` | `double` | `0` | The current value (bindable, TwoWay). Coerced between `Minimum` and `Maximum` since v57 (NaN becomes `Minimum`), like `ProgressBarCustom`: the value you read back is the effective one. |
 | `Minimum` | `double` | `0` | The lower bound. |
 | `Maximum` | `double` | `100` | The upper bound (the value worth 100 %). If `Maximum` = `Minimum`, the ring is empty (no division by zero). |
-| `TrackBrush` | `Brush` | `null` → gray `#FF555555` | The track color (the background circle). |
-| `FillBrush` | `Brush` | `null` → cyan `#FF00D1FF` | The fill arc color. |
+| `TrackBrush` | `Brush` | `#FF555555` → gray `#FF555555` | The track color (the background circle). |
+| `FillBrush` | `Brush` | `#FF00D1FF` → cyan `#FF00D1FF` | The fill arc color. |
 | `RingThickness` | `double` | `8` | The ring thickness, in px. |
 | `StartAngle` | `double` | `-90` (at the top) | The arc's start angle, in degrees, clockwise. `0` = right, `90` = down. |
 | `ShowPercentage` | `bool` | `True` | Shows the percentage in the ring center (rounded to the integer: “42 %”). |
 | `IsIndeterminate` | `bool` | `False` | Loading mode: a spinning arc, no % (the `Value` is ignored). For a load whose duration is unknown. Same animation as `ButtonCustom.IsLoading` (redone in v34, the old Storyboard didn't spin). |
-| `PercentageForeground` | `Brush` | Black | The percentage text color. |
-| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow (on the track, the text stays sharp). |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](../concepts.md#the-badge)). |
+| `PercentageForeground` | `Brush` | `null` | The percentage text color. |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `#FF00D1FF` | The glow (on the track, the text stays sharp). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) / `null` (= white) / `2` | The badge (see [The Badge](../concepts.md#the-badge)). |
 
 **Size**: 120x120 by default. The ring adapts to the control size — set `Width` / `Height` in XAML to change (base WPF properties). The center text follows `FontSize` (inherited): for a big ring, set `FontSize="24"` for example.
 
 **No `CornerRadius`**: a ring has no corners — the property doesn't exist on this control, on purpose (note in the `.cs`, RA4.5.a). **No `Watermark`** either: a help text makes no sense on a progress indicator (RA4.5).
 
 ```xml
-<custom:CircularProgressBarCustom Value="42" Maximum="100" ShowPercentage="True" />
-<custom:CircularProgressBarCustom Value="30" Maximum="50" FillBrush="Green" TrackBrush="#FFDDDDDD" RingThickness="16" />
-<custom:CircularProgressBarCustom Value="75" ShowPercentage="False" Width="180" Height="180" FontSize="24" />
+<CircularProgressBarCustom Value="42" Maximum="100" ShowPercentage="True" />
+<CircularProgressBarCustom Value="30" Maximum="50" FillBrush="Green" TrackBrush="#FFDDDDDD" RingThickness="16" />
+<CircularProgressBarCustom Value="75" ShowPercentage="False" Width="180" Height="180" FontSize="24" />
 ```
 
 ---

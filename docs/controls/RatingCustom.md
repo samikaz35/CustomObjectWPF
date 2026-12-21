@@ -1,6 +1,6 @@
 **[Français](../fr/controls/RatingCustom.md)** · English
 
-## RatingCustom
+# RatingCustom
 
 A star rating: click a star to pick the rating, hover to preview (HoverBrush). For reviews, polls, favorites. The stars are drawn in code (no image): they follow IconSize.
 
@@ -19,8 +19,8 @@ A star rating: click a star to pick the rating, hover to preview (HoverBrush). F
 | `EmptyBrush` | `Brush` | `null` = light gray | The empty stars' color. |
 | `HoverBrush` | `Brush` | `null` = `FilledBrush`, else gold | The hover preview color. |
 | `IconColor` | `Brush` | `null` | Tints the **filled** part of the icons (new in v58, same idea as `ButtonCustom.IconColor`): precedence is `FilledBrush` ?? `IconColor` ?? gold (hover: `HoverBrush` ?? `FilledBrush` ?? `IconColor` ?? gold). The empty part keeps `EmptyBrush`. On a partial icon (half star), only the filled fraction takes the tint. |
-| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow around the stars. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](../concepts.md#the-badge)). |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `#FF00D1FF` | The glow around the stars. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) / `null` (= white) / `2` | The badge (see [The Badge](../concepts.md#the-badge)). |
 | `ValueChanged` | event | — | Fires when `Value` changes (click, keyboard, or code), with the old and new value. |
 
 **No `CornerRadius` (on purpose, RA4.5.a)**: this control has no rectangle to round (only stars). **No `Watermark` (RA4.5)**: there's no text to type. **No default `Foreground` / `Background`**: the stars have their own neutral fallbacks (gold / light gray) and the background stays transparent so the whole surface catches clicks. **`BorderBrush` = each icon's outline** (`null` by default = no outline), `BorderThickness` = its thickness (1 if `BorderBrush` is set but thickness is 0) — it follows the icon's shape, even a heart.
@@ -30,12 +30,12 @@ A star rating: click a star to pick the rating, hover to preview (HoverBrush). F
 **Rounding — what your source sees** (verified in v56): `Value` is coerced — clamped to 0–`Maximum` and snapped (to the integer, or to 0.5 with `AllowHalfIcons`; 0.5 rounds up, so 4.5 becomes 5 without half-icons). The coerced value is the effective value everywhere: the stars show it, `ValueChanged` reports it, and a TwoWay-bound source is updated **to the displayed value**, never left holding a raw 4.5 the user can't see. Switching `AllowHalfIcons` from true to false re-snaps (3.5 becomes 4) and raises `ValueChanged` if the effective value moved.
 
 ```xml
-<custom:RatingCustom Value="3" Maximum="5" />
-<custom:RatingCustom Value="3.5" Maximum="5" AllowHalfIcons="True" />
-<custom:RatingCustom Value="4" IsReadOnly="True" />
-<custom:RatingCustom Value="4" FilledBrush="Orange" EmptyBrush="#FF777777" HoverBrush="Red" ValueChanged="MaNote_ValueChanged" />
-<custom:RatingCustom Value="4" IconShape="Heart" BorderBrush="Red" BorderThickness="2" />
-<custom:RatingCustom Value="3" IconShape="Chili" /> <!-- chili, flame: IconShape="Flame", lightning: IconShape="Lightning" -->
+<RatingCustom Value="3" Maximum="5" />
+<RatingCustom Value="3.5" Maximum="5" AllowHalfIcons="True" />
+<RatingCustom Value="4" IsReadOnly="True" />
+<RatingCustom Value="4" FilledBrush="Orange" EmptyBrush="#FF777777" HoverBrush="Red" ValueChanged="MaNote_ValueChanged" />
+<RatingCustom Value="4" IconShape="Heart" BorderBrush="Red" BorderThickness="2" />
+<RatingCustom Value="3" IconShape="Chili" /> <!-- chili, flame: IconShape="Flame", lightning: IconShape="Lightning" -->
 ```
 
 ```csharp
@@ -46,7 +46,7 @@ double note = maNote.Value;
 // React when the user clicks a star.
 private void MaNote_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
 {
-    txtResultat.Text = "Note : " + e.NewValue;
+    txtResult.Text = Rating: " + e.NewValue;
 }
 ```
 

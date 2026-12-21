@@ -1,6 +1,6 @@
 **[Français](../fr/controls/ButtonCustom.md)** · English
 
-## ButtonCustom
+# ButtonCustom
 
 A button. It stays “held” even if the mouse slides off the button afterwards (the pressed background follows the click, not just the hover).
 
@@ -23,19 +23,19 @@ A button. It stays “held” even if the mouse slides off the button afterwards
 | `SelectedBorderBrush` | `Brush` | `null` (= `BorderBrush`) | The border while selected. |
 | `LoadingColor` | `Brush` | `null` (= `Foreground`) | The spinning arc color (the loading “logo”). By default, it's the text color. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow (see [The Neon](../concepts.md#the-neon)). |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](../concepts.md#the-badge)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) / `null` (= white) / `2` | The badge (see [The Badge](../concepts.md#the-badge)). |
 
 ```xml
-<custom:ButtonCustom Content="Validate" Width="140" Height="42" CornerRadius="10" />
-<custom:ButtonCustom Content="Search" Icon="Images/loupe.png" IconWidth="24" Height="42" />
-<custom:ButtonCustom Content="Delete" HoverBackground="DarkBlue" PressedBackground="DarkRed" />
+<ButtonCustom Content="Validate" Width="140" Height="42" CornerRadius="10" />
+<ButtonCustom Content="Search" Icon="Images/loupe.png" IconWidth="24" Height="42" />
+<ButtonCustom Content="Delete" HoverBackground="DarkBlue" PressedBackground="DarkRed" />
 ```
 
 **Filter chips** (new in v56): one `ButtonCustom` per filter, `IsSelected` bound to your view-model — the active chip takes the selection colors, the click just moves the state:
 
 ```xml
-<custom:ButtonCustom Content="All" IsSelected="{Binding FiltreTous}" Click="Filtre_Click" />
-<custom:ButtonCustom Content="Active" IsSelected="{Binding FiltreActifs}" Click="Filtre_Click" />
+<ButtonCustom Content="All" IsSelected="{Binding FiltreTous}" Click="Filtre_Click" />
+<ButtonCustom Content="Active" IsSelected="{Binding FiltreActifs}" Click="Filtre_Click" />
 ```
 
 ---

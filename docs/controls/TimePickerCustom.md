@@ -1,6 +1,6 @@
 **[Français](../fr/controls/TimePickerCustom.md)** · English
 
-## TimePickerCustom
+# TimePickerCustom
 
 A time field: type the time on the keyboard, or click the clock icon to pick
 with the + / − arrows (hours and minutes) in the picker that opens (a `Popup`).
@@ -14,22 +14,22 @@ change the minutes by one step (`MinuteStep`).
 `ImageBrush`. The image is clipped to the field's rounded corners:
 
 ```xml
-<custom:TimePickerCustom>
-    <custom:TimePickerCustom.Background>
+<TimePickerCustom>
+    <TimePickerCustom.Background>
         <ImageBrush ImageSource="Images/fond.png" Stretch="UniformToFill" />
-    </custom:TimePickerCustom.Background>
-</custom:TimePickerCustom>
+    </TimePickerCustom.Background>
+</TimePickerCustom>
 ```
 
 **Picker background with an image**: same thing, but on `PopupBackground` (it's the
 background of the Popup that opens, not the field):
 
 ```xml
-<custom:TimePickerCustom>
-    <custom:TimePickerCustom.PopupBackground>
+<TimePickerCustom>
+    <TimePickerCustom.PopupBackground>
         <ImageBrush ImageSource="Images/fond.png" Stretch="UniformToFill" />
-    </custom:TimePickerCustom.PopupBackground>
-</custom:TimePickerCustom>
+    </TimePickerCustom.PopupBackground>
+</TimePickerCustom>
 ```
 
 | Property | Type | Default | What it does |
@@ -52,11 +52,11 @@ background of the Popup that opens, not the field):
 | `HoverBorderBrush` | `Brush` | `null` (= `BorderBrush`) | The field border color when the mouse hovers it. |
 | `ClockButtonHoverBackground` | `Brush` | `null` (= a light gray veil) | The clock button background when the mouse hovers it. |
 | `ButtonCornerRadius` | `CornerRadius` | `6` | The clock button's rounded corners (also the ▲ / ▼ arrows of the Popup). |
-| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](../concepts.md#the-badge)). |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `#FF00D1FF` | The glow. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) / `null` (= white) / `2` | The badge (see [The Badge](../concepts.md#the-badge)). |
 
 ```xml
-<custom:TimePickerCustom SelectedTime="14:30:00" TimeFormat="HH:mm" Watermark="Choose a time..." />
+<TimePickerCustom SelectedTime="14:30:00" TimeFormat="HH:mm" Watermark="Choose a time..." />
 ```
 
 **Events:** `TimeChanged` — fired when the time changes (picker arrows,

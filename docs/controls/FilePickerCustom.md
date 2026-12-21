@@ -1,6 +1,6 @@
 **[Français](../fr/controls/FilePickerCustom.md)** · English
 
-## FilePickerCustom
+# FilePickerCustom
 
 A field showing a file path + a “Browse…” button opening the Windows dialog. If you cancel the dialog, nothing changes. The selected path is in `SelectedFilePath` (readable and changeable in code, bindable), and the `FilePicked` event fires when a file is picked.
 
@@ -29,19 +29,21 @@ A field showing a file path + a “Browse…” button opening the Windows dialo
 | `ButtonHoverBackground` | `Brush` | `null` (= keeps `ButtonBackground`) | The button's background when the mouse is over it. `null` imposes no hover color. |
 | `ButtonForeground` | `Brush` | `null` (= Foreground) | The button's text color. |
 | `Neon` | `bool` | `False` | Glow around the field (on the border, the text stays sharp). |
+| `NeonRadius` | `double` | `20` | The glow size. |
+| `NeonColor` | `Color` | `Cyan` | The glow color. |
 | `NeonColor` | `Color` | `Cyan` | The glow color. |
 | `NeonRadius` | `double` | `20` | The glow size. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](../concepts.md#the-badge)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) / `null` (= white) / `2` | The badge (see [The Badge](../concepts.md#the-badge)). |
 
 Properties inherited from `Control` (already in WPF, no duplicate — RA4.1): `Background` (white by default), `BorderBrush` (`#FFABADB3`), `BorderThickness` (`1`), `Foreground` (black by default — set with `SetValue`, RA5.4: a XAML attribute takes over, a `Style` `Setter` doesn't), `FontSize`, `Padding`, `IsEnabled`.
 
 ```xml
-<custom:FilePickerCustom Watermark="No file chosen" FilePicked="MonPicker_FilePicked" />
-<custom:FilePickerCustom Filter="Images|*.png;*.jpg;*.jpeg" DialogTitle="Choose an image" />
-<custom:FilePickerCustom Mode="Save" DialogTitle="Save as..." Filter="Text|*.txt|All files|*.*" />
-<custom:FilePickerCustom ButtonContent="Choose..." IsEditable="True" />
-<custom:FilePickerCustom Mode="Save" DefaultExt="json" Filter="JSON files|*.json" />
-<custom:FilePickerCustom Mode="Save" ShowTextBox="False" ButtonContent="Save as..." />
+<FilePickerCustom Watermark="No file chosen" FilePicked="MonPicker_FilePicked" />
+<FilePickerCustom Filter="Images|*.png;*.jpg;*.jpeg" DialogTitle="Choose an image" />
+<FilePickerCustom Mode="Save" DialogTitle="Save as..." Filter="Text|*.txt|All files|*.*" />
+<FilePickerCustom ButtonContent="Choose..." IsEditable="True" />
+<FilePickerCustom Mode="Save" DefaultExt="json" Filter="JSON files|*.json" />
+<FilePickerCustom Mode="Save" ShowTextBox="False" ButtonContent="Save as..." />
 ```
 
 **Get the path in code:**

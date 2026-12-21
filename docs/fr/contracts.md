@@ -4,7 +4,7 @@
 
 Un comportement établi qui ne changera pas silencieusement avant la 1.0.0.
 
-# Contrats de comportement établis (2026-12-06)
+## Contrats de comportement établis (2026-12-06)
 
 Ces comportements ont été revus contre le code et établis comme contrats le 2026-12-06 : ils sont délibérés, testés, et ne changeront pas silencieusement avant la 1.0.0. Là où le contrat est la parité native WPF, c'est indiqué.
 

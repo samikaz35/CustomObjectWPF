@@ -1,6 +1,6 @@
 **[Français](../fr/controls/ListBoxCustom.md)** · English
 
-## ListBoxCustom
+# ListBoxCustom
 
 A list. The selection is styled, and rows can hold anything (text, or even cards).
 
@@ -20,25 +20,25 @@ A list. The selection is styled, and rows can hold anything (text, or even cards
 | `ItemHoverBackground` | `Brush` | `null` (= light blue `#FFE5F1FB`) | The row background while the mouse hovers it (new in v58). `null` keeps the historical light blue; set it per theme (e.g. `{DynamicResource ThemeSurface}`) for dark windows. |
 | `ScrollBarThumbBrush` / `ScrollBarTrackBrush` / `ScrollBarHoverBrush` / `ScrollBarPressedBrush` / `ScrollBarWidth` / `ScrollBarCornerRadius` / `ScrollBarOpacity` / `ShowArrowButtons` / `ScrollBarTrackCornerRadius` / `ScrollBarArrowBackground` / `ScrollBarArrowHoverBackground` / `ScrollBarArrowForeground` | `Brush` / `double` / `CornerRadius` / `bool` | same as `ScrollViewerCustom` | The scrollbar of the list — the same 12 properties as `ScrollViewerCustom` (thumb, track, hover, press, width, corners, opacity, arrows, track corners, arrow colors), same names and defaults. See [ScrollViewerCustom](ScrollViewerCustom.md) for the details. |
 | `WheelScrollEnabled` | `bool` | `True` | The library's tunnel wheel arbitration for this list (same contract as `ScrollViewerCustom`): `False` leaves the wheel to the native base behavior. See contract 17. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](../concepts.md#the-badge)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) / `null` (= white) / `2` | The badge (see [The Badge](../concepts.md#the-badge)). |
 
 Hovering a row shows a very light blue background and the text turns **black** (readable on the light background, even if the list text is white, like the navigation). **When you hover an already selected row, its selection stays** (its background and text): hover never hides the selection, so white text on a dark blue background stays readable.
 
 ```xml
-<custom:ListBoxCustom Width="320" Height="180" SelectedItem="Code">
+<ListBoxCustom Width="320" Height="180" SelectedItem="Code">
     <ListBoxItem>Documents</ListBoxItem>
     <ListBoxItem>Images</ListBoxItem>
     <ListBoxItem>Code</ListBoxItem>
-</custom:ListBoxCustom>
+</ListBoxCustom>
 ```
 
 **Cards in the list** (good to know): rows can hold `CardCustom` — a row's content can be anything, and `SelectedItem` gives you the selected object directly.
 
 ```xml
-<custom:ListBoxCustom Width="320">
-    <ListBoxItem><custom:CardCustom Title="Rapport.docx" CornerRadius="8" /></ListBoxItem>
-    <ListBoxItem><custom:CardCustom Title="Budget.xlsx" CornerRadius="8" /></ListBoxItem>
-</custom:ListBoxCustom>
+<ListBoxCustom Width="320">
+    <ListBoxItem><CardCustom Title="Rapport.docx" CornerRadius="8" /></ListBoxItem>
+    <ListBoxItem><CardCustom Title="Budget.xlsx" CornerRadius="8" /></ListBoxItem>
+</ListBoxCustom>
 ```
 
 ---

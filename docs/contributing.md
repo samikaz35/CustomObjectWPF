@@ -23,7 +23,7 @@ Open `CustomObject.slnx` in Visual Studio 2022, or build the library with the .N
 dotnet build CustomObjectWPF/CustomObjectWPF.csproj
 ```
 
-The library multi-targets `net6.0-windows`, `net8.0-windows`, and `net10.0-windows`.
+The library multi-targets `net472`, `netcoreapp3.1`, `net6.0-windows`, `net8.0-windows`, and `net10.0-windows` (five assets, every WPF version).
 
 ## Before proposing a change
 

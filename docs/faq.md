@@ -13,12 +13,12 @@ No. Reference `CustomObjectWPF/CustomObjectWPF.csproj` from your WPF project. Nu
 No. `XmlnsDefinition` lets you write `<ButtonCustom />` directly in a WPF project that references the library. The explicit prefix also works:
 
 ```xml
-xmlns:custom="clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF"
+xmlns:co="urn:customobjectwpf"
 ```
 
 ## Why is nothing animated?
 
-Animations are opt-in. Add a moment property such as `custom:Animations.HoverAnimation="Lift"`, or mark a control and enable `AnimationManager.EnableDefaults`. A control with no animation property never moves. See [Animations](animations.md).
+Animations are opt-in. Add a moment property such as `Animations.HoverAnimation="Lift"`, or mark a control and enable `AnimationManager.EnableDefaults`. A control with no animation property never moves. See [Animations](animations.md).
 
 ## Why does my theme not follow a switch?
 

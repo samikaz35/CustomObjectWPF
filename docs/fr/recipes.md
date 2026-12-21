@@ -4,7 +4,7 @@
 
 Des combinaisons pratiques copiées de besoins réels d'applications.
 
-# Cas d'utilisation (recettes)
+## Cas d'utilisation (recettes)
 
 **Un formulaire de connexion** — `TextBoxCustom` (nom) + `PasswordRevealCustom` (mot de passe) + `ButtonCustom` (soumettre). Voir [l'exemple complet](getting-started.md#using-it-2-steps).
 

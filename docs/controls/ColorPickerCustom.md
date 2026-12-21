@@ -1,6 +1,6 @@
 **[Français](../fr/controls/ColorPickerCustom.md)** · English
 
-## ColorPickerCustom
+# ColorPickerCustom
 
 A color picker. The field shows the selected color — a preview (rectangle) and its hex code — visible even when the Popup is closed. On click, a `Popup` opens (a floating window): a preset color palette (clickable), three R / G / B sliders (0-255, with their value) and a Hex field (`#RRGGBB`). The Popup follows the field when scrolling, closes on Escape / click elsewhere / preset color selection, and you can navigate with the keyboard from the opening (Down / Enter / Space to open, Escape to close).
 
@@ -26,7 +26,7 @@ A color picker. The field shows the selected color — a preview (rectangle) and
 | `PresetSwatchBorderBrush` | `Brush` | `null` (= gray `#FFABADB3`) | The preset color swatches' border color. |
 | `PresetSwatchHoverBorderBrush` | `Brush` | `null` (= black) | The preset color swatches' border color on hover. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](../concepts.md#the-badge)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) / `null` (= white) / `2` | The badge (see [The Badge](../concepts.md#the-badge)). |
 
 **Events:** `ColorChanged` — fired when the color changes, wherever the change comes from (palette, slider, Hex field, code or binding). `e.OldColor` / `e.NewColor` give the old and new colors. Raised once per change. `ColorConfirmed` (new in v56) — fired **once, when the Popup closes with a choice**: `e.OldColor` / `e.NewColor` are the colors at opening and at closing, `e.OldIsEmpty` / `e.IsEmpty` the empty states (clearing the color counts as a choice). This is the “save once” event, where `ColorChanged` fires on every slider step. `DropDownOpened` / `DropDownClosed` (new in v56) — the Popup opens/closes, like the WPF `ComboBox`.
 
@@ -35,16 +35,16 @@ A color picker. The field shows the selected color — a preview (rectangle) and
 **No `Watermark` on the main field — on purpose** (RA4.5.a): with `AllowEmpty` off the field always shows a color (preview + hex); with the empty state on, the crossed checkerboard preview *is* the “nothing chosen” signal. The Watermark is on the Popup's Hex field (`HexWatermark`).
 
 ```xml
-<custom:ColorPickerCustom SelectedColor="Red" Width="320" Height="42" />
-<custom:ColorPickerCustom x:Name="picker" SelectedColor="#FF00D1FF" ColorChanged="Picker_ColorChanged" />
-<custom:ColorPickerCustom AllowEmpty="True" IsEmpty="{Binding SansCouleur}" ColorConfirmed="Picker_ColorConfirmed" />
+<ColorPickerCustom SelectedColor="Red" Width="320" Height="42" />
+<ColorPickerCustom x:Name="picker" SelectedColor="#FF00D1FF" ColorChanged="Picker_ColorChanged" />
+<ColorPickerCustom AllowEmpty="True" IsEmpty="{Binding SansCouleur}" ColorConfirmed="Picker_ColorConfirmed" />
 ```
 
 **Get the value in XAML** (another control's background follows the color — you need the converter, as a window resource):
 
 ```xml
 <Window.Resources>
-    <custom:ColorToBrushConverter x:Key="CouleurVersPinceau" />
+    <ColorToBrushConverter x:Key="CouleurVersPinceau" />
 </Window.Resources>
 
 <Border Background="{Binding SelectedColor, ElementName=picker, Converter={StaticResource CouleurVersPinceau}}" />

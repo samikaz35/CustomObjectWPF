@@ -1,6 +1,6 @@
 **[English](../../controls/TextBoxCustom.md)** · Français
 
-## TextBoxCustom
+# TextBoxCustom
 
 Un champ de texte classique (c'est un vrai `TextBox` WPF, avec `Text`, `MaxLength`, `IsReadOnly`...), plus :
 
@@ -16,7 +16,7 @@ Un champ de texte classique (c'est un vrai `TextBox` WPF, avec `Text`, `MaxLengt
 | `ClearIconHoverColor` | `Brush` | `null` | La couleur du X au survol. |
 | `ClearIconHoverBackground` | `Brush` | `null` (= gris clair) | Le fond derrière le X quand la souris est dessus. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | Le halo. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) / `null` (= blanc) / `2` | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
 | `InputMask` | `string` | `null` (aucun masque) | Le masque de saisie (regex) : le texte doit correspondre au motif en entier (par ex. téléphone `\d{3}-\d{3}-\d{4}`, code postal `[A-Za-z]\d[A-Za-z] \d[A-Za-z]\d`). La frappe n'est jamais bloquée, seulement validée. Depuis la v57, le motif roule avec un délai maximal de 100 ms (un motif pathologique comme `(a+)+$` marque le texte invalide au lieu de geler l'UI) et doit correspondre strictement du début à la fin (`\A…\z` : un saut de ligne final ne passe plus en douce). Le même durcissement s'applique au `CustomRegex` des mots de passe. |
 | `IsValid` | `bool` | `True` | True quand le texte correspond au masque (ou quand il n'y a aucun masque). **Lecture seule** : calculé à chaque changement de texte et au chargement. Un champ vide est toujours valide. |
 | `ErrorMessage` | `string` | `null` (= « Invalid format ») | Le message montré sous le champ quand le texte est invalide. Si le masque est mal formé, le message est « Invalid mask ». |
@@ -26,8 +26,8 @@ Un champ de texte classique (c'est un vrai `TextBox` WPF, avec `Text`, `MaxLengt
 | `ShowErrorMessage` | `bool` | `True` | Montre le message sous le champ ou non. False = la bordure devient quand même rouge, mais aucun message. |
 
 ```xml
-<custom:TextBoxCustom Text="Hello" Watermark="Type your name..." CornerRadius="20" />
-<custom:TextBoxCustom Watermark="E.g.: jean@email.com" WatermarkColor="DarkBlue" MaxLength="10" />
+<TextBoxCustom Text="Bonjour" Watermark="Tape ton nom..." CornerRadius="20" />
+<TextBoxCustom Watermark="Ex. : jean@email.com" WatermarkColor="DarkBlue" MaxLength="10" />
 ```
 
 ---

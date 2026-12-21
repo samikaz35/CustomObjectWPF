@@ -1,6 +1,6 @@
 **[English](../../controls/CheckBoxCustom.md)** · Français
 
-## CheckBoxCustom
+# CheckBoxCustom
 
 Une case à cocher. Le crochet s'adapte automatiquement à la taille de la case.
 
@@ -11,13 +11,13 @@ Une case à cocher. Le crochet s'adapte automatiquement à la taille de la case.
 | `BoxSize` | `double` | `14` | La taille de la case (côté, en px). |
 | `BoxSpacing` | `double` | `5` | L'espacement entre la case et l'étiquette. |
 | `BorderHover` | `Brush` | Bleu `#FF2997DE` | La couleur de bordure de la case au survol. |
-| `CornerRadius` | `CornerRadius` | `0` (carré) | Les coins arrondis de la case. |
+| `CornerRadius` | `CornerRadius` | `3` | Les coins arrondis de la case. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | L'effet Neon. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) / `null` (= blanc) / `2` | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
 
 ```xml
-<custom:CheckBoxCustom Content="Remember me" IsChecked="True" CheckColor="Green" />
-<custom:CheckBoxCustom Content="Big box" BoxSize="28" BoxSpacing="20" />
+<CheckBoxCustom Content="Remember me" IsChecked="True" CheckColor="Green" />
+<CheckBoxCustom Content="Big box" BoxSize="28" BoxSpacing="20" />
 ```
 
 ---

@@ -11,7 +11,7 @@ La librairie est un projet de librairie de classes WPF (`CustomObjectWPF.csproj`
 Pour mettre **vos propres images** à la place des icônes intégrées, il y a une propriété par icône (`RevealImage`, `HideImage`, `SearchIcon`, `ClearIcon`, `Icon`). En XAML :
 
 ```xml
-<custom:SearchBoxCustom SearchIcon="Images/loupe.png" />
+<SearchBoxCustom SearchIcon="Images/loupe.png" />
 ```
 
 Le PNG doit être dans votre projet avec **Build Action = Resource**, sinon l'application plante au démarrage (l'image est introuvable).
@@ -19,16 +19,16 @@ Le PNG doit être dans votre projet avec **Build Action = Resource**, sinon l'ap
 <a id="the-neon"></a>
 ## Le Neon
 
-Tous les contrôles ont les mêmes 3 propriétés :
+28 des 31 contrôles ont les mêmes 3 propriétés (exceptions : `DividerCustom`, `ListBoxCustom`, `ScrollViewerCustom`) :
 
 | Propriété | Type | Défaut | Ce qu'elle fait |
 | --- | --- | --- | --- |
 | `Neon` | `bool` | `False` | Active le halo lumineux autour du contrôle. |
 | `NeonRadius` | `double` | `20` | La taille du halo (plus elle est grande, plus il s'étend). |
-| `NeonColor` | `Color` | `Cyan` | La couleur du halo. |
+| `NeonColor` | `Color` | `Cyan` ou `#FF00D1FF` (selon le contrôle, voir sa page) | La couleur du halo. |
 
 ```xml
-<custom:ButtonCustom Content="Validate" Neon="True" NeonColor="Magenta" NeonRadius="30" />
+<ButtonCustom Content="Valider" Neon="True" NeonColor="Magenta" NeonRadius="30" />
 ```
 
 Le halo est peint sur une couche **derrière** le texte : le texte reste net (un effet sur tout le contrôle détruirait le lissage du texte).
@@ -44,21 +44,23 @@ Le halo est peint sur une couche **derrière** le texte : le texte reste net (un
 | `BadgePosition` | `BadgePosition` | `TopRight` | Le coin : `TopRight` (défaut), `TopLeft`, `BottomRight` (le point « en ligne » d'un avatar), `BottomLeft`. |
 | `BadgeBackground` | `Brush` | `null` (= rouge vif `#FFE53935`) | Le fond du badge. Délibérément non neutre (exception à RA5.1) : c'est l'apparence attendue d'un badge, lisible sur fond clair comme sur fond sombre. |
 | `BadgeForeground` | `Brush` | `null` (= blanc) | La couleur du texte du badge. |
+| `BadgeBorderBrush` | `Brush` | `null` (= blanc) | La couleur de la bordure du badge. |
+| `BadgeBorderThickness` | `Thickness` | `2` | L'épaisseur de la bordure du badge. |
 
 ```xml
-<custom:ButtonCustom Content="Messages" BadgeText="3" Width="140" Height="42" />
-<custom:CardCustom Title="New product" BadgeText="New" BadgeBackground="#FF42A227" Width="220" />
+<ButtonCustom Content="Messages" BadgeText="3" Width="140" Height="42" />
+<CardCustom Title="Nouveau produit" BadgeText="New" BadgeBackground="#FF42A227" Width="220" />
 ```
 
-Le badge a des coins en pilule (`CornerRadius` 1000), un Padding de 6,2 en mode texte, un texte gras de 11 px et une bordure blanche de 2 px (pour le détacher d'un fond rouge ou d'une photo) — ces 4 valeurs sont fixes, il n'y a aucune propriété pour les changer. En mode texte, le badge fait au moins 20 x 20 px ; en mode point, 12 x 12 px, sans Padding ni texte. Comme le Neon, le rendu est factorisé dans `BadgeHelper` (`Common.cs`) : le même badge partout, sur les 28 contrôles.
+Le badge a des coins en pilule (`CornerRadius` 1000), un Padding de 6,2 en mode texte, un texte gras de 11 px et une bordure blanche de 2 px (pour le détacher d'un fond rouge ou d'une photo) — ces valeurs sont fixes, il n'y a aucune propriété pour les changer. En mode texte, le badge fait au moins 20 x 20 px ; en mode point, 12 x 12 px, sans Padding ni texte. Comme le Neon, le rendu est factorisé dans `BadgeHelper` (`Common.cs`) : le même badge partout, sur les 28 contrôles.
 
 ## Le Watermark (texte d'aide)
 
-11 contrôles ont un Watermark (`TextBoxCustom`, `PasswordBoxCustom`, `PasswordRevealCustom`, `SearchBoxCustom`, `DatePickerCustom`, `FilePickerCustom`, `TimePickerCustom`, `TagBoxCustom`, `AutoCompleteBoxCustom`, `ColorPickerCustom` — le `HexWatermark` du champ hexadécimal — et `RichTextBoxCustom`) : un texte d'aide affiché quand le champ est vide, qui disparaît dès que vous tapez et revient si le champ redevient vide.
+12 contrôles ont un Watermark (`TextBoxCustom`, `ComboBoxCustom`, `PasswordBoxCustom`, `PasswordRevealCustom`, `SearchBoxCustom`, `DatePickerCustom`, `FilePickerCustom`, `TimePickerCustom`, `TagBoxCustom`, `AutoCompleteBoxCustom`, `ColorPickerCustom` — le `HexWatermark` du champ hexadécimal — et `RichTextBoxCustom`) : un texte d'aide affiché quand le champ est vide, qui disparaît dès que vous tapez et revient si le champ redevient vide.
 
 | Propriété | Type | Défaut | Ce qu'elle fait |
 | --- | --- | --- | --- |
-| `Watermark` | `string` | `""` (vide = aucune aide) | Le texte d'aide. Pour la recherche, le défaut est `"Search..."`. |
+| `Watermark` | `string` | `""` (vide = aucune aide) | Le texte d'aide. Pour la recherche, le défaut est `"Rechercher..."`. |
 | `WatermarkColor` | `Brush` | Gris `#FF808080` | La couleur du texte d'aide. |
 
 Deux règles fixes (aucune propriété pour les changer) :
@@ -68,7 +70,7 @@ Deux règles fixes (aucune propriété pour les changer) :
 - Il est **aligné sur le curseur** : le texte d'aide commence exactement là où le curseur clignote (décalé d'un Padding vers la droite, parce que le champ décale son texte à l'interne).
 
 ```xml
-<custom:TextBoxCustom Watermark="E.g.: jean@email.com" WatermarkColor="DarkBlue" />
+<TextBoxCustom Watermark="Ex. : jean@email.com" WatermarkColor="DarkBlue" />
 ```
 
 ## Valeurs par défaut neutres (thème blanc)
@@ -118,8 +120,8 @@ Deux notes honnêtes :
 
 ```xml
 <!-- No Mode needed: the source receives every change. -->
-<custom:NumericUpDownCustom Value="{Binding Quantity}" Minimum="0" Maximum="99" />
-<custom:ComboBoxCustom ItemsSource="{Binding Genres}" SelectedValuePath="Id"
+<NumericUpDownCustom Value="{Binding Quantity}" Minimum="0" Maximum="99" />
+<ComboBoxCustom ItemsSource="{Binding Genres}" SelectedValuePath="Id"
                        SelectedValue="{Binding GenreId}" />
 ```
 
@@ -155,7 +157,7 @@ Règles d'utilisation : les portées s'imbriquent en sécurité (un compteur par
 **Recette d'ordre de chargement** (l'autre piège de chargement, appris en v52) : un gestionnaire câblé en XAML se déclenche pendant `InitializeComponent`, **avant** que les champs déclarés après le contrôle existent. Protégez chaque gestionnaire de ce type contre les champs null :
 
 ```csharp
-// XAML: <custom:ToggleSwitchCustom Checked="OptActif_Checked" /> placed
+// XAML: <ToggleSwitchCustom Checked="OptActif_Checked" /> placed
 // BEFORE the TextBlock it touches in the XAML file.
 private void OptActif_Checked(object sender, RoutedEventArgs e)
 {
@@ -171,7 +173,7 @@ private void OptActif_Checked(object sender, RoutedEventArgs e)
 `DataHelper` (depuis la v46) colle des paires `name=value` de style HTML sur **n'importe quel** `DependencyObject` — les contrôles de la librairie, mais aussi un `Button`/`TextBox` WPF ordinaire — à travers la propriété attachée `DataHelper.Data`. Les noms sont insensibles à la casse, les valeurs ne le sont pas ; un jeton sans `=` devient une clé avec une valeur vide.
 
 ```xml
-<custom:ButtonCustom local:DataHelper.Data="groupe=menu;priorite=1" />
+<ButtonCustom DataHelper.Data="groupe=menu;priorite=1" />
 ```
 
 ```csharp

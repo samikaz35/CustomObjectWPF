@@ -1,6 +1,6 @@
 **[English](../../controls/DividerCustom.md)** · Français
 
-## DividerCustom
+# DividerCustom
 
 Une ligne pour séparer deux zones, avec du texte au milieu au besoin
 (« ou » entre deux boutons, par exemple). La ligne grise par défaut de WPF
@@ -45,11 +45,11 @@ hauteur à prendre : il s'effondre (même comportement que le `Separator`
 de WPF) — il faut lui donner une hauteur ou le mettre dans un `Grid`.
 
 ```xml
-<custom:DividerCustom />
-<custom:DividerCustom Text="or" />
-<custom:DividerCustom LineStyle="Dashed" Thickness="2" LineBrush="Red" />
-<custom:DividerCustom Orientation="Vertical" Text="or" />
-<custom:DividerCustom Text="or" Background="#FF333333" TextForeground="White" />
+<DividerCustom />
+<DividerCustom Text="or" />
+<DividerCustom LineStyle="Dashed" Thickness="2" LineBrush="Red" />
+<DividerCustom Orientation="Vertical" Text="or" />
+<DividerCustom Text="or" Background="#FF333333" TextForeground="White" />
 ```
 
 ```csharp

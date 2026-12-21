@@ -1,6 +1,6 @@
 **[English](../../controls/TagBoxCustom.md)** · Français
 
-## TagBoxCustom
+# TagBoxCustom
 
 Un champ d'étiquettes (chips) : on tape un mot, Entrée ou virgule, et le mot devient un chip avec un X pour le retirer. Retour arrière sur le champ vide retire la dernière étiquette. Le champ s'efface après chaque ajout (seulement si au moins une étiquette a été ajoutée). Si on colle « flour, sugar, butter » puis Entrée, la virgule sépare : ça fait 3 étiquettes d'un coup. Le champ grandit en hauteur quand les chips passent sur plusieurs lignes.
 
@@ -22,7 +22,7 @@ Un champ d'étiquettes (chips) : on tape un mot, Entrée ou virgule, et le mot d
 | `ScrollBarThumbBrush` / `ScrollBarTrackBrush` / `ScrollBarHoverBrush` / `ScrollBarPressedBrush` / `ScrollBarWidth` / `ScrollBarCornerRadius` / `ScrollBarOpacity` / `ShowArrowButtons` / `ScrollBarTrackCornerRadius` / `ScrollBarArrowBackground` / `ScrollBarArrowHoverBackground` / `ScrollBarArrowForeground` | `Brush` / `double` / `CornerRadius` / `bool` | comme `ScrollViewerCustom` | La barre de défilement du champ d'étiquettes — les mêmes 12 propriétés que `ScrollViewerCustom` (curseur, piste, survol, appui, largeur, coins, opacité, flèches, coins de la piste, couleurs des flèches), mêmes noms et défauts. Voir [ScrollViewerCustom](ScrollViewerCustom.md) pour les détails. |
 | `WheelScrollEnabled` | `bool` | `True` | L'arbitrage tunnel de la molette de la librairie pour cette liste (même contrat que `ScrollViewerCustom`) : `False` laisse la molette au comportement natif de base. Voir le contrat 17. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | Le halo autour du champ. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) / `null` (= blanc) / `2` | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
 | `TagAdded` / `TagRemoved` | événements | — | Se déclenchent quand une étiquette est ajoutée / retirée (clavier, X du chip, ou `Tags.Add` / `Tags.Remove` en code), avec `e.Tag`. |
 | `TagsChanged` | événement | — | Se déclenche une fois par changement de collection (nouveau en v56) : `e.Action` (`Add` / `Remove` / `Replace` / `Move` / `Reset`), `e.AddedTags`, `e.RemovedTags`. Contrairement à `TagAdded`/`TagRemoved`, il couvre aussi `Tags.Clear()` et le remplacement de toute la collection `Tags` (`Reset`, avec les étiquettes retirées listées) — le seul événement à écouter pour « sauvegarder la liste maintenant ». |
 
@@ -31,8 +31,8 @@ Un champ d'étiquettes (chips) : on tape un mot, Entrée ou virgule, et le mot d
 **Clavier** : Entrée ou virgule = ajoute l'étiquette, Retour arrière sur un champ vide = retire la dernière étiquette. Le focus va au champ de saisie quand on clique n'importe où sur le contrôle (ou avec Tab). **Parité du veto de saisie** : si un ancêtre marque `PreviewTextInput` comme traité (le veto de saisie WPF canonique, par ex. un filtre numérique seulement sur la fenêtre), la virgule ne valide pas d'étiquette — exactement comme un `TextBox` natif, où le même veto garde le caractère dehors (aucun `TextInput` n'est déclenché). Le contrôle n'écoute délibérément pas avec `handledEventsToo` : valider contre votre veto explicite divergerait du comportement natif.
 
 ```xml
-<custom:TagBoxCustom Watermark="Add a tag..." />
-<custom:TagBoxCustom Watermark="Categories..." TagBackground="#FFD6EAF8" TagForeground="#FF1A5276" TagCornerRadius="6" TagAdded="MesTags_TagAdded" />
+<TagBoxCustom Watermark="Add a tag..." />
+<TagBoxCustom Watermark="Catégories..." TagBackground="#FFD6EAF8" TagForeground="#FF1A5276" TagCornerRadius="6" TagAdded="MesTags_TagAdded" />
 ```
 
 ```csharp

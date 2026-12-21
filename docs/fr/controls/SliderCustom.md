@@ -1,6 +1,6 @@
 **[English](../../controls/SliderCustom.md)** · Français
 
-## SliderCustom
+# SliderCustom
 
 Un curseur coulissant (piste + curseur). La valeur, le minimum et le maximum sont les propriétés de base du `Slider` de WPF (`Value`, `Minimum`, `Maximum`, `SmallChange`, `LargeChange`).
 
@@ -16,7 +16,7 @@ Un curseur coulissant (piste + curseur). La valeur, le minimum et le maximum son
 | `ThumbCornerRadius` | `CornerRadius` | `1000` (rond) | La forme du curseur : `0` = carré, grande valeur = rond. |
 | `CornerRadius` | `CornerRadius?` | `null` | Un seul rayon pour la piste ET le curseur (nouveau en v58) : quand il est défini, il gagne sur `TrackCornerRadius` / `ThumbCornerRadius` ; `null` = les deux réglages fins commandent. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | Le halo. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) / `null` (= blanc) / `2` | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
 | `ValueTooltip` | `bool` | `False` | Montre une bulle avec la valeur pendant le glissement du curseur (glissement seulement). La bulle est centrée au-dessus du curseur (repositionnée à chaque mouvement). |
 | `ValueTooltipFormat` | `string` | `"0.##"` | Le format de la valeur dans la bulle (par ex. : `"0.0"`, `"0 %"`). `"0.##"` = 2 décimales max, donc aucun méga-float ne s'affiche pendant le glissement. `null` = la valeur telle quelle. Un format invalide est ignoré. |
 | `ValueTooltipBackground` | `Brush` | gris très foncé `#FF333333` | Le fond de la bulle. |
@@ -30,8 +30,8 @@ Un curseur coulissant (piste + curseur). La valeur, le minimum et le maximum son
 **Coercition TwoWay (v59)** : définir `Value` hors des bornes réécrit la valeur effective bornée vers une source TwoWay — même quand la valeur effective ne change pas (définir 150 alors qu'on est déjà à 100 renvoie 100). Le `Slider` natif garde la valeur hors limites dans la source ; `SliderCustom` s'aligne sur les autres contrôles à plage de la librairie (`ProgressBarCustom`, `NumericUpDownCustom`, `RangeSliderCustom`, `RatingCustom`, `PaginationCustom`). `ValueChanged` ne transporte toujours que des valeurs effectives.
 
 ```xml
-<custom:SliderCustom Value="30" Minimum="0" Maximum="100" Width="320" />
-<custom:SliderCustom Value="8" Minimum="0" Maximum="10" TrackBrush="DarkBlue" ThumbBrush="Red" />
+<SliderCustom Value="30" Minimum="0" Maximum="100" Width="320" />
+<SliderCustom Value="8" Minimum="0" Maximum="10" TrackBrush="DarkBlue" ThumbBrush="Red" />
 ```
 
 ---

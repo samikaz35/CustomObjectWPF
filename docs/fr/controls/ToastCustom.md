@@ -1,6 +1,6 @@
 **[English](../../controls/ToastCustom.md)** · Français
 
-## ToastCustom
+# ToastCustom
 
 Un petit message dans un coin de fenêtre : un titre, un texte, un X pour le fermer. Il reste
 affiché jusqu'au X, ou il disparaît tout seul après un moment (`Duration`) — avec une barre
@@ -31,8 +31,8 @@ pour une erreur qui doit rester, laissez `Duration = 0`.
 | `ProgressBarHeight` | `double` | `4` | La hauteur de la barre qui se vide, en px. |
 | `ProgressTrackBrush` | `Brush` | `null` (= gris clair `#FFE5E5E5`) | Le fond de la piste de la barre qui se vide (le fond derrière le remplissage). |
 | `ProgressBarCornerRadius` | `CornerRadius` | `2` | Les coins arrondis de la barre qui se vide (piste + remplissage). `0` = coins nets. |
-| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | Le halo autour du toast. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `#FF00D1FF` | Le halo autour du toast. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) / `null` (= blanc) / `2` | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
 
 | Événement | Se déclenche quand... |
 |---|---|
@@ -51,9 +51,9 @@ le dessus, mais un `Setter` de `Style` ne peut pas le remplacer — comme les au
 (`SetCurrentValue`, un `Width` en XAML prend le dessus).
 
 ```xml
-<custom:ToastCustom Title="File saved" Message="Your document is saved." Duration="4" IsOpen="True" />
-<custom:ToastCustom Title="Error" Message="Could not open the file." Duration="0" Background="#FFFDE8E8" TitleForeground="Red" IsOpen="True" />
-<custom:ToastCustom Title="Reminder" Message="Top right." Position="TopRight" Duration="8" IsOpen="True" />
+<ToastCustom Title="Fichier enregistré" Message="Ton document est enregistré." Duration="4" IsOpen="True" />
+<ToastCustom Title="Error" Message="Could not open the file." Duration="0" Background="#FFFDE8E8" TitleForeground="Red" IsOpen="True" />
+<ToastCustom Title="Reminder" Message="Top right." Position="TopRight" Duration="8" IsOpen="True" />
 ```
 
 **Montrer un toast en une ligne** (nouveau en v56) — aucun `ToastCustom` à déclarer en XAML : `Show` crée le toast, l'ajoute au `Panel` le plus proche au-dessus de `host` (le `Grid` racine de la fenêtre idéalement), le montre dans le coin bas-gauche de `host`, et le retire de l'arbre visuel quand il se ferme :

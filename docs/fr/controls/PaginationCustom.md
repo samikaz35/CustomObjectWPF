@@ -1,6 +1,6 @@
 **[English](../../controls/PaginationCustom.md)** · Français
 
-## PaginationCustom
+# PaginationCustom
 
 Navigation par pages : numéros + Précédent / Suivant (+ Premier / Dernier en
 option). Pour parcourir une longue liste (par ex. : 87 documents sur 10 pages)
@@ -31,7 +31,7 @@ clique, écoutez `PageChanged`.
 | `PageButtonForeground` | `Brush` | `null` (= `Foreground`, noir) | Le texte des boutons de page non sélectionnés. La page sélectionnée utilise `SelectedForeground`. |
 | `PageButtonBorderBrush` | `Brush` | `null` (= `BorderBrush`, `#FFABADB3`) | La bordure des boutons de page. Le bouton « … » reste sans bordure. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / cyan `#FF00D1FF` | La lueur autour de la barre de pages. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) / `null` (= blanc) / `2` | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
 | `PageChanged` | événement | — | Se déclenche quand `CurrentPage` change (clic, clavier ou code), avec l'ancienne et la nouvelle page. |
 
 **Les « … »** : `TotalPages = 10`, `MaxVisiblePages = 5`, page 5 donne
@@ -52,10 +52,10 @@ un champ de saisie.
 Fin = `TotalPages`. Bloqué quand le contrôle est désactivé.
 
 ```xml
-<custom:PaginationCustom CurrentPage="1" TotalPages="10" />
-<custom:PaginationCustom CurrentPage="5" TotalPages="10" MaxVisiblePages="5" />
-<custom:PaginationCustom CurrentPage="3" TotalPages="10" ShowFirstLastButtons="False" />
-<custom:PaginationCustom CurrentPage="3" TotalPages="10" SelectedBackground="Violet" SelectedForeground="White" PageChanged="MaPagination_PageChanged" />
+<PaginationCustom CurrentPage="1" TotalPages="10" />
+<PaginationCustom CurrentPage="5" TotalPages="10" MaxVisiblePages="5" />
+<PaginationCustom CurrentPage="3" TotalPages="10" ShowFirstLastButtons="False" />
+<PaginationCustom CurrentPage="3" TotalPages="10" SelectedBackground="Violet" SelectedForeground="White" PageChanged="MaPagination_PageChanged" />
 ```
 
 ```csharp

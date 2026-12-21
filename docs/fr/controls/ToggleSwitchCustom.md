@@ -1,6 +1,6 @@
 **[English](../../controls/ToggleSwitchCustom.md)** · Français
 
-## ToggleSwitchCustom
+# ToggleSwitchCustom
 
 Un interrupteur marche/arrêt. Le curseur glisse d'un côté à l'autre.
 
@@ -18,16 +18,16 @@ Un interrupteur marche/arrêt. Le curseur glisse d'un côté à l'autre.
 | `OnContent` | `object` | `null` (= `Content`) | Le texte à droite quand c'est en marche (par ex. : « On »). |
 | `OffContent` | `object` | `null` (= `Content`) | Le texte à droite quand c'est à l'arrêt (par ex. : « Off »). |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | Le halo. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) / `null` (= blanc) / `2` | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
 
 ```xml
-<custom:ToggleSwitchCustom IsChecked="True" OnBrush="Green" OffBrush="Red" ThumbBrush="Yellow" />
+<ToggleSwitchCustom IsChecked="True" OnBrush="Green" OffBrush="Red" ThumbBrush="Yellow" />
 ```
 
 **Images jour / nuit** (jour à l'arrêt, nuit en marche) : les 4 images ensemble. L'image de la piste est découpée par la forme pilule, celle du curseur par le cercle.
 
 ```xml
-<custom:ToggleSwitchCustom OffTrackImage="Images/jour.png" OnTrackImage="Images/nuit.png" OffThumbImage="Images/soleil.png" OnThumbImage="Images/lune.png" />
+<ToggleSwitchCustom OffTrackImage="Images/jour.png" OnTrackImage="Images/nuit.png" OffThumbImage="Images/soleil.png" OnThumbImage="Images/lune.png" />
 ```
 
 On peut n'en définir qu'une partie : juste les images de la piste (le curseur reste blanc), ou juste celles du curseur (la piste garde ses couleurs). Une image `null` = la couleur pour cet état.

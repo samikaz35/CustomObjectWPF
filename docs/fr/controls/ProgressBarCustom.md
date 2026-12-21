@@ -1,6 +1,6 @@
 **[English](../../controls/ProgressBarCustom.md)** · Français
 
-## ProgressBarCustom
+# ProgressBarCustom
 
 Une barre de progression : une piste + un remplissage + un pourcentage centré optionnel. Pour les téléchargements, les chargements, les objectifs.
 
@@ -18,12 +18,12 @@ Une barre de progression : une piste + un remplissage + un pourcentage centré o
 | `IsIndeterminate` | `bool` | `False` | Mode chargement (nouveau en v56, de retour de la v32 — il avait été retiré en v38) : un bloc animé glisse d'avant en arrière le long de la piste, pas de % (`Value` est ignorée visuellement). Pour un chargement dont la durée est inconnue. Même nom et même comportement que `CircularProgressBarCustom.IsIndeterminate` et le `ProgressBar` de WPF. L'animation s'arrête quand le contrôle est déchargé. |
 | `PercentageForeground` | `Brush` | noir | La couleur du texte du pourcentage. |
 | `BarHeight` | `double` | `18` | La hauteur de la barre, en px. |
-| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `#FF00D1FF` | La lueur. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) / `null` (= blanc) / `2` | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
 
 ```xml
-<custom:ProgressBarCustom Value="42" Maximum="100" ShowPercentage="True" Width="300" />
-<custom:ProgressBarCustom Value="30" Maximum="50" FillBrush="Green" TrackBrush="#FFDDDDDD" />
+<ProgressBarCustom Value="42" Maximum="100" ShowPercentage="True" Width="300" />
+<ProgressBarCustom Value="30" Maximum="50" FillBrush="Green" TrackBrush="#FFDDDDDD" />
 ```
 
 ---

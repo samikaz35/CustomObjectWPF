@@ -4,7 +4,7 @@
 
 Install CustomObjectWPF from source, add your first control, and run the showcase.
 
-# Using it (2 steps)
+## Using it (2 steps)
 
 **1.** Reference the `CustomObjectWPF` project in your project: right-click your project → **Add** → **Project Reference** → check `CustomObjectWPF`. Or add this in your `.csproj`:
 
@@ -59,7 +59,7 @@ Note the window declares only the standard WPF namespaces — no library `xmlns`
 
 ---
 
-# The showcase (demo)
+## The showcase (demo)
 
 The `Vitrine/` project shows **all the controls** with navigation: **one page per control, one example per property**, with concrete use cases (quantity, rating out of 10, price, email, phone...). The sidebar groups are collapsible sections (`ExpanderCustom`, expanded by default — new in v54): click a group header to fold it; while you search, groups with results unfold automatically and your folds come back when the search is cleared.
 

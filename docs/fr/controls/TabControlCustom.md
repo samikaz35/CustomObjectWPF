@@ -1,6 +1,6 @@
 **[English](../../controls/TabControlCustom.md)** · Français
 
-## TabControlCustom
+# TabControlCustom
 
 Des onglets : une barre d'onglets + une zone de contenu. C'est un vrai `TabControl` WPF en dessous (tout le comportement est hérité : `Items`, `SelectedIndex` / `SelectedItem`, `SelectionChanged`, clavier/flèches) — seul le style est refait.
 
@@ -15,8 +15,8 @@ Des onglets : une barre d'onglets + une zone de contenu. C'est un vrai `TabContr
 | `UnselectedTabBackground` | `Brush` | `#FF2D2D2D` | Le fond des onglets non sélectionnés. |
 | `UnselectedTabForeground` | `Brush` | Blanc | Le texte des onglets non sélectionnés. |
 | `TabBorderBrush` | `Brush` | `#FF404040` | La bordure des onglets. |
-| `ContentBackground` | `Brush` | Blanc | Le fond de la zone de contenu. |
-| `ContentBorderBrush` | `Brush` | `#FF404040` | La bordure de la zone de contenu. |
+| `ContentBackground` | `Brush` | `null` (= blanc) | Le fond de la zone de contenu. |
+| `ContentBorderBrush` | `Brush` | `null` (= `BorderBrush`) | La bordure de la zone de contenu. |
 | `TabPadding` | `Thickness` | `12,6` | La marge interne de chaque onglet. |
 | `TabFontSize` | `double` | `14` | La taille du texte des onglets. |
 | `TabFontWeight` | `FontWeight` | `Normal` | La graisse du texte des onglets (`Normal`, `Bold`, `SemiBold`…). |
@@ -25,18 +25,17 @@ Des onglets : une barre d'onglets + une zone de contenu. C'est un vrai `TabContr
 | `CornerRadius` | `CornerRadius?` | `null` | Un seul rayon pour les coins extérieurs (nouveau en v58) : quand il est défini, il gagne sur `TabCornerRadius` pour le cadre extérieur ; `null` = `TabCornerRadius` commande. |
 | `TabSpacing` | `double` | `4` | L'espace entre deux onglets, en px, **dans la direction de la barre** : à gauche et à droite de chaque onglet en `Top` / `Bottom`, en haut et en bas en `Left` / `Right` (la taille des onglets n'est pas touchée, ils ne sont plus coupés). |
 | `SelectedTabBorderBrush` | `Brush` | `null` (= `TabBorderBrush`) | La bordure de l'onglet sélectionné. |
-| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | Le halo (sur la zone de contenu, pas sur les onglets). |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `#FF00D1FF` | Le halo (sur la zone de contenu, pas sur les onglets). |
 
 ```xml
-<custom:TabControlCustom TabPosition="Top" SelectedTabBackground="#FF00D1FF">
-    <TabItem Header="Home">
+<TabControlCustom TabPosition="Top" SelectedTabBackground="#FF00D1FF">
+    <TabItem Header="Accueil">
         <TextBlock Text="Welcome to the home page." />
     </TabItem>
-    <TabItem Header="Settings">
+    <TabItem Header="Paramètres">
         <TextBlock Text="Here, the settings." />
     </TabItem>
-</custom:TabControlCustom>
+</TabControlCustom>
 ```
 
 ---

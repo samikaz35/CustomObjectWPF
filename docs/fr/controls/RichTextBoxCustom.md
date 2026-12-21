@@ -1,6 +1,6 @@
 **[English](../../controls/RichTextBoxCustom.md)** · Français
 
-## RichTextBoxCustom
+# RichTextBoxCustom
 
 Un champ de texte riche, comme la zone d'édition de Word : une barre d'outils de mise en forme
 en haut, lecture Markdown, recherche dans le texte, zoom et comptage de mots.
@@ -40,7 +40,7 @@ La barre d'outils est masquée par défaut (`ShowToolbar`) : le champ ressemble
 | `ToolbarDropDownBackground` | `Brush` | `null` (= le fond de liste du système) | Le fond des listes déroulantes de police et de taille dans la barre d'outils. Un réglage pour les deux listes. |
 | `ToolbarDropDownForeground` | `Brush` | `null` (= la couleur de liste du système) | La couleur du texte des listes déroulantes de police et de taille dans la barre d'outils. Un réglage pour les deux listes. |
 | `ToolbarDropDownBorderBrush` | `Brush` | `null` (= la bordure du système) | La couleur de bordure des listes déroulantes de police et de taille dans la barre d'outils. Un réglage pour les deux listes. Elle définit aussi la bordure du champ de liste fermé. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) / `null` (= blanc) / `2` | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
 
 **Un réglage pour tous les boutons de la barre d'outils, exprès** : le
 fond, le survol, l'appui, l'actif, le premier plan et les coins sont
@@ -80,7 +80,7 @@ CommonMark complet.
 **Plafonnements de sécurité Markdown (v59)** : l'API publique `MarkdownParser` /
 `MarkdownRenderer` est durcie contre les entrées hostiles. `MarkdownOptions` borne le travail : `MaxInputLength` (1 000 000 caractères analysés), `MaxBlocks` (10 000 blocs) et `MaxInlines` (100 000 éléments en ligne + éléments de liste au total — un seul bloc bourré de 300 000 segments d'emphase ne peut pas figer la disposition). Passé un plafond, le reste se rend en texte brut et `MarkdownDocument.Truncated` vaut `true` (la barre de statut de l'aperçu affiche une note « aperçu tronqué »). L'imbrication pathologique de crochets reste en temps linéaire. Les tailles de titres sont bornées à ce que WPF accepte, donc un `Heading1FontSize` hostile ne peut pas faire planter `Render`.
 
-**Plafonnements de sécurité du collage (v59)** : le collage XAML reste bloqué par défaut (`AllowXamlPaste=false`, collage et dépôt). Les collages RTF sont inspectés avant insertion : un champ `INCLUDEPICTURE` (qui téléchargerait une image distante au collage) refuse le format RTF et retombe sur le texte brut ; le contenu OLE intégré `\\object` est refusé de la même façon ; les images `\\wmetafile` (par ex. copiées de Word) sont acceptées sous un plafond de **16 000 000 pixels**, avec les en-têtes d'image lus avant tout décodage (les bombes de décompression sont refusées fermées). Avec `AllowXamlPaste=true`, le contenu décompressé d'un XamlPackage est compté pendant le flux et plafonné à **96 Mo** au total (bombes zip refusées). Les formats refusés ne ressuscitent jamais par le repli de collage natif : ce que la politique rejette reste dehors, et le contenu assaini est ce qui est inséré. Les refus de collage entier sont observables : l'événement `PasteRefused` se déclenche exactement une fois par tentative refusée (voir [Événements](../validation-and-dialogs.md#events)).
+**Plafonnements de sécurité du collage (v59)** : le collage XAML reste bloqué par défaut (`AllowXamlPaste=false`, collage et dépôt). Les collages RTF sont inspectés avant insertion : un champ `INCLUDEPICTURE` (qui téléchargerait une image distante au collage) refuse le format RTF et retombe sur le texte brut ; le contenu OLE intégré `\object` est refusé de la même façon ; les images `\wmetafile` (par ex. copiées de Word) sont acceptées sous un plafond de **16 000 000 pixels**, avec les en-têtes d'image lus avant tout décodage (les bombes de décompression sont refusées fermées). Avec `AllowXamlPaste=true`, le contenu décompressé d'un XamlPackage est compté pendant le flux et plafonné à **96 Mo** au total (bombes zip refusées). Les formats refusés ne ressuscitent jamais par le repli de collage natif : ce que la politique rejette reste dehors, et le contenu assaini est ce qui est inséré. Les refus de collage entier sont observables : l'événement `PasteRefused` se déclenche exactement une fois par tentative refusée (voir [Événements](../validation-and-dialogs.md#events)).
 
 **La recherche est exacte** : `FindNext()` /
 `FindPrevious()` cherchent dans le `Text` brut, puis convertissent l'indice de
@@ -120,7 +120,7 @@ En ligne : `[bold]`, `[italic]`, `[underline]`,
 `[h1]`…`[h6]`, `[quote]` (plusieurs paragraphes),
 `[list][item]…[/item][/list]`, `[list=ordered]`,
 `[codeblock]…[/codeblock]` (texte littéral ; échappez un
-`[/codeblock]` saisi en `\\[/codeblock]`), `[align=center]`
+`[/codeblock]` saisi en `\[/codeblock]`), `[align=center]`
 (`left`/`center`/`right`/`justify`), `[hr]`. Une ligne vide
 sépare les paragraphes ; un saut de ligne simple est un retour à la ligne.
 Les balises imbriquées sont réémises dans un ordre canonique fixe
@@ -129,10 +129,10 @@ souligné, barré, sup/sub, code), donc deux documents visuellement
 identiques donnent la même chaîne.
 
 L'échappement est le contrat qui protège le texte de l'utilisateur : à la
-sérialisation, `\\` est doublé et `[` devient `\\[` — rien
+sérialisation, `\` est doublé et `[` devient `\[` — rien
 d'autre. Le texte saisi `C:\dossier` se relit comme
 `C:\\dossier` dans `StyledText`, et un `[font=Arial]` saisi
-se relit comme `\\[font=Arial]` et reste du texte littéral quand il est
+se relit comme `\[font=Arial]` et reste du texte littéral quand il est
 redéfini. `*`, `#` et les accents graves ne signifient rien dans
 `StyledText` et ne sont jamais échappés. Une balise inconnue ou mal formée
 est du texte littéral, une balise non fermée style jusqu'à la fin de
@@ -161,7 +161,7 @@ lien et gardent le texte, le HTML en ligne est lu comme du texte
 littéral, les images deviennent leur texte alternatif.
 
 **Les tableaux GFM** se rendent comme de vrais tableaux (en-tête, alignements de
-colonnes gauche/centre/droite, gras/liens/code dans les cellules, `\\|`
+colonnes gauche/centre/droite, gras/liens/code dans les cellules, `\|`
 pour un tuyau littéral dans une cellule) et font l'aller-retour avec leurs
 alignements. Un tableau mal formé (ligne de séparation manquante,
 lignes incohérentes) reste du texte littéral. `StyledText` n'a pas de
@@ -180,10 +180,10 @@ le texte brut, par ex. pour la recherche plein texte. La page
 avec la chaîne récupérée sous chaque exemple.
 
 ```xml
-<custom:RichTextBoxCustom ShowToolbar="True" Text="Hello world" Watermark="Write your note here..." />
-<custom:RichTextBoxCustom ShowToolbar="True" MarkdownPreview="True" Text="# My note&#10;&#10;Some **bold** text." />
-<custom:RichTextBoxCustom ShowToolbar="True" StyledText="[bold]Vu[/bold] le [color=#FF0000]10 décembre[/color]" />
-<custom:RichTextBoxCustom ShowToolbar="True" MarkdownText="# My note&#10;&#10;Some **bold** text and a list:&#10;&#10;- first&#10;- second" />
+<RichTextBoxCustom ShowToolbar="True" Text="Hello world" Watermark="Write your note here..." />
+<RichTextBoxCustom ShowToolbar="True" MarkdownPreview="True" Text="# My note&#10;&#10;Some **bold** text." />
+<RichTextBoxCustom ShowToolbar="True" StyledText="[bold]Vu[/bold] le [color=#FF0000]10 décembre[/color]" />
+<RichTextBoxCustom ShowToolbar="True" MarkdownText="# My note&#10;&#10;Some **bold** text and a list:&#10;&#10;- first&#10;- second" />
 ```
 
 ```csharp

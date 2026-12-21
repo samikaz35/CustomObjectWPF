@@ -1,6 +1,6 @@
 **[Français](../fr/controls/AutoCompleteBoxCustom.md)** · English
 
-## AutoCompleteBoxCustom
+# AutoCompleteBoxCustom
 
 An input field that suggests options as you type. It's a
 `TextBox` (it inherits from it, like `SearchBoxCustom`) with a
@@ -22,7 +22,7 @@ Picking a suggestion sets the `Text` (caret at the end) and raises
 | `MaxSuggestions` | `int` | `0` (= no limit) | The max number of suggestions shown. A negative number = no limit, like 0. |
 | `IsDropDownOpen` | `bool` | `False` | Opens/closes the suggestions list (bindable, in code). |
 | `MaxDropDownHeight` | `double` | `200` | The list's max height (beyond that, it scrolls). |
-| `Watermark` | `string` | `"Type to search..."` | The help text when the field is empty. |
+| `Watermark` | `string` | `"Tape pour chercher..."` | The help text when the field is empty. |
 | `WatermarkColor` | `Brush` | Gray `#FF808080` | The help text color. |
 | `CornerRadius` | `CornerRadius` | `10` | The field's and list's rounded corners. |
 | `FocusedBorderBrush` | `Brush` | `null` (= `BorderBrush`) | The border color when the field has focus (kept while the list is open). |
@@ -39,7 +39,7 @@ Picking a suggestion sets the `Text` (caret at the end) and raises
 | `ScrollBarThumbBrush` / `ScrollBarTrackBrush` / `ScrollBarHoverBrush` / `ScrollBarPressedBrush` / `ScrollBarWidth` / `ScrollBarCornerRadius` / `ScrollBarOpacity` / `ShowArrowButtons` / `ScrollBarTrackCornerRadius` / `ScrollBarArrowBackground` / `ScrollBarArrowHoverBackground` / `ScrollBarArrowForeground` | `Brush` / `double` / `CornerRadius` / `bool` | same as `ScrollViewerCustom` | The scrollbar of the suggestions list — the same 12 properties as `ScrollViewerCustom` (thumb, track, hover, press, width, corners, opacity, arrows, track corners, arrow colors), same names and defaults. See [ScrollViewerCustom](ScrollViewerCustom.md) for the details. |
 | `WheelScrollEnabled` | `bool` | `True` | The library's tunnel wheel arbitration for this list (same contract as `ScrollViewerCustom`): `False` leaves the wheel to the native base behavior. See contract 17. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](../concepts.md#the-badge)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) / `null` (= white) / `2` | The badge (see [The Badge](../concepts.md#the-badge)). |
 
 **Event:** `SuggestionSelected` — fired when you pick a
 suggestion (click or Enter). `e.Suggestion` = the selected object, as-is (not
@@ -57,8 +57,8 @@ to start a search on pick, you attach your action to
 `SuggestionSelected`), and no clear button (X).
 
 ```xml
-<custom:AutoCompleteBoxCustom Watermark="Type a city..." Width="320" Height="42" />
-<custom:AutoCompleteBoxCustom x:Name="myCity" Watermark="Your city..." SuggestionSelected="MyCity_SuggestionSelected" />
+<AutoCompleteBoxCustom Watermark="Type a city..." Width="320" Height="42" />
+<AutoCompleteBoxCustom x:Name="myCity" Watermark="Your city..." SuggestionSelected="MyCity_SuggestionSelected" />
 ```
 
 **Get / set the value in code-behind:**

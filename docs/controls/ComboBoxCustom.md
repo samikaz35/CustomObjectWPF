@@ -1,6 +1,6 @@
 **[Français](../fr/controls/ComboBoxCustom.md)** · English
 
-## ComboBoxCustom
+# ComboBoxCustom
 
 A dropdown list. The list is a `Popup` (a floating window): it follows the field when scrolling, closes on Enter / Escape / click elsewhere, and you can navigate with arrows from the opening. The field text is bound to the control's `Foreground` (black by default), and **when you hover an already selected item in the list, its selection stays** (like for the ListBox).
 
@@ -12,7 +12,7 @@ A dropdown list. The list is a `Popup` (a floating window): it follows the field
 | `SelectedValue` | `object` | `null` | The chosen item's value, extracted by `SelectedValuePath` (e.g. a category `Id`), TwoWay by default (new in v56). Reading: the path's value on `SelectedItem` (the item itself if the path is empty, `null` if nothing is chosen). Writing: the first item whose path value equals the set value becomes the choice; no match (or `null`) clears the selection. The comparison is a strict `Equals`: an `int` id does not match the string `"3"` — bind an `int` to an `int`. |
 | `SelectedValuePath` | `string` | `""` (the item itself) | The property path that gives `SelectedValue` for each item (new in v56): simple (`"Id"`), dotted (`"Genre.Id"`) or with an indexer (`"Extra[note]"`) — public properties and `string`/`int` indexers, null-safe (a missing link gives `null`, no crash). Changing the path recomputes `SelectedValue` without changing the selection. |
 | `DisplayMemberPath` | `string` | `null` | The property to show when the choices are objects (e.g.: `"Nom"`). |
-| `Watermark` | `string` | `"Choose..."` | The text when nothing is chosen. `Placeholder` is a synced alias (same value, both names work). |
+| `Watermark` | `string` | `"Choisir..."` | The text when nothing is chosen. `Placeholder` is a synced alias (same value, both names work). |
 | `WatermarkColor` | `Brush` | Gray `#FF808080` | The Watermark color. `PlaceholderColor` is a synced alias. |
 | `MaxDropDownHeight` | `double` | `200` | The list's max height (it scrolls beyond). |
 | `IsDropDownOpen` | `bool` | `False` | Opens/closes the list (bindable, in code). |
@@ -27,12 +27,12 @@ A dropdown list. The list is a `Popup` (a floating window): it follows the field
 | `WheelScrollEnabled` | `bool` | `True` | The library's tunnel wheel arbitration for this list (same contract as `ScrollViewerCustom`): `False` leaves the wheel to the native base behavior. See contract 17. |
 | `ExposeItemsToAutomationWhenClosed` | `bool` | `True` | Are the items exposed to accessibility clients (UIA) while the list is closed? `True` (default, current behavior): one virtual item peer per visible choice, closed or open, like the native `Selector` — a screen reader can browse and pick without opening. `False` (opt-in for very large lists): no item peer is exposed while closed (only the edit field in editable mode); opening exposes every item as usual, closing removes them again. Under a real accessibility client, every source/selection change on a closed list makes the client re-read all item peers (~0.11 ms per item measured: 100,000 items ≈ 11 s per change); with `False` that cost drops to near zero and is only paid on opening. Selection (keyboard, closed wheel, code, binding), the `Value`, `Selection`, `ExpandCollapse` and `ItemContainer` patterns (`FindItemByProperty` still searches on explicit client request), and item peers a client already holds all keep working while closed. Toggling the property while closed notifies clients (the tree is re-read); toggling while open takes effect on closing. Set `False` before a huge `ItemsSource` to skip the first walk; switching back to `True` while closed re-exposes everything at once (the client's re-read is paid once). |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](../concepts.md#the-badge)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) / `null` (= white) / `2` | The badge (see [The Badge](../concepts.md#the-badge)). |
 
 ```xml
-<custom:ComboBoxCustom ItemsSource="{Binding Categories}" SelectedItem="{Binding CategorieChoisie}" DisplayMemberPath="Nom" Watermark="Choose a category..." />
-<custom:ComboBoxCustom x:Name="combo" Watermark="Choose..." IsDropDownOpen="True" />
-<custom:ComboBoxCustom ItemsSource="{Binding Genres}" DisplayMemberPath="Nom" SelectedValuePath="Id" SelectedValue="{Binding GenreId}" />
+<ComboBoxCustom ItemsSource="{Binding Categories}" SelectedItem="{Binding CategorieChoisie}" DisplayMemberPath="Nom" Watermark="Choose a category..." />
+<ComboBoxCustom x:Name="combo" Watermark="Choose..." IsDropDownOpen="True" />
+<ComboBoxCustom ItemsSource="{Binding Genres}" DisplayMemberPath="Nom" SelectedValuePath="Id" SelectedValue="{Binding GenreId}" />
 ```
 
 **Accessibility (UIA)**: with the list closed, the control exposes one virtual item peer per visible choice (like the native `Selector`), so a screen reader can browse and pick without opening the list. Enumerating those peers is O(n) in the number of choices — inherent to the UIA tree shape, same as native WPF — but the visible-index set is cached (recomputed only when items or filter change) and `PositionInSet` / `SizeOfSet` are O(1) reads, so reading every item's position stays linear overall, not quadratic. For very large lists, `ExposeItemsToAutomationWhenClosed = False` (opt-in, default `True` = the behavior above) exposes no item peer while closed — the per-change client re-read of every item disappears — and restores the full exposure on opening; selection, keyboard and the `Value`/`Selection`/`ItemContainer` patterns are unaffected.
@@ -47,7 +47,7 @@ combo.ItemsSource = new List<Categorie> { new("Documents"), new("Images"), new("
 ```
 
 ```xml
-<custom:ComboBoxCustom x:Name="combo" DisplayMemberPath="Nom" />
+<ComboBoxCustom x:Name="combo" DisplayMemberPath="Nom" />
 ```
 
 ---

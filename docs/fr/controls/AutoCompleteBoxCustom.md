@@ -1,6 +1,6 @@
 **[English](../../controls/AutoCompleteBoxCustom.md)** · Français
 
-## AutoCompleteBoxCustom
+# AutoCompleteBoxCustom
 
 Un champ de saisie qui suggère des options pendant que vous tapez. C'est un
 `TextBox` (il en hérite, comme `SearchBoxCustom`) avec une
@@ -22,7 +22,7 @@ Choisir une suggestion met le `Text` (curseur à la fin) et lève
 | `MaxSuggestions` | `int` | `0` (= aucune limite) | Le nombre maximal de suggestions affichées. Un nombre négatif = aucune limite, comme 0. |
 | `IsDropDownOpen` | `bool` | `False` | Ouvre/ferme la liste de suggestions (liable, en code). |
 | `MaxDropDownHeight` | `double` | `200` | La hauteur maximale de la liste (au-delà, elle défile). |
-| `Watermark` | `string` | `"Type to search..."` | Le texte d'aide quand le champ est vide. |
+| `Watermark` | `string` | `"Tape pour chercher..."` | Le texte d'aide quand le champ est vide. |
 | `WatermarkColor` | `Brush` | Gris `#FF808080` | La couleur du texte d'aide. |
 | `CornerRadius` | `CornerRadius` | `10` | Les coins arrondis du champ et de la liste. |
 | `FocusedBorderBrush` | `Brush` | `null` (= `BorderBrush`) | La couleur de bordure quand le champ a le focus (conservée pendant que la liste est ouverte). |
@@ -39,7 +39,7 @@ Choisir une suggestion met le `Text` (curseur à la fin) et lève
 | `ScrollBarThumbBrush` / `ScrollBarTrackBrush` / `ScrollBarHoverBrush` / `ScrollBarPressedBrush` / `ScrollBarWidth` / `ScrollBarCornerRadius` / `ScrollBarOpacity` / `ShowArrowButtons` / `ScrollBarTrackCornerRadius` / `ScrollBarArrowBackground` / `ScrollBarArrowHoverBackground` / `ScrollBarArrowForeground` | `Brush` / `double` / `CornerRadius` / `bool` | comme `ScrollViewerCustom` | La barre de défilement de la liste de suggestions — les mêmes 12 propriétés que `ScrollViewerCustom` (curseur, piste, survol, appui, largeur, coins, opacité, flèches, coins de la piste, couleurs des flèches), mêmes noms et mêmes défauts. Voir [ScrollViewerCustom](ScrollViewerCustom.md) pour les détails. |
 | `WheelScrollEnabled` | `bool` | `True` | L'arbitrage de molette en tunnel de la librairie pour cette liste (même contrat que `ScrollViewerCustom`) : `False` laisse la molette au comportement natif de base. Voir le contrat 17. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | L'effet Neon. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) / `null` (= blanc) / `2` | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
 
 **Événement :** `SuggestionSelected` — levé quand vous choisissez une
 suggestion (clic ou Entrée). `e.Suggestion` = l'objet sélectionné, tel quel (pas
@@ -57,16 +57,16 @@ pour lancer une recherche au choix, vous attachez votre action à
 `SuggestionSelected`), et aucun bouton d'effacement (X).
 
 ```xml
-<custom:AutoCompleteBoxCustom Watermark="Type a city..." Width="320" Height="42" />
-<custom:AutoCompleteBoxCustom x:Name="myCity" Watermark="Your city..." SuggestionSelected="MyCity_SuggestionSelected" />
+<AutoCompleteBoxCustom Watermark="Tape une ville..." Width="320" Height="42" />
+<AutoCompleteBoxCustom x:Name="myCity" Watermark="Ta ville..." SuggestionSelected="MyCity_SuggestionSelected" />
 ```
 
 **Lire / écrire la valeur en code-behind :**
 
 ```csharp
 myCity.ItemsSource = new[] { "Montréal", "Québec", "Laval" }; // the list (in code)
-string text = myCity.Text;               // read the chosen text
-myCity.Text = "Montréal";                  // write (the suggestions refilter)
+string text = myCity.Text;               // lire the chosen text
+myCity.Text = "Montréal";                  // écrire (the suggestions refilter)
 
 private void MaVille_SuggestionSelected(object sender, SuggestionSelectedEventArgs e)
 {

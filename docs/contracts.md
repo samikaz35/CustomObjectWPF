@@ -4,7 +4,7 @@
 
 Settled behavior that will not change silently before 1.0.0.
 
-# Settled behavior contracts (2026-12-06)
+## Settled behavior contracts (2026-12-06)
 
 These behaviors were reviewed against the code and settled as contracts on 2026-12-06: they are deliberate, tested, and will not change silently before 1.0.0. Where the contract is native WPF parity, it says so.
 

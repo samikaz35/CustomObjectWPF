@@ -1,6 +1,6 @@
 **[English](../../controls/ColorPickerCustom.md)** · Français
 
-## ColorPickerCustom
+# ColorPickerCustom
 
 Un sélecteur de couleur. Le champ montre la couleur sélectionnée — un aperçu (rectangle) et son code hexadécimal — visible même quand le Popup est fermé. Au clic, un `Popup` s'ouvre (une fenêtre flottante) : une palette de couleurs prédéfinies (cliquable), trois curseurs R / G / B (0-255, avec leur valeur) et un champ Hex (`#RRGGBB`). Le Popup suit le champ pendant le défilement, se ferme sur Échap / clic ailleurs / sélection d'une couleur prédéfinie, et on peut naviguer au clavier dès l'ouverture (Bas / Entrée / Espace pour ouvrir, Échap pour fermer).
 
@@ -26,7 +26,7 @@ Un sélecteur de couleur. Le champ montre la couleur sélectionnée — un aper�
 | `PresetSwatchBorderBrush` | `Brush` | `null` (= gris `#FFABADB3`) | La couleur de bordure des échantillons de couleurs prédéfinies. |
 | `PresetSwatchHoverBorderBrush` | `Brush` | `null` (= noir) | La couleur de bordure des échantillons de couleurs prédéfinies au survol. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | L'effet Neon. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) / `null` (= blanc) / `2` | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
 
 **Événements :** `ColorChanged` — levé quand la couleur change, d'où que vienne le changement (palette, curseur, champ Hex, code ou liaison). `e.OldColor` / `e.NewColor` donnent l'ancienne et la nouvelle couleur. Levé une fois par changement. `ColorConfirmed` (nouveau en v56) — levé **une fois, quand le Popup se ferme avec un choix** : `e.OldColor` / `e.NewColor` sont les couleurs à l'ouverture et à la fermeture, `e.OldIsEmpty` / `e.IsEmpty` les états vides (effacer la couleur compte comme un choix). C'est l'événement « enregistrer une fois », là où `ColorChanged` se lève à chaque pas de curseur. `DropDownOpened` / `DropDownClosed` (nouveaux en v56) — le Popup s'ouvre/se ferme, comme le `ComboBox` WPF.
 
@@ -35,16 +35,16 @@ Un sélecteur de couleur. Le champ montre la couleur sélectionnée — un aper�
 **Aucun `Watermark` sur le champ principal — exprès** (RA4.5.a) : avec `AllowEmpty` désactivé, le champ montre toujours une couleur (aperçu + hex) ; avec l'état vide activé, l'aperçu en damier barré *est* le signal « rien de choisi ». Le Watermark est sur le champ Hex du Popup (`HexWatermark`).
 
 ```xml
-<custom:ColorPickerCustom SelectedColor="Red" Width="320" Height="42" />
-<custom:ColorPickerCustom x:Name="picker" SelectedColor="#FF00D1FF" ColorChanged="Picker_ColorChanged" />
-<custom:ColorPickerCustom AllowEmpty="True" IsEmpty="{Binding SansCouleur}" ColorConfirmed="Picker_ColorConfirmed" />
+<ColorPickerCustom SelectedColor="Red" Width="320" Height="42" />
+<ColorPickerCustom x:Name="picker" SelectedColor="#FF00D1FF" ColorChanged="Picker_ColorChanged" />
+<ColorPickerCustom AllowEmpty="True" IsEmpty="{Binding SansCouleur}" ColorConfirmed="Picker_ColorConfirmed" />
 ```
 
 **Obtenir la valeur en XAML** (le fond d'un autre contrôle suit la couleur — il vous faut le convertisseur, comme ressource de fenêtre) :
 
 ```xml
 <Window.Resources>
-    <custom:ColorToBrushConverter x:Key="CouleurVersPinceau" />
+    <ColorToBrushConverter x:Key="CouleurVersPinceau" />
 </Window.Resources>
 
 <Border Background="{Binding SelectedColor, ElementName=picker, Converter={StaticResource CouleurVersPinceau}}" />
@@ -54,7 +54,7 @@ Un sélecteur de couleur. Le champ montre la couleur sélectionnée — un aper�
 
 ```csharp
 Color couleur = picker.SelectedColor;          // lire
-picker.SelectedColor = Colors.Green;           // write (the sliders, the Hex and the preview follow)
+picker.SelectedColor = Colors.Green;           // écrire (the sliders, the Hex and the preview follow)
 picker.ColorChanged += (s, e) => { /* e.NewColor, e.OldColor */ };
 string hex = ColorPickerCustom.ToHex(picker.SelectedColor); // "#RRGGBB"
 ```

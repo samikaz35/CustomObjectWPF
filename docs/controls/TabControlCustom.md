@@ -1,6 +1,6 @@
 **[Français](../fr/controls/TabControlCustom.md)** · English
 
-## TabControlCustom
+# TabControlCustom
 
 Tabs: a tab bar + a content area. It's a real WPF `TabControl` underneath (all behavior is inherited: `Items`, `SelectedIndex` / `SelectedItem`, `SelectionChanged`, keyboard/arrows) — only the style is redone.
 
@@ -15,8 +15,8 @@ Tabs: a tab bar + a content area. It's a real WPF `TabControl` underneath (all b
 | `UnselectedTabBackground` | `Brush` | `#FF2D2D2D` | The unselected tabs' background. |
 | `UnselectedTabForeground` | `Brush` | White | The unselected tabs' text. |
 | `TabBorderBrush` | `Brush` | `#FF404040` | The tabs' border. |
-| `ContentBackground` | `Brush` | White | The content area's background. |
-| `ContentBorderBrush` | `Brush` | `#FF404040` | The content area's border. |
+| `ContentBackground` | `Brush` | `null` (= white) | The content area's background. |
+| `ContentBorderBrush` | `Brush` | `null` (= `BorderBrush`) | The content area's border. |
 | `TabPadding` | `Thickness` | `12,6` | Each tab's inner margin. |
 | `TabFontSize` | `double` | `14` | The tabs' text size. |
 | `TabFontWeight` | `FontWeight` | `Normal` | The tabs' text weight (`Normal`, `Bold`, `SemiBold`…). |
@@ -25,18 +25,17 @@ Tabs: a tab bar + a content area. It's a real WPF `TabControl` underneath (all b
 | `CornerRadius` | `CornerRadius?` | `null` | One radius for the outer corners (new in v58): when set, it wins over `TabCornerRadius` for the outer frame; `null` = `TabCornerRadius` rules. |
 | `TabSpacing` | `double` | `4` | The space between two tabs, in px, **in the bar's direction**: left and right of each tab in `Top` / `Bottom`, top and bottom in `Left` / `Right` (the tab size isn't touched, they're no longer cut off). |
 | `SelectedTabBorderBrush` | `Brush` | `null` (= `TabBorderBrush`) | The selected tab's border. |
-| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow (on the content area, not on the tabs). |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](../concepts.md#the-badge)). |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `#FF00D1FF` | The glow (on the content area, not on the tabs). |
 
 ```xml
-<custom:TabControlCustom TabPosition="Top" SelectedTabBackground="#FF00D1FF">
+<TabControlCustom TabPosition="Top" SelectedTabBackground="#FF00D1FF">
     <TabItem Header="Home">
         <TextBlock Text="Welcome to the home page." />
     </TabItem>
     <TabItem Header="Settings">
         <TextBlock Text="Here, the settings." />
     </TabItem>
-</custom:TabControlCustom>
+</TabControlCustom>
 ```
 
 ---

@@ -1,6 +1,6 @@
 **[English](../../controls/NumericUpDownCustom.md)** · Français
 
-## NumericUpDownCustom
+# NumericUpDownCustom
 
 Un nombre avec boutons +/−, molette de souris et flèches. Maintenir un bouton = répétition. Un nombre invalide = retour à la dernière valeur.
 
@@ -20,15 +20,15 @@ Un nombre avec boutons +/−, molette de souris et flèches. Maintenir un bouton
 | `CornerRadius` | `CornerRadius` | `10` | Les coins arrondis du champ. |
 | `FocusedBorderBrush` | `Brush` | `null` (= `BorderBrush`) | La couleur de bordure quand le champ a le focus. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) / `null` (= blanc) / `2` | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
 
 ```xml
-<custom:NumericUpDownCustom Value="5" Minimum="0" Maximum="20" />
-<custom:NumericUpDownCustom Value="9.99" Minimum="0" Maximum="100" Increment="0.5" Format="C2" />
-<custom:NumericUpDownCustom Value="50" Minimum="0" Maximum="100" Increment="5" Format="0' %'" />
-<custom:NumericUpDownCustom Value="25" Minimum="0" Maximum="120" />
-<custom:NumericUpDownCustom Value="5" Symbols="PlusMinus" />
-<custom:NumericUpDownCustom Value="5" Symbols="Chevrons" />
+<NumericUpDownCustom Value="5" Minimum="0" Maximum="20" />
+<NumericUpDownCustom Value="9.99" Minimum="0" Maximum="100" Increment="0.5" Format="C2" />
+<NumericUpDownCustom Value="50" Minimum="0" Maximum="100" Increment="5" Format="0' %'" />
+<NumericUpDownCustom Value="25" Minimum="0" Maximum="120" />
+<NumericUpDownCustom Value="5" Symbols="PlusMinus" />
+<NumericUpDownCustom Value="5" Symbols="Chevrons" />
 ```
 
 ---

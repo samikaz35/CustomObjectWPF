@@ -58,7 +58,7 @@ ThemeManager.ThemeChanging += (s, e) => { /* before the switch; e.Cancel = true 
 
 **Clone a theme and tweak it** (new in v56) — start from a shipped theme and change only what you want (a dark base + your accent, for example). `Theme.Clone()` copies the name and the 10 brushes (non-frozen brushes are deep-copied, so editing the copy never touches the original); `ThemeManager.CloneTheme(name)` returns such a copy of a registered theme, or `null` if the name is unknown. Cloning registers nothing: you register the copy under your own name. The clone **keeps the original `Name`** (confirmed in v57): it is the same theme until you rename it, as in the example below.
 
-**Removing or replacing the active theme (v58)**: `RemoveTheme` on the theme currently applied falls back immediately to `DefaultTheme` (the built-in Light) instead of leaving the old brushes on screen, and re-registering a theme under the active name applies it right away. The window always shows a real, registered theme.
+**Removing or replacing the active theme (v58)**: `UnregisterTheme` on the theme currently applied falls back immediately to `DefaultTheme` (the built-in Light) instead of leaving the old brushes on screen, and re-registering a theme under the active name applies it right away. The window always shows a real, registered theme.
 
 ```csharp
 Theme? perso = ThemeManager.CloneTheme("Dark");

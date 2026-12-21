@@ -1,6 +1,6 @@
 **[Français](../fr/controls/TextBoxCustom.md)** · English
 
-## TextBoxCustom
+# TextBoxCustom
 
 A classic text field (it's a real WPF `TextBox`, with `Text`, `MaxLength`, `IsReadOnly`...), plus:
 
@@ -16,7 +16,7 @@ A classic text field (it's a real WPF `TextBox`, with `Text`, `MaxLength`, `IsRe
 | `ClearIconHoverColor` | `Brush` | `null` | The X color on hover. |
 | `ClearIconHoverBackground` | `Brush` | `null` (= light gray) | The background behind the X when the mouse is over it. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](../concepts.md#the-badge)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) / `null` (= white) / `2` | The badge (see [The Badge](../concepts.md#the-badge)). |
 | `InputMask` | `string` | `null` (no mask) | The input mask (regex): the text must match the pattern in full (e.g. phone `\d{3}-\d{3}-\d{4}`, postal code `[A-Za-z]\d[A-Za-z] \d[A-Za-z]\d`). Typing is never blocked, only validated. Since v57 the pattern runs with a 100 ms timeout (a pathological pattern like `(a+)+$` marks the text invalid instead of freezing the UI) and must match strictly from start to end (`\A…\z`: a trailing newline no longer sneaks through). The same hardening applies to the passwords' `CustomRegex`. |
 | `IsValid` | `bool` | `True` | True when the text matches the mask (or when there's no mask). **Read-only**: computed on each text change and at load. An empty field is always valid. |
 | `ErrorMessage` | `string` | `null` (= “Invalid format”) | The message shown under the field when the text is invalid. If the mask is malformed, the message is “Invalid mask”. |
@@ -26,8 +26,8 @@ A classic text field (it's a real WPF `TextBox`, with `Text`, `MaxLength`, `IsRe
 | `ShowErrorMessage` | `bool` | `True` | Shows the message under the field or not. False = the border still turns red, but no message. |
 
 ```xml
-<custom:TextBoxCustom Text="Hello" Watermark="Type your name..." CornerRadius="20" />
-<custom:TextBoxCustom Watermark="E.g.: jean@email.com" WatermarkColor="DarkBlue" MaxLength="10" />
+<TextBoxCustom Text="Hello" Watermark="Type your name..." CornerRadius="20" />
+<TextBoxCustom Watermark="E.g.: jean@email.com" WatermarkColor="DarkBlue" MaxLength="10" />
 ```
 
 ---

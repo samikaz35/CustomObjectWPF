@@ -1,6 +1,6 @@
 **[Français](../fr/controls/RichTextBoxCustom.md)** · English
 
-## RichTextBoxCustom
+# RichTextBoxCustom
 
 A rich text field, like Word's editing area: a formatting toolbar
 on top, Markdown reading, in-text search, zoom and word count.
@@ -40,7 +40,7 @@ like a plain text box until you turn it on.
 | `ToolbarDropDownBackground` | `Brush` | `null` (= the system's list background) | The background of the font and size drop-down lists in the toolbar. One setting for both lists. |
 | `ToolbarDropDownForeground` | `Brush` | `null` (= the system's list color) | The text color of the font and size drop-down lists in the toolbar. One setting for both lists. |
 | `ToolbarDropDownBorderBrush` | `Brush` | `null` (= the system's border) | The border color of the font and size drop-down lists in the toolbar. One setting for both lists. It also sets the border of the closed list field. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](../concepts.md#the-badge)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) / `null` (= white) / `2` | The badge (see [The Badge](../concepts.md#the-badge)). |
 
 **One setting for all toolbar buttons, on purpose**: the
 background, hover, pressed, active, foreground and corners are
@@ -177,10 +177,10 @@ the plain text, e.g. for full-text search. The showcase's
 with the recovered string under each example.
 
 ```xml
-<custom:RichTextBoxCustom ShowToolbar="True" Text="Hello world" Watermark="Write your note here..." />
-<custom:RichTextBoxCustom ShowToolbar="True" MarkdownPreview="True" Text="# My note&#10;&#10;Some **bold** text." />
-<custom:RichTextBoxCustom ShowToolbar="True" StyledText="[bold]Vu[/bold] le [color=#FF0000]10 décembre[/color]" />
-<custom:RichTextBoxCustom ShowToolbar="True" MarkdownText="# My note&#10;&#10;Some **bold** text and a list:&#10;&#10;- first&#10;- second" />
+<RichTextBoxCustom ShowToolbar="True" Text="Hello world" Watermark="Write your note here..." />
+<RichTextBoxCustom ShowToolbar="True" MarkdownPreview="True" Text="# My note&#10;&#10;Some **bold** text." />
+<RichTextBoxCustom ShowToolbar="True" StyledText="[bold]Vu[/bold] le [color=#FF0000]10 décembre[/color]" />
+<RichTextBoxCustom ShowToolbar="True" MarkdownText="# My note&#10;&#10;Some **bold** text and a list:&#10;&#10;- first&#10;- second" />
 ```
 
 ```csharp

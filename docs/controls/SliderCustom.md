@@ -1,6 +1,6 @@
 **[Français](../fr/controls/SliderCustom.md)** · English
 
-## SliderCustom
+# SliderCustom
 
 A slider (track + thumb). The value, minimum and maximum are the base properties of WPF's `Slider` (`Value`, `Minimum`, `Maximum`, `SmallChange`, `LargeChange`).
 
@@ -16,7 +16,7 @@ A slider (track + thumb). The value, minimum and maximum are the base properties
 | `ThumbCornerRadius` | `CornerRadius` | `1000` (round) | The thumb shape: `0` = square, big value = round. |
 | `CornerRadius` | `CornerRadius?` | `null` | One radius for track AND thumb (new in v58): when set, it wins over `TrackCornerRadius` / `ThumbCornerRadius`; `null` = the two fine settings rule. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](../concepts.md#the-badge)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) / `null` (= white) / `2` | The badge (see [The Badge](../concepts.md#the-badge)). |
 | `ValueTooltip` | `bool` | `False` | Shows a bubble with the value while dragging the thumb (drag only). The bubble is centered above the thumb (repositioned on each move). |
 | `ValueTooltipFormat` | `string` | `"0.##"` | The value format in the bubble (e.g.: `"0.0"`, `"0 %"`). `"0.##"` = 2 decimals max, so no mega-float shows while dragging. `null` = the value as-is. An invalid format is ignored. |
 | `ValueTooltipBackground` | `Brush` | very dark gray `#FF333333` | The bubble background. |
@@ -30,8 +30,8 @@ A slider (track + thumb). The value, minimum and maximum are the base properties
 **TwoWay coercion (v59)**: setting `Value` outside the bounds writes the clamped effective value back to a TwoWay source — even when the effective value doesn't change (setting 150 while already at 100 re-sends 100). The native `Slider` keeps the out-of-range value in the source; `SliderCustom` aligns with the library's other range controls (`ProgressBarCustom`, `NumericUpDownCustom`, `RangeSliderCustom`, `RatingCustom`, `PaginationCustom`). `ValueChanged` still only carries effective values.
 
 ```xml
-<custom:SliderCustom Value="30" Minimum="0" Maximum="100" Width="320" />
-<custom:SliderCustom Value="8" Minimum="0" Maximum="10" TrackBrush="DarkBlue" ThumbBrush="Red" />
+<SliderCustom Value="30" Minimum="0" Maximum="100" Width="320" />
+<SliderCustom Value="8" Minimum="0" Maximum="10" TrackBrush="DarkBlue" ThumbBrush="Red" />
 ```
 
 ---

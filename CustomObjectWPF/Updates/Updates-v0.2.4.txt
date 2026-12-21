@@ -7,3 +7,5 @@ CursorSpotlight : une lumiere douce sous le contenu qui suit le curseur et trave
 Documentation EN/FR a jour (README + pages Animations en miroir), historique des versions remis du plus recent au plus ancien, template de rapport : 12 nouvelles lignes jaunes section 2.3 (orange 35 / jaune 43 / bleu 1154). CI 408 : Anomalie 0, OK 495/496, Lent 1 PERF-09, console 413/413 (apres correctifs CI405-407 Magnetic/spotlight, sans increment).
 
 Documentation sans doublon : page Validation/evenements/dialogues EN/FR dedupliquee (MessageBoxCustom une seule fois), barre d'outils RichTextBox sur la page Texte riche. Sans increment, v0.2.4.
+
+Documentation verifiee page par page (90 pages EN/FR) : exemples XAML sans prefixe comme la liaison automatique le promet, chiffres a jour (catalogue 38, 5 cibles), API et defauts alignes sur le code, navigation francaise qui reste en francais. Sans increment, v0.2.4.

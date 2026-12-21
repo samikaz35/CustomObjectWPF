@@ -1,6 +1,6 @@
 **[Français](../fr/controls/TagBoxCustom.md)** · English
 
-## TagBoxCustom
+# TagBoxCustom
 
 A tag field (chips): you type a word, Enter or comma, and the word becomes a chip with an X to remove it. Backspace on the empty field removes the last tag. The field clears after each add (only if at least one tag was added). If you paste “flour, sugar, butter” then Enter, the comma splits: that's 3 tags at once. The field grows taller when the chips wrap onto several lines.
 
@@ -22,7 +22,7 @@ A tag field (chips): you type a word, Enter or comma, and the word becomes a chi
 | `ScrollBarThumbBrush` / `ScrollBarTrackBrush` / `ScrollBarHoverBrush` / `ScrollBarPressedBrush` / `ScrollBarWidth` / `ScrollBarCornerRadius` / `ScrollBarOpacity` / `ShowArrowButtons` / `ScrollBarTrackCornerRadius` / `ScrollBarArrowBackground` / `ScrollBarArrowHoverBackground` / `ScrollBarArrowForeground` | `Brush` / `double` / `CornerRadius` / `bool` | same as `ScrollViewerCustom` | The scrollbar of the tag field — the same 12 properties as `ScrollViewerCustom` (thumb, track, hover, press, width, corners, opacity, arrows, track corners, arrow colors), same names and defaults. See [ScrollViewerCustom](ScrollViewerCustom.md) for the details. |
 | `WheelScrollEnabled` | `bool` | `True` | The library's tunnel wheel arbitration for this list (same contract as `ScrollViewerCustom`): `False` leaves the wheel to the native base behavior. See contract 17. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow around the field. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](../concepts.md#the-badge)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) / `null` (= white) / `2` | The badge (see [The Badge](../concepts.md#the-badge)). |
 | `TagAdded` / `TagRemoved` | events | — | Fire when a tag is added / removed (keyboard, chip X, or `Tags.Add` / `Tags.Remove` in code), with `e.Tag`. |
 | `TagsChanged` | event | — | Fires once per collection change (new in v56): `e.Action` (`Add` / `Remove` / `Replace` / `Move` / `Reset`), `e.AddedTags`, `e.RemovedTags`. Unlike `TagAdded`/`TagRemoved`, it also covers `Tags.Clear()` and replacing the whole `Tags` collection (`Reset`, with the removed tags listed) — the one event to listen to for “save the list now”. |
 
@@ -31,8 +31,8 @@ A tag field (chips): you type a word, Enter or comma, and the word becomes a chi
 **Keyboard**: Enter or comma = adds the tag, Backspace on an empty field = removes the last tag. Focus goes to the input field when you click anywhere on the control (or with Tab). **Input veto parity**: if an ancestor marks `PreviewTextInput` as handled (the canonical WPF input veto, e.g. a numeric-only filter on the window), the comma does not commit a tag — exactly like a native `TextBox`, where the same veto keeps the character out (no `TextInput` is raised). The control deliberately does not listen with `handledEventsToo`: committing against your explicit veto would diverge from native behavior.
 
 ```xml
-<custom:TagBoxCustom Watermark="Add a tag..." />
-<custom:TagBoxCustom Watermark="Categories..." TagBackground="#FFD6EAF8" TagForeground="#FF1A5276" TagCornerRadius="6" TagAdded="MesTags_TagAdded" />
+<TagBoxCustom Watermark="Add a tag..." />
+<TagBoxCustom Watermark="Categories..." TagBackground="#FFD6EAF8" TagForeground="#FF1A5276" TagCornerRadius="6" TagAdded="MesTags_TagAdded" />
 ```
 
 ```csharp

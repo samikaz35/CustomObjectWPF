@@ -1,6 +1,6 @@
 **[English](../../controls/SegmentedControlCustom.md)** · Français
 
-## SegmentedControlCustom
+# SegmentedControlCustom
 
 Des boutons collés ensemble, un actif à la fois : un filtre (Jour / Semaine /
 Mois, Tous / Actifs / Archivés), un choix de vue, une taille (S / M / L).
@@ -32,8 +32,8 @@ en XAML (`Items`, par ex. : `<sys:String>Day</sys:String>` avec
 | `ImageSize` | `double` | `20` | La taille de l'image des segments, en px (boîte carrée, proportions gardées). Utile seulement avec des `SegmentedItem` qui ont une `Image`. |
 | `ImageSpacing` | `double` | `8` | L'écart entre l'image et le texte d'un segment, en px. Utile seulement avec des `SegmentedItem` qui ont une image ET un texte. |
 | `SegmentedItem` | classe (`DependencyObject`) | `Text` + `Image` | Un segment avec image et/ou texte : image à gauche, texte à droite (chaînes seules = texte, comme avant). `Image` est un `ImageSource` (un chemin en XAML se convertit tout seul). `DisplayMemberPath` ne s'applique pas à `SegmentedItem`. Depuis la v56, `Text` et `Image` sont des **propriétés de dépendance** : `Text="{DynamicResource myKey}"` suit un changement de langue en direct, et les deux sont liables — les segments n'ont plus besoin d'être reconstruits en code quand la langue change. |
-| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | Le halo autour de tout le groupe (sur la couche de fond, le texte reste net). |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `#FF00D1FF` | Le halo autour de tout le groupe (sur la couche de fond, le texte reste net). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) / `null` (= blanc) / `2` | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
 
 **Événement :** `SelectionChanged` — déclenché quand la sélection change (clic, clavier, code ou changement de liste), avec l'ancien et le nouveau choix (`e.RemovedItems[0]` / `e.AddedItems[0]` — une liste vide quand il n'y en a pas). C'est l'événement WPF standard (le même que `ListBox` / `ComboBox`). Déclenché une fois par changement (recliquer le segment actif ne déclenche rien).
 
@@ -43,28 +43,29 @@ en XAML (`Items`, par ex. : `<sys:String>Day</sys:String>` avec
 
 ```xml
 <Window.Resources>
-    <custom:SegmentedItem x:Key="segDay" Text="{DynamicResource Day}" />
-    <custom:SegmentedItem x:Key="segWeek" Text="{DynamicResource Week}" />
+    <SegmentedItem x:Key="segDay" Text="{DynamicResource Day}" />
+    <SegmentedItem x:Key="segWeek" Text="{DynamicResource Week}" />
 </Window.Resources>
-<custom:SegmentedControlCustom>
-    <custom:SegmentedControlCustom.ItemsSource>
-        <x:Array Type="{x:Type custom:SegmentedItem}">
+<SegmentedControlCustom>
+    <SegmentedControlCustom.ItemsSource>
+        <x:Array Type="{x:Type SegmentedItem}">
             <StaticResource ResourceKey="segDay" />
             <StaticResource ResourceKey="segWeek" />
         </x:Array>
-    </custom:SegmentedControlCustom.ItemsSource>
-</custom:SegmentedControlCustom>
+    </SegmentedControlCustom.ItemsSource>
+</SegmentedControlCustom>
 ```
 
 **Ce que le contrôle n'a délibérément PAS (RA4.5.a) :** pas de `Watermark` (rien à taper) ; pas de `IsReadOnly` (la sélection n'est pas une saisie — `IsEnabled="False"` suffit à la geler) ; pas de `PressedBackground` (le clic sélectionne immédiatement, un fond « appuyé » ne se montrerait qu'un instant) ; pas de `SegmentPadding` propre (le `Padding` hérité sert de marge interne à chaque segment) ; pas de `FocusedBorderBrush` (aucun champ à encadrer au focus — le focus clavier n'a pas de visuel propre pour l'instant, voir les questions ouvertes).
 
 ```xml
-<custom:SegmentedControlCustom SelectedIndex="1">
-    <sys:String>Day</sys:String>
-    <sys:String>Week</sys:String>
-    <sys:String>Month</sys:String>
-</custom:SegmentedControlCustom>
-<custom:SegmentedControlCustom x:Name="seg" ItemsSource="{Binding Periodes}" SelectedItem="{Binding PeriodeChoisie}" SelectionChanged="Seg_SelectionChanged" />
+<SegmentedControlCustom SelectedIndex="1"
+                        xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <sys:String>Jour</sys:String>
+    <sys:String>Semaine</sys:String>
+    <sys:String>Mois</sys:String>
+</SegmentedControlCustom>
+<SegmentedControlCustom x:Name="seg" ItemsSource="{Binding Periodes}" SelectedItem="{Binding PeriodeChoisie}" SelectionChanged="Seg_SelectionChanged" />
 ```
 
 **Lire / définir la valeur en code-behind :**
@@ -72,7 +73,7 @@ en XAML (`Items`, par ex. : `<sys:String>Day</sys:String>` avec
 ```csharp
 int index = seg.SelectedIndex;            // lire
 object? choix = seg.SelectedItem;         // lire
-seg.SelectedIndex = 2;                    // write (the segments follow)
+seg.SelectedIndex = 2;                    // écrire (the segments follow)
 seg.SelectionChanged += (s, e) =>
 {
     if (e.AddedItems.Count == 0) return;  // selection cleared
