@@ -286,6 +286,23 @@ public static partial class Animations
         // la reactivation de CursorSpotlight.
         public bool Sorti;
         public bool RenduPlanifie;
+        // Anti-cycle layout/rendu (CI414 Gel ANIM-52/53/54/59) :
+        // dernier rendu planifie depuis LayoutUpdated (borne
+        // 4/s), derniere installation reelle (reinstallation
+        // depuis un rendu borne 1/s) et signature du dernier
+        // rendu applique (rendu identique = aucune
+        // invalidation, le cycle ne peut pas s'auto-entretenir).
+        public long DernierRenduLayoutTick = -1000;
+        public long DerniereInstallationTick = -10000;
+        public Point DernierCentreRendu;
+        public Point DernierePositionRendue;
+        public double DernierRayonRendu = -1;
+        public double DerniereOpaciteRendue = -1;
+        public Brush? DernierPinceauRendu;
+        public double DerniereLargeurHote = -1;
+        public double DerniereHauteurHote = -1;
+        public List<(Rect Rect, CornerRadius Coin, double Epaisseur, double Force)>?
+            DerniersTraitsRendus;
         public bool CacheSale = true;
         public long CacheTick = -1000;
         public readonly List<FrameworkElement> CacheBordures = new();
@@ -1253,27 +1270,30 @@ public static partial class Animations
         etat.Relachement = true;
         etat.CibleX = 0;
         etat.CibleY = 0;
-        if (etat.Ponctuel)
+        // Echeance dure (ponctuel ET tenu, CI414 ANIM-51/62) :
+        // si le ressort ne converge pas (Rendering absent ou
+        // affame en CI, images rares), on restaure quand
+        // meme — le retour identite est garanti, IsAnimating
+        // retombe. Priorite Normal : elle preempte une file
+        // Render saturee. Une re-attraction entre-temps pose
+        // Relachement = false (mouvement/approche) ou arrete
+        // le minuteur (Demarrer) : l'echeance ne coupe jamais
+        // une attraction vivante.
+        etat.MinuteurEcheance?.Stop();
+        var echeance = new DispatcherTimer(DispatcherPriority.Normal)
         {
-            // Echeance dure : si le ressort ne converge pas
-            // (Rendering absent en CI, images rares), on
-            // restaure quand meme — un Play ponctuel se
-            // termine toujours, IsAnimating retombe.
-            etat.MinuteurEcheance?.Stop();
-            var echeance = new DispatcherTimer(DispatcherPriority.Normal)
-            {
-                Interval = TimeSpan.FromMilliseconds(
-                    Compat.Borner(3 * DureeMs(element), 180, 600))
-            };
-            etat.MinuteurEcheance = echeance;
-            echeance.Tick += (_, _) =>
-            {
-                echeance.Stop();
-                if (etat.Actif && etat.Ponctuel)
-                    MagnetiqueRestaurer(element, etat);
-            };
-            echeance.Start();
-        }
+            Interval = TimeSpan.FromMilliseconds(etat.Ponctuel
+                ? Compat.Borner(3 * DureeMs(element), 180, 600)
+                : 900)
+        };
+        etat.MinuteurEcheance = echeance;
+        echeance.Tick += (_, _) =>
+        {
+            echeance.Stop();
+            if (etat.Actif && etat.Relachement)
+                MagnetiqueRestaurer(element, etat);
+        };
+        echeance.Start();
         MagnetiqueBoucle(element, etat);
     }
 
@@ -1449,7 +1469,8 @@ public static partial class Animations
 
     // Curseur dans la zone d'approche (boite elargie de
     // MagneticProximity + marge), coordonnees d'origine.
-    private static bool MagnetiqueDansProximite(
+    // Version BRUTE : le suivi d'approche lui-meme.
+    private static bool MagnetiqueDansZoneProximite(
         FrameworkElement element, Point? position = null, double marge = 0)
     {
         try
@@ -1467,6 +1488,22 @@ public static partial class Animations
         }
         catch { return false; }
     }
+
+    // Sortie avalee au nom de l'approche (MouseLeave element
+    // ou zone fixe) : SEULEMENT si l'approche est deja active
+    // (CI414 ANIM-51). Avant, la seule position reelle du
+    // curseur dans les 56 px avalait un MouseLeave explicite
+    // alors que l'attraction venait du survol : curseur
+    // restaure pres du bouton (position du scenario
+    // precedent) = jamais de retour identite. Une vraie
+    // sortie de boite vers l'approche est rattrapee par le
+    // PreviewMouseMove racine du meme mouvement, qui
+    // re-attire immediatement.
+    private static bool MagnetiqueDansProximite(
+        FrameworkElement element, Point? position = null, double marge = 0)
+        => EtatsMagnet.TryGetValue(element, out MagnetEtat? etat)
+           && etat.ProximiteActive
+           && MagnetiqueDansZoneProximite(element, position, marge);
 
     private static void MagnetiqueProximiteMouvement(
         FrameworkElement element, MouseEventArgs e)
@@ -1492,7 +1529,7 @@ public static partial class Animations
                 etat.ProximiteActive = false;
                 return;
             }
-            if (MagnetiqueDansProximite(element, position))
+            if (MagnetiqueDansZoneProximite(element, position))
             {
                 if (!Autorise(element)
                     || !string.Equals(Resoudre(element, HoverAnimationProperty, "Hover"),
@@ -1514,7 +1551,7 @@ public static partial class Animations
             // Eloignement franc (hysteresis) : relachement
             // elastique, comme une vraie sortie.
             if (etat.ProximiteActive
-                && !MagnetiqueDansProximite(element, position, marge: 16))
+                && !MagnetiqueDansZoneProximite(element, position, marge: 16))
             {
                 etat.ProximiteActive = false;
                 etat.Sorti = true;
@@ -1861,8 +1898,22 @@ public static partial class Animations
                 s.CacheSale = true;
                 // Traits recales apres scroll / redimensionnement
                 // (v0.2.5 : bordure illuminee restee a l'ancienne
-                // place, « toujours visible »). Rendu coalesce.
-                if (s.Visible) SpotlightPlanifier(element, s);
+                // place, « toujours visible »). BORNE 4/s
+                // (CI414 Gel ANIM-52/53/54/59) : planifier un
+                // rendu Render a CHAQUE LayoutUpdated, alors que
+                // le rendu re-affiche/reinstalle les couches
+                // (Visibility, insertion = invalidation layout),
+                // auto-entretenait un cycle layout/rendu qui
+                // affamait la pompe Background du harnais (Gel).
+                // Le mouvement souris, lui, rend toujours tout
+                // de suite (SpotlightAfficher).
+                long maintenant = Compat.TickCount64;
+                if (s.Visible
+                    && maintenant - s.DernierRenduLayoutTick >= 250)
+                {
+                    s.DernierRenduLayoutTick = maintenant;
+                    SpotlightPlanifier(element, s);
+                }
             }
         };
     }
@@ -1883,7 +1934,14 @@ public static partial class Animations
     {
         try
         {
-            return GetSpotlightBrush(element) ?? PinceauAccent(element);
+            Brush? pose = GetSpotlightBrush(element);
+            // Pinceau hostile (thread proprietaire mort, non
+            // gele) : CheckAccess faux, repli accent — le
+            // clonage/rendu cross-thread ne doit pas le
+            // ressusciter (meme garde que PinceauAnimation,
+            // CI414 ANIM-62).
+            if (pose != null && pose.CheckAccess()) return pose;
+            return PinceauAccent(element);
         }
         catch { return Brushes.White; }
     }
@@ -1920,11 +1978,20 @@ public static partial class Animations
                 return null;
             }
             // Zone quelconque : descendre les decorateurs /
-            // bordures jusqu'au premier Grid/Canvas (borne).
+            // bordures jusqu'au premier Grid/Canvas (borne),
+            // SANS entrer dans le template d'un controle
+            // enfant (CI414 ANIM-52/59) : y inserer le fond le
+            // confinait a la boite du bouton/de la Card et
+            // faisait churner son layout a chaque rendu.
+            // Zone Border > bouton/Card = repli adorner sur la
+            // zone, chemin prouve v0.2.4. Le template de
+            // l'element lui-meme (racine Border > Grid) reste
+            // descendu : sa racine n'est pas un Control.
             DependencyObject? courant = PremierEnfantVisuel(element);
             for (int i = 0; i < 4 && courant != null; i++)
             {
                 if (courant is Grid or Canvas) return (Panel)courant;
+                if (courant is Control) return null;
                 courant = courant is FrameworkElement fe
                     ? PremierEnfantVisuel(fe) : null;
             }
@@ -1937,6 +2004,12 @@ public static partial class Animations
     {
         if (profondeur < 0) return null;
         if (racine is Grid or Canvas) return (FrameworkElement)racine;
+        // Ne pas descendre dans le template d'un controle
+        // (CI414, meme raison que HoteSpotlight) : le fond y
+        // serait confine a ce controle. ScrollViewer excepte :
+        // son contenu vit sous son template, c'est le cas vise
+        // par la recherche en profondeur v0.2.5.
+        if (racine is Control && racine is not ScrollViewer) return null;
         try
         {
             int enfants = VisualTreeHelper.GetChildrenCount(racine);
@@ -1984,7 +2057,8 @@ public static partial class Animations
         catch { return false; }
     }
 
-    private static void SpotlightInstaller(FrameworkElement element, SpotEtat etat)
+    private static void SpotlightInstaller(
+        FrameworkElement element, SpotEtat etat, bool forcer = false)
     {
         // Desinstaller toute couche deja posee avant d'en poser
         // de nouvelles, meme si Installe est faux (installation
@@ -1997,6 +2071,16 @@ public static partial class Animations
             || etat.AdornerFond != null || etat.AdornerBordures != null)
         {
             if (etat.Installe && SpotlightCouchesIntactes(etat)) return;
+            // Anti-churn (CI414 Gel) : depuis un RENDU (forcer
+            // faux), ne pas desinstaller/reinstaller plus
+            // d'une fois par seconde si les couches existent
+            // deja — une reinstallation invalide le layout,
+            // LayoutUpdated replanifie un rendu, et le cycle
+            // s'auto-entretient. L'activation et le mouvement
+            // souris (forcer vrai) reinstallent tout de suite.
+            if (!forcer && etat.Fond != null && etat.Bordures != null
+                && Compat.TickCount64 - etat.DerniereInstallationTick < 1000)
+                return;
             // Couches detachees (Stop, couche d'adorner absente
             // a la premiere installation...) : repartir propre.
             SpotlightDesinstaller(element, etat);
@@ -2049,6 +2133,11 @@ public static partial class Animations
         // d'hote panneau) : ne pas marquer installe, le prochain
         // mouvement reessaiera au lieu de rester absent a vie.
         etat.Installe = etat.Fond != null || etat.Bordures != null;
+        etat.DerniereInstallationTick = Compat.TickCount64;
+        // Nouvelle couche = aucun rendu applique : la
+        // signature anti-invalidation repart de zero.
+        etat.DernierRayonRendu = -1;
+        etat.DerniersTraitsRendus = null;
         etat.CacheSale = true;
         SpotlightCacher(etat);
     }
@@ -2136,7 +2225,9 @@ public static partial class Animations
     {
         // Installer assure aussi la reinstallation si les
         // couches ont ete detachees (Stop, adorner absent).
-        SpotlightInstaller(element, etat);
+        // Mouvement/entree = demande explicite, forcee (le
+        // borne anti-churn ne vaut que pour les rendus).
+        SpotlightInstaller(element, etat, forcer: true);
         bool synchrone = !etat.Visible
             || etat.Fond == null
             || etat.Fond.Visibility != Visibility.Visible
@@ -2233,26 +2324,63 @@ public static partial class Animations
         double rayon = RayonSpotlight(element);
         double opacite = OpaciteSpotlight(element);
         Brush pinceau = PinceauSpotlight(element);
+        // Centre converti dans les coordonnees de l'hote
+        // (contenu de fenetre decale par le chrome, etc.).
+        Point centre = etat.Position;
+        if (etat.HoteFond != null && !etat.FondEnAdorner)
+        {
+            try { centre = element.TranslatePoint(etat.Position, etat.HoteFond); }
+            catch { /* garde la position element */ }
+        }
+        var traits = etat.Bordures != null
+            ? CalculerTraits(element, etat, rayon, opacite)
+            : new List<(Rect Rect, CornerRadius Coin, double Epaisseur, double Force)>();
+        // Rendu identique au precedent (CI414 Gel) : aucune
+        // ecriture DP, aucune InvalidateVisual — un rendu
+        // planifie par LayoutUpdated ne peut plus invalider
+        // le layout/rendu et s'auto-entretenir. Les couches
+        // cachees (premiere apparition, retour apres Leave)
+        // ne passent jamais ce filtre.
+        double largeurHote = etat.HoteFond?.ActualWidth ?? -1;
+        double hauteurHote = etat.HoteFond?.ActualHeight ?? -1;
+        if (etat.DernierRayonRendu >= 0
+            && (etat.Fond == null
+                || etat.Fond.Visibility == Visibility.Visible)
+            && (etat.Bordures == null
+                || etat.Bordures.Visibility == Visibility.Visible)
+            && centre == etat.DernierCentreRendu
+            && etat.Position == etat.DernierePositionRendue
+            && rayon == etat.DernierRayonRendu
+            && opacite == etat.DerniereOpaciteRendue
+            && ReferenceEquals(pinceau, etat.DernierPinceauRendu)
+            && largeurHote == etat.DerniereLargeurHote
+            && hauteurHote == etat.DerniereHauteurHote
+            && TraitsEgaux(traits, etat.DerniersTraitsRendus))
+            return;
+        etat.DernierCentreRendu = centre;
+        etat.DernierePositionRendue = etat.Position;
+        etat.DernierRayonRendu = rayon;
+        etat.DerniereOpaciteRendue = opacite;
+        etat.DernierPinceauRendu = pinceau;
+        etat.DerniereLargeurHote = largeurHote;
+        etat.DerniereHauteurHote = hauteurHote;
+        // Copie : la branche panneau ci-dessous decale les
+        // rects en place, la signature garde les coordonnees
+        // element d'origine pour la comparaison suivante.
+        etat.DerniersTraitsRendus = new List<(Rect Rect, CornerRadius Coin, double Epaisseur, double Force)>(traits);
         if (etat.Fond != null)
         {
-            // Centre converti dans les coordonnees de l'hote
-            // (contenu de fenetre decale par le chrome, etc.).
-            Point centre = etat.Position;
-            if (etat.HoteFond != null && !etat.FondEnAdorner)
+            if (etat.HoteFond is Canvas && !etat.FondEnAdorner)
             {
-                try { centre = element.TranslatePoint(etat.Position, etat.HoteFond); }
-                catch { /* garde la position element */ }
-                if (etat.HoteFond is Canvas)
-                {
-                    etat.Fond.Width = Math.Max(0, etat.HoteFond.ActualWidth);
-                    etat.Fond.Height = Math.Max(0, etat.HoteFond.ActualHeight);
-                }
+                etat.Fond.Width = Math.Max(0, etat.HoteFond.ActualWidth);
+                etat.Fond.Height = Math.Max(0, etat.HoteFond.ActualHeight);
             }
             etat.Fond.Centre = centre;
             etat.Fond.Rayon = rayon;
             etat.Fond.Pinceau = pinceau;
-            etat.Fond.Opacity = opacite;
-            etat.Fond.Visibility = Visibility.Visible;
+            if (etat.Fond.Opacity != opacite) etat.Fond.Opacity = opacite;
+            if (etat.Fond.Visibility != Visibility.Visible)
+                etat.Fond.Visibility = Visibility.Visible;
             etat.Fond.InvalidateVisual();
         }
         if (etat.Bordures != null)
@@ -2260,7 +2388,6 @@ public static partial class Animations
             etat.Bordures.Centre = etat.Position;
             etat.Bordures.Rayon = rayon;
             etat.Bordures.Pinceau = pinceau;
-            var traits = CalculerTraits(element, etat, rayon, opacite);
             if (etat.BorduresEnPanneau && etat.HoteFond != null
                 && !ReferenceEquals(etat.HoteFond, element))
             {
@@ -2283,9 +2410,26 @@ public static partial class Animations
                 catch { /* garde les coordonnees element */ }
             }
             etat.Bordures.Traits = traits;
-            etat.Bordures.Visibility = Visibility.Visible;
+            if (etat.Bordures.Visibility != Visibility.Visible)
+                etat.Bordures.Visibility = Visibility.Visible;
             etat.Bordures.InvalidateVisual();
         }
+    }
+
+    // Egalite exacte des traits (signature anti-cycle du
+    // rendu, CI414) : memes entrees = memes doubles, un
+    // layout bouge change les rects et repasse le filtre.
+    private static bool TraitsEgaux(
+        List<(Rect Rect, CornerRadius Coin, double Epaisseur, double Force)> a,
+        List<(Rect Rect, CornerRadius Coin, double Epaisseur, double Force)>? b)
+    {
+        if (b == null || a.Count != b.Count) return false;
+        for (int i = 0; i < a.Count; i++)
+            if (a[i].Rect != b[i].Rect || a[i].Coin != b[i].Coin
+                || a[i].Epaisseur != b[i].Epaisseur
+                || a[i].Force != b[i].Force)
+                return false;
+        return true;
     }
 
     // Bordures candidates : controles et Border avec trait reel,

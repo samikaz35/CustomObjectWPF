@@ -512,6 +512,15 @@ public static partial class Animations
         element.PreviewGotKeyboardFocus += (_, _) => Focus(element, true);
         element.GotKeyboardFocus += (_, _) => Focus(element, true);
         element.LostKeyboardFocus += (_, _) => Focus(element, false);
+        // Focus logique en plus du clavier (CI414, FieldFocus
+        // mort quand seul le focus logique bouge : champ
+        // interne / Focus() sans focus clavier). Dedup dans
+        // Focus() via FocusActif (GotFocus + GotKeyboardFocus
+        // pour le meme geste = un seul depart) et garde
+        // IsKeyboardFocusWithin a la perte (deplacement
+        // interne au composite = pas de relachement).
+        element.GotFocus += (_, _) => Focus(element, true);
+        element.LostFocus += (_, _) => Focus(element, false);
         element.Loaded += (_, _) =>
         {
             Etat et = EtatDe(element);
@@ -680,7 +689,7 @@ public static partial class Animations
                 echelle.ScaleY = Math.Max(0.82, 1 - 0.18 * force);
                 echelle.ScaleX = 1;
                 translation.Y = -4 * force;
-                enfant.Opacity = 0.35;
+                enfant.Opacity = 0.20;
             }
             // Le popup se pose après le changement : un tour de
             // Dispatcher pour que son enfant existe.
@@ -972,7 +981,7 @@ public static partial class Animations
         Etat etat = EtatDe(element);
         if (gagne)
         {
-            if (etat.FocusActif != null) return; // deplacement interne
+            if (etat.FocusActif != null) return; // dedup : deplacement interne / GotFocus+clavier
             etat.FocusParSouris = Mouse.LeftButton == MouseButtonState.Pressed
                 || (element.IsMouseOver && !Keyboard.IsKeyDown(Key.Tab));
             string? nom = Resoudre(element, FocusAnimationProperty, "Focus");
@@ -989,7 +998,9 @@ public static partial class Animations
         {
             // Focus toujours dans le controle composite (champ
             // interne, bouton, toolbar) : ne rien relacher
-            // (v0.2.2, FieldFocus tue par le Lost interne).
+            // (v0.2.2, FieldFocus tue par le Lost interne ;
+            // garde vaut pour LostFocus logique comme pour
+            // LostKeyboardFocus, CI414).
             if (element.IsKeyboardFocusWithin) return;
             if (etat.FocusActif == null) return;
             string nom = etat.FocusActif;
@@ -1357,7 +1368,14 @@ public static partial class Animations
         try
         {
             Brush? pose = GetAnimationBrush(element);
-            if (pose != null) return pose.CloneCurrentValue();
+            // Pinceau hostile (thread proprietaire mort, non
+            // gele, CI414 ANIM-62) : CloneCurrentValue le
+            // ressuscitait cross-thread (anneau Magenta au
+            // lieu du repli accent). CheckAccess faux = pas
+            // notre thread et pas gele : repli accent. Un
+            // pinceau gele legitime passe de partout.
+            if (pose != null && pose.CheckAccess())
+                return pose.CloneCurrentValue();
         }
         catch { /* pinceau hostile : repli accent */ }
         return PinceauAccent(element);
@@ -1464,6 +1482,15 @@ public static partial class Animations
         double tr = Math.Min(coins.TopRight, Math.Min(w, h) / 2);
         double br = Math.Min(coins.BottomRight, Math.Min(w, h) / 2);
         double bl = Math.Min(coins.BottomLeft, Math.Min(w, h) / 2);
+        // Coins egaux (cas courant) : RectangleGeometry
+        // canonique, RadiusX = RadiusY = coin borne, plutot
+        // que quatre arcs PathGeometry equivalents (CI414).
+        if (tl == tr && tr == br && br == bl)
+        {
+            var rectangle = new RectangleGeometry(rect, tl, tl);
+            rectangle.Freeze();
+            return rectangle;
+        }
         var figure = new PathFigure
         {
             StartPoint = new Point(x + tl, y), IsClosed = true
@@ -1491,7 +1518,8 @@ public static partial class Animations
     // meme couleur que le fond) : couleur unie sombre ->
     // eclaircie vers le blanc, claire -> foncee vers le noir,
     // alpha conserve. Pinceau non uni / hostile : blanc.
-    private static Brush CouleurContrastee(Brush source, double opacite)
+    private static Brush CouleurContrastee(Brush source, double opacite,
+        double melangeSombre = 0.75, double melangeClair = 0.55)
     {
         try
         {
@@ -1500,7 +1528,7 @@ public static partial class Animations
                 Color c = uni.Color;
                 double luminance = (0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B) / 255;
                 Color cible = luminance < 0.55 ? Colors.White : Colors.Black;
-                double melange = luminance < 0.55 ? 0.75 : 0.55;
+                double melange = luminance < 0.55 ? melangeSombre : melangeClair;
                 byte Canal(byte a, byte b) =>
                     (byte)Math.Round(a + (b - a) * melange);
                 return new SolidColorBrush(Color.FromArgb(c.A,
@@ -2262,11 +2290,13 @@ public static partial class Animations
             TransformPartie(enfant, new Point(0.5, 0));
         // Vertical doux seul (v0.2.5) : ScaleX force a 1 (efface
         // tout ecrasement lateral residuel d'une ouverture
-        // precedente), depart deja lisible (opacite 0,35,
+        // precedente), depart deja lisible (opacite 0,20,
         // echelle 0,82) pour ne pas donner l'impression d'un
         // popup qui apparait de cote puis se recale pendant
         // que sa largeur se mesure (1re ouverture Combo /
-        // Date / Time / Color / AutoComplete).
+        // Date / Time / Color / AutoComplete). Opacite de
+        // depart 0,20 (CI414), alignee sur l'etat synchrone
+        // pose par SurOuvertureInterne.
         Cles(echelle, ScaleTransform.ScaleYProperty, element, duree * 1.6,
             (0, Math.Max(0.82, 1 - 0.18 * force)), (0.7, 1 + 0.01 * force), (1, 1));
         Cles(echelle, ScaleTransform.ScaleXProperty, element, duree * 1.6,
@@ -2274,7 +2304,7 @@ public static partial class Animations
         Cles(translation, TranslateTransform.YProperty, element, duree * 1.6,
             (0, -4 * force), (1, 0));
         Cles(enfant, UIElement.OpacityProperty, element, duree * 1.6,
-            (0, 0.35), (1, 1));
+            (0, 0.20), (1, 1));
     }
 
     // ProgressBar : rayures défilantes SEULEMENT sur la partie
@@ -2313,8 +2343,11 @@ public static partial class Animations
             ? barre.FillBrush : PinceauAccent(element);
         // Vagues contrastees derivees de la couleur de
         // remplissage (v0.2.5) : avant, meme couleur a 0,40
-        // sur le remplissage = invisible.
-        Brush pinceau = CouleurContrastee(source, 0.55);
+        // sur le remplissage = invisible. Melange adouci
+        // (CI414 : 0,75/0,55 delavait la barre) : sombre
+        // 0,30, clair 0,45, opacite rayures 0,70.
+        Brush pinceau = CouleurContrastee(source, 0.70,
+            melangeSombre: 0.30, melangeClair: 0.45);
         double pas = Math.Max(9, barH * 0.85);
         var groupe = new System.Windows.Controls.Canvas { IsHitTestVisible = false };
         for (double x = -pas * 2; x < w + pas * 2; x += pas)
@@ -2345,7 +2378,8 @@ public static partial class Animations
         var tete = new Ellipse
         {
             Width = barH * 0.95, Height = barH * 0.95,
-            Fill = CouleurContrastee(source, 0.95),
+            Fill = CouleurContrastee(source, 0.95,
+                melangeSombre: 0.30, melangeClair: 0.45),
             Stroke = source.CloneCurrentValue(),
             StrokeThickness = 2,
             RenderTransform = groupeTete,
@@ -2524,12 +2558,10 @@ public static partial class Animations
                     fraction = Compat.Borner((circulaire.Value - circulaire.Minimum) / plage, 0, 1);
                 if (Compat.EstFini(circulaire.StartAngle)) depart = circulaire.StartAngle;
             }
-            // Tete AU bout de l'arc, avancee d'un souffle dans
-            // le sens du mouvement (v0.2.5, « recul position ») :
-            // son bord menant depasse legerement l'extremite au
-            // lieu de trainer derriere.
-            double angleTete = (depart + fraction * 360) * Math.PI / 180
-                + etat.Sens * 2.0 / Math.Max(8, rayonX);
+            // Tete exactement AU bout de l'arc (CI414 :
+            // avance d'angle retiree, elle decollait la tete
+            // de l'extremite reelle de l'arc).
+            double angleTete = (depart + fraction * 360) * Math.PI / 180;
             // Geometrie/position seulement si l'angle bouge :
             // Path.Data + Canvas.SetLeft par image = layout
             // thrash (CI 392 ANIM-20).
