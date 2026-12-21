@@ -15,7 +15,7 @@ Usage :
                                  [--racine CHEMIN]
 
 Étapes (dans l'ordre) :
-    1. Compilation — librairie sur les 3 cibles (net6/8/10-windows) puis
+    1. Compilation — librairie sur les 5 cibles (net472, netcoreapp3.1-windows, net6/8/10-windows) puis
        solution complète. 0 erreur exigée. Les warnings distincts sont
        comptés et listés en avertissement (choix documenté : les warnings
        préexistants ne doivent pas bloquer une livraison ; un nouveau warning
@@ -55,10 +55,19 @@ Usage :
        le repo, son ensemble de propriétés est comparé à l'extraction API ;
        sinon étape SAUTÉE avec note explicite (pas un échec).
     7. BAML — chaque dictionnaire Model/*.xaml (+ Generic) a son .baml dans
-       les DLL des 3 cibles produites à l'étape 1.
+       les DLL des cibles produites à l'étape 1.
     8. Encodages — librairie .cs/.xaml en CRLF sans BOM (.csproj : BOM toléré,
        fins de ligne en avertissement seulement), MainWindow.xaml.cs en LF,
        README.md et cahier en LF.
+    12. Doc, template, README et logs (Samuel, 2026-12-20) — parité EN/FR
+       des pages Markdown, bouton langue en tête, exemples copiables
+       invalides (Theme*, préfixe custom:), badge/statut de version
+       concordants avec Version.cs, liens internes, blocs répétés dans une
+       page, Log/Updates de la version courante présents, template rapport
+       vivant : couleurs comptées ligne par ligne (légende exclue, en-têtes
+       de bilan exclus), zéro ligne mixte, en-têtes Commentaire avant les
+       anciens commentaires, légende concordante avec les comptes réels,
+       namespaces mc:Ignorable déclarés, paraId sans doublon.
     9. Console StressTest — build + exécution, bilan parsé (« N OK, M
        échec(s) ») ; échec si M > 0. Un premier passage en échec est relancé
        une fois (le test de performance Test_Data_GeantPerf a un seuil
@@ -695,7 +704,7 @@ def etape1_build(ctx, res):
         if len(erreurs) > 40:
             out("    … et %d autres erreurs (voir journal)" % (len(erreurs) - 40))
         return
-    out("  librairie : 0 erreur (net6/8/10-windows)")
+    out("  librairie : 0 erreur (5 cibles)")
     # 1b. Solution complète (incrémental sur la librairie déjà construite).
     code2, sortie2 = run_cmd([ctx.dotnet, "build", str(slnx)] + communs, ctx.root, BUILD_TIMEOUT)
     (ctx.logs / "01-build-solution.log").write_text(sortie2, encoding="utf-8")
@@ -2259,8 +2268,197 @@ def etape11_coercition_freezable(ctx, res):
     out("  gardes DO non-Freezable : jetons, DP sensibles, conteneurs vérifiés")
 
 
+def etape12_doc_template(ctx, res):
+    """Étape 12 (Samuel, 2026-12-20) : doc, template, README et logs vérifiés
+    mécaniquement, pour que les trous attrapés par Samuel (page en double,
+    version périmée dans un README, comptes de couleurs faux, liens cassés,
+    exemples copiables invalides) soient criés par le script avant le push,
+    pas par lui après. Échecs = écarts prouvés ; le reste en avertissement."""
+    import collections
+    import zipfile
+    root = ctx.root
+    # Version courante depuis Version.cs (source de vérité code).
+    version = None
+    vpath = root / "CustomObjectWPF" / "Model" / "Version.cs"
+    if vpath.is_file():
+        m = re.search(r'Version\s*=\s*"(\d+\.\d+\.\d+)"', read_sig(vpath))
+        if not m:
+            m = re.search(r'"(\d+\.\d+\.\d+)"', read_sig(vpath))
+        version = m.group(1) if m else None
+    if not version:
+        res.echec("étape 12 : version introuvable dans Version.cs")
+        return
+    out("  version courante (Version.cs) : %s" % version)
+    # Pages Markdown : README EN/FR + docs/ + docs/fr/.
+    pages = []
+    for nom in ("README.md", "README.fr.md"):
+        if (root / nom).is_file():
+            pages.append(root / nom)
+        else:
+            res.echec("étape 12 : %s introuvable" % nom)
+    docs = root / "docs"
+    if docs.is_dir():
+        pages += sorted(p for p in docs.rglob("*.md"))
+    else:
+        res.echec("étape 12 : dossier docs/ introuvable")
+    textes = {}
+    for p in pages:
+        textes[p] = read_sig(p)
+    en = [p for p in pages if "docs/fr" not in p.as_posix() and p.name != "README.fr.md"]
+    fr = [p for p in pages if "docs/fr" in p.as_posix() or p.name == "README.fr.md"]
+    out("  pages Markdown : %d (EN %d / FR %d)" % (len(pages), len(en), len(fr)))
+    if len(en) != len(fr):
+        res.echec("étape 12 : parité EN/FR brisée (%d EN / %d FR)" % (len(en), len(fr)))
+    for p in en:
+        if p.name == "README.md":
+            jumelle = root / "README.fr.md"
+        else:
+            jumelle = root / "docs" / "fr" / p.relative_to(docs)
+        if not jumelle.is_file():
+            res.echec("étape 12 : jumelle française absente pour %s" % rel(root, p))
+    # Bouton langue en tête de chaque page (10 premières lignes).
+    for p in pages:
+        tete = "\n".join(textes[p].splitlines()[:10])
+        est_fr = "docs/fr" in p.as_posix() or p.name == "README.fr.md"
+        mot = "English" if est_fr else "Français"
+        if mot not in tete:
+            res.echec("étape 12 : bouton langue (%s) absent en tête de %s" % (mot, rel(root, p)))
+    # Exemples copiables invalides + version périmée.
+    for p in pages:
+        t = textes[p]
+        if "Theme*" in t:
+            res.echec("étape 12 : « Theme* » (clé inexistante, copiable invalide) dans %s" % rel(root, p))
+        if "custom:" in t:
+            res.echec("étape 12 : préfixe « custom: » non déclaré dans %s (liaison automatique sans préfixe)" % rel(root, p))
+        for m in re.finditer(r"badge/version-v(\d+\.\d+\.\d+)", t):
+            if m.group(1) != version:
+                res.echec("étape 12 : badge version v%s != Version.cs %s dans %s" % (m.group(1), version, rel(root, p)))
+        m = re.search(r"(?:Current documented version|Version documentée actuelle)\s*:\s*v(\d+\.\d+\.\d+)", t)
+        if m and m.group(1) != version:
+            res.echec("étape 12 : statut version documentée v%s != %s dans %s" % (m.group(1), version, rel(root, p)))
+    # Liens internes (fichiers ; ancres non résolues ici, LICENSE à la racine).
+    casses = 0
+    for p in pages:
+        # retirer les blocs de code et le code inline : [text](url) y est un exemple
+        t = re.sub(r"```.*?```", "", textes[p], flags=re.S)
+        t = re.sub(r"`[^`]*`", "", t)
+        for lien in re.findall(r"\]\(([^)]+)\)", t):
+            if lien.startswith(("http://", "https://", "mailto:", "#")):
+                continue
+            cible = lien.split("#")[0].strip()
+            if not cible:
+                continue
+            dest = (p.parent / cible).resolve()
+            try:
+                dest.relative_to(root.resolve())
+            except ValueError:
+                continue
+            if not dest.exists():
+                casses += 1
+                res.echec("étape 12 : lien interne cassé %s -> %s" % (rel(root, p), lien))
+    if not casses:
+        out("  liens internes : aucun cassé")
+    # Doublons exacts de blocs longs dans une même page (page MessageBox 2026-12-20).
+    for p in pages:
+        blocs = [b.strip() for b in re.split(r"\n\s*\n", textes[p]) if len(b.strip()) > 200]
+        vus = collections.Counter(blocs)
+        for bloc, n in vus.items():
+            if n > 1:
+                res.echec("étape 12 : bloc répété %d fois dans %s : %s…" % (n, rel(root, p), bloc[:70].replace("\n", " ")))
+    # Logs et Updates de la version courante.
+    for chemin in ("CustomObjectWPF/Logs/Log-v%s.txt" % version,
+                   "CustomObjectWPF/Updates/Updates-v%s.txt" % version):
+        if not (root / chemin).is_file():
+            res.echec("étape 12 : %s absent (logs/update à jour à chaque lot)" % chemin)
+    # Template rapport vivant : couleurs comptées, légende concordante, OOXML strict.
+    tpl = root / "CustomObject" / "Rapport" / "Rapport vXX - CustomObjectWPF (Template).docx"
+    if not tpl.is_file():
+        res.echec("étape 12 : template rapport introuvable à son emplacement vivant")
+        return
+    try:
+        z = zipfile.ZipFile(tpl)
+        if z.testzip() is not None:
+            res.echec("étape 12 : template docx, zip corrompu")
+            return
+        doc = z.read("word/document.xml").decode("utf-8")
+    except Exception as e:
+        res.echec("étape 12 : template docx illisible (%s)" % e)
+        return
+    m = re.search(r'mc:Ignorable="([^"]+)"', doc)
+    if m:
+        for pref in m.group(1).split():
+            if ("xmlns:%s=" % pref) not in doc:
+                res.echec("étape 12 : template, namespace mc:Ignorable « %s » non déclaré (Word rejette)" % pref)
+    paraids = re.findall(r'w14:paraId="([0-9A-Fa-f]+)"', doc)
+    if len(paraids) != len(set(paraids)):
+        res.echec("étape 12 : template, %d paraId en double" % (len(paraids) - len(set(paraids))))
+    NS = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+    W = "{%s}" % NS["w"]
+    try:
+        racine = ET.fromstring(doc.encode("utf-8"))
+    except Exception as e:
+        res.echec("étape 12 : template document.xml invalide (%s)" % e)
+        return
+
+    def texte_cellule(tc):
+        return "".join(n.text or "" for n in tc.findall(".//w:t", NS))
+
+    def fond_cellule(tc):
+        tcPr = tc.find("w:tcPr", NS)
+        if tcPr is None:
+            return None
+        sh = tcPr.find("w:shd", NS)
+        return sh.get(W + "fill") if sh is not None else None
+
+    comptes = collections.Counter()
+    mixtes = 0
+    tableaux_test = 0
+    for ti, tbl in enumerate(racine.findall(".//w:tbl", NS)):
+        lignes = tbl.findall("w:tr", NS)
+        if not lignes:
+            continue
+        entete = [texte_cellule(c) for c in lignes[0].findall("w:tc", NS)]
+        est_test = any("OK / Problème" in h for h in entete)
+        if est_test:
+            tableaux_test += 1
+            if not any("Commentaire" in h for h in entete):
+                res.echec("étape 12 : template tableau %d sans en-tête Commentaire" % ti)
+            ci = [i for i, h in enumerate(entete) if h.strip() == "Commentaire"]
+            ai = [i for i, h in enumerate(entete) if "dernière batch" in h]
+            if ci and ai and ci[0] > ai[0]:
+                res.echec("étape 12 : template tableau %d, Commentaire après les anciens commentaires" % ti)
+        if ti == 0:
+            continue  # légende : ses lignes colorées sont des exemples, pas des tests
+        for r in lignes[1:]:
+            fonds = [fond_cellule(c) for c in r.findall("w:tc", NS)]
+            fonds = [f.upper() for f in fonds if f and f.upper() not in ("AUTO", "FFFFFF")]
+            if not fonds:
+                continue
+            if len(set(fonds)) > 1:
+                mixtes += 1
+            else:
+                comptes[fonds[0]] += 1
+    if mixtes:
+        res.echec("étape 12 : template, %d ligne(s) mixte(s)" % mixtes)
+    out("  template : %d tableaux de test, couleurs %s" % (tableaux_test, dict(comptes)))
+    # Légende concordante : les comptes annoncés doivent égaler les comptes réels.
+    texte_tpl = "".join(n.text or "" for n in racine.findall(".//w:t", NS))
+    for nom, fond in (("Orange", "F8CBAD"), ("Jaune", "FFE699"), ("Bleu", "BDD7EE")):
+        m = re.search(nom + r"[^0-9]{0,80}?(\d[\d\s\u202f]*)\s*lignes", texte_tpl)
+        if m:
+            annonce = int(re.sub(r"\D", "", m.group(1)))
+            if annonce != comptes.get(fond, 0):
+                res.echec("étape 12 : template légende %s annonce %d lignes, compté %d"
+                          % (nom, annonce, comptes.get(fond, 0)))
+        else:
+            res.avertir("étape 12 : template, compte %s introuvable dans la légende" % nom)
+    if ("Version testée" in texte_tpl) and (version not in texte_tpl):
+        res.echec("étape 12 : template, version testée != %s" % version)
+    out("  doc/template/README/logs : contrôles terminés")
+
+
 ETAPES = [
-    (1, "Compilation (librairie 3 cibles + solution)", etape1_build),
+    (1, "Compilation (librairie 5 cibles + solution)", etape1_build),
     (2, "Parse XAML", etape2_parse),
     (3, "Balayage des ressources", etape3_balayage),
     (4, "Parité UiLanguage (StringTable FR/EN/DE/ES)", etape4_parite_uilanguage),
@@ -2271,6 +2469,7 @@ ETAPES = [
     (9, "Console StressTest", etape9_console),
     (10, "Types chargeables (bases fermées DUCE)", etape10_types_chargeables),
     (11, "Coercition Freezable (transfert inter-thread)", etape11_coercition_freezable),
+    (12, "Doc, template, README et logs", etape12_doc_template),
 ]
 
 

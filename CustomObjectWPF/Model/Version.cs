@@ -1311,7 +1311,7 @@
 //        dégradations avant .NET 6 documentées. Console 403
 //        compilée 5 cibles, roulée 6/8/10, Framework/Core 3.1
 //        runtime à prouver sur Windows/CI.
-//   v0.2.4 — 3 nouvelles animations opt-in (catalogue 37 -> 40) :
+//   v0.2.4 — 3 nouvelles animations opt-in (catalogue 37 -> 38) :
 //        AnimatedText (tout texte, se joue seulement quand le
 //        texte change), Magnetic (élément entier élastique vers
 //        le curseur, 8/14/22 px Subtil/Normal/Marquant, point de
