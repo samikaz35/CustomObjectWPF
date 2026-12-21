@@ -1,0 +1,70 @@
+name: Compilation multi-cible 5 cibles + console .NET 6/8/10
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - "CustomObjectWPF/**"
+      - "CustomObjectWPF.Design/**"
+      - "StressTest/Console/**"
+      - ".github/workflows/build-multicible.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-multicible-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compilation:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Récupérer le repo
+        uses: actions/checkout@v4
+
+      # Un seul SDK récent suffit : depuis la v0.2.3, le projet est
+      # multi-cible net472, netcoreapp3.1, net6.0-windows,
+      # net8.0-windows et net10.0-windows. Le dotnet build ci-dessous
+      # compile les 5 cibles déclarées dans le csproj, avec les packs
+      # de référence téléchargés par NuGet. Compilation seulement :
+      # le runtime Framework et Core 3.1 n'est pas prouvé par ce job.
+      - name: Installer .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Compiler la librairie sur les 5 cibles
+        run: dotnet build CustomObjectWPF/CustomObjectWPF.csproj -c Release
+
+  console:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - tfm: net6.0
+            dotnet: "6.0.x"
+          - tfm: net8.0
+            dotnet: "8.0.x"
+          - tfm: net10.0
+            dotnet: "10.0.x"
+    steps:
+      - name: Récupérer le repo
+        uses: actions/checkout@v4
+
+      # SDK 10 pour compiler, runtime de la cible pour rouler :
+      # la console est multi-cible net6.0/net8.0/net10.0 et ses
+      # 413 tests de logique pure (v0.2.4) roulent sur chaque runtime.
+      - name: Installer .NET 10 (SDK) et le runtime ${{ matrix.dotnet }}
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            ${{ matrix.dotnet }}
+
+      - name: Rouler les tests console (${{ matrix.tfm }})
+        run: dotnet run --project StressTest/Console/StressConsole.csproj -c Release -f ${{ matrix.tfm }}
