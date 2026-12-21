@@ -8837,6 +8837,21 @@ public class RichTextBoxCustom : Control
     private Controls.RichTextBox? BoiteRecherche()
         => MarkdownPreview && _previewBox != null ? _previewBox : _innerBox;
 
+    /// <summary>Focus() redirige vers la boite visible (editeur
+    /// ou apercu Markdown). Le wrapper est Focusable=false
+    /// (l'arret Tab est la boite interne), donc le Focus() de
+    /// base rendait faux sans rien focaliser : parite
+    /// RichTextBox natif, meme constat que PasswordBoxCustom
+    /// (audit 2026-12-05), trou CI415 ANIM-61. Les evenements
+    /// de focus de la boite traversent le wrapper
+    /// (tunnel/bulle) : FieldFocus et les handlers
+    /// consommateur les voient comme un focus du controle.
+    /// Avant l'application du template, rend false.
+    /// UIElement.Focus n'est pas virtuel : masquage (new),
+    /// l'appel type RichTextBoxCustom est redirige, Tab et
+    /// clic inchanges (pas d'arret Tab supplementaire).</summary>
+    public new bool Focus() => BoiteRecherche()?.Focus() ?? false;
+
     // La sélection courante est-elle exactement la dernière
     // occurrence trouvée pour le motif courant, dans le même
     // document non modifié depuis ? Comparaison par

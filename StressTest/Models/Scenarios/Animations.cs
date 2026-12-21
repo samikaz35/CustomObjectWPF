@@ -3725,7 +3725,11 @@ public sealed class Anim52CursorSpotlightZone : ScenarioBase
         try
         {
             // Halo visible, centre sur le curseur, rayon respecte.
-            AnimAide.DeplacerCurseur(zone, 0.3, 0.4);
+            // Sur le bouton interieur : distance perimetre ~21 px,
+            // dans le rayon bordures v0.2.5 (120*0,7=84, force
+            // >= 0,015 jusqu'a ~62 px). A (0.3,0.4) les bordures
+            // etaient a 92 et 78 px : traits=0 deterministe CI415.
+            AnimAide.DeplacerCurseur(zone, 0.28, 0.83);
             await ctx.AttendreAsync(120);
             AnimAide.Souris(zone, System.Windows.Input.Mouse.MouseEnterEvent);
             AnimAide.Souris(zone, System.Windows.Input.Mouse.PreviewMouseMoveEvent);
@@ -4783,7 +4787,8 @@ public sealed class Anim62V025Hostiles : ScenarioBase
 
         async Task<bool> Identite() =>
             await AnimAide.AttendreCondition(ctx,
-                () => Math.Abs(AnimAide.TranslationMax(bouton).X) < 0.5, 4000);
+                () => Math.Abs(AnimAide.TranslationMax(bouton).X) < 0.5
+                   && Math.Abs(AnimAide.TranslationMax(bouton).Y) < 0.5, 4000);
 
         try
         {
@@ -4861,24 +4866,32 @@ public sealed class Anim62V025Hostiles : ScenarioBase
             AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseLeaveEvent);
             ctx.Verifier(await Identite(), "ANIM-62 : identité après négatif absente");
 
-            // Proximity huge : bornee 400.
+            // Proximity huge : bornee 400. Vers le BAS : a droite,
+            // la cible sort de l'ecran CI (1024x768 typique),
+            // SetCursorPos clampe a ~280 px hors boite (< 400) et
+            // l'attraction est legitime (CI415, borne saine).
             Animations.SetMagneticProximity(bouton, 1e9);
-            AnimAide.DeplacerCurseurDecale(bouton, bouton.ActualWidth + 500, 28);
+            AnimAide.DeplacerCurseurDecale(bouton,
+                bouton.ActualWidth / 2, bouton.ActualHeight + 500);
             await ctx.AttendreAsync(80);
             AnimAide.Souris(fenetre,
                 System.Windows.Input.Mouse.PreviewMouseMoveEvent);
             await ctx.AttendreAsync(600);
-            ctx.Verifier(Math.Abs(AnimAide.TranslationMax(bouton).X) < 0.5,
+            ctx.Journal("ANIM-62 : curseur reel relatif = " +
+                $"{bouton.PointFromScreen(AnimAide.CurseurEcran())}");
+            ctx.Verifier(Math.Abs(AnimAide.TranslationMax(bouton).Y) < 0.5,
                 "ANIM-62 : MagneticProximity=1e9 non bornée (attire à 500 px)");
-            AnimAide.DeplacerCurseurDecale(bouton, bouton.ActualWidth + 300, 28);
+            AnimAide.DeplacerCurseurDecale(bouton,
+                bouton.ActualWidth / 2, bouton.ActualHeight + 300);
             await ctx.AttendreAsync(80);
             AnimAide.Souris(fenetre,
                 System.Windows.Input.Mouse.PreviewMouseMoveEvent);
             attire = await AnimAide.AttendreCondition(ctx,
-                () => AnimAide.TranslationMax(bouton).X > 3, 3000);
+                () => AnimAide.TranslationMax(bouton).Y > 3, 3000);
             ctx.Verifier(attire,
                 "ANIM-62 : MagneticProximity bornée 400 n'attire pas à 300 px");
-            AnimAide.DeplacerCurseurDecale(bouton, bouton.ActualWidth + 700, 28);
+            AnimAide.DeplacerCurseurDecale(bouton,
+                bouton.ActualWidth / 2, bouton.ActualHeight + 700);
             await ctx.AttendreAsync(80);
             AnimAide.Souris(fenetre,
                 System.Windows.Input.Mouse.PreviewMouseMoveEvent);
