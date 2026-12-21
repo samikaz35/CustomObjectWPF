@@ -5,3 +5,5 @@ AnimatedText : anime tout texte (TextBlock, bouton, champ, etiquette) et se joue
 Magnetic : l'element entier suit le curseur de facon elastique (8/14/22 px selon Subtil/Normal/Marquant), revient comme un ressort a la sortie, et le point de clic reste fixe : la cible ne glisse jamais sous le curseur.
 CursorSpotlight : une lumiere douce sous le contenu qui suit le curseur et traverse les bordures des controles, sur toute la fenetre ou limitee a une seule zone.
 Documentation EN/FR a jour (README + pages Animations en miroir), historique des versions remis du plus recent au plus ancien, template de rapport : 12 nouvelles lignes jaunes section 2.3 (orange 35 / jaune 43 / bleu 1154). CI 408 : Anomalie 0, OK 495/496, Lent 1 PERF-09, console 413/413 (apres correctifs CI405-407 Magnetic/spotlight, sans increment).
+
+Documentation sans doublon : page Validation/evenements/dialogues EN/FR dedupliquee (MessageBoxCustom une seule fois), barre d'outils RichTextBox sur la page Texte riche. Sans increment, v0.2.4.
