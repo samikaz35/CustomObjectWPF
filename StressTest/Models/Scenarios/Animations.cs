@@ -4929,3 +4929,425 @@ public sealed class Anim62V025Hostiles : ScenarioBase
         ctx.Journal("ANIM-62 : hostiles v0.2.5 contenus, retour sain");
     }
 }
+
+// =====================================================================
+// v0.2.6 — corrections du rapport v0.2.5 de Samuel.
+// ANIM-63 : Brighten/Ripple visibles + AnimationBrush catalogue.
+// ANIM-64 : EnableDefaults B / Focus Glow-Ring tenus sans
+//           clignotement, sortie = identité (Lift relâché).
+// ANIM-65 : PopupUnfold réouvertures 2e/3e sans glitch.
+// ANIM-66 : HoverBackground famille relié au thème + spotlight
+//           clippé aux coins arrondis de la zone.
+// =====================================================================
+
+public sealed class Anim63BrightenRippleVisibles : ScenarioBase
+{
+    public override string Id => "ANIM-63";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "Brighten/Ripple visibles (v0.2.6) : contraste fond clair, AnimationBrush gagne";
+    public override string Controle => "Button";
+    public override string Description =>
+        "Rapport v0.2.5 Majeur catalogue : Brighten sur bouton " +
+        "clair fonce (voile non blanc, opacité tenue mesurée), " +
+        "Ripple/RippleOut ont remplissage + anneau épais tenus, " +
+        "AnimationBrush posé colore les trois.";
+    public override long SeuilLentMs => 12000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var bouton = new ButtonCustom
+        {
+            Content = "Catalogue", Width = 300, Height = 52,
+            Background = Brushes.White,
+        };
+        Animations.SetAnimationDuration(bouton, 900);
+        ctx.Zone.Children.Add(bouton);
+        await ctx.PomperAsync();
+        bouton.UpdateLayout();
+        await ctx.PomperAsync();
+
+        // Brighten fond clair : voile contrasté (pas blanc).
+        ctx.Verifier(AnimationManager.Play(bouton, "Brighten"),
+            "ANIM-63 : Brighten refusé");
+        await ctx.AttendreAsync(250);
+        Border? voile = AnimAide.BordAdorner(bouton);
+        ctx.Verifier(voile != null, "ANIM-63 : voile Brighten absent");
+        Color? couleurVoile = AnimAide.CouleurUnie(voile!.Background);
+        ctx.Journal($"ANIM-63 : Brighten clair voile={couleurVoile} opacité={voile.Opacity:F2}");
+        ctx.Verifier(couleurVoile != null && couleurVoile != Colors.White,
+            "ANIM-63 : Brighten blanc sur fond clair (invisible, rapport v0.2.5)");
+        ctx.Verifier(voile.Opacity > 0.18,
+            $"ANIM-63 : Brighten trop pâle (opacité {voile.Opacity:F2})");
+        AnimationManager.Stop(bouton);
+        await ctx.PomperAsync();
+
+        // Ripple : remplissage + anneau épais, opacité tenue.
+        ctx.Verifier(AnimationManager.Play(bouton, "Ripple"),
+            "ANIM-63 : Ripple refusé");
+        await ctx.AttendreAsync(250);
+        var ellipse = AnimAide.DescendantsAdorners(bouton)
+            .OfType<System.Windows.Shapes.Ellipse>().FirstOrDefault();
+        ctx.Verifier(ellipse != null, "ANIM-63 : ellipse Ripple absente");
+        ctx.Journal($"ANIM-63 : Ripple fill={ellipse!.Fill} trait={ellipse.StrokeThickness:F1} opacité={ellipse.Opacity:F2}");
+        ctx.Verifier(ellipse.Fill != null,
+            "ANIM-63 : Ripple sans remplissage (trait pâle seul)");
+        ctx.Verifier(ellipse.StrokeThickness >= 3,
+            "ANIM-63 : anneau Ripple trop fin");
+        ctx.Verifier(ellipse.Opacity > 0.6,
+            $"ANIM-63 : Ripple déjà éteint à 250 ms (opacité {ellipse.Opacity:F2})");
+        AnimationManager.Stop(bouton);
+        await ctx.PomperAsync();
+
+        // AnimationBrush posé : gagne sur Brighten et RippleOut.
+        Animations.SetAnimationBrush(bouton,
+            new SolidColorBrush(Colors.DarkOrange));
+        ctx.Verifier(AnimationManager.Play(bouton, "Brighten"),
+            "ANIM-63 : Brighten avec brush refusé");
+        await ctx.AttendreAsync(200);
+        voile = AnimAide.BordAdorner(bouton);
+        ctx.Verifier(voile != null
+                && AnimAide.CouleurUnie(voile.Background) == Colors.DarkOrange,
+            "ANIM-63 : AnimationBrush ignoré par Brighten");
+        AnimationManager.Stop(bouton);
+        await ctx.PomperAsync();
+        ctx.Verifier(AnimationManager.Play(bouton, "RippleOut"),
+            "ANIM-63 : RippleOut avec brush refusé");
+        await ctx.AttendreAsync(200);
+        ellipse = AnimAide.DescendantsAdorners(bouton)
+            .OfType<System.Windows.Shapes.Ellipse>().FirstOrDefault();
+        ctx.Verifier(ellipse != null
+                && AnimAide.CouleurUnie(ellipse.Stroke) == Colors.DarkOrange
+                && ellipse.Fill != null,
+            "ANIM-63 : AnimationBrush ignoré par RippleOut ou sans remplissage");
+        AnimationManager.Stop(bouton);
+        ctx.Journal("ANIM-63 : Brighten/Ripple visibles, AnimationBrush gagne");
+    }
+}
+
+public sealed class Anim64FocusTenuSansClignotement : ScenarioBase
+{
+    public override string Id => "ANIM-64";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "Focus Glow/Ring tenus (v0.2.6) : repos visible, sortie Lift identité";
+    public override string Controle => "Button/TextBox";
+    public override string Description =>
+        "Rapport v0.2.5 : EnableDefaults exemple B (glow qui " +
+        "clignote puis reste comme hover) et FocusAnimation " +
+        "(Glow/Ring qui disparaissent). Ici : repos visible " +
+        "tenu > 1 s sans retomber à 0, sortie souris remet " +
+        "Lift à l'identité même focus tenu.";
+    public override long SeuilLentMs => 14000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var bouton = new ButtonCustom
+            { Content = "Exemple B", Width = 300, Height = 52 };
+        Animations.SetHoverAnimation(bouton, "Lift");
+        Animations.SetFocusAnimation(bouton, "Glow");
+        Animations.SetAnimationDuration(bouton, 400);
+        var champ = new TextBoxCustom
+            { Width = 300, Height = 44, Text = "Ring tenu" };
+        Animations.SetFocusAnimation(champ, "Ring");
+        Animations.SetAnimationDuration(champ, 400);
+        var panneau = new StackPanel();
+        panneau.Children.Add(bouton);
+        panneau.Children.Add(champ);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+
+        // Survol Lift + focus Glow, puis sortie : Lift identité,
+        // Glow reste au repos visible (pas un hover constant).
+        AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseEnterEvent);
+        bool leve = await AnimAide.AttendreCondition(ctx,
+            () => AnimAide.Translation(bouton).Y < -1, 3000);
+        ctx.Verifier(leve, "ANIM-64 : Lift de survol absent");
+        bouton.Focus();
+        await ctx.PomperAsync();
+        Border? glow = AnimAide.BordAdorner(bouton);
+        ctx.Verifier(glow != null, "ANIM-64 : Glow de focus absent");
+        AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseLeaveEvent);
+        bool identite = await AnimAide.AttendreCondition(ctx,
+            () => Math.Abs(AnimAide.Translation(bouton).Y) < 0.5, 3000);
+        ctx.Journal($"ANIM-64 : après sortie translation={AnimAide.Translation(bouton)} glow opacité={glow!.Opacity:F2}");
+        ctx.Verifier(identite,
+            "ANIM-64 : Lift non relâché à la sortie (reste comme hover, rapport v0.2.5)");
+        // Repos tenu : échantillonné 1,2 s, jamais retombé à ~0.
+        double minOpacite = 1;
+        var chrono = System.Diagnostics.Stopwatch.StartNew();
+        while (chrono.ElapsedMilliseconds < 1200)
+        {
+            minOpacite = Math.Min(minOpacite, glow.Opacity);
+            await ctx.AttendreAsync(60);
+        }
+        ctx.Journal($"ANIM-64 : Glow repos min opacité={minOpacite:F2} fin={glow.Opacity:F2}");
+        ctx.Verifier(minOpacite > 0.25 && glow.Opacity > 0.25,
+            "ANIM-64 : Glow retombé invisible pendant le focus (clignotement/disparition)");
+
+        // Ring champ : même repos visible tenu.
+        champ.Focus();
+        await ctx.PomperAsync();
+        Border? anneau = AnimAide.BordAdorner(champ);
+        ctx.Verifier(anneau != null, "ANIM-64 : Ring de focus absent");
+        await ctx.AttendreAsync(1100);
+        ctx.Journal($"ANIM-64 : Ring repos opacité={anneau!.Opacity:F2} trait={anneau.BorderThickness.Left:F1}");
+        ctx.Verifier(anneau.Opacity > 0.4,
+            "ANIM-64 : Ring invisible au repos (rapport v0.2.5)");
+        ctx.Verifier(anneau.BorderThickness.Left >= 2.5,
+            "ANIM-64 : Ring trop fin");
+        bool retire = await AnimAide.AttendreCondition(ctx,
+            () => AnimAide.Adorners(bouton) == 0, 3000);
+        ctx.Verifier(retire,
+            "ANIM-64 : Glow survivant après perte de focus");
+        AnimationManager.Stop(bouton);
+        AnimationManager.Stop(champ);
+        ctx.Journal("ANIM-64 : Glow/Ring tenus visibles, Lift identité à la sortie");
+    }
+}
+
+public sealed class Anim65PopupUnfoldReouvertures : ScenarioBase
+{
+    public override string Id => "ANIM-65";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "PopupUnfold réouvertures (v0.2.6) : 2e/3e sans glitch, identité à la fermeture";
+    public override string Controle => "ComboBox/DatePicker";
+    public override string Description =>
+        "Rapport v0.2.5 (5 contrôles) : 1re ouverture déplie, " +
+        "2e glitch entre 2-3 popups. Ici 3 cycles ComboBox + " +
+        "2 cycles DatePicker : chaque ouverture déplie " +
+        "(ScaleY < 0,92 puis 1), fermeture = identité propre " +
+        "(aucune horloge survivante).";
+    public override long SeuilLentMs => 16000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var combo = new ComboBoxCustom { Width = 300 };
+        combo.ItemsSource = new List<string> { "Alpha", "Beta", "Gamma" };
+        Animations.SetStateChangedAnimation(combo, "PopupUnfold");
+        Animations.SetAnimationDuration(combo, 700);
+        var date = new DatePickerCustom { Width = 300 };
+        Animations.SetStateChangedAnimation(date, "PopupUnfold");
+        Animations.SetAnimationDuration(date, 700);
+        var panneau = new StackPanel();
+        panneau.Children.Add(combo);
+        panneau.Children.Add(date);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+
+        FrameworkElement EnfantPopup(FrameworkElement hote, string nom)
+        {
+            FrameworkElement? popup = AnimAide.Partie(hote, "PART_Popup");
+            FrameworkElement? enfant =
+                (popup as System.Windows.Controls.Primitives.Popup)?.Child
+                    as FrameworkElement;
+            ctx.Verifier(enfant != null,
+                $"ANIM-65 : enfant popup introuvable ({nom})");
+            return enfant!;
+        }
+        ScaleTransform Echelle(FrameworkElement e) =>
+            e.RenderTransform is TransformGroup g
+                ? g.Children.OfType<ScaleTransform>().First()
+                : (ScaleTransform)e.RenderTransform;
+
+        async Task CycleCombo(int numero)
+        {
+            combo.IsDropDownOpen = true;
+            await ctx.PomperAsync();
+            FrameworkElement enfant = EnfantPopup(combo, "ComboBox");
+            ScaleTransform echelle = Echelle(enfant);
+            double minY = echelle.ScaleY;
+            var chrono = System.Diagnostics.Stopwatch.StartNew();
+            while (chrono.ElapsedMilliseconds < 4000)
+            {
+                minY = Math.Min(minY, echelle.ScaleY);
+                if (enfant.Opacity > 0.99 && echelle.ScaleY > 0.99) break;
+                await ctx.AttendreAsync(25);
+            }
+            ctx.Journal($"ANIM-65 : Combo cycle {numero} minScaleY={minY:F2} opacité={enfant.Opacity:F2}");
+            ctx.Verifier(minY < 0.92,
+                $"ANIM-65 : Combo cycle {numero} sans dépliage (glitch réouverture)");
+            ctx.Verifier(enfant.Opacity > 0.99 && echelle.ScaleY > 0.99,
+                $"ANIM-65 : Combo cycle {numero} jamais déplié complètement");
+            combo.IsDropDownOpen = false;
+            await ctx.AttendreAsync(300);
+            ctx.Verifier(Math.Abs(echelle.ScaleY - 1) < 0.001
+                    && Math.Abs(echelle.ScaleX - 1) < 0.001
+                    && enfant.Opacity > 0.99,
+                $"ANIM-65 : Combo cycle {numero} fermeture non identité (horloge survivante)");
+        }
+        await CycleCombo(1);
+        await CycleCombo(2);
+        await CycleCombo(3);
+
+        // DatePicker : même contrat, 2 cycles.
+        for (int cycle = 1; cycle <= 2; cycle++)
+        {
+            date.IsDropDownOpen = true;
+            await ctx.PomperAsync();
+            FrameworkElement enfant = EnfantPopup(date, "DatePicker");
+            ScaleTransform echelle = Echelle(enfant);
+            double minY = echelle.ScaleY;
+            var chrono = System.Diagnostics.Stopwatch.StartNew();
+            while (chrono.ElapsedMilliseconds < 4000)
+            {
+                minY = Math.Min(minY, echelle.ScaleY);
+                if (enfant.Opacity > 0.99 && echelle.ScaleY > 0.99) break;
+                await ctx.AttendreAsync(25);
+            }
+            ctx.Journal($"ANIM-65 : Date cycle {cycle} minScaleY={minY:F2} opacité={enfant.Opacity:F2}");
+            ctx.Verifier(minY < 0.92,
+                $"ANIM-65 : Date cycle {cycle} sans dépliage (glitch réouverture)");
+            date.IsDropDownOpen = false;
+            await ctx.AttendreAsync(300);
+            ctx.Verifier(Math.Abs(echelle.ScaleY - 1) < 0.001
+                    && enfant.Opacity > 0.99,
+                $"ANIM-65 : Date cycle {cycle} fermeture non identité");
+        }
+        AnimationManager.Stop(combo);
+        AnimationManager.Stop(date);
+        ctx.Journal("ANIM-65 : PopupUnfold 3+2 cycles sans glitch");
+    }
+}
+
+public sealed class Anim66HoverThemeSpotlightCoins : ScenarioBase
+{
+    public override string Id => "ANIM-66";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "Hover thème + Spotlight coins (v0.2.6) : défaut relié, posé gagne, clip arrondi";
+    public override string Controle => "Button/CheckBox/FilePicker/Segmented/TimePicker/Expander/ListBox";
+    public override string Description =>
+        "Rapport v0.2.5 remarque libre : HoverBackground non " +
+        "relié au thème. Défaut = ThemeBorder (ThemeAccent " +
+        "bordures), valeur posée gagne, Transparent explicite " +
+        "éteint. CursorSpotlight zone CornerRadius=24 : clip " +
+        "arrondi posé sur la couche (coins suivis).";
+    public override long SeuilLentMs => 14000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var bouton = new ButtonCustom { Content = "B", Width = 220 };
+        var coche = new CheckBoxCustom { Content = "C" };
+        var fichier = new FilePickerCustom { Width = 320 };
+        var segmente = new SegmentedControlCustom { Width = 320 };
+        var heure = new TimePickerCustom { Width = 220 };
+        var depliant = new ExpanderCustom
+            { Header = "Titre", Content = "Contenu", Width = 320 };
+        var liste = new ListBoxCustom { Width = 320, Height = 90 };
+        liste.ItemsSource = new List<string> { "Un", "Deux" };
+        var panneau = new StackPanel();
+        panneau.Children.Add(bouton);
+        panneau.Children.Add(coche);
+        panneau.Children.Add(fichier);
+        panneau.Children.Add(segmente);
+        panneau.Children.Add(heure);
+        panneau.Children.Add(depliant);
+        panneau.Children.Add(liste);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+
+        Color? themeBorder = AnimAide.CouleurUnie(
+            bouton.TryFindResource("ThemeBorder") as Brush);
+        Color? themeAccent = AnimAide.CouleurUnie(
+            bouton.TryFindResource("ThemeAccent") as Brush);
+        ctx.Journal($"ANIM-66 : ThemeBorder={themeBorder} ThemeAccent={themeAccent}");
+        ctx.Verifier(themeBorder != null && themeAccent != null,
+            "ANIM-66 : ressources thème introuvables");
+        (string Nom, Brush? Valeur)[] fonds =
+        {
+            ("Button.HoverBackground", bouton.HoverBackground),
+            ("CheckBox.HoverBackground", coche.HoverBackground),
+            ("FilePicker.HoverBackground", fichier.HoverBackground),
+            ("FilePicker.ButtonHoverBackground", fichier.ButtonHoverBackground),
+            ("Segmented.HoverBackground", segmente.HoverBackground),
+            ("TimePicker.HoverBackground", heure.HoverBackground),
+            ("TimePicker.ClockButtonHoverBackground", heure.ClockButtonHoverBackground),
+            ("Expander.HeaderHoverBackground", depliant.HeaderHoverBackground),
+            ("ListBox.ItemHoverBackground", liste.ItemHoverBackground),
+        };
+        foreach ((string nom, Brush? valeur) in fonds)
+        {
+            ctx.Journal($"ANIM-66 : {nom} = {AnimAide.CouleurUnie(valeur)}");
+            ctx.Verifier(AnimAide.CouleurUnie(valeur) == themeBorder,
+                $"ANIM-66 : {nom} non relié au thème (défaut v0.2.6 attendu)");
+        }
+        ctx.Verifier(AnimAide.CouleurUnie(coche.BorderHover) == themeAccent
+                && AnimAide.CouleurUnie(fichier.HoverBorderBrush) == themeAccent
+                && AnimAide.CouleurUnie(heure.HoverBorderBrush) == themeAccent,
+            "ANIM-66 : bordures hover non reliées à ThemeAccent");
+
+        // Posé gagne, Transparent explicite éteint (design law).
+        bouton.HoverBackground = Brushes.DarkOrange;
+        ctx.Verifier(AnimAide.CouleurUnie(bouton.HoverBackground)
+                == Colors.DarkOrange,
+            "ANIM-66 : HoverBackground posé écrasé par le défaut thème");
+        bouton.HoverBackground = Brushes.Transparent;
+        ctx.Verifier(AnimAide.CouleurUnie(bouton.HoverBackground)
+                == Colors.Transparent,
+            "ANIM-66 : Transparent explicite non respecté");
+
+        // Spotlight zone coins arrondis : clip de couche posé.
+        var zone = new Border
+        {
+            Width = 520, Height = 200,
+            Background = Brushes.WhiteSmoke,
+            BorderBrush = Brushes.Gray, BorderThickness = new Thickness(2),
+            CornerRadius = new CornerRadius(24),
+            Padding = new Thickness(14),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Child = new TextBlock { Text = "Zone coins 24" },
+        };
+        Animations.SetSpotlightRadius(zone, 180);
+        Animations.SetCursorSpotlight(zone, true);
+        ctx.Zone.Children.Add(zone);
+        await ctx.PomperAsync();
+        zone.UpdateLayout();
+        await ctx.PomperAsync();
+        var curseurInitial = AnimAide.CurseurActuel();
+        try
+        {
+            AnimAide.DeplacerCurseur(zone, 0.5, 0.5);
+            await ctx.AttendreAsync(120);
+            AnimAide.Souris(zone, System.Windows.Input.Mouse.MouseEnterEvent);
+            AnimAide.Souris(zone,
+                System.Windows.Input.Mouse.PreviewMouseMoveEvent);
+            bool halo = await AnimAide.AttendreCondition(ctx,
+                () => AnimAide.HaloVisible(zone), 4000);
+            ctx.Verifier(halo, "ANIM-66 : halo spotlight absent");
+            var couche = AnimAide.Halo(zone)!.Couche;
+            object? clip = couche.GetType().GetField("ClipZone")
+                ?.GetValue(couche);
+            ctx.Journal($"ANIM-66 : ClipZone = {clip?.GetType().Name} bornes={(clip as Geometry)?.Bounds}");
+            ctx.Verifier(clip is Geometry geo
+                    && Math.Abs(geo.Bounds.Width - zone.ActualWidth) < 6
+                    && Math.Abs(geo.Bounds.Height - zone.ActualHeight) < 6,
+                "ANIM-66 : clip spotlight absent ou hors zone (coins non suivis)");
+            // Coin arrondi : le point extrême du coin (2,2) est
+            // hors géométrie si le rayon 24 est suivi.
+            var geometrie = (Geometry)clip!;
+            Point coin = geometrie.Bounds.TopLeft;
+            ctx.Verifier(!geometrie.FillContains(
+                    new Point(coin.X + 2, coin.Y + 2)),
+                "ANIM-66 : clip spotlight carré (déborde le CornerRadius)");
+            ctx.Verifier(geometrie.FillContains(
+                    new Point(coin.X + zone.ActualWidth / 2,
+                        coin.Y + zone.ActualHeight / 2)),
+                "ANIM-66 : clip spotlight exclut le centre");
+        }
+        finally
+        {
+            AnimAide.RestaurerCurseur(curseurInitial);
+            Animations.SetCursorSpotlight(zone, false);
+            AnimationManager.Stop(zone);
+        }
+        ctx.Journal("ANIM-66 : Hover thème famille, posé gagne, spotlight coins suivis");
+    }
+}

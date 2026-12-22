@@ -31,7 +31,11 @@ internal static class ZonesTouchees
     internal const int PushVise = 282;
 
     /// <summary>
-    /// Zones du 2026-12-21 (v0.2.5 : AnimationBrush,
+    /// Zones du 2026-12-22 (v0.2.6, rapport v0.2.5 Samuel :
+    /// Brighten/Ripple visibles, Focus Glow/Ring tenus,
+    /// PopupUnfold réouvertures, HoverBackground thème
+    /// famille, CursorSpotlight coins, ANIM-63..66 nouveaux,
+    /// dénominateur 508) sur la base du 2026-12-21 (v0.2.5 : AnimationBrush,
     /// MagneticProximity/MagneticDistance, CornerRadius
     /// suivi, CursorSpotlight Card/sans BorderBrush,
     /// PopupUnfold vertical, FieldFocus anneau seul,
@@ -87,6 +91,10 @@ internal static class ZonesTouchees
         "id:ANIM-60",
         "id:ANIM-61",
         "id:ANIM-62",
+        "id:ANIM-63",
+        "id:ANIM-64",
+        "id:ANIM-65",
+        "id:ANIM-66",
         "famille:VALSTATE",
         "id:TPL-04",
         "id:PERF-12",

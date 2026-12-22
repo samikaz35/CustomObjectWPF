@@ -2303,6 +2303,34 @@ public static partial class Animations
         });
     }
 
+    // Geometrie de clip de la zone spotlight, coins reels de
+    // l'element (v0.2.6), dans les coordonnees de la couche :
+    // adorner = coordonnees element ; panneau hote = decale
+    // de l'element dans l'hote. Fenetre = rectangle plein.
+    private static Geometry? ClipSpotlight(
+        FrameworkElement element, SpotEtat etat, bool fond)
+    {
+        try
+        {
+            if (element is Window) return null;
+            double w = Math.Max(1, element.ActualWidth);
+            double h = Math.Max(1, element.ActualHeight);
+            double x = 0, y = 0;
+            bool enPanneau = fond ? !etat.FondEnAdorner : etat.BorduresEnPanneau;
+            if (enPanneau && etat.HoteFond != null
+                && !ReferenceEquals(etat.HoteFond, element))
+            {
+                Point decalage = element.TranslatePoint(
+                    new Point(0, 0), etat.HoteFond);
+                x = decalage.X;
+                y = decalage.Y;
+            }
+            return GeometrieArrondie(new Rect(x, y, w, h),
+                CoinElement(element));
+        }
+        catch { return null; }
+    }
+
     private static void SpotlightRendre(FrameworkElement element, SpotEtat etat)
     {
         if (!etat.Visible || !GetCursorSpotlight(element)
@@ -2375,6 +2403,8 @@ public static partial class Animations
                 etat.Fond.Width = Math.Max(0, etat.HoteFond.ActualWidth);
                 etat.Fond.Height = Math.Max(0, etat.HoteFond.ActualHeight);
             }
+            // Clip aux coins reels de la zone (v0.2.6).
+            etat.Fond.ClipZone = ClipSpotlight(element, etat, fond: true);
             etat.Fond.Centre = centre;
             etat.Fond.Rayon = rayon;
             etat.Fond.Pinceau = pinceau;
@@ -2409,6 +2439,7 @@ public static partial class Animations
                 }
                 catch { /* garde les coordonnees element */ }
             }
+            etat.Bordures.ClipZone = ClipSpotlight(element, etat, fond: false);
             etat.Bordures.Traits = traits;
             if (etat.Bordures.Visibility != Visibility.Visible)
                 etat.Bordures.Visibility = Visibility.Visible;
@@ -2635,6 +2666,12 @@ public static partial class Animations
         public Brush? Pinceau;
         public List<(Rect Rect, CornerRadius Coin, double Epaisseur, double Force)> Traits
             = new();
+        // Clip arrondi de la zone (v0.2.6) : le halo de fond
+        // en adorner etait clippe en rectangle carre et
+        // depassait les coins CornerRadius de la carte/zone
+        // (rapport Samuel v0.2.5). Pose par SpotlightRendre
+        // dans les coordonnees de la couche.
+        public Geometry? ClipZone;
         private RadialGradientBrush? _masque;
 
         public CoucheSpotlight()
@@ -2656,6 +2693,9 @@ public static partial class Animations
             {
                 if (Rayon <= 0) return;
                 Brush pinceau = Pinceau ?? Brushes.White;
+                if (ClipZone != null) contexte.PushClip(ClipZone);
+                try
+                {
                 if (!ModeBordures)
                 {
                     _masque ??= CreerMasque();
@@ -2678,12 +2718,28 @@ public static partial class Animations
                     if (force <= 0) continue;
                     var stylo = new Pen(pinceau, epaisseur);
                     contexte.PushOpacity(Compat.Borner(force, 0, 1));
-                    // Forme par coin (v0.2.5) : suit le
-                    // CornerRadius reel, coins asymetriques
-                    // compris (Card, segments, champs).
+                    // Trait RENTRE de la demi-epaisseur
+                    // (v0.2.6) : un Pen est centre sur le chemin,
+                    // dessine sur le rect exact il depassait
+                    // dehors et ne suivait pas le coin exterieur
+                    // du controle. Rect rentre + coin reduit
+                    // d'autant = bord exterieur du trait sur le
+                    // CornerRadius reel du controle.
+                    double rentre = epaisseur / 2;
+                    var rectTrait = new Rect(
+                        rect.X + rentre, rect.Y + rentre,
+                        Math.Max(1, rect.Width - epaisseur),
+                        Math.Max(1, rect.Height - epaisseur));
+                    CornerRadius coinTrait = CoinsBornes(coin,
+                        rectTrait.Width, rectTrait.Height, -rentre);
                     contexte.DrawGeometry(null, stylo,
-                        GeometrieArrondie(rect, coin));
+                        GeometrieArrondie(rectTrait, coinTrait));
                     contexte.Pop();
+                }
+                }
+                finally
+                {
+                    if (ClipZone != null) contexte.Pop();
                 }
             }
             catch { /* pinceau hostile : rien ne se dessine */ }

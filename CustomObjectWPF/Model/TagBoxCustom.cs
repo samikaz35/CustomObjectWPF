@@ -1402,6 +1402,14 @@ public class TagBoxCustom : Control
         // partagé — aucun effet visuel tant que les animations
         // sont éteintes (défaut) ou non demandées sur ce contrôle.
         AnimationManager.Attach(this);
+        // Survol relie au theme par defaut (v0.2.6, remarque
+        // Samuel : HoverBackground sans couleur / pas relie au
+        // theme sur la majorite des controles). ThemeBorder
+        // (Accent pour les bordures), retombee historique sans
+        // theme ; valeur posee (XAML/code/Binding, Transparent
+        // ou null explicite compris) toujours gagnante.
+        _ = new ThemeBrushFallback(this, ScrollBarHoverBrushProperty, ThemeManager.BorderKey, PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFA8A8A8")));
+        _ = new ThemeBrushFallback(this, ScrollBarArrowHoverBackgroundProperty, ThemeManager.BorderKey, PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFE5F1FB")));
         // Chaque contrôle a SA propre collection de tags (créée ici,
         // pas en défaut partagé du DP — un défaut partagé ferait que
         // tous les TagBox partageraient les mêmes tags).

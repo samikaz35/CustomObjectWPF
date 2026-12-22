@@ -1867,6 +1867,16 @@ public class SearchBoxCustom : Controls.TextBox
         // partagé — aucun effet visuel tant que les animations
         // sont éteintes (défaut) ou non demandées sur ce contrôle.
         AnimationManager.Attach(this);
+        // Survol relie au theme par defaut (v0.2.6, remarque
+        // Samuel : HoverBackground sans couleur / pas relie au
+        // theme sur la majorite des controles). ThemeBorder
+        // (Accent pour les bordures), retombee historique sans
+        // theme ; valeur posee (XAML/code/Binding, Transparent
+        // ou null explicite compris) toujours gagnante.
+        _ = new ThemeBrushFallback(this, SearchIconHoverBackgroundProperty, ThemeManager.BorderKey, PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFE5F1FB")));
+        _ = new ThemeBrushFallback(this, ClearIconHoverBackgroundProperty, ThemeManager.BorderKey, PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFE5F1FB")));
+        _ = new ThemeBrushFallback(this, ScrollBarHoverBrushProperty, ThemeManager.BorderKey, PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFA8A8A8")));
+        _ = new ThemeBrushFallback(this, ScrollBarArrowHoverBackgroundProperty, ThemeManager.BorderKey, PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFE5F1FB")));
         // Mêmes défauts classiques que les mots de passe (fond blanc,
         // bordure grise, taille de base) : un TextBox n'a pas de
         // Background/BorderBrush par défaut quand on remplace son

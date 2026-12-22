@@ -1988,7 +1988,7 @@ public sealed class Tpl05PariteTemplatesXamlLot2 : ScenarioBase
     public override string Controle => "ExpanderCustom, RatingCustom, PaginationCustom, SegmentedControlCustom";
     public override string Description =>
         "Expander : parties PART_, clic en-tête déplie/replie (Expanded/Collapsed), flèche, voile de survol " +
-        "conditionnel du sous-template XAML (MultiDataTrigger : présent sans HeaderHoverBackground, absent avec — " +
+        "conditionnel du sous-template XAML (MultiDataTrigger : présent seulement si HeaderHoverBackground=null explicite, absent avec le défaut thème v0.2.6 — " +
         "remplace la reconstruction en code v56), fond du bandeau au survol, direction Up. Rating : 5 icônes " +
         "générées dans PART_StarsPanel, Value 3, Maximum=1000000 plafonné à 100 (v59), clic -> valeur. " +
         "Pagination : boutons générés dans PART_ButtonsPanel, clic page 3, MaxVisiblePages/TotalPages géants " +
@@ -2065,16 +2065,25 @@ public sealed class Tpl05PariteTemplatesXamlLot2 : ScenarioBase
         {
             var bordureBouton = ValAide.Partie<Border>(exp, "PART_HeaderButtonBorder");
             ctx.Verifier(bordureBouton != null, "Expander : PART_HeaderButtonBorder introuvable");
-            ctx.VerifierEgal(Color.FromArgb(0x1F, 0, 0, 0),
-                (bordureBouton!.Background as SolidColorBrush)?.Color ?? Colors.Transparent,
-                "Expander survol sans HeaderHoverBackground : voile gris");
+            // v0.2.6 (rapport v0.2.5, remarque HoverBackground) :
+            // le défaut est relié au thème (ThemeBorder), donc
+            // bandeau teinté et aucun voile gris. Le voile
+            // historique ne revient que sur null EXPLICITE.
+            ctx.Verifier(exp.HeaderHoverBackground != null,
+                "Expander défaut v0.2.6 : HeaderHoverBackground null (thème attendu)");
+            ctx.VerifierEgal(Brushes.Transparent, bordureBouton!.Background,
+                "Expander survol défaut thème : pas de voile gris");
             exp.HeaderHoverBackground = Brushes.Yellow;
             await ctx.PomperAsync();
             ctx.VerifierEgal(Brushes.Yellow, bandeau!.Background, "Expander survol avec HeaderHoverBackground : bandeau");
             ctx.VerifierEgal(Brushes.Transparent, bordureBouton.Background,
                 "Expander survol avec HeaderHoverBackground : pas de voile");
             exp.HeaderHoverBackground = null;
-            ctx.Journal("Expander survol runtime : voile conditionnel confirmé");
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(Color.FromArgb(0x1F, 0, 0, 0),
+                (bordureBouton.Background as SolidColorBrush)?.Color ?? Colors.Transparent,
+                "Expander survol HeaderHoverBackground=null explicite : voile gris historique");
+            ctx.Journal("Expander survol runtime : défaut thème v0.2.6, voile sur null explicite confirmé");
         }
         else
         {

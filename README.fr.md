@@ -1,6 +1,6 @@
 # CustomObjectWPF
 
-[![Version](https://img.shields.io/badge/version-v0.2.5-blue)](docs/fr/version-history.md)
+[![Version](https://img.shields.io/badge/version-v0.2.6-blue)](docs/fr/version-history.md)
 [![.NET](https://img.shields.io/badge/.NET%20Framework%204.7.2%20%7C%20Core%203.1%20%7C%206%20%7C%208%20%7C%2010-512BD4)](docs/fr/getting-started.md#prerequisites)
 [![Plateforme](https://img.shields.io/badge/plateforme-Windows%20WPF-0078D4)](docs/fr/getting-started.md)
 [![Licence : Unlicense](https://img.shields.io/badge/licence-Unlicense-green)](LICENSE)
@@ -18,11 +18,11 @@ CustomObjectWPF est une bibliothèque de classes WPF pour les applications qui v
 
 - **31 contrôles** — saisie, sélection, navigation, progression, rétroaction et `RichTextBoxCustom`. [Parcourir le catalogue](docs/fr/controls/README.md)
 - **9 thèmes intégrés** — Light, Dark, Green, Sunset, Ocean, Violet, Sakura, Crimson et Neon, plus des thèmes personnalisés que vous pouvez enregistrer et cloner. [Thèmes](docs/fr/themes.md)
-- **38 animations opt-in** — moments survol, clic, focus, entrée et changement d'état, animations personnalisées et vague de thème en goutte d'eau. Nouveautés v0.2.5 : les effets dessinés suivent le vrai `CornerRadius`, `AnimationBrush` choisit leur couleur (opt-in, accent du thème par défaut), `Magnetic` démarre en approche (`MagneticProximity`, 56 px par défaut, `0` = survol seul) avec une amplitude au choix (`MagneticDistance`), plus les corrections `CursorSpotlight`/`PopupUnfold`/`FieldFocus` et la boîte à outils Visual Studio. (La v0.2.4 avait ajouté `AnimatedText`, `Magnetic` et `CursorSpotlight`.) [Animations](docs/fr/animations.md)
+- **38 animations opt-in** — moments survol, clic, focus, entrée et changement d'état, animations personnalisées et vague de thème en goutte d'eau. Nouveautés v0.2.6 (patch suite au rapport v0.2.5) : `Brighten`/`Ripple`/`RippleOut` sont enfin visibles (contraste dérivé du fond, `AnimationBrush` gagne toujours), le `Glow`/`Ring` de focus reste tenu visible sans clignoter, `PopupUnfold` se rouvre proprement, `CursorSpotlight` est clippé aux vrais coins arrondis, et les fonds de survol de la famille suivent le thème par défaut (`ThemeBorder`/`ThemeAccent` ; une valeur posée gagne, `Transparent` explicite éteint). (La v0.2.5 avait ajouté `AnimationBrush`, `MagneticProximity`/`MagneticDistance` et la boîte à outils Visual Studio.) [Animations](docs/fr/animations.md)
 - **Validation partagée** — `ValidationState` nullable, espace de message qui n'écrase jamais le champ et `MessageBoxCustom` thématisé. [Validation et dialogues](docs/fr/validation-and-dialogs.md)
 - **Texte riche** — barre d'outils de formatage, vues Markdown et texte stylé, recherche, zoom, compteurs et gestion durcie du collage. [Texte riche](docs/fr/rich-text.md)
 - **Liaison XAML automatique** — référencer la bibliothèque (référence de projet ou paquet NuGet) suffit : aucun `xmlns` supplémentaire, aucun `ResourceDictionary` à fusionner. Écrivez `<ButtonCustom />` directement, ou utilisez le préfixe optionnel `co:`.
-- **Boîte à outils Visual Studio** — le paquet NuGet livre un `VisualStudioToolsManifest.xml` pour que les 31 contrôles apparaissent dans un onglet **CustomObjectWPF** de la boîte à outils, avec tailles de dépôt et contenu d'exemple design-time (`CustomObjectWPF.DesignTools.dll` dans `lib/<tfm>/Design/`, jamais une référence de compilation). Une nouvelle Window ne reçoit aucun `xmlns` de librairie du gabarit — c'est normal : la déclaration de présentation standard suffit une fois le projet référencé à la librairie. Voir [Démarrage](docs/fr/getting-started.md).
+- **Boîte à outils Visual Studio** — le paquet NuGet livre un `VisualStudioToolsManifest.xml` pour que les 31 contrôles apparaissent dans un onglet **CustomObjectWPF** de la boîte à outils, avec tailles de dépôt et contenu d'exemple design-time (`CustomObjectWPF.DesignTools.dll` dans `lib/<tfm>/Design/`, jamais une référence de compilation). Une nouvelle Window ne reçoit aucun `xmlns` de librairie du gabarit — c'est normal : la déclaration de présentation standard suffit une fois le projet référencé à la librairie, et déposer un contrôle de la boîte à outils fonctionne pareil (un éventuel `xmlns` écrit par Visual Studio apparaît au dépôt, pas à la création de la Window vide). Voir [Démarrage](docs/fr/getting-started.md).
 - **Toutes les versions WPF** — un paquet, cinq assets : `net472` (.NET Framework 4.7.2/4.8/4.8.1), `netcoreapp3.1` (.NET Core 3.0/3.1 et .NET 5), `net6.0-windows` (6/7), `net8.0-windows` (8/9) et `net10.0-windows`. NuGet choisit automatiquement l’asset compatible le plus proche. Les 413 tests console de logique pure compilent pour les cinq cibles et roulent sur .NET Core 3.1, 6, 8 et 10 (`StressTest/ConsoleMulti`). La preuve runtime Framework se fait sur Windows ; voir [Démarrage](docs/fr/getting-started.md#prerequisites) pour les dégradations honnêtes des anciennes cibles (notifications lecteur d’écran, redirections de liaison).
 
 ## Démarrage rapide
@@ -83,7 +83,7 @@ Les animations sont éteintes par défaut. Marquez seulement les moments que vou
               Animations.FocusAnimation="Glow" />
 ```
 
-Un contrôle sans propriété d'animation ne bouge jamais, même quand l'interrupteur global des défauts est allumé. Nouveautés v0.2.5 : les effets dessinés suivent le vrai `CornerRadius` ; `AnimationBrush` règle leur couleur (opt-in, accent du thème par défaut) ; `Magnetic` démarre en approche dans `MagneticProximity` (56 px par défaut, `0` = survol seul) et son amplitude se règle avec `MagneticDistance` (automatique 8/14/22 px par défaut) ; `CursorSpotlight`, `PopupUnfold` et `FieldFocus` sont corrigés. (La v0.2.4 avait ajouté `AnimatedText`, `Magnetic` et `CursorSpotlight`.) Voir [Animations](docs/fr/animations.md).
+Un contrôle sans propriété d'animation ne bouge jamais, même quand l'interrupteur global des défauts est allumé. Nouveautés v0.2.6 : `Brighten` fonce un fond clair (et éclaircit un fond sombre) au lieu de le délaver en blanc, `Ripple`/`RippleOut` dessinent un remplissage teinté plus un anneau franc tenu pendant le geste, le `Glow`/`Ring` de focus repose visiblement tant que le focus dure, et `PopupUnfold` nettoie ses horloges à la fermeture pour que la 2e/3e ouverture déplie comme la 1re. `AnimationIntensity`, `MagneticDistance` et `MagneticProximity` sont indépendantes : l’intensité ne module que l’amplitude automatique, jamais la zone d’approche. Voir [Animations](docs/fr/animations.md).
 
 ## Documentation
 
@@ -110,7 +110,7 @@ L'application `CustomObject/` est le catalogue vivant : une page par contrôle, 
 
 ## État du projet
 
-Version documentée actuelle : **v0.2.5**. La bibliothèque est pré-1.0.0 et encore en stabilisation ; les contrats de comportement déjà arrêtés sont listés dans [Contrats de comportement](docs/fr/contracts.md). Le rendu visuel est vérifié sur Windows via la vitrine et le harnais StressTest.
+Version documentée actuelle : **v0.2.6**. La bibliothèque est pré-1.0.0 et encore en stabilisation ; les contrats de comportement déjà arrêtés sont listés dans [Contrats de comportement](docs/fr/contracts.md). Le rendu visuel est vérifié sur Windows via la vitrine et le harnais StressTest.
 
 ## Licence
 

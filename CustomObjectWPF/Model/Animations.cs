@@ -412,6 +412,12 @@ public static partial class Animations
         public Adorner? AdornerComete;
         public Action? SuiviComete;
         public long DernierPopupMs;
+        // Generation PopupUnfold (v0.2.6) : chaque ouverture/
+        // fermeture l'incremente, un BeginInvoke perime d'une
+        // ouverture precedente ne rejoue plus sur la suivante
+        // (glitch 2-3 popups, rapport Samuel v0.2.5).
+        public int GenerationPopup;
+        public int GenerationFocus;
         // Tilt/TiltShine (v0.2.2) : cible souris + reflet tenu
         // pilote par le meme lissage par image.
         public double CibleRx;
@@ -678,13 +684,27 @@ public static partial class Animations
     // FUZZ-03, HORM-01, MAX-07 — instances vivantes après GC).
     internal static void SurOuvertureInterne(FrameworkElement? element, bool ouvert)
     {
-        if (element == null || !ouvert) return;
+        if (element == null) return;
         try
         {
             Etat etat = EtatDe(element);
+            // Fermeture (v0.2.6) : les horloges HoldEnd de
+            // l'ouverture precedente ecrasaient l'etat synchrone
+            // pose a la 2e ouverture (valeur locale < horloge),
+            // d'ou plein -> restart -> glitch entre 2-3 popups.
+            // On efface les horloges et on remet l'identite a la
+            // fermeture, et a l'ouverture avant de poser l'etat.
+            etat.GenerationPopup++;
+            int generation = etat.GenerationPopup;
+            if (!ouvert)
+            {
+                NettoyerPopup(element);
+                return;
+            }
             long maintenant = Compat.TickCount64;
             if (maintenant - etat.DernierPopupMs < 120) return; // dedup
             etat.DernierPopupMs = maintenant;
+            NettoyerPopup(element);
             // Etat initial SYNCHRONE (v0.2.2) : avant, le popup
             // etait rendu plein un tour de Dispatcher, puis
             // ramene a 0.2/0.72 (spawn-disparait-reapparait).
@@ -710,7 +730,15 @@ public static partial class Animations
             // Dispatcher pour que son enfant existe.
             element.Dispatcher.BeginInvoke(
                 System.Windows.Threading.DispatcherPriority.Loaded,
-                () => EtatChange(element));
+                () =>
+                {
+                    // Perime si ferme/rouvert entre-temps, ou si
+                    // le popup n'est plus ouvert : ne rien rejouer.
+                    if (EtatDe(element).GenerationPopup != generation)
+                        return;
+                    if (EnfantPopup(element) == null) return;
+                    EtatChange(element);
+                });
         }
         catch { /* élément détaché : rien */ }
     }
@@ -996,6 +1024,7 @@ public static partial class Animations
         Etat etat = EtatDe(element);
         if (gagne)
         {
+            etat.GenerationFocus++;
             if (etat.FocusActif != null) return; // dedup : deplacement interne / GotFocus+clavier
             etat.FocusParSouris = Mouse.LeftButton == MouseButtonState.Pressed
                 || (element.IsMouseOver && !Keyboard.IsKeyDown(Key.Tab));
@@ -1018,9 +1047,26 @@ public static partial class Animations
             // LostKeyboardFocus, CI414).
             if (element.IsKeyboardFocusWithin) return;
             if (etat.FocusActif == null) return;
-            string nom = etat.FocusActif;
-            etat.FocusActif = null;
-            Relacher(element, nom, focus: true);
+            // Perte transitoire (v0.2.6) : au clic, le focus
+            // traverse les parties internes (champ, bouton) et
+            // IsKeyboardFocusWithin peut tomber un tour, puis
+            // revenir : relacher/rejouer donnait Glow/Ring qui
+            // apparait-disparait plusieurs fois. On re-verifie
+            // un tour plus tard ; un regain entre-temps
+            // (GenerationFocus) annule la perte.
+            int generation = ++etat.GenerationFocus;
+            string nomPerdu = etat.FocusActif;
+            element.Dispatcher.BeginInvoke(
+                System.Windows.Threading.DispatcherPriority.Input,
+                () =>
+                {
+                    Etat et = EtatDe(element);
+                    if (et.GenerationFocus != generation) return;
+                    if (element.IsKeyboardFocusWithin) return;
+                    if (et.FocusActif != nomPerdu) return;
+                    et.FocusActif = null;
+                    Relacher(element, nomPerdu, focus: true);
+                });
         }
     }
 
@@ -1533,6 +1579,62 @@ public static partial class Animations
     // meme couleur que le fond) : couleur unie sombre ->
     // eclaircie vers le blanc, claire -> foncee vers le noir,
     // alpha conserve. Pinceau non uni / hostile : blanc.
+    // Fond effectif lisible de l'element (v0.2.6) : Background
+    // du controle, sinon Surface/Background du theme, sinon
+    // blanc. Sert a contraster Brighten/Ripple : un voile
+    // blanc sur un bouton clair etait invisible (catalogue,
+    // Majeur rapport Samuel v0.2.5).
+    private static Brush FondEffectif(FrameworkElement element)
+    {
+        try
+        {
+            if (element is Control controle && controle.Background != null)
+                return controle.Background;
+            if (element is Border bordure && bordure.Background != null)
+                return bordure.Background;
+            if (element.TryFindResource("ThemeSurface") is Brush surface)
+                return surface;
+            if (element.TryFindResource("ThemeBackground") is Brush fond)
+                return fond;
+        }
+        catch { /* ressource hostile : repli blanc */ }
+        return Brushes.White;
+    }
+
+    private static bool AnimationBrushPose(FrameworkElement element)
+    {
+        try { return GetAnimationBrush(element) != null; }
+        catch { return false; }
+    }
+
+    private static double Luminance(Brush pinceau)
+    {
+        try
+        {
+            if (pinceau is SolidColorBrush uni)
+                return (0.2126 * uni.Color.R + 0.7152 * uni.Color.G
+                    + 0.0722 * uni.Color.B) / 255;
+        }
+        catch { /* pinceau hostile */ }
+        return 0.5;
+    }
+
+    // Couleur d'effet VISIBLE sur le fond effectif (v0.2.6) :
+    // AnimationBrush pose gagne toujours ; sinon accent du
+    // theme s'il contraste deja avec le fond, sinon couleur
+    // contrastee derivee du fond (accent pale sur fond pale
+    // = Ripple invisible, Majeur catalogue Samuel).
+    private static Brush PinceauVisible(FrameworkElement element)
+    {
+        if (AnimationBrushPose(element)) return PinceauAnimation(element);
+        Brush accent = PinceauAccent(element);
+        Brush fond = FondEffectif(element);
+        if (Math.Abs(Luminance(accent) - Luminance(fond)) >= 0.22)
+            return accent;
+        return CouleurContrastee(fond, 1,
+            melangeSombre: 0.85, melangeClair: 0.75);
+    }
+
     private static Brush CouleurContrastee(Brush source, double opacite,
         double melangeSombre = 0.75, double melangeClair = 0.55)
     {
@@ -1647,13 +1749,23 @@ public static partial class Animations
                          (centre - new Point(w, h)).Length))
             : Math.Sqrt(w * w + h * h) * (0.42 + 0.13 * Math.Min(force, 2));
         double dureeEffet = duree * (propage ? 2.6 : 1.8);
-        var pinceau = PinceauAnimation(element).CloneCurrentValue();
-        pinceau.Opacity = 0.55;
+        // Visible (v0.2.6, Majeur catalogue) : avant trait seul
+        // 2 px a 0,55 dont l'opacite Quartic chutait des le
+        // depart = « tellement pale qu'on les voit pas ».
+        // Remplissage teinte + anneau franc, couleur =
+        // AnimationBrush si pose, sinon accent contraste
+        // contre le fond effectif ; opacite tenue puis chute
+        // tardive (keyframes ci-dessous).
+        Brush basePinceau = PinceauVisible(element);
+        var pinceau = basePinceau.CloneCurrentValue();
+        pinceau.Opacity = 0.95;
+        var remplissage = PinceauAnimation(element).CloneCurrentValue();
+        remplissage.Opacity = 0.28;
         var echelle = new ScaleTransform(0.12, 0.12);
         var ellipse = new Ellipse
         {
-            Width = rayon * 2, Height = rayon * 2, Fill = null,
-            Stroke = pinceau, StrokeThickness = propage ? 3 : 2,
+            Width = rayon * 2, Height = rayon * 2, Fill = remplissage,
+            Stroke = pinceau, StrokeThickness = propage ? 4 : 3.5,
             RenderTransform = echelle, RenderTransformOrigin = new Point(0.5, 0.5),
             IsHitTestVisible = false
         };
@@ -1670,16 +1782,17 @@ public static partial class Animations
         {
             Animer(echelle, ScaleTransform.ScaleXProperty, 1, dureeEffet, element);
             Animer(echelle, ScaleTransform.ScaleYProperty, 1, dureeEffet, element);
-            Animer(ellipse, UIElement.OpacityProperty, 0, dureeEffet, element);
+            Cles(ellipse, UIElement.OpacityProperty, element, dureeEffet,
+                (0, 1), (0.55, 0.9), (1, 0));
             if (propage)
-                Animer(ellipse, Shape.StrokeThicknessProperty, 1, dureeEffet, element);
+                Animer(ellipse, Shape.StrokeThicknessProperty, 1.5, dureeEffet, element);
         }, dureeEffet, debord: propage ? rayon : 0);
     }
 
     private static System.Windows.Controls.Border BordHalo(FrameworkElement element,
         double force, bool anneau, bool fond = true)
     {
-        var pinceau = PinceauAnimation(element).CloneCurrentValue();
+        var pinceau = PinceauVisible(element).CloneCurrentValue();
         // Boite visee : partie (case / pastille) ou element
         // entier ; forme = CornerRadius reel, ajuste de
         // l'expansion (halo flou +5) ou du retrait (anneau -1).
@@ -1720,7 +1833,7 @@ public static partial class Animations
             {
                 Background = fondPinceau,
                 BorderBrush = pinceau,
-                BorderThickness = new Thickness(2.5),
+                BorderThickness = new Thickness(3),
                 CornerRadius = forme,
                 Margin = marge,
                 Opacity = 0,
@@ -1786,15 +1899,21 @@ public static partial class Animations
         // quelle que soit la duree posee.
         if (enfant.Opacity < opaciteInitiale)
             enfant.Opacity = opaciteInitiale;
-        Animer(enfant, UIElement.OpacityProperty, 1,
-            Compat.Borner(duree * 0.6, 50, 120), element);
-        // Retombee au repos (Glow/Ring tenus) : un controle
-        // clique ne garde pas un cadre plein en permanence
-        // (rectangle neon, rapport Samuel) ; FieldFocus garde
-        // son soulignement lisible (repos 1).
+        // Une seule horloge (v0.2.6) : avant, montee Animer +
+        // retombee ClesDelai a BeginTime futur se disputaient
+        // l'opacite (SnapshotAndReplace) et Glow clignotait
+        // 2-3 fois au clic. Ici : montee franche, puis repos
+        // VISIBLE tant que l'etat dure (Glow 0,45 / Ring 0,65,
+        // souris comme clavier : un focus clique reste un
+        // focus, l'effacer rendait Ring invisible, rapport
+        // Samuel v0.2.5). FieldFocus repos 1 inchange.
         if (opaciteRepos < 1)
-            ClesDelai(enfant, UIElement.OpacityProperty, element,
-                duree, duree * 1.2, (0, 1), (1, opaciteRepos));
+            Cles(enfant, UIElement.OpacityProperty, element,
+                Math.Max(320, duree * 2.2),
+                (0, opaciteInitiale), (0.25, 1), (1, opaciteRepos));
+        else
+            Animer(enfant, UIElement.OpacityProperty, 1,
+                Compat.Borner(duree * 0.6, 50, 120), element);
     }
 
     // Barre de soulignement rentree, bouts arrondis (v0.2.2) :
@@ -1838,7 +1957,14 @@ public static partial class Animations
     private static System.Windows.Controls.Border VoileEclaircir(FrameworkElement element)
         => new()
         {
-            Background = Brushes.White,
+            // Contraste reel (v0.2.6) : AnimationBrush si pose,
+            // sinon eclaircir un fond sombre et FONCER un fond
+            // clair. Le voile blanc fixe sur bouton clair ne
+            // se voyait pas du tout (catalogue, Majeur Samuel).
+            Background = AnimationBrushPose(element)
+                ? PinceauAnimation(element)
+                : CouleurContrastee(FondEffectif(element), 1,
+                    melangeSombre: 0.85, melangeClair: 0.70),
             CornerRadius = CoinElement(element),
             Opacity = 0,
             IsHitTestVisible = false
@@ -1850,8 +1976,8 @@ public static partial class Animations
         AdornerEphemere(element, voile, _ =>
         {
             Cles(voile, UIElement.OpacityProperty, element, duree * 2.4,
-                (0, 0), (0.35, Math.Min(0.28, 0.22 * force)),
-                (0.7, Math.Min(0.28, 0.22 * force)), (1, 0));
+                (0, 0), (0.3, Math.Min(0.42, 0.34 * force)),
+                (0.75, Math.Min(0.42, 0.34 * force)), (1, 0));
         }, duree * 2.4);
     }
 
@@ -2280,6 +2406,24 @@ public static partial class Animations
             if (index >= 0 && index < entetes.Count)
                 PopPartie(element, entetes[index], duree * 1.3, force, 0, 0.10);
         }
+    }
+
+    // Efface les horloges PopupUnfold et remet l'enfant du
+    // popup a l'identite (v0.2.6, voir SurOuvertureInterne).
+    private static void NettoyerPopup(FrameworkElement element)
+    {
+        FrameworkElement? enfant = EnfantPopup(element);
+        if (enfant == null) return;
+        (ScaleTransform echelle, TranslateTransform translation) =
+            TransformPartie(enfant, new Point(0.5, 0));
+        echelle.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        echelle.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        translation.BeginAnimation(TranslateTransform.YProperty, null);
+        enfant.BeginAnimation(UIElement.OpacityProperty, null);
+        echelle.ScaleX = 1;
+        echelle.ScaleY = 1;
+        translation.Y = 0;
+        enfant.Opacity = 1;
     }
 
     private static FrameworkElement? EnfantPopup(FrameworkElement element)
@@ -2929,15 +3073,13 @@ public static partial class Animations
                 // de halo persistant), clavier = reste lisible.
                 if (tenir) AdornerTenu(element, BordHalo(element, force, anneau: false),
                     duree, debord: 16,
-                    opaciteRepos: etat.MomentEnCours == "Focus" && etat.FocusParSouris
-                        ? 0 : 0.4);
+                    opaciteRepos: 0.45);
                 else Halo(element, duree, force, anneau: false);
                 break;
             case "Ring":
                 if (tenir) AdornerTenu(element, BordHalo(element, force, anneau: true),
                     duree,
-                    opaciteRepos: etat.MomentEnCours == "Focus" && etat.FocusParSouris
-                        ? 0 : 0.55);
+                    opaciteRepos: 0.65);
                 else Halo(element, duree, force, anneau: true);
                 break;
             case "Underline":
@@ -2964,7 +3106,7 @@ public static partial class Animations
                     // blanc »), pas 1 : AdornerTenu vise 1, cette
                     // animation-ci reprend la main sur le voile.
                     Animer(voileTenu, UIElement.OpacityProperty,
-                        Math.Min(0.24, 0.16 * force), duree, element);
+                        Math.Min(0.36, 0.26 * force), duree, element);
                 }
                 else Eclaircir(element, duree, force);
                 break;
@@ -3184,9 +3326,15 @@ public static partial class Animations
                 etat.RefletTenu = null;
                 etat.SuiviTilt = false;
             }
-            // L'autre moment tient encore : ne pas remettre les
-            // transforms a l'identite sous lui.
-            if (focus ? etat.SurvolActif != null : etat.FocusActif != null)
+            // Canaux separes (v0.2.6) : relacher le SURVOL remet
+            // toujours ses transforms a l'identite, meme si le
+            // focus tient encore son Glow. Avant, retour tot si
+            // FocusActif : Lift restait leve apres la sortie du
+            // bouton clique, « reste en vol comme en hover »
+            // (EnableDefaults exemple B, rapport Samuel v0.2.5).
+            // Relacher le FOCUS pendant un survol actif, lui, ne
+            // touche pas aux transforms du survol.
+            if (focus && etat.SurvolActif != null)
                 return;
             if (etat.Echelle != null)
             {

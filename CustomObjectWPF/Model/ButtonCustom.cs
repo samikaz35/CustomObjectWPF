@@ -700,6 +700,13 @@ public class ButtonCustom : Controls.Button
         // (pilote) — aucun effet visuel tant que les animations
         // sont éteintes (défaut) ou non demandées sur ce contrôle.
         AnimationManager.Attach(this);
+        // Survol relie au theme par defaut (v0.2.6, remarque
+        // Samuel : HoverBackground sans couleur / pas relie au
+        // theme sur la majorite des controles). ThemeBorder
+        // (Accent pour les bordures), retombee historique sans
+        // theme ; valeur posee (XAML/code/Binding, Transparent
+        // ou null explicite compris) toujours gagnante.
+        _ = new ThemeBrushFallback(this, HoverBackgroundProperty, ThemeManager.BorderKey, PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFE5F1FB")));
         // FIX : défauts posés avec SetCurrentValue, pas avec une
         // affectation directe. Une affectation (Background =...)
         // crée une VALEUR LOCALE, qui a priorité sur les setters

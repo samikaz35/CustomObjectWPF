@@ -174,7 +174,7 @@ namespace Vitrine
             Ajouter("Hover", "HoverBackground", "HoverBorderBrush", "ButtonHoverBackground", "ItemHoverBackground", "BorderHover", "HeaderHoverBackground", "HoverBrush", "ShowButtonsOnHover", "RevealOnHover", "PresetSwatchHoverBorderBrush", "SuggestionHoverBackground", "ToolbarButtonHoverBackground", "ScrollBarHoverBrush");
             Ajouter("Scrollbar", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
             Ajouter("ValidationState", "ValidationState", "ValidationMessage", "EffectiveValidationState", "ValidationMessagePosition", "ValidationMessageLines", "ValidationErrorBrush", "ValidationSuccessBrush", "ValidationMessageForeground", "ShowValidationIcon", "ShowNormalValidationMessage");
-            Ajouter("Animations", "Animations", "AnimationManager", "EnableDefaults", "IntensityLevel", "EntranceAnimation", "HoverAnimation", "PressAnimation", "FocusAnimation", "StateChangedAnimation", "AnimationDuration", "AnimationIntensity", "AnimationEasing", "AnimationEnabled", "CustomAnimation", "AnimationRegistry", "Catalogue", "Fade", "FadeUp", "SlideIn", "ZoomIn", "DropIn", "Lift", "Scale", "Glow", "Brighten", "Tilt", "Press", "Ripple", "RippleOut", "Pulse", "Bounce", "Ring", "Underline", "Shake", "Pop", "Flip", "CheckDraw", "Droplet", "ElasticExpand", "TiltShine", "RadioRing", "StarCascade", "ToastBounce", "TabSlide", "PopupUnfold", "LiquidWave", "CometTrail", "PillSlide", "PagePop", "TagPop", "SearchFocus", "ThumbGrow", "FieldFocus", "SlideIn", "AnimatedText", "AnimatedNumber", "AnimatedTextDuration", "Magnetic", "CursorSpotlight", "SpotlightRadius", "SpotlightOpacity", "SpotlightBrush", "ForceReducedMotion", "IsReducedMotion", "ReducedMotion", "Éteint", "TransitionMode", "ThemeTransitionDuration", "ThemeWaveDuration", "ThemeWaveOrigin", "ThemeWaveDistortion");
+            Ajouter("Animations", "Animations", "AnimationManager", "EnableDefaults", "IntensityLevel", "EntranceAnimation", "HoverAnimation", "PressAnimation", "FocusAnimation", "StateChangedAnimation", "AnimationDuration", "AnimationIntensity", "AnimationEasing", "AnimationEnabled", "CustomAnimation", "AnimationRegistry", "Catalogue", "Fade", "FadeUp", "SlideIn", "ZoomIn", "DropIn", "Lift", "Scale", "Glow", "Brighten", "Tilt", "Press", "Ripple", "RippleOut", "Pulse", "Bounce", "Ring", "Underline", "Shake", "Pop", "Flip", "CheckDraw", "Droplet", "ElasticExpand", "TiltShine", "RadioRing", "StarCascade", "ToastBounce", "TabSlide", "PopupUnfold", "LiquidWave", "CometTrail", "PillSlide", "PagePop", "TagPop", "SearchFocus", "ThumbGrow", "FieldFocus", "SlideIn", "AnimatedText", "AnimatedNumber", "AnimatedTextDuration", "Magnetic", "MagneticProximity", "MagneticDistance", "AnimationBrush", "CursorSpotlight", "SpotlightRadius", "SpotlightOpacity", "SpotlightBrush", "ForceReducedMotion", "IsReducedMotion", "ReducedMotion", "Éteint", "TransitionMode", "ThemeTransitionDuration", "ThemeWaveDuration", "ThemeWaveOrigin", "ThemeWaveDistortion");
             Ajouter("Generator", "XAML", "C#", "Properties", "Editor");
             // Exemples ajoutés au lot rapport 2026-12-16 : trouvables
             // par la recherche comme les autres cartes.
@@ -382,10 +382,16 @@ namespace Vitrine
             // page Thèmes soit habillée tout de suite.
             ThemeManager.ApplyTheme("Dark");
             ActualiserThemeActuel();
+            string runtimeDetecte =
+                System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription;
             if (txtDotNetVitrine != null)
                 txtDotNetVitrine.Text = "Cette vitrine roule sur : "
-                    + System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription
+                    + runtimeDetecte
                     + " (Environment.Version = " + Environment.Version + ").";
+            // Badge toujours visible (v0.2.6, rapport Samuel :
+            // indice visuel du .NET reellement en cours).
+            if (txtRuntimeSidebar != null)
+                txtRuntimeSidebar.Text = "Runtime détecté : " + runtimeDetecte;
             AppliquerItemHoverNav();
             // Sélecteur de thème (v52) : les noms affichés sont en
             // français, la sélection reste la clé du registre (Light...).
@@ -5398,6 +5404,76 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 RejouerAvecDelai(animEntreeDemo, nom);
         }
 
+        // Entrance cliquable (v0.2.6) : le clic repond, sans
+        // animation de clic (PressAnimation=None).
+        private int _animEntreeClics;
+        private void AnimEntreeDemo_Click(object sender, RoutedEventArgs e)
+        {
+            _animEntreeClics++;
+            if (animEntreeEtat != null)
+                animEntreeEtat.Text =
+                    $"Clics reçus : {_animEntreeClics} (aucune animation de clic)";
+        }
+
+        // AnimatedText sur bouton / champ / carte (v0.2.6).
+        private bool _animTexteControles256;
+        private void AnimTexteControles_Click(object sender, RoutedEventArgs e)
+        {
+            _animTexteControles256 = !_animTexteControles256;
+            string nombre = _animTexteControles256 ? "256" : "128";
+            if (animTexteBouton != null)
+                Animations.SetAnimatedText(animTexteBouton, $"Bouton : {nombre} films");
+            if (animTexteChamp != null)
+                Animations.SetAnimatedText(animTexteChamp, $"Champ : {nombre} films");
+            if (animTexteCarte != null)
+                Animations.SetAnimatedText(animTexteCarte, $"Carte : {nombre} films");
+        }
+
+        // AnimationBrush de la cible catalogue (v0.2.6, Majeur).
+        private void AnimCatalogueBrush_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton || bouton.Tag is not string tag
+                || animCatalogueCible == null) return;
+            if (tag == "__defaut__")
+            {
+                Animations.SetAnimationBrush(animCatalogueCible, null);
+                if (animCatalogueBrushEtat != null)
+                    animCatalogueBrushEtat.Text =
+                        "AnimationBrush de la cible : non posé (accent du thème, contrasté au fond)";
+                return;
+            }
+            var pinceau = new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString(tag));
+            Animations.SetAnimationBrush(animCatalogueCible, pinceau);
+            if (animCatalogueBrushEtat != null)
+                animCatalogueBrushEtat.Text =
+                    $"AnimationBrush de la cible = {tag} — clique Ripple / RippleOut / Glow / Ring / Brighten";
+        }
+
+        // Variable point ApplyTheme(nom, point) (v0.2.6).
+        private void AnimPoint_ValueChanged(object sender,
+            RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (animPointEtat == null || animPointX == null || animPointY == null)
+                return;
+            animPointEtat.Text =
+                $"Point point = new Point({animPointX.Value:F0}, {animPointY.Value:F0}); "
+                + "ThemeManager.ApplyTheme(nom, point);";
+        }
+
+        private void AnimPoint_Click(object sender, RoutedEventArgs e)
+        {
+            Point point = new Point(animPointX?.Value ?? 300,
+                animPointY?.Value ?? 200);
+            ThemeManager.TransitionMode = ThemeTransitionMode.Wave;
+            ThemeManager.ThemeWaveOrigin = ThemeWaveOrigin.ClickPoint;
+            if (ThemeManager.ThemeWaveDuration == 0)
+                ThemeManager.ThemeWaveDuration = 500;
+            ThemeManager.ApplyTheme(ThemeOpposeDemo(), point);
+            ApresTransitionDemo(
+                $"Vague depuis point = ({point.X:F0}, {point.Y:F0}).");
+        }
+
 
         private int _animLiftClics;
         private void AnimLift_Click(object sender, RoutedEventArgs e)
@@ -5550,6 +5626,8 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
         {
             if (_animValeurSync || animBarreDemo == null) return;
             animBarreDemo.Value = e.NewValue;
+            if (animBarrePale != null) animBarrePale.Value = e.NewValue;
+            if (animBarreFoncee != null) animBarreFoncee.Value = e.NewValue;
             if (animBarreEtat != null)
                 animBarreEtat.Text = $"Value = {animBarreDemo.Value:F0}";
         }
@@ -5561,6 +5639,8 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 || !double.TryParse(texte, CultureInfo.InvariantCulture, out double pas)) return;
             double valeur = Math.Clamp(animBarreDemo.Value + pas, 0, 100);
             animBarreDemo.Value = valeur;
+            if (animBarrePale != null) animBarrePale.Value = valeur;
+            if (animBarreFoncee != null) animBarreFoncee.Value = valeur;
             _animValeurSync = true;
             try { if (animBarreCurseur != null) animBarreCurseur.Value = valeur; }
             finally { _animValeurSync = false; }
@@ -5572,6 +5652,8 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
         {
             if (_animValeurSync || animAnneauDemo == null) return;
             animAnneauDemo.Value = e.NewValue;
+            if (animAnneauPale != null) animAnneauPale.Value = e.NewValue;
+            if (animAnneauFonce != null) animAnneauFonce.Value = e.NewValue;
             if (animAnneauEtat != null)
                 animAnneauEtat.Text = e.NewValue > 100
                     ? $"Value = {animAnneauDemo.Value:F0} (demandé {e.NewValue:F0}, borné à Maximum = 100)"
@@ -5585,6 +5667,8 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 || !double.TryParse(texte, CultureInfo.InvariantCulture, out double pas)) return;
             double demandee = Math.Clamp((animAnneauCurseur?.Value ?? animAnneauDemo.Value) + pas, 0, 150);
             animAnneauDemo.Value = demandee;
+            if (animAnneauPale != null) animAnneauPale.Value = demandee;
+            if (animAnneauFonce != null) animAnneauFonce.Value = demandee;
             _animValeurSync = true;
             try { if (animAnneauCurseur != null) animAnneauCurseur.Value = demandee; }
             finally { _animValeurSync = false; }

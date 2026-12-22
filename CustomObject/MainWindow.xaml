@@ -118,7 +118,8 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <TextBlock Grid.Row="0" Text="CustomObjectWPF" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource ThemeAccent}" MouseLeftButtonUp="NavAccueil_Click" />
-                <TextBlock Grid.Row="1" x:Name="txtVersionSidebar" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,2,0,0" />
+                <TextBlock Grid.Row="1" x:Name="txtVersionSidebar" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,2,0,0" TextWrapping="Wrap" />
+                <TextBlock Grid.Row="1" x:Name="txtRuntimeSidebar" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource ThemeAccent}" Margin="0,18,0,0" TextWrapping="Wrap" />
                 <!-- Coquille (lot 276) : fond/texte/bordure poses depuis le theme,
                      sinon le defaut blanc du constructeur (RA5.7) reste blanc
                      dans la barre laterale sombre. Les demos des pages, elles,
@@ -143,7 +144,7 @@
                                                 HeaderForeground="{DynamicResource ThemeForegroundSecondary}" ArrowColor="{DynamicResource ThemeForegroundSecondary}"
                                                 HeaderFontSize="12" HeaderFontWeight="Bold" CornerRadius="6" ContentPadding="0,4,0,0" Margin="0,8,0,0">
                             <ListBoxCustom x:Name="navControles" Background="Transparent" BorderThickness="0" FontSize="14" Foreground="{DynamicResource ThemeForeground}"
-                                                   SelectedItemBackground="{DynamicResource ThemeAccent}" SelectedItemForeground="{DynamicResource ThemeAccentForeground}" ItemHoverBackground="#FFBBDEFB"
+                                                   SelectedItemBackground="{DynamicResource ThemeAccent}" SelectedItemForeground="{DynamicResource ThemeAccentForeground}" ItemHoverBackground="{DynamicResource ThemeBorder}"
                                                    CornerRadius="8" ItemCornerRadius="6"
                                                    ScrollBarThumbBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarTrackBrush="{DynamicResource ThemeSurface}" ScrollBarHoverBrush="{DynamicResource ThemeAccent}" ScrollBarPressedBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarWidth="12" ScrollBarCornerRadius="6" ScrollBarOpacity="1" ShowArrowButtons="False" />
                         </ExpanderCustom>
@@ -152,7 +153,7 @@
                                                 HeaderForeground="{DynamicResource ThemeForegroundSecondary}" ArrowColor="{DynamicResource ThemeForegroundSecondary}"
                                                 HeaderFontSize="12" HeaderFontWeight="Bold" CornerRadius="6" ContentPadding="0,4,0,0" Margin="0,4,0,0">
                             <ListBoxCustom x:Name="navSystemes" Background="Transparent" BorderThickness="0" FontSize="14" Foreground="{DynamicResource ThemeForeground}"
-                                                   SelectedItemBackground="{DynamicResource ThemeAccent}" SelectedItemForeground="{DynamicResource ThemeAccentForeground}" ItemHoverBackground="#FFBBDEFB"
+                                                   SelectedItemBackground="{DynamicResource ThemeAccent}" SelectedItemForeground="{DynamicResource ThemeAccentForeground}" ItemHoverBackground="{DynamicResource ThemeBorder}"
                                                    CornerRadius="8" ItemCornerRadius="6"
                                                    ScrollBarThumbBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarTrackBrush="{DynamicResource ThemeSurface}" ScrollBarHoverBrush="{DynamicResource ThemeAccent}" ScrollBarPressedBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarWidth="12" ScrollBarCornerRadius="6" ScrollBarOpacity="1" ShowArrowButtons="False" />
                         </ExpanderCustom>
@@ -161,7 +162,7 @@
                                                 HeaderForeground="{DynamicResource ThemeForegroundSecondary}" ArrowColor="{DynamicResource ThemeForegroundSecondary}"
                                                 HeaderFontSize="12" HeaderFontWeight="Bold" CornerRadius="6" ContentPadding="0,4,0,0" Margin="0,4,0,0">
                             <ListBoxCustom x:Name="navPartages" Background="Transparent" BorderThickness="0" FontSize="14" Foreground="{DynamicResource ThemeForeground}"
-                                                   SelectedItemBackground="{DynamicResource ThemeAccent}" SelectedItemForeground="{DynamicResource ThemeAccentForeground}" ItemHoverBackground="#FFBBDEFB"
+                                                   SelectedItemBackground="{DynamicResource ThemeAccent}" SelectedItemForeground="{DynamicResource ThemeAccentForeground}" ItemHoverBackground="{DynamicResource ThemeBorder}"
                                                    CornerRadius="8" ItemCornerRadius="6"
                                                    ScrollBarThumbBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarTrackBrush="{DynamicResource ThemeSurface}" ScrollBarHoverBrush="{DynamicResource ThemeAccent}" ScrollBarPressedBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarWidth="12" ScrollBarCornerRadius="6" ScrollBarOpacity="1" ShowArrowButtons="False" />
                         </ExpanderCustom>
@@ -170,7 +171,7 @@
                                                 HeaderForeground="{DynamicResource ThemeForegroundSecondary}" ArrowColor="{DynamicResource ThemeForegroundSecondary}"
                                                 HeaderFontSize="12" HeaderFontWeight="Bold" CornerRadius="6" ContentPadding="0,4,0,0" Margin="0,4,0,0">
                             <ListBoxCustom x:Name="navGenerateur" Background="Transparent" BorderThickness="0" FontSize="14" Foreground="{DynamicResource ThemeForeground}"
-                                                   SelectedItemBackground="{DynamicResource ThemeAccent}" SelectedItemForeground="{DynamicResource ThemeAccentForeground}" ItemHoverBackground="#FFBBDEFB"
+                                                   SelectedItemBackground="{DynamicResource ThemeAccent}" SelectedItemForeground="{DynamicResource ThemeAccentForeground}" ItemHoverBackground="{DynamicResource ThemeBorder}"
                                                    CornerRadius="8" ItemCornerRadius="6"
                                                    ScrollBarThumbBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarTrackBrush="{DynamicResource ThemeSurface}" ScrollBarHoverBrush="{DynamicResource ThemeAccent}" ScrollBarPressedBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarWidth="12" ScrollBarCornerRadius="6" ScrollBarOpacity="1" ShowArrowButtons="False" />
                         </ExpanderCustom>
@@ -208,7 +209,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text=".NET de la vitrine (Framework / Core / .NET 6 à 10)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="La librairie est multi-cible (net472 = Framework 4.7.2/4.8/4.8.1, netcoreapp3.1 = Core 3.0/3.1 et .NET 5, net6.0-windows / net8.0-windows / net10.0-windows), mais cette vitrine-ci roule en net10.0-windows : c'est la ligne &lt;TargetFramework&gt;net10.0-windows&lt;/TargetFramework&gt; dans CustomObject/CustomObject.csproj. Pour essayer un autre .NET : 1) ferme la vitrine, 2) dans CustomObject.csproj remplace net10.0-windows par net8.0-windows ou net6.0-windows (même famille, rien d'autre à changer), rebuild. Pour Framework/Core, ne change pas juste cette ligne dans la vitrine : son code utilise du C# moderne (ImplicitUsings, Nullable, records) que net472/netcoreapp3.1 ne compilent pas tels quels. Le bon test : crée une petite app WPF séparée en net472 (Framework) ou netcoreapp3.1 (Core), référence le projet CustomObjectWPF (ou le package) — la référence multi-cible choisit toute seule l'asset net472/netcoreapp3.1 — et mets-y quelques contrôles. C'est ce consommateur-là qui prouve Framework/Core, pas la vitrine convertie. La ligne ci-dessous dit sur quoi CETTE fenêtre roule en ce moment." Style="{StaticResource Description}" />
+                            <TextBlock Text="Indice visuel : la ligne en gras ci-dessous (et le badge sous la version, dans la barre latérale, toujours visible) dit sur quel .NET CETTE fenêtre roule, détecté au démarrage — si elle dit .NET 10, tu testes .NET 10, pas Framework. La librairie est multi-cible : net472 (Framework 4.7.2/4.8/4.8.1), netcoreapp3.1-windows (asset Core 3.0/3.1 et .NET 5), net6.0-windows / net8.0-windows / net10.0-windows. Cette vitrine roule en net10.0-windows : c'est la ligne &lt;TargetFramework&gt;net10.0-windows&lt;/TargetFramework&gt; dans CustomObject/CustomObject.csproj. Étapes exactes selon ce que tu veux tester : 1) .NET 6 ou 8 : dans CustomObject.csproj, remplace net10.0-windows par net6.0-windows ou net8.0-windows, rebuild, relance — le badge doit changer. 2) Framework : crée une petite app WPF séparée avec &lt;TargetFramework&gt;net472&lt;/TargetFramework&gt;, référence le projet CustomObjectWPF (ou le package), mets quelques contrôles, lance — le badge de TON app doit dire .NET Framework 4.7.2+ (ou 4.8). Ne convertis pas la vitrine : son code moderne ne compile pas en net472 tel quel. 3) Core 3.1 : app séparée avec &lt;TargetFramework&gt;netcoreapp3.1&lt;/TargetFramework&gt; (sans -windows : c'est le TFM de l'app ; netcoreapp3.1-windows est le nom de l'asset librairie choisi tout seul par la référence), UseWPF=true, référence CustomObjectWPF, lance — le badge doit dire .NET Core 3.1. 4) Dégradations avant .NET 6 (annonces lecteur d'écran) : même app net472 ou netcoreapp3.1, lecteur d'écran allumé, navigue une liste : les annonces « élément 3 sur 10 » sont absentes, c'est la dégradation assumée — en net6.0-windows et plus, elles reviennent." Style="{StaticResource Description}" />
                             <TextBlock x:Name="txtDotNetVitrine" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource ThemeForeground}" />
                         </StackPanel>
                     </Border>
@@ -1281,7 +1282,7 @@
                         <StackPanel>
                             <TextBlock Text="ItemHoverBackground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le fond d'une ligne survolée par la souris. Null par défaut = le bleu très clair historique (#E5F1FB) ; pose une couleur plus visible pour une navigation, surtout en thème clair. Ici, bleu soutenu : survole les lignes. La sélection gagne toujours sur le survol, et le texte survolé reste noir." Style="{StaticResource Description}" />
-                            <ListBoxCustom Width="320" Height="140" FontSize="14" ItemHoverBackground="#FFBBDEFB">
+                            <ListBoxCustom Width="320" Height="140" FontSize="14" ItemHoverBackground="{DynamicResource ThemeBorder}">
                                 <ListBoxItem Content="Documents" />
                                 <ListBoxItem Content="Images" />
                                 <ListBoxItem Content="Code" />
@@ -7958,7 +7959,7 @@
                         <StackPanel>
                             <TextBlock Text="ItemHoverBackground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le fond d'une ligne de liste survolée (ListBoxCustom.ItemHoverBackground). Ici, bleu soutenu : survole les lignes. Null par défaut = bleu très clair." Style="{StaticResource Description}" />
-                            <ListBoxCustom Width="320" Height="140" FontSize="14" ItemHoverBackground="#FFBBDEFB">
+                            <ListBoxCustom Width="320" Height="140" FontSize="14" ItemHoverBackground="{DynamicResource ThemeBorder}">
                                 <ListBoxItem Content="Documents" />
                                 <ListBoxItem Content="Images" />
                                 <ListBoxItem Content="Code" />
@@ -8455,9 +8456,10 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="EntranceAnimation (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="L'animation à l'arrivée à l'écran (une fois, au Loaded). Ici FadeUp posé en XAML, et c'est la seule animation du bouton (les autres moments sont à None). Elle joue toute seule quand la page Animations devient visible (différée jusqu'à la première visibilité, aucun flash). Le bouton FadeUp ne se clique pas : pour la revoir, clique seulement « Rejouer FadeUp » en dessous. Catalogue d'entrée : Fade, FadeUp, SlideIn, ZoomIn, DropIn — et en fait n'importe quel nom du catalogue, partout." Style="{StaticResource Description}" />
-                            <ButtonCustom x:Name="animEntreeDemo" Content="FadeUp — entrée à l'écran (pas un clic)" Width="340" Height="44" HorizontalAlignment="Left" IsHitTestVisible="False" custom:Animations.EntranceAnimation="FadeUp" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
-                            <Button Content="Rejouer FadeUp" Width="160" Height="36" Margin="0,12,0,0" HorizontalAlignment="Left" Click="AnimRejouer_Click" Tag="FadeUp" />
+                            <TextBlock Text="L'animation à l'arrivée à l'écran (une fois, au Loaded). Ici FadeUp posé en XAML, et c'est la seule animation du bouton (les autres moments sont à None). Elle joue toute seule quand la page Animations devient visible (différée jusqu'à la première visibilité, aucun flash). Le bouton FadeUp se clique normalement (compteur ci-dessous) : son animation est sur EntranceAnimation, pas sur le clic (PressAnimation=None) — clique-le, il répond sans rejouer l’entrée. Pour revoir l’entrée, clique « Rejouer FadeUp » en dessous, qui le fait ré-entrer. Catalogue d'entrée : Fade, FadeUp, SlideIn, ZoomIn, DropIn — et en fait n'importe quel nom du catalogue, partout." Style="{StaticResource Description}" />
+                            <ButtonCustom x:Name="animEntreeDemo" Content="FadeUp — clique-moi (entrée ≠ clic)" Width="340" Height="44" HorizontalAlignment="Left" Click="AnimEntreeDemo_Click" custom:Animations.EntranceAnimation="FadeUp" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <TextBlock x:Name="animEntreeEtat" Text="Clics reçus : 0 (aucune animation de clic)" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,8,0,0" />
+                            <Button Content="Rejouer FadeUp (ré-entrée)" Width="220" Height="36" Margin="0,12,0,0" HorizontalAlignment="Left" Click="AnimRejouer_Click" Tag="FadeUp" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -8538,6 +8540,25 @@
                             <CheckBoxCustom Content="AnimationEnabled=False (identique, ne joue jamais)" Margin="0,10,0,0" custom:Animations.AnimationEnabled="False" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="CheckDraw" />
                         </StackPanel>
                     </Border>
+
+                    <Border Style="{StaticResource CarteExemple}" x:Name="carteAnim_AnimationBrush">
+                        <StackPanel>
+                            <TextBlock Text="AnimationBrush" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Quoi : la couleur des effets dessinés (Ripple, RippleOut, Glow, Ring, FieldFocus, soulignement, Brighten). Avec quoi : pose AnimationBrush sur le contrôle, en plus de son animation — ici PressAnimation=Ripple et FocusAnimation=Ring, AnimationBrush=Orange sur le premier, Violet sur le second. Clique-les, puis Tab jusqu'à eux : onde et anneau prennent la couleur posée. Exemple concret ci-dessous, code copiable." Style="{StaticResource Description}" />
+                            <ButtonCustom Content="AnimationBrush=Orange — clique (Ripple)" Width="380" Height="46" HorizontalAlignment="Left" custom:Animations.AnimationBrush="#FFF97316" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="Ripple" custom:Animations.FocusAnimation="Ring" custom:Animations.StateChangedAnimation="None" />
+                            <ButtonCustom Content="AnimationBrush=Violet — clique (RippleOut)" Width="380" Height="46" Margin="0,10,0,0" HorizontalAlignment="Left" custom:Animations.AnimationBrush="#FF8B5CF6" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="RippleOut" custom:Animations.FocusAnimation="Glow" custom:Animations.StateChangedAnimation="None" />
+                            <TextBox x:Name="code_AnimationBrush" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Margin="0,12,0,0" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="&lt;ButtonCustom Content=&quot;Clique&quot;&#10;    custom:Animations.PressAnimation=&quot;Ripple&quot;&#10;    custom:Animations.FocusAnimation=&quot;Ring&quot;&#10;    custom:Animations.AnimationBrush=&quot;#FFF97316&quot; /&gt;&#10;// En code :&#10;Animations.SetAnimationBrush(monBouton, Brushes.Orange);" />
+                            <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_AnimationBrush" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}" x:Name="carteAnim_AnimationBrushDefaut">
+                        <StackPanel>
+                            <TextBlock Text="AnimationBrush (opt-in, défaut)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Quoi : sans AnimationBrush posé, rien ne change — les effets dessinés prennent l'accent du thème, contrasté contre le fond du contrôle pour rester visibles. Le poser seul ne démarre aucune animation : c'est un réglage, pas un moment. Avec quoi : clique le bouton sans AnimationBrush (accent du thème), puis celui avec AnimationBrush seul, sans moment posé : il ne bouge pas au clic, c'est voulu." Style="{StaticResource Description}" />
+                            <ButtonCustom Content="Sans AnimationBrush — clique (accent du thème)" Width="420" Height="46" HorizontalAlignment="Left" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="Ripple" custom:Animations.FocusAnimation="Ring" custom:Animations.StateChangedAnimation="None" />
+                            <ButtonCustom Content="AnimationBrush seul, aucun moment — clique (rien)" Width="420" Height="46" Margin="0,10,0,0" HorizontalAlignment="Left" custom:Animations.AnimationBrush="#FFF97316" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource CarteExemple}" x:Name="carteAnim_AnimatedText">
                         <StackPanel>
                             <TextBlock Text="AnimatedText (nouveau v0.2.4)" Style="{StaticResource TitrePropriete}" />
@@ -8555,6 +8576,13 @@
                             <TextBlock Text="Texte seul, sans nombre :" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,14,0,2" />
                             <TextBlock x:Name="animTexteMot" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource ThemeForeground}" custom:Animations.AnimatedText="Prêt" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
                             <Button Content="Changer le mot (Prêt → En cours… → Terminé)" Width="340" Height="36" Margin="0,10,0,0" HorizontalAlignment="Left" Click="AnimTexteMot_Click" />
+                            <TextBlock Text="AnimatedText sur d'autres contrôles — même propriété attachée, posée sur le contrôle dont le texte change :" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,16,0,6" />
+                            <ButtonCustom x:Name="animTexteBouton" Width="320" Height="44" HorizontalAlignment="Left" custom:Animations.AnimatedText="Bouton : 128 films" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <TextBoxCustom x:Name="animTexteChamp" Width="320" Height="42" FontSize="16" Margin="0,10,0,0" HorizontalAlignment="Left" custom:Animations.AnimatedText="Champ : 128 films" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <CardCustom x:Name="animTexteCarte" Title="CardCustom" Width="360" Height="90" Margin="0,10,0,0" HorizontalAlignment="Left" CornerRadius="12" custom:Animations.AnimatedText="Carte : 128 films" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <Button Content="Changer les trois (128 → 256 films)" Width="320" Height="36" Margin="0,12,0,0" HorizontalAlignment="Left" Click="AnimTexteControles_Click" />
+                            <TextBox x:Name="code_AnimatedTextControles" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Margin="0,12,0,0" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="&lt;!-- La propriété se pose sur le contrôle lui-même : --&gt;&#10;&lt;ButtonCustom custom:Animations.AnimatedText=&quot;128 films&quot; /&gt;&#10;&lt;TextBoxCustom custom:Animations.AnimatedText=&quot;128 films&quot; /&gt;&#10;&lt;CardCustom custom:Animations.AnimatedText=&quot;128 films&quot; /&gt;&#10;// En code, changer la valeur (le changement seul s'anime) :&#10;Animations.SetAnimatedText(monBouton, &quot;256 films&quot;);&#10;Animations.SetAnimatedText(monChamp, &quot;256 films&quot;);" />
+                            <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_AnimatedTextControles" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}" x:Name="carteAnim_AnimatedNumber">
@@ -8595,6 +8623,29 @@
                             <ButtonCustom Content="Magnetic + AnimationIntensity=2" Width="340" Height="48" Margin="0,12,0,0" HorizontalAlignment="Left" custom:Animations.AnimationIntensity="2" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="Magnetic" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
                         </StackPanel>
                     </Border>
+
+                    <Border Style="{StaticResource CarteExemple}" x:Name="carteAnim_MagneticProximity">
+                        <StackPanel>
+                            <TextBlock Text="MagneticProximity" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Quoi : la zone d'approche de Magnetic, en pixels autour du contrôle (défaut 56, bornée 0 à 400). Avec quoi : HoverAnimation=Magnetic sur chaque bouton, même MagneticDistance=14 — seule MagneticProximity change. Approche lentement sans toucher : 0 = rien avant le survol (ancien comportement), 56 = attraction dès 56 px, 120 = dès 120 px. Réponse à la question du rapport : changer AnimationIntensity ne change PAS cette zone — l'intensité règle l'amplitude automatique seulement, la zone d'action reste MagneticProximity." Style="{StaticResource Description}" />
+                            <ButtonCustom Content="MagneticProximity=0 — survol seulement" Width="400" Height="46" HorizontalAlignment="Left" custom:Animations.MagneticProximity="0" custom:Animations.MagneticDistance="14" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="Magnetic" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <ButtonCustom Content="MagneticProximity=56 (défaut) — approche-moi" Width="400" Height="46" Margin="0,18,0,0" HorizontalAlignment="Left" custom:Animations.MagneticProximity="56" custom:Animations.MagneticDistance="14" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="Magnetic" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <ButtonCustom Content="MagneticProximity=120 — de loin" Width="400" Height="46" Margin="0,18,0,0" HorizontalAlignment="Left" custom:Animations.MagneticProximity="120" custom:Animations.MagneticDistance="14" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="Magnetic" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <TextBox x:Name="code_MagneticProximity" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Margin="0,12,0,0" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="&lt;ButtonCustom Content=&quot;Approche-moi&quot;&#10;    custom:Animations.HoverAnimation=&quot;Magnetic&quot;&#10;    custom:Animations.MagneticProximity=&quot;56&quot; /&gt;&#10;// 0 = survol seulement. AnimationIntensity ne change pas cette zone." />
+                            <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_MagneticProximity" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}" x:Name="carteAnim_MagneticDistance">
+                        <StackPanel>
+                            <TextBlock Text="MagneticDistance" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Quoi : l'amplitude du déplacement Magnetic, en pixels (bornée 0 à 64). Avec quoi : HoverAnimation=Magnetic et MagneticProximity=56 sur chaque bouton — seule MagneticDistance change : 6 = petit déplacement, 28 = grand. Sans MagneticDistance (défaut NaN), l'amplitude est automatique : 8 / 14 / 22 px selon IntensityLevel Subtil / Normal / Marquant, multipliée par AnimationIntensity. MagneticDistance posée est absolue : ni le niveau ni AnimationIntensity ne la modulent. Les trois réglages sont donc indépendants : MagneticProximity = quand ça commence, MagneticDistance = jusqu'où ça va, AnimationIntensity = amplitude automatique seulement." Style="{StaticResource Description}" />
+                            <ButtonCustom Content="MagneticDistance=6 — petit" Width="400" Height="46" HorizontalAlignment="Left" custom:Animations.MagneticDistance="6" custom:Animations.MagneticProximity="56" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="Magnetic" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <ButtonCustom Content="MagneticDistance=28 — grand" Width="400" Height="46" Margin="0,18,0,0" HorizontalAlignment="Left" custom:Animations.MagneticDistance="28" custom:Animations.MagneticProximity="56" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="Magnetic" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <ButtonCustom Content="Sans MagneticDistance, AnimationIntensity=2 — auto x2" Width="460" Height="46" Margin="0,18,0,0" HorizontalAlignment="Left" custom:Animations.AnimationIntensity="2" custom:Animations.MagneticProximity="56" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="Magnetic" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <TextBox x:Name="code_MagneticDistance" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Margin="0,12,0,0" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="&lt;ButtonCustom Content=&quot;Survole-moi&quot;&#10;    custom:Animations.HoverAnimation=&quot;Magnetic&quot;&#10;    custom:Animations.MagneticDistance=&quot;28&quot;&#10;    custom:Animations.MagneticProximity=&quot;56&quot; /&gt;" />
+                            <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_MagneticDistance" />
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource CarteExemple}" x:Name="carteAnim_CursorSpotlight">
                         <StackPanel>
                             <TextBlock Text="CursorSpotlight (nouveau v0.2.4)" Style="{StaticResource TitrePropriete}" />
@@ -8609,6 +8660,21 @@
                             <TextBlock x:Name="animSpotlightZoneEtat" Text="Clics dans la zone : 0" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,8,0,0" />
                             <ToggleSwitchCustom x:Name="animSpotlightFenetreDemo" Content="CursorSpotlight sur la fenêtre entière" Margin="0,14,0,0" Checked="AnimSpotlightFenetre_Changed" Unchecked="AnimSpotlightFenetre_Changed" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
                             <TextBlock x:Name="animSpotlightFenetreEtat" Text="Fenêtre : CursorSpotlight éteint (défaut, rien ne suit ton curseur)" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}" x:Name="carteAnim_CursorSpotlightZone">
+                        <StackPanel>
+                            <TextBlock Text="CursorSpotlight / fenêtre / zone" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Quoi : comment dire « fenêtre » ou « zone ». Zone : pose CursorSpotlight=True sur un conteneur (Border, Grid, panneau) — le halo reste dans cette zone et se coupe à ses coins arrondis. Fenêtre entière : pose-le sur la fenêtre (en code, Animations.SetCursorSpotlight(this, true)) — le halo suit partout, sous le contenu. Avec quoi : promène la souris dans la zone ci-dessous (CornerRadius=24, carte CornerRadius=20 dedans : le halo suit les coins), puis allume l'interrupteur fenêtre de la carte CursorSpotlight juste au-dessus et promène-toi partout. Code copiable ci-dessous." Style="{StaticResource Description}" />
+                            <Border Height="210" Background="{DynamicResource ThemeBackground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="24" Padding="16" custom:Animations.CursorSpotlight="True" custom:Animations.SpotlightRadius="170" custom:Animations.SpotlightOpacity="0.4">
+                                <StackPanel>
+                                    <TextBlock Text="Zone : CursorSpotlight=True sur ce Border (CornerRadius=24)" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource ThemeForeground}" IsHitTestVisible="False" />
+                                    <CardCustom Title="CardCustom CornerRadius=20" Content="Le halo illumine ma bordure en suivant mes coins." Width="380" Height="100" Margin="0,12,0,0" HorizontalAlignment="Left" CornerRadius="20" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                                </StackPanel>
+                            </Border>
+                            <TextBox x:Name="code_CursorSpotlightZone" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Margin="0,12,0,0" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="&lt;!-- Zone : sur le conteneur --&gt;&#10;&lt;Border CornerRadius=&quot;24&quot; custom:Animations.CursorSpotlight=&quot;True&quot;&#10;        custom:Animations.SpotlightRadius=&quot;170&quot;&#10;        custom:Animations.SpotlightOpacity=&quot;0.4&quot;&gt;&#10;    &lt;!-- ton contenu --&gt;&#10;&lt;/Border&gt;&#10;// Fenêtre entière : sur la fenêtre (code-behind)&#10;Animations.SetCursorSpotlight(this, true);&#10;Animations.SetSpotlightRadius(this, 220); // défaut&#10;Animations.SetCursorSpotlight(this, false); // éteindre" />
+                            <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_CursorSpotlightZone" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}" x:Name="carteAnim_SpotlightRadius">
@@ -8653,8 +8719,15 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Catalogue (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les 21 animations génériques (Magnetic nouveau v0.2.4), disponibles partout : clique un nom, il joue seul sur le bouton cible (aucun moment actif sur la cible). Les 17 signatures sont faites pour un contrôle précis : clique un nom de signature pour aller à sa carte, sur son contrôle — pas sur un bouton, ça n'aurait aucun sens." Style="{StaticResource Description}" />
+                            <TextBlock Text="Les 21 animations génériques (Magnetic nouveau v0.2.4), disponibles partout : clique un nom, il joue seul sur le bouton cible (aucun moment actif sur la cible). AnimationBrush de la cible : choisis une couleur ci-dessous, puis clique Ripple / RippleOut / Glow / Ring / Brighten — les effets dessinés prennent cette couleur. « Défaut (accent) » retire la propriété. Les 17 signatures sont faites pour un contrôle précis : clique un nom de signature pour aller à sa carte, sur son contrôle — pas sur un bouton, ça n'aurait aucun sens." Style="{StaticResource Description}" />
                             <ButtonCustom x:Name="animCatalogueCible" Content="Cible" Width="260" Height="52" HorizontalAlignment="Left" custom:Animations.AnimationDuration="350" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <TextBlock x:Name="animCatalogueBrushEtat" Text="AnimationBrush de la cible : non posé (accent du thème, contrasté au fond)" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,4" />
+                            <WrapPanel Margin="0,0,0,4">
+                                <Button Content="AnimationBrush = Orange" Width="210" Height="36" Margin="0,0,8,8" Click="AnimCatalogueBrush_Click" Tag="#FFF97316" />
+                                <Button Content="AnimationBrush = Violet" Width="210" Height="36" Margin="0,0,8,8" Click="AnimCatalogueBrush_Click" Tag="#FF8B5CF6" />
+                                <Button Content="AnimationBrush = Vert" Width="200" Height="36" Margin="0,0,8,8" Click="AnimCatalogueBrush_Click" Tag="#FF16A34A" />
+                                <Button Content="Défaut (accent)" Width="170" Height="36" Margin="0,0,8,8" Click="AnimCatalogueBrush_Click" Tag="__defaut__" />
+                            </WrapPanel>
                             <TextBlock Text="Animations génériques" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,12,0,4" />
                             <WrapPanel x:Name="animCatalogueBoutons" />
                             <TextBlock Text="Signatures (sur leur contrôle, plus bas)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,12,0,4" />
@@ -8669,7 +8742,7 @@
                             <CheckBoxCustom Content="CheckBoxCustom — coche (CheckDraw)" Margin="0,14,0,0" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="CheckDraw" />
                             <ToggleSwitchCustom Content="ToggleSwitchCustom — bascule (Droplet)" Margin="0,14,0,0" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="Droplet" />
                             <ExpanderCustom Header="ExpanderCustom — déplie (ElasticExpand)" Content="Contenu déplié avec un léger dépassement, sans aucun recalcul de mise en page." Width="420" Margin="0,14,0,0" HorizontalAlignment="Left" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="ElasticExpand" />
-                            <CardCustom Title="CardCustom" Content="Survole : inclinaison + reflet qui traverse (TiltShine)." Width="360" Height="110" Margin="0,14,0,0" HorizontalAlignment="Left" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="TiltShine" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <CardCustom Title="CardCustom — carte foncée" Content="Survole : inclinaison + reflet qui traverse (TiltShine), bien visible sur fond foncé." Width="360" Height="110" Margin="0,14,0,0" HorizontalAlignment="Left" Background="#FF1F2430" Foreground="White" HeaderBackground="#FF11151D" TitleForeground="White" BorderBrush="#FF3A4356" CornerRadius="14" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="TiltShine" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}" x:Name="carteAnim_RadioRing">
@@ -8720,8 +8793,12 @@
                     <Border Style="{StaticResource CarteExemple}" x:Name="carteAnim_LiquidWave">
                         <StackPanel>
                             <TextBlock Text="LiquidWave (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Signature ProgressBarCustom, posée sur StateChangedAnimation seulement : rayures défilantes dans le remplissage quand la valeur change. Joue avec la valeur au curseur, ou avance et recule par pas." Style="{StaticResource Description}" />
+                            <TextBlock Text="Signature ProgressBarCustom, posée sur StateChangedAnimation seulement : rayures défilantes dans le remplissage quand la valeur change. Joue avec la valeur au curseur, ou avance et recule par pas. Deux exemples de plus, même valeur : remplissage pâle (FillBrush=#FFFFE082) et remplissage foncé (FillBrush=#FF263238) — les rayures contrastent dans les deux cas." Style="{StaticResource Description}" />
                             <ProgressBarCustom x:Name="animBarreDemo" Width="420" Height="24" Minimum="0" Maximum="100" Value="35" HorizontalAlignment="Left" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="LiquidWave" />
+                            <TextBlock Text="LiquidWave — couleur pâle (FillBrush=#FFFFE082) :" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,14,0,4" />
+                            <ProgressBarCustom x:Name="animBarrePale" Width="420" Height="24" Minimum="0" Maximum="100" Value="35" HorizontalAlignment="Left" FillBrush="#FFFFE082" TrackBrush="#FFEFEBE9" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="LiquidWave" />
+                            <TextBlock Text="LiquidWave — couleur foncée (FillBrush=#FF263238) :" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,14,0,4" />
+                            <ProgressBarCustom x:Name="animBarreFoncee" Width="420" Height="24" Minimum="0" Maximum="100" Value="35" HorizontalAlignment="Left" FillBrush="#FF263238" TrackBrush="#FFB0BEC5" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="LiquidWave" />
                             <SliderCustom x:Name="animBarreCurseur" Width="420" Minimum="0" Maximum="100" Value="35" Margin="0,12,0,0" HorizontalAlignment="Left" ValueChanged="AnimBarreCurseur_ValueChanged" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                 <Button Content="Reculer" Width="120" Height="36" Margin="0,0,8,0" Click="AnimBarre_Click" Tag="-25" />
@@ -8733,8 +8810,18 @@
                     <Border Style="{StaticResource CarteExemple}" x:Name="carteAnim_CometTrail">
                         <StackPanel>
                             <TextBlock Text="CometTrail (nouveau v0.2.0)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Signature CircularProgressBarCustom, posée sur StateChangedAnimation seulement : tête lumineuse + traînée sur l'arc quand la valeur change. Joue avec la valeur au curseur — il va jusqu'à 150 pour voir le comportement au-delà de 100 %." Style="{StaticResource Description}" />
+                            <TextBlock Text="Signature CircularProgressBarCustom, posée sur StateChangedAnimation seulement : tête lumineuse + traînée sur l'arc quand la valeur change. Joue avec la valeur au curseur — il va jusqu'à 150 pour voir le comportement au-delà de 100 %. Deux exemples de plus, même valeur : arc pâle (FillBrush=#FFFFE082) et arc foncé (FillBrush=#FF263238) — tête et traînée contrastent dans les deux cas." Style="{StaticResource Description}" />
                             <CircularProgressBarCustom x:Name="animAnneauDemo" Width="140" Height="140" Minimum="0" Maximum="100" Value="35" HorizontalAlignment="Left" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="CometTrail" />
+                            <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                                <StackPanel Margin="0,0,24,0">
+                                    <TextBlock Text="CometTrail — pâle" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,0,0,4" />
+                                    <CircularProgressBarCustom x:Name="animAnneauPale" Width="120" Height="120" Minimum="0" Maximum="100" Value="35" FillBrush="#FFFFE082" TrackBrush="#FFEFEBE9" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="CometTrail" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="CometTrail — foncé" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,0,0,4" />
+                                    <CircularProgressBarCustom x:Name="animAnneauFonce" Width="120" Height="120" Minimum="0" Maximum="100" Value="35" FillBrush="#FF263238" TrackBrush="#FFB0BEC5" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="CometTrail" />
+                                </StackPanel>
+                            </StackPanel>
                             <SliderCustom x:Name="animAnneauCurseur" Width="420" Minimum="0" Maximum="150" Value="35" Margin="0,12,0,0" HorizontalAlignment="Left" ValueChanged="AnimAnneauCurseur_ValueChanged" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                 <Button Content="Reculer" Width="120" Height="36" Margin="0,0,8,0" Click="AnimAnneau_Click" Tag="-25" />
@@ -8809,14 +8896,36 @@
                             <TextBlock Text="Quoi : l'animation quand tu défiles. Avec quoi : fais défiler la première zone (molette ou barre) — le pouce de la barre grossit pendant le défilement (StateChangedAnimation=ThumbGrow, seule animation de cette zone). Exemple concret : la seconde zone montre HoverAnimation=Brighten, seule animation au survol. Ce sont aussi les défauts de ScrollViewerCustom quand EnableDefaults complète un contrôle marqué." Style="{StaticResource Description}" />
                             <ScrollViewerCustom x:Name="animDefilementDemo" Width="420" Height="140" HorizontalAlignment="Left" VerticalScrollBarVisibility="Auto" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="ThumbGrow">
                                 <StackPanel Margin="8">
-                                    <TextBlock Text="Ligne 1" Margin="0,0,0,8" />
-                                    <TextBlock Text="Ligne 2" Margin="0,0,0,8" />
-                                    <TextBlock Text="Ligne 3" Margin="0,0,0,8" />
-                                    <TextBlock Text="Ligne 4" Margin="0,0,0,8" />
-                                    <TextBlock Text="Ligne 5" Margin="0,0,0,8" />
-                                    <TextBlock Text="Ligne 6" Margin="0,0,0,8" />
-                                    <TextBlock Text="Ligne 7" Margin="0,0,0,8" />
-                                    <TextBlock Text="Ligne 8" />
+                                <TextBlock Text="Ligne 1 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 2 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 3 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 4 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 5 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 6 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 7 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 8 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 9 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 10 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 11 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 12 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 13 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 14 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 15 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 16 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 17 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 18 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 19 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 20 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 21 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 22 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 23 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 24 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 25 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 26 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 27 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 28 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 29 sur 30" Margin="0,0,0,8" />
+                                <TextBlock Text="Ligne 30 sur 30" Margin="0,0,0,8" />
                                 </StackPanel>
                             </ScrollViewerCustom>
                             <ScrollViewerCustom Width="420" Height="80" Margin="0,12,0,0" HorizontalAlignment="Left" VerticalScrollBarVisibility="Auto" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="Brighten" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None">
@@ -8978,6 +9087,17 @@
                                 <Button Content="ApplyTheme(nom, point)" Width="240" Height="40" Margin="0,0,8,8" Click="VagueOrigineClic_Click" />
                                 <Button Content="ApplyTheme(nom, new Point(120, 80))" Width="300" Height="40" Margin="0,0,8,8" Click="VaguePointFixe_Click" />
                             </WrapPanel>
+                            <TextBlock Text="La variable point, à toi de la régler : point.X = distance depuis le bord gauche du contenu de la fenêtre, point.Y = distance depuis le haut. Bouge les curseurs, puis clique le bouton : la vague part exactement de ce point, et la ligne d'état te montre le code avec tes valeurs." Style="{StaticResource Description}" />
+                            <TextBlock x:Name="animPointEtat" Text="Point point = new Point(300, 200); ThemeManager.ApplyTheme(nom, point);" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ThemeForeground}" />
+                            <TextBlock Text="point.X (0 à 900)" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,2" />
+                            <SliderCustom x:Name="animPointX" Width="420" Minimum="0" Maximum="900" Value="300" HorizontalAlignment="Left" ValueChanged="AnimPoint_ValueChanged" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <TextBlock Text="point.Y (0 à 700)" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,10,0,2" />
+                            <SliderCustom x:Name="animPointY" Width="420" Minimum="0" Maximum="700" Value="200" HorizontalAlignment="Left" ValueChanged="AnimPoint_ValueChanged" custom:Animations.EntranceAnimation="None" custom:Animations.HoverAnimation="None" custom:Animations.PressAnimation="None" custom:Animations.FocusAnimation="None" custom:Animations.StateChangedAnimation="None" />
+                            <Button Content="ApplyTheme(nom, point) — vague depuis mon point" Width="400" Height="40" Margin="0,12,0,0" HorizontalAlignment="Left" Click="AnimPoint_Click" />
+                            <TextBox x:Name="code_ApplyThemePoint" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Margin="0,12,0,0" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="// point = un System.Windows.Point, en coordonnées du contenu de la fenêtre :&#10;Point point = new Point(300, 200); // X depuis la gauche, Y depuis le haut&#10;ThemeManager.TransitionMode = ThemeTransitionMode.Wave;&#10;ThemeManager.ApplyTheme(&quot;Dark&quot;, point);&#10;// Depuis un bouton (son centre) :&#10;Point pointBouton = monBouton.TranslatePoint(&#10;    new Point(monBouton.ActualWidth / 2, monBouton.ActualHeight / 2),&#10;    (FrameworkElement)Content);" />
+                            <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_ApplyThemePoint" />
+                            <WrapPanel>
+                            </WrapPanel>
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -9000,6 +9120,8 @@
                                 <Button Content="Lire l'état (une fois)" Width="190" Height="36" Margin="0,0,8,8" Click="AnimThemeEtat_Click" />
                             </WrapPanel>
                             <TextBlock x:Name="animThemeEtat" Text="IsThemeTransitionInProgress = False, IsThemeWaveInProgress = False." FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,8,0,0" />
+                            <TextBox x:Name="code_IsThemeInProgress" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Margin="0,12,0,0" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" Text="// Deux booléens en lecture seule, à lire quand tu veux :&#10;bool transition = ThemeManager.IsThemeTransitionInProgress; // vague OU interpolation&#10;bool vague = ThemeManager.IsThemeWaveInProgress;             // vague seulement&#10;// Exemple : ne pas relancer un thème pendant l'effet&#10;if (!ThemeManager.IsThemeTransitionInProgress)&#10;    ThemeManager.ApplyTheme(&quot;Dark&quot;);" />
+                            <Button Content="Copier" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_IsThemeInProgress" />
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -9044,7 +9166,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Propriétés" Style="{StaticResource TitreSectionAccueil}" />
-                            <TextBlock Text="Toutes les propriétés du contrôle, les siennes, celles héritées de WPF, et les propriétés d'animation attachées (Animations.EntranceAnimation, HoverAnimation, PressAnimation, FocusAnimation, StateChangedAnimation, AnimationDuration, AnimationIntensity, AnimationEasing, AnimationEnabled, AnimatedText, AnimatedNumber, AnimatedTextDuration, CursorSpotlight, SpotlightRadius, SpotlightOpacity, SpotlightBrush). Seules celles que tu modifies apparaissent dans le code généré. Utilise le filtre pour retrouver une propriété par son nom." Style="{StaticResource Description}" />
+                            <TextBlock Text="Toutes les propriétés du contrôle, les siennes, celles héritées de WPF, et les propriétés d'animation attachées (Animations.EntranceAnimation, HoverAnimation, PressAnimation, FocusAnimation, StateChangedAnimation, AnimationDuration, AnimationIntensity, AnimationEasing, AnimationEnabled, AnimatedText, AnimatedNumber, AnimatedTextDuration, AnimationBrush, MagneticProximity, MagneticDistance, CursorSpotlight, SpotlightRadius, SpotlightOpacity, SpotlightBrush). Seules celles que tu modifies apparaissent dans le code généré. Utilise le filtre pour retrouver une propriété par son nom." Style="{StaticResource Description}" />
                             <TextBoxCustom x:Name="genFiltre" Width="300" Height="36" HorizontalAlignment="Left" Watermark="Filtrer les propriétés..." />
                             <StackPanel x:Name="genEditeurs" Margin="0,10,0,0" />
                         </StackPanel>

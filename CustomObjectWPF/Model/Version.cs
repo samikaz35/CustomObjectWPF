@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.2.5
+// VERSION : 0.2.6
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -1328,6 +1328,19 @@
 //        PopupUnfold corrigés, FieldFocus anneau contour
 //        seul, vitrine réordonnée, boîte à outils VS
 //        (manifeste + DesignTools), documentation.
+//   v0.2.6 — patch suite au rapport v0.2.5 de Samuel
+//        (2026-12-22) : Brighten/Ripple/RippleOut visibles
+//        (contraste dérivé du fond, AnimationBrush gagne),
+//        Focus Glow/Ring tenus visibles sans clignotement,
+//        Lift relâché à la sortie, PopupUnfold réouvertures
+//        sans glitch (horloges nettoyées), CursorSpotlight
+//        clippé aux coins réels, HoverBackground famille
+//        relié au thème par défaut (posé gagne, Transparent
+//        éteint), exemples vitrine complétés (catalogue
+//        AnimationBrush, MagneticProximity/Distance,
+//        ApplyTheme point variable, AnimatedText multi-
+//        contrôles, badge runtime), ANIM-63..66,
+//        dénominateur 508.
 //   RÈGLE VERSION (Samuel, 2026-12-18 15:30) : les vagues dev
 //        animations restent v0.2.0 tant que la v0.2.0 n'est pas
 //        stable et testée par Samuel — aucun incrément 0.2.1/
@@ -1345,6 +1358,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.2.5";
+    public const string Version = "0.2.6";
 }
 

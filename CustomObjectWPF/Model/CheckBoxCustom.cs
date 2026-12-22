@@ -391,6 +391,14 @@ public class CheckBoxCustom : Controls.CheckBox
         // (pilote) — aucun effet visuel tant que les animations
         // sont éteintes (défaut) ou non demandées sur ce contrôle.
         AnimationManager.Attach(this);
+        // Survol relie au theme par defaut (v0.2.6, remarque
+        // Samuel : HoverBackground sans couleur / pas relie au
+        // theme sur la majorite des controles). ThemeBorder
+        // (Accent pour les bordures), retombee historique sans
+        // theme ; valeur posee (XAML/code/Binding, Transparent
+        // ou null explicite compris) toujours gagnante.
+        _ = new ThemeBrushFallback(this, HoverBackgroundProperty, ThemeManager.BorderKey, PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFE5F1FB")));
+        _ = new ThemeBrushFallback(this, BorderHoverProperty, ThemeManager.AccentKey, PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FF00D1FF")));
         // V1 : le libellé suit le thème (blanc en sombre, noir en
         // clair). Cause trouvée : le style implicite WPF du CheckBox
         // pose Foreground = ControlTextBrush (noir) par un Setter,
