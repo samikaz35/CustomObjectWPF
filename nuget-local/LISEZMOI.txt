@@ -5,7 +5,7 @@ Ce dossier est la source locale du package CustomObjectWPF
 (voir nuget.config à la racine de la solution).
 
 Pour builder en mode package (UseCustomObjectPackage=true,
-et MesFilms qui est en mode package par défaut), dépose ici :
+et MesFilms qui est en mode package par défaut), il faut ici :
 
   CustomObjectWPF.1.0.0-beta.1.nupkg
   CustomObjectWPF.1.0.0-beta.1.snupkg   (symboles, optionnel)
@@ -15,6 +15,22 @@ il n'est PAS commité dans le repo, qui est public — rien
 n'est publié sur nuget.org tant que Samuel n'a pas validé.
 Les fichiers .nupkg/.snupkg de ce dossier sont ignorés par
 git (.gitignore) ; seul ce LISEZMOI est commité.
+
+Comment produire le .nupkg (2026-12-21) : clic droit sur le
+projet CustomObjectWPF dans Visual Studio -> Compresser, ou
+  dotnet pack CustomObjectWPF/CustomObjectWPF.csproj -c Release
+Le pack écrit directement dans ce dossier (PackageOutputPath)
+et restaure le projet Design avant de le builder : plus de
+copie manuelle depuis bin/, plus de restore manuel préalable.
+Dans « Gérer les packages NuGet », cocher « Inclure les
+versions préliminaires » ou le 1.0.0-beta.1 reste caché.
+Retester un package reconstruit à version identique : fermer
+Visual Studio et supprimer %userprofile%\.nuget\packages\customobjectwpf
+d'abord, sinon le cache sert l'ancienne copie.
+Boîte à outils : prouvée par ce chemin package dans MesFilms
+le 2026-12-21. La vitrine reste en référence de projet exprès
+(développement sans repack à chaque changement) ; son
+peuplement automatique de boîte à outils n'est pas le contrat.
 
 Sans le .nupkg ici, MesFilms (mode package par défaut)
 échoue au restore avec NU1101 : c'est attendu sur un clone

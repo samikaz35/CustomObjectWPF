@@ -49,6 +49,12 @@
     <PackageTags>wpf;controls;ui;xaml;custom-controls</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>icon.png</PackageIcon>
+    <!-- Pack local (2026-12-21, test boîte à outils Samuel) :
+         « Compresser » dans Visual Studio et dotnet pack déposent
+         le .nupkg directement dans la source locale nuget-local/
+         (voir nuget.config), pas dans bin/<Configuration>/ où
+         personne ne le trouvait. Chemin relatif au projet. -->
+    <PackageOutputPath>../nuget-local</PackageOutputPath>
   </PropertyGroup>
 
   <ItemGroup>
@@ -101,10 +107,30 @@
 
   <Target Name="BuildDesignAssembly" BeforeTargets="GenerateNuspec">
     <!-- Une seule assembly design-time net472 pour les cinq
-         assets (voir le commentaire des TfmSpecificPackageFile). -->
+         assets (voir le commentaire des TfmSpecificPackageFile).
+         Restore d'abord (2026-12-21) : le pack build ce projet
+         par un appel MSBuild interne ; sans restore préalable,
+         un clone frais ou un obj/ nettoyé faisait avorter le
+         pack avant la génération du .nupkg, en silence côté
+         « Compresser ». Deux appels séparés, pas
+         Targets="Restore;Build" : dans un seul appel,
+         l'évaluation précède le restore, les props du package
+         d'assemblies de référence Framework ne sont pas encore
+         importées et le build échoue en MSB3644 hors Windows
+         (prouvé ici le 2026-12-21). ExcludeRestorePackageImports
+         forcé à false sur le Build : le pack le pose en propriété
+         globale, l'appel interne héritait de l'exclusion et les
+         props NuGet du projet Design (assemblies de référence
+         Framework) n'étaient jamais importées — MSB3644 hors
+         Windows, prouvé ici le 2026-12-21, pack frais ensuite OK. -->
+    <MSBuild Projects="../CustomObjectWPF.Design/CustomObjectWPF.Design.csproj"
+             Targets="Restore"
+             Properties="Configuration=$(Configuration)"
+             UnloadProjectsOnCompletion="true" />
     <MSBuild Projects="../CustomObjectWPF.Design/CustomObjectWPF.Design.csproj"
              Targets="Build"
-             Properties="Configuration=$(Configuration)" />
+             Properties="Configuration=$(Configuration);ExcludeRestorePackageImports=false"
+             UnloadProjectsOnCompletion="true" />
   </Target>
 
 
