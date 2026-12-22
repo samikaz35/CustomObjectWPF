@@ -2454,6 +2454,35 @@ def etape12_doc_template(ctx, res):
             res.avertir("étape 12 : template, compte %s introuvable dans la légende" % nom)
     if ("Version testée" in texte_tpl) and (version not in texte_tpl):
         res.echec("étape 12 : template, version testée != %s" % version)
+    # Garde-fou (Samuel, 2026-12-22) : les binaires nuget-local ne sont
+    # jamais commites (repo public, .gitignore *.nupkg/*.snupkg +
+    # nuget-local/* sauf LISEZMOI.txt). Un .gitignore ne bloque que les
+    # fichiers non suivis : une fois commite, Git suit le binaire pour
+    # toujours et chaque repack salit le Git de Samuel. Les pushes par
+    # API reconstruisent l'arbre sans appliquer le .gitignore, donc le
+    # controle se fait sur l'index Git quand il existe.
+    if (root / ".git").exists():
+        try:
+            proc = subprocess.run(
+                ["git", "-C", str(root), "ls-files"],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                timeout=60)
+            suivis = proc.stdout.decode("utf-8", "replace").splitlines()
+        except Exception:
+            suivis = []
+        interdits = [s for s in suivis
+                     if s.lower().endswith((".nupkg", ".snupkg"))
+                     or (s.startswith("nuget-local/")
+                         and s != "nuget-local/LISEZMOI.txt")]
+        if interdits:
+            for s in interdits:
+                res.echec("étape 12 : binaire suivi par Git interdit "
+                          "(retirer du suivi, pas du disque) : %s" % s)
+        else:
+            out("  suivi Git : aucun binaire nuget-local suivi")
+    else:
+        res.avertir("étape 12 : pas de .git ici, suivi Git des binaires "
+                    "nuget-local non vérifiable dans cet arbre")
     out("  doc/template/README/logs : contrôles terminés")
 
 
