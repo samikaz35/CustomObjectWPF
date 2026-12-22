@@ -3600,6 +3600,7 @@ public sealed class Anim51Magnetic : ScenarioBase
         bouton.UpdateLayout();
         await ctx.PomperAsync();
         double largeurAvant = bouton.ActualWidth;
+        Window fenetre51 = Window.GetWindow(ctx.Zone)!;
         var curseurInitial = AnimAide.CurseurActuel();
         try
         {
@@ -3636,8 +3637,17 @@ public sealed class Anim51Magnetic : ScenarioBase
             ctx.Verifier(attireGauche,
                 "ANIM-51 : aucune attraction vers le curseur à gauche");
 
-            // Depart : retour elastique a l'identite.
-            AnimAide.RestaurerCurseur(curseurInitial);
+            // Depart : retour elastique a l'identite. Curseur
+            // LOIN d'abord (700 px sous le bouton) : restaurer le
+            // curseur initial peut le laisser dans la zone
+            // d'approche MagneticProximity (56 px), ou
+            // l'attraction d'approche est legitime et le
+            // MouseLeave synthetique est avale (CI417).
+            AnimAide.DeplacerCurseurDecale(bouton,
+                bouton.ActualWidth / 2, bouton.ActualHeight + 700);
+            await ctx.AttendreAsync(80);
+            AnimAide.Souris(fenetre51,
+                System.Windows.Input.Mouse.PreviewMouseMoveEvent);
             AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseLeaveEvent);
             bool retour = await AnimAide.AttendreCondition(ctx,
                 () =>

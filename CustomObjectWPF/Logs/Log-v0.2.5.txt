@@ -46,3 +46,8 @@ Patch tentative boucle CI416 - 2026-12-21, sans increment : journal CI416 sur 68
 - ANIM-62 (vrai defaut librairie) : changer AnimationBrush pendant qu'un effet de focus est tenu (anneau/halo affiche) ne rafraichissait pas l'effet, l'ancien pinceau restait a l'ecran jusqu'au prochain focus (retour au sain inexact). OnAttachedChanged relache et rejoue l'effet de focus tenu avec le nouveau pinceau.
 - Cahier v2.8 corrige (accord Samuel) : bleu critique = exception batch actuelle seulement (11.9.1), regle de base 11.9 bleu = aurait pu etre affecte restauree.
 Aucune API publique nouvelle, aucun plafond touche, version 0.2.5 inchangee.
+
+Patch tentative boucle CI417 - 2026-12-21, sans increment : journal CI417 sur 170d528 : Crash 0, Gel 0, Lent 0, Anomalie 3, OK 501/504 (99,4 %), console 416/416, workflow multi-cible vert. ANIM-62 ferme (AnimationBrush rafraichi).
+- DSG-01 Divider (scenario recalibre, contrat inchange) : trait mesure 304/72 dans 320x160 = Spacing par defaut Thickness(8) de chaque cote, pas un fond fige. Attente calculee depuis Spacing pose.
+- ANIM-51 (scenario deterministe, contrat inchange) : restaurer le curseur initial pouvait le laisser dans la zone d'approche MagneticProximity (56 px), attraction legitime, MouseLeave synthetique avale, pas de retour identite. Curseur deplace loin (700 px) avant le depart, comme ANIM-62.
+- MAX-09 : anomalie duree connue (667 ms >= plafond 500, collage XAML hostile refuse proprement), aucun plafond recalibre.

@@ -376,9 +376,15 @@ public sealed class DsgTaillesDepot : ScenarioBase
         var trait = separateur.Template?.FindName("PART_Line", separateur)
             as System.Windows.Shapes.Line;
         ctx.Journal($"DividerCustom 320x160 [special] : trait X2={trait?.X2:0.0} Y={trait?.Y1:0.0}");
-        if (trait == null || Math.Abs(trait.X2 - largeurPosee) >= 1.5 ||
-            Math.Abs(trait.Y1 - hauteurPosee / 2) >= 1.5)
-            fautes.Add($"DividerCustom taille posée : trait X2={trait?.X2:0.0} Y={trait?.Y1:0.0}, attendu X2=320 à Y=80");
+        // Spacing par defaut Thickness(8) : le trait vit dans la
+        // grille racine marginee, donc X2 = 320-16 et Y = 72
+        // (CI417 : 304/72 mesures, contrat Spacing, pas un fond
+        // fige). L'attente suit Spacing pose, pas la taille brute.
+        double attenduX2 = largeurPosee - separateur.Spacing.Left - separateur.Spacing.Right;
+        double attenduY = (hauteurPosee - separateur.Spacing.Top - separateur.Spacing.Bottom) / 2;
+        if (trait == null || Math.Abs(trait.X2 - attenduX2) >= 1.5 ||
+            Math.Abs(trait.Y1 - attenduY) >= 1.5)
+            fautes.Add($"DividerCustom taille posée : trait X2={trait?.X2:0.0} Y={trait?.Y1:0.0}, attendu X2={attenduX2:0} à Y={attenduY:0} (320x160 moins Spacing)");
         ctx.Zone.Children.Remove(separateur);
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
