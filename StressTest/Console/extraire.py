@@ -24,7 +24,7 @@ Chaque fichier généré porte en en-tête, pour chaque extraction :
 « Extrait de <fichier>:<ligne> le <date> — adaptations : ... ».
 
 Usage : python3 extraire.py   (depuis Console/)
-Sortie : Extractions/*.g.cs (CRLF, UTF-8 sans BOM).
+Sortie : Extractions/*.Extrait.cs (CRLF, UTF-8 sans BOM).
 """
 
 import datetime
@@ -276,7 +276,7 @@ def travail(fichier_sortie, usings, blocs):
 # ==================================================================
 # 1. RatingCustom — ClampAndSnap + CoerceMaximum
 # ==================================================================
-travail("Rating.g.cs", ["System"], [
+travail("Rating.Extrait.cs", ["System"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class RatingExtrait\n{\n"),
     ("methode", "RatingCustom.cs", "private double ClampAndSnap(double value)",
@@ -332,7 +332,7 @@ travail("Rating.g.cs", ["System"], [
 # ==================================================================
 # 2. RangeSliderCustom — coercitions + SliderCustom — ApplySnap
 # ==================================================================
-travail("RangeSlider.g.cs", ["System"], [
+travail("RangeSlider.Extrait.cs", ["System"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class RangeSliderExtrait\n{\n"),
     ("methode", "RangeSliderCustom.cs", "private double EffectiveMaximum()",
@@ -433,7 +433,7 @@ travail("RangeSlider.g.cs", ["System"], [
     ("texte", "}\n"),
 ])
 
-travail("Slider.g.cs", ["System", "System.Collections.Generic"], [
+travail("Slider.Extrait.cs", ["System", "System.Collections.Generic"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class SliderExtrait\n{\n"),
     ("methode", "SliderCustom.cs", "private double ApplySnap(double value)",
@@ -478,7 +478,7 @@ travail("Slider.g.cs", ["System", "System.Collections.Generic"], [
 # ==================================================================
 # 3. NumericUpDownCustom — Clamp, CommitText, SyncTextFromValue
 # ==================================================================
-travail("Numeric.g.cs", ["System", "System.Globalization"], [
+travail("Numeric.Extrait.cs", ["System", "System.Globalization"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class NumericExtrait\n{\n"),
     ("methode", "NumericUpDownCustom.cs", "private double Clamp(double value)",
@@ -613,7 +613,7 @@ travail("Numeric.g.cs", ["System", "System.Globalization"], [
 # ==================================================================
 # 4. PaginationCustom — ComputeVisiblePages + coercitions
 # ==================================================================
-travail("Pagination.g.cs", ["System", "System.Collections.Generic"], [
+travail("Pagination.Extrait.cs", ["System", "System.Collections.Generic"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class PaginationExtrait\n{\n"),
     ("methode", "PaginationCustom.cs", "private List<int?> ComputeVisiblePages()",
@@ -660,7 +660,7 @@ travail("Pagination.g.cs", ["System", "System.Collections.Generic"], [
 # ==================================================================
 # 4b. DividerCustom (v58, W8) + PasswordBoxCustom (v58, W14)
 # ==================================================================
-travail("Divider.g.cs", ["System", "System.Collections.Generic", "System.Globalization"], [
+travail("Divider.Extrait.cs", ["System", "System.Collections.Generic", "System.Globalization"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class DividerExtrait\n{\n"),
     ("methode", "DividerCustom.cs",
@@ -692,7 +692,7 @@ travail("Divider.g.cs", ["System", "System.Collections.Generic", "System.Globali
     ("texte", "}\n"),
 ])
 
-travail("PasswordBox.g.cs", ["System"], [
+travail("PasswordBox.Extrait.cs", ["System"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class PasswordBoxExtrait\n{\n"),
     ("methode", "PasswordBoxCustom.cs",
@@ -724,7 +724,7 @@ travail("PasswordBox.g.cs", ["System"], [
 # 5. DataHelper — ParseData (dispatch JSON/ancien) / SerializeData JSON
 #    (v59 lot 4A : l'ancien écrivain v57 est une référence figée)
 # ==================================================================
-travail("DataHelper.g.cs", ["System", "System.Buffers", "System.Collections.Generic", "System.Diagnostics", "System.Globalization", "System.Runtime.CompilerServices", "System.Text", "System.Text.Encodings.Web", "System.Text.Json", "System.Text.Unicode"], [
+travail("DataHelper.Extrait.cs", ["System", "System.Buffers", "System.Collections.Generic", "System.Diagnostics", "System.Globalization", "System.Runtime.CompilerServices", "System.Text", "System.Text.Encodings.Web", "System.Text.Json", "System.Text.Unicode"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class DataHelperExtrait\n{\n"),
     ("extrait", "DataHelper.cs",
@@ -743,10 +743,10 @@ travail("DataHelper.g.cs", ["System", "System.Buffers", "System.Collections.Gene
      [("private const string", "public const string")], None,
      "version de format JSON v59, verbatim sauf visibilité.", 4),
     ("extrait", "DataHelper.cs",
-     "private static readonly JavaScriptEncoder EncodeurJson",
-     "private static readonly JavaScriptEncoder EncodeurJson",
-     [("private static readonly", "public static readonly")], None,
-     "encodeur JSON v59 (UnicodeRanges.All), verbatim sauf visibilité.", 4),
+     "private static volatile JavaScriptEncoder? _encodeurJson;",
+     "_encodeurJson ??= JavaScriptEncoder.Create(UnicodeRanges.All);",
+     [("private static", "public static")], None,
+     "encodeur JSON paresseux réessayable v0.2.3 (UnicodeRanges.All), verbatim sauf visibilité.", 4),
     ("extrait", "DataHelper.cs",
      "private static readonly ConditionalWeakTable<string, Dictionary<string, string>> CacheParse",
      "private static readonly ConditionalWeakTable<string, Dictionary<string, string>> CacheParse",
@@ -939,7 +939,7 @@ travail("DataHelper.g.cs", ["System", "System.Buffers", "System.Collections.Gene
 # ==================================================================
 # 6. ColorPickerCustom — TryParseHex / ToHex
 # ==================================================================
-travail("ColorPicker.g.cs", ["System", "System.Globalization"], [
+travail("ColorPicker.Extrait.cs", ["System", "System.Globalization"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class ColorPickerExtrait\n{\n"),
     ("methode", "ColorPickerCustom.cs",
@@ -986,7 +986,7 @@ travail("ColorPicker.g.cs", ["System", "System.Globalization"], [
 # 7. AutoCompleteBoxCustom — GetDisplayText / résolution de chemin,
 #    + SuggestionFilterHelper partagé (v59, Lot 4C, Common.cs)
 # ==================================================================
-travail("AutoComplete.g.cs",
+travail("AutoComplete.Extrait.cs",
         ["System", "System.Collections.Generic", "System.Linq", "System.Reflection"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"),
     ("methode", "AutoCompleteBoxCustom.cs", "public enum AutoCompleteFilterMode",
@@ -1075,7 +1075,7 @@ travail("AutoComplete.g.cs",
      "d'AutoCompleteBoxCustom.cs (déplacées dans le helper partagé).", 0),
 ])
 
-travail("SearchBox.g.cs",
+travail("SearchBox.Extrait.cs",
         ["System", "System.Reflection"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class SearchBoxExtrait\n{\n"
@@ -1100,7 +1100,7 @@ travail("SearchBox.g.cs",
      [("BornesSecurite", "BornesExtrait")], None, "verbatim (indexeurs cachés par type, v58 W7).", 4),
     ("texte", "    // MatchesSuggestionFilter (v59, Lot 4C) : la comparaison vit\n"
               "    // dans SuggestionFilterHelper.Correspond (Common.cs, extrait\n"
-              "    // dans AutoComplete.g.cs, même assembly d'extractions) ;\n"
+              "    // dans AutoComplete.Extrait.cs, même assembly d'extractions) ;\n"
               "    // wrapper DP -> paramètres, comparaisons OrdinalIgnoreCase\n"
               "    // inchangées.\n"
               "    public static bool MatchesSuggestionFilter(object item, string filtre, AutoCompleteFilterMode filterMode, string? displayMemberPath)\n"
@@ -1115,7 +1115,7 @@ travail("SearchBox.g.cs",
 # 8. Regex : TextBoxCustom.InputMask, PasswordBox/Reveal.CustomRegex
 #    + force du mot de passe (PasswordRevealCustom.ComputeStrength)
 # ==================================================================
-travail("RegexValidation.g.cs",
+travail("RegexValidation.Extrait.cs",
         ["System", "System.Collections.Generic", "System.Text.RegularExpressions"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "// Simulateur du couple CompileMask/ValidateText de TextBoxCustom :\n"
@@ -1222,19 +1222,11 @@ travail("RegexValidation.g.cs",
      "100 ms, dans ObtenirRegexCustom v59 lot 2C).", 4),
     ("methode", "PasswordBoxCustom.cs", "private void ValidateCustomRegex()",
      [("private void ValidateCustomRegex()", "public void ValidateCustomRegex()"),
-      ("// Rendu de la validité (v61) : jusqu'ici IsValid était\n"
-       "        // calculé mais invisible. Le message interne alimente\n"
-       "        // l'état effectif partagé (bordure + rangée réservée +\n"
-       "        // HelpText) ; il ne contient jamais le mot de passe.\n"
-       "        _messageValidationInterne = IsValid ? string.Empty\n"
-       "            : _customRegexInvalid ? (RegexError ?? \"Masque invalide\") : \"Format invalide\";\n"
-       "        RefreshValidation();",
-       "MessageValidationInterne = IsValid ? string.Empty\n"
-       "            : _customRegexInvalid ? (RegexError ?? \"Masque invalide\") : \"Format invalide\";")],
+     ],
      None,
      "verbatim sauf visibilité : l'original pose IsValid/IsRegexValid/"
      "RegexError par leurs wrappers CLR, repris ici comme propriétés ; "
-     "le rendu v61 (RefreshValidation) devient MessageValidationInterne.", 4),
+     "IsValid découplé du rendu (rapport Samuel v0.1.87) : aucun message interne posé.", 4),
     ("texte", "}\n\n"
               "// Même couple, extrait de PasswordRevealCustom (code dupliqué\n"
               "// dans la librairie : extrait séparément pour vérifier les deux).\n"
@@ -1280,21 +1272,13 @@ travail("RegexValidation.g.cs",
      "100 ms, dans ObtenirRegexCustom v59 lot 2C).", 4),
     ("methode", "PasswordRevealCustom.cs", "private void ValidateCustomRegex()",
      [("private void ValidateCustomRegex()", "public void ValidateCustomRegex()"),
-      ("// Rendu de la validité (v61) : jusqu'ici IsValid était\n"
-       "        // calculé mais invisible. Le message interne alimente\n"
-       "        // l'état effectif partagé (bordure + rangée réservée +\n"
-       "        // HelpText) ; il ne contient jamais le mot de passe.\n"
-       "        _messageValidationInterne = IsValid ? string.Empty\n"
-       "            : _customRegexInvalid ? (RegexError ?? \"Masque invalide\") : \"Format invalide\";\n"
-       "        RefreshValidation();",
-       "MessageValidationInterne = IsValid ? string.Empty\n"
-       "            : _customRegexInvalid ? (RegexError ?? \"Masque invalide\") : \"Format invalide\";")],
+     ],
      None,
      "verbatim sauf visibilité : l'original décide sur "
      "LongueurMotDePasse et matérialise par "
      "ExtraireMotDePasseTransitoire (v59, lot 3), repris ici "
-     "comme membres du simulateur ; le rendu v61 "
-     "(RefreshValidation) devient MessageValidationInterne.", 4),
+     "comme membres du simulateur ; IsValid découplé du rendu "
+     "(rapport Samuel v0.1.87), aucun message interne posé.", 4),
     ("texte", "}\n"),
 ])
 
@@ -1304,7 +1288,7 @@ travail("RegexValidation.g.cs",
 # factorisés dans Common.cs (SecurePasswordHelper, partagé par
 # les deux contrôles mot de passe).
 # ==================================================================
-travail("MotDePasseSecurise.g.cs",
+travail("MotDePasseSecurise.Extrait.cs",
         ["System", "System.Runtime.InteropServices", "System.Security"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "// SecurePasswordHelper de Common.cs (v59, lot 3).\n"
@@ -1333,7 +1317,7 @@ travail("MotDePasseSecurise.g.cs",
     ("texte", "}\n"),
 ])
 
-travail("PasswordStrength.g.cs",
+travail("PasswordStrength.Extrait.cs",
         ["System", "System.Text", "System.Text.RegularExpressions"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"),
     ("methode", "PasswordRevealCustom.cs", "public enum PasswordStrength",
@@ -1370,7 +1354,7 @@ travail("PasswordStrength.g.cs",
 # ==================================================================
 # 9. TagBoxCustom — TryAddTag / AddTagsFromText / RemoveTag
 # ==================================================================
-travail("TagBox.g.cs", ["System", "System.Collections.Generic", "System.Text"], [
+travail("TagBox.Extrait.cs", ["System", "System.Collections.Generic", "System.Text"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "// Simulateur TagBox : ObservableCollection<string> -> List<string>\n"
               "// (Contains/Add/Remove/Count ont la même sémantique pour des\n"
@@ -1498,7 +1482,7 @@ travail("TagBox.g.cs", ["System", "System.Collections.Generic", "System.Text"], 
 # ==================================================================
 # 9b. IconTintHelper — logique pure de teinte (v59, lot 2C)
 # ==================================================================
-travail("IconTint.g.cs", ["System"], [
+travail("IconTint.Extrait.cs", ["System"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "// Logique pure d'IconTintHelper (teinte d'icônes partagée,\n"
               "// v59 lot 2C ; une passe décision 20) : garde de\n"
@@ -1543,7 +1527,7 @@ travail("IconTint.g.cs", ["System"], [
 # public MarkdownParser.cs, extrait en 10c ; il ne reste ici que
 # les helpers restés dans RichTextBoxCustom)
 # ==================================================================
-travail("Markdown.g.cs", ["System"], [
+travail("Markdown.Extrait.cs", ["System"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class MarkdownExtrait\n{\n"),
     ("methode", "RichTextBoxCustom.cs", "private static int CompterMots(string texte)",
@@ -1567,7 +1551,7 @@ travail("Markdown.g.cs", ["System"], [
 # réduites aux 4 limites (les options visuelles WPF restent dans
 # la librairie).
 # ==================================================================
-travail("MarkdownPublic.g.cs", ["System", "System.Collections.Generic", "System.Text"], [
+travail("MarkdownPublic.Extrait.cs", ["System", "System.Collections.Generic", "System.Text"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "// Options réduites aux limites (miroir de MarkdownOptions,\n"
               "// librairie : les réglages visuels WPF n'existent pas ici).\n"
@@ -1616,7 +1600,7 @@ travail("MarkdownPublic.g.cs", ["System", "System.Collections.Generic", "System.
 # ==================================================================
 # 10b. RichTextBoxCustom — compteurs incrémentaux (v58, lot B2)
 # ==================================================================
-travail("Compteurs.g.cs", ["System", "System.Text"], [
+travail("Compteurs.Extrait.cs", ["System", "System.Text"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class CompteursExtrait\n{\n"),
     ("methode", "RichTextBoxCustom.cs",
@@ -1625,7 +1609,7 @@ travail("Compteurs.g.cs", ["System", "System.Text"], [
       ("CompterMots(", "MarkdownExtrait.CompterMots(")],
      None,
      "verbatim sauf visibilité ; CompterMots (fenêtres) -> MarkdownExtrait.CompterMots "
-     "(même fonction verbatim, extraite dans Markdown.g.cs). Compte par delta de "
+     "(même fonction verbatim, extraite dans Markdown.Extrait.cs). Compte par delta de "
      "fenêtre autour de l'édition, -1 = repli comptage complet (v58, lag à la frappe).", 4),
     ("methode", "RichTextBoxCustom.cs",
      "private static (int Mots, int Caracteres) CompteursEditionBloc(",
@@ -1657,7 +1641,7 @@ travail("Compteurs.g.cs", ["System", "System.Text"], [
 # dans RichTextBoxCustom mais sans aucun type WPF (formats et
 # tailles en primitives) : extraction verbatim sauf visibilité.
 # ==================================================================
-travail("PastePolicy.g.cs", ["System", "System.Collections.Generic", "System.IO", "System.Text", "System.Xml"], [
+travail("PastePolicy.Extrait.cs", ["System", "System.Collections.Generic", "System.IO", "System.Text", "System.Xml"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"),
     ("extrait_equilibre", "Securite.cs", "public enum PasteRefusedReason",
      [],
@@ -1695,7 +1679,7 @@ travail("PastePolicy.g.cs", ["System", "System.Collections.Generic", "System.IO"
 # splice (SEC-40 A2/B, 2026-12-06 : l'insertion un-par-un était
 # quadratique sur les collages à paragraphes nombreux).
 # ==================================================================
-travail("CarteBords.g.cs", ["System", "System.Collections.Generic"], [
+travail("CarteBords.Extrait.cs", ["System", "System.Collections.Generic"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class CarteBordsExtrait\n{\n"),
     ("methode", "RichTextBoxCustom.cs",
@@ -1709,7 +1693,7 @@ travail("CarteBords.g.cs", ["System", "System.Collections.Generic"], [
 # ==================================================================
 # 11. Common.cs — LanguageResolver + SilentUpdate
 # ==================================================================
-travail("Langue.g.cs", ["System"], [
+travail("Langue.Extrait.cs", ["System"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class LangueExtrait\n{\n"),
     ("extrait", "Langues.cs",
@@ -1763,7 +1747,7 @@ travail("Langue.g.cs", ["System"], [
 # ==================================================================
 # 12. Common.cs — StringTable + BornesSecurite (v59, Lot 2A)
 # ==================================================================
-travail("Lot2A.g.cs", ["System", "System.Collections.Concurrent", "System.Collections.Generic", "System.Globalization"], [
+travail("Lot2A.Extrait.cs", ["System", "System.Collections.Concurrent", "System.Collections.Generic", "System.Globalization"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class StringTableExtrait\n{\n"),
     ("extrait", "Langues.cs",
@@ -1800,7 +1784,7 @@ travail("Lot2A.g.cs", ["System", "System.Collections.Concurrent", "System.Collec
       ("LanguageResolver.ResolveTableKey", "LangueExtrait.ResolveTableKey")],
      None,
      "verbatim sauf visibilité ; LanguageResolver -> LangueExtrait "
-     "(même extraction, Langue.g.cs).", 4),
+     "(même extraction, Langue.Extrait.cs).", 4),
     ("texte", "}\n\n"
               "public static class BornesExtrait\n{\n"),
     ("extrait", "Securite.cs",
@@ -1939,9 +1923,9 @@ travail("Lot2A.g.cs", ["System", "System.Collections.Concurrent", "System.Collec
 # FilePickerDialogue est une classe interne top-level sans aucun
 # type WPF (chaînes seulement, extractions manuelles \ et /) :
 # extraction verbatim sauf visibilité ; BornesSecurite ->
-# BornesExtrait (même extraction, Lot2A.g.cs).
+# BornesExtrait (même extraction, Lot2A.Extrait.cs).
 # ==================================================================
-travail("FilePicker.g.cs", ["System"], [
+travail("FilePicker.Extrait.cs", ["System"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"),
     ("extrait_equilibre", "FilePickerCustom.cs", "internal static class FilePickerDialogue",
      [("internal static", "public static"),
@@ -1952,7 +1936,7 @@ travail("FilePicker.g.cs", ["System"], [
      "bornés avant pose sur le dialogue, v59 Lot 3C).", 0),
 ])
 
-travail("SilentUpdate.g.cs", ["System", "System.Diagnostics", "System.Threading"], [
+travail("SilentUpdate.Extrait.cs", ["System", "System.Diagnostics", "System.Threading"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"),
     ("methode", "Common.cs", "public static class SilentUpdate",
      None, None,
@@ -1966,7 +1950,7 @@ travail("SilentUpdate.g.cs", ["System", "System.Diagnostics", "System.Threading"
 # ==================================================================
 # 12. DatePickerCustom / TimePickerCustom — parse, format, commit, pas
 # ==================================================================
-travail("DatesHeures.g.cs", ["System", "System.Globalization"], [
+travail("DatesHeures.Extrait.cs", ["System", "System.Globalization"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class DateExtrait\n{\n"),
     ("methode", "DatePickerCustom.cs",
@@ -2136,7 +2120,7 @@ travail("DatesHeures.g.cs", ["System", "System.Globalization"], [
 # ==================================================================
 # 13. ComboBoxCustom — machine à états de sélection (v56)
 # ==================================================================
-travail("ComboBox.g.cs",
+travail("ComboBox.Extrait.cs",
         ["System", "System.Collections.Generic", "System.Collections.Specialized", "System.Reflection"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "// Simulateur de la machine à états de sélection de ComboBoxCustom :\n"
@@ -2514,7 +2498,7 @@ travail("ComboBox.g.cs",
 # 14. ProgressBarCustom / CircularProgressBarCustom — coercition Value
 #     (v57, W3) + ToastCustom — calcul d'empilement Show (v57)
 # ==================================================================
-travail("ProgressBar.g.cs", ["System", "System.Globalization"], [
+travail("ProgressBar.Extrait.cs", ["System", "System.Globalization"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class ProgressBarExtrait\n{\n"),
     ("methode", "ProgressBarCustom.cs",
@@ -2585,7 +2569,7 @@ travail("ProgressBar.g.cs", ["System", "System.Globalization"], [
     ("texte", "}\n"),
 ])
 
-travail("Toast.g.cs", ["System", "System.Collections.Generic"], [
+travail("Toast.Extrait.cs", ["System", "System.Collections.Generic"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class ToastExtrait\n{\n"),
     ("extrait", "ToastCustom.cs",
@@ -2625,7 +2609,7 @@ travail("Toast.g.cs", ["System", "System.Collections.Generic"], [
 # pures de Common.cs (WheelScrollHelper, BadgeHelper) et de
 # ScrollViewerCustom.cs (rayons du cadre et des barres).
 # ==================================================================
-travail("MoletteBadge.g.cs", ["System"], [
+travail("MoletteBadge.Extrait.cs", ["System"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"),
     ("extrait_equilibre", "Common.cs", "public enum BadgePosition",
      None, None,
@@ -2703,7 +2687,7 @@ travail("MoletteBadge.g.cs", ["System"], [
 # ==================================================================
 # Lot B3 v58 — ListBox badge, ToggleSwitch inversion, PasswordReveal
 # ==================================================================
-travail("ListBoxBadge.g.cs",
+travail("ListBoxBadge.Extrait.cs",
         ["System", "System.Collections", "System.Collections.Generic", "System.Reflection"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class ListBoxBadgeExtrait\n{\n"),
@@ -2743,7 +2727,7 @@ travail("ListBoxBadge.g.cs",
     ("texte", "}\n"),
 ])
 
-travail("ToggleSwitch.g.cs", ["System"], [
+travail("ToggleSwitch.Extrait.cs", ["System"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class ToggleSwitchExtrait\n{\n"),
     ("methode", "ToggleSwitchCustom.cs",
@@ -2758,7 +2742,7 @@ travail("ToggleSwitch.g.cs", ["System"], [
     ("texte", "}\n"),
 ])
 
-travail("PasswordRevealV58.g.cs", ["System"], [
+travail("PasswordRevealV58.Extrait.cs", ["System"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class PasswordRevealExtrait\n{\n"),
     ("methode", "PasswordRevealCustom.cs",
@@ -2777,7 +2761,7 @@ travail("PasswordRevealV58.g.cs", ["System"], [
 # Passe librairie 2 v58 — largeur fixe harmonisée (RA5.8) + marge
 # de pastille ToggleSwitch tenant compte de la bordure de piste
 # ==================================================================
-travail("LargeurFixe.g.cs", ["System"], [
+travail("LargeurFixe.Extrait.cs", ["System"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class LargeurFixeExtrait\n{\n"),
     ("methode", "SearchBoxCustom.cs",
@@ -2824,7 +2808,7 @@ travail("LargeurFixe.g.cs", ["System"], [
 # dictionnaire fusionné et le transfert inter-thread restent
 # prouvés sous Windows (THM-01/HORM-08/THM-02).
 # ==================================================================
-travail("ThemeManager.g.cs", ["System", "System.Collections.Generic", "System.ComponentModel", "System.Diagnostics"], [
+travail("ThemeManager.Extrait.cs", ["System", "System.Collections.Generic", "System.ComponentModel", "System.Diagnostics"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public class Theme\n"
               "{\n"
@@ -2977,7 +2961,7 @@ travail("ThemeManager.g.cs", ["System", "System.Collections.Generic", "System.Co
 # +Infini à Measure) et l'absence de throw sur en-tête DIB
 # hostile (hauteur int.MinValue).
 # ==================================================================
-travail("Fuzz.g.cs", ["System"], [
+travail("Fuzz.Extrait.cs", ["System"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class FuzzExtrait\n{\n"),
     ("expression", "TextBoxCustom.cs",
@@ -2994,7 +2978,7 @@ travail("Fuzz.g.cs", ["System"], [
       ("TailleLayoutMax", "BornesExtrait.TailleLayoutMax")],
      None,
      "rayon sûr central (fuzz équipe 4) : visibilité public ; "
-     "TailleLayoutMax -> BornesExtrait (Lot2A.g.cs). Les copies "
+     "TailleLayoutMax -> BornesExtrait (Lot2A.Extrait.cs). Les copies "
      "locales des contrôles sont harmonisées sur ce plafond "
      "(preuve par comptage + scénario FUZZ-02).", 4),
     ("methode", "Securite.cs",
@@ -3021,7 +3005,7 @@ travail("Fuzz.g.cs", ["System"], [
 # n'est pas extraite : seule l'arithmétique qui décide
 # des verdicts est prouvée en console.
 # ==================================================================
-travail("Etalonnage.g.cs", ["System", "System.Collections.Generic"], [
+travail("Etalonnage.Extrait.cs", ["System", "System.Collections.Generic"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class EtalonnageExtrait\n{\n"),
     ("extrait", "StressTest/Services/EtalonnageMachine.cs",
@@ -3108,7 +3092,7 @@ travail("Etalonnage.g.cs", ["System", "System.Collections.Generic"], [
 # (Common.cs) : état effectif à deux sources, bornes de lignes,
 # plafonds de texte, glyphe, hauteur réservée.
 # ==================================================================
-travail("Validation.g.cs", ["System"], [
+travail("Validation.Extrait.cs", ["System"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"),
     ("extrait_equilibre", "Common.cs", "public enum ValidationState",
      None, None,
@@ -3164,7 +3148,7 @@ travail("Validation.g.cs", ["System"], [
 # également. Extraction seule de ce fichier : les autres
 # extractions ne sont pas régénérées par ce lot.
 # ==================================================================
-travail("DecoupageTableau.g.cs", ["System", "System.Collections.Generic"], [
+travail("DecoupageTableau.Extrait.cs", ["System", "System.Collections.Generic"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"),
     ("extrait_equilibre", "MarkdownRenderer.cs",
      "internal static class PlanDecoupageTableau",
@@ -3188,7 +3172,7 @@ travail("DecoupageTableau.g.cs", ["System", "System.Collections.Generic"], [
 # (bordures illuminées), durée de transition. Aucun type WPF
 # dans les corps extraits (Point/Rect -> paramètres primitifs).
 # ==================================================================
-travail("AnimationsAjouts.g.cs",
+travail("AnimationsAjouts.Extrait.cs",
         ["System", "System.Collections.Generic", "System.Globalization"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class AnimationsAjoutsExtrait\n{\n"),
@@ -3350,7 +3334,15 @@ def main() -> int:
                 entetes.append(entete)
         contenu = "// Fichier généré par extraire.py — ne pas modifier à la main.\n"
         contenu += "\n".join(entetes) + "\n\n"
-        contenu += "#nullable enable\n\n"
+        # Nullable : aucune directive, le réglage du projet décide
+        # (enable sur net6/8/10, annotations sur net472/netcoreapp3.1).
+        # Un #nullable enable inconditionnel écrasait ce réglage et
+        # produisait une pluie de CS8600/8601/8602/8604 en net472, où la
+        # BCL de référence n'est pas annotée (avertissements Samuel
+        # 2026-12-21). Le suffixe .Extrait.cs plutôt que .g.cs évite le
+        # traitement « code généré » du compilateur, qui exige une
+        # directive explicite (CS8669 sans directive comme avec disable).
+        # Aucun affaiblissement sur les cibles modernes, jugées au complet.
         contenu += "".join(f"using {u};\n" for u in usings) + "\n"
         contenu += "\n".join(m.rstrip("\n") for m in morceaux) + "\n"
         contenu = contenu.replace("\r\n", "\n").replace("\n", "\r\n")

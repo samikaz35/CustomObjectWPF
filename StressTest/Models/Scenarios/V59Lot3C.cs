@@ -142,7 +142,7 @@ public sealed class Tpl08FilePickerTemplateXaml : ScenarioBase
         ctx.VerifierEgal("Parcourir…", browseButton!.Content as string, "FilePicker FR : bouton");
         ctx.Verifier(picker.IsEditable && !pathTextBox!.IsReadOnly,
             "FilePicker défaut : IsEditable=true, champ éditable comme les autres champs");
-        ctx.VerifierEgal("", pathTextBox.Text, "FilePicker initial : champ vide");
+        ctx.VerifierEgal("", pathTextBox!.Text, "FilePicker initial : champ vide");
 
         // =============================================================
         // 3) Chemin posé : champ synchronisé, aide masquée, événement.

@@ -3358,7 +3358,7 @@ public sealed class Anim48ControlesLotB : ScenarioBase
             "ANIM-48 : FilePicker verrouillé par défaut (texte impossible)");
         picker.IsEditable = false;
         await ctx.PomperAsync();
-        ctx.Verifier(((TextBox)champPicker).IsReadOnly,
+        ctx.Verifier(((TextBox)champPicker!).IsReadOnly,
             "ANIM-48 : IsEditable=False ne verrouille pas");
         picker.IsEditable = true;
 

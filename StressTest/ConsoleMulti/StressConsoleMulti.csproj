@@ -50,7 +50,13 @@
     <Reference Include="System.IO.Compression" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'netcoreapp3.1'">
-    <PackageReference Include="System.Text.Json" Version="8.0.5" />
+    <!-- Json 8.x ne supporte pas netcoreapp3.1 (avertissement de build
+         « doesn't support netcoreapp3.1 ») : 6.0.10 est la dernière
+         version supportée sur cette cible et elle inclut le correctif
+         CVE-2024-43485, comme 8.0.5 côté net472. Les API utilisées
+         (JsonDocument, Utf8JsonWriter, JavaScriptEncoder) existent
+         depuis .NET Core 3.0 : aucun changement de comportement. -->
+    <PackageReference Include="System.Text.Json" Version="6.0.10" />
   </ItemGroup>
   <ItemGroup><Using Include="CustomObjectWPF.Model.Compat" Alias="Compat" /></ItemGroup>
 </Project>

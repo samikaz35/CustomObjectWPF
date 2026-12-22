@@ -818,6 +818,7 @@ public class ExpanderCustom : ContentControl
     private Controls.Border? _contentHost;
     private Controls.ContentPresenter? _contentPresenter;
     private Controls.TextBlock? _arrowText;
+    private Grid? _rootGrid;
 
     /// <inheritdoc/>
     protected override AutomationPeer OnCreateAutomationPeer() => new ExpanderCustomAutomationPeer(this);
@@ -958,6 +959,7 @@ public class ExpanderCustom : ContentControl
             GetTemplateChild("PART_HeaderPresenter") as Controls.ContentPresenter);
         _arrowText = GetTemplateChild("PART_ArrowText") as Controls.TextBlock;
         Grid? rootGrid = GetTemplateChild("PART_RootGrid") as Grid;
+        _rootGrid = rootGrid;
 
         if (_headerButton != null)
         {
@@ -1187,6 +1189,19 @@ public class ExpanderCustom : ContentControl
         // contenu en dessous (rangée 1). Up : l'inverse.
         if (_headerBand != null)
             Controls.Grid.SetRow(_headerBand, up ? 1 : 0);
+        // Hauteur explicite (Samuel 2026-12-21) : la rangée du
+        // contenu absorbe le surplus (étoile), celle de
+        // l'en-tête reste à sa taille naturelle (Auto). Sans
+        // ça (Auto/Auto), Height grandissait le contrôle mais
+        // le fond/contenu restaient figés en hauteur. Template
+        // consommateur sans 2 rangées : rien à échanger.
+        if (_rootGrid != null && _rootGrid.RowDefinitions.Count >= 2)
+        {
+            _rootGrid.RowDefinitions[up ? 0 : 1].Height =
+                new GridLength(1, GridUnitType.Star);
+            _rootGrid.RowDefinitions[up ? 1 : 0].Height =
+                GridLength.Auto;
+        }
         if (_contentHost != null)
         {
             Controls.Grid.SetRow(_contentHost, up ? 0 : 1);

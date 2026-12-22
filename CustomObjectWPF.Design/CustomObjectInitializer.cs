@@ -35,8 +35,9 @@ public sealed class CustomObjectInitializer : DefaultInitializer
             {
                 if (t == type)
                 {
-                    Poser(item, "Width", largeur);
-                    Poser(item, "Height", hauteur);
+                    // 0x0 (Toast) : aucune taille posée, exprès.
+                    if (largeur > 0) Poser(item, "Width", largeur);
+                    if (hauteur > 0) Poser(item, "Height", hauteur);
                     break;
                 }
             }

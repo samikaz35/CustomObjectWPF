@@ -42,12 +42,25 @@ public sealed class MetadataStore : IProvideAttributeTable
             var builder = new AttributeTableBuilder();
             foreach ((string type, double largeur, double hauteur) in TaillesDepot)
             {
-                builder.AddCustomAttributes(
-                    "CustomObjectWPF.Model." + type,
-                    new FeatureAttribute(typeof(CustomObjectInitializer)),
-                    new DefaultSizeAttribute(new Size(largeur, hauteur)),
-                    new ToolboxCategoryAttribute("CustomObjectWPF"),
-                    new CategoryAttribute("CustomObjectWPF"));
+                // Toast (2026-12-21) : sans taille au dépôt
+                // (0x0 dans la table = aucune DefaultSize, aucun
+                // Width/Height posé par l'initializer) — service
+                // en surimpression ancré au coin, il se mesure
+                // sur son contenu à l'ouverture. Catégorie et
+                // initializer (contenu) restent posés.
+                if (largeur > 0 && hauteur > 0)
+                    builder.AddCustomAttributes(
+                        "CustomObjectWPF.Model." + type,
+                        new FeatureAttribute(typeof(CustomObjectInitializer)),
+                        new DefaultSizeAttribute(new Size(largeur, hauteur)),
+                        new ToolboxCategoryAttribute("CustomObjectWPF"),
+                        new CategoryAttribute("CustomObjectWPF"));
+                else
+                    builder.AddCustomAttributes(
+                        "CustomObjectWPF.Model." + type,
+                        new FeatureAttribute(typeof(CustomObjectInitializer)),
+                        new ToolboxCategoryAttribute("CustomObjectWPF"),
+                        new CategoryAttribute("CustomObjectWPF"));
             }
             return builder.CreateTable();
         }
@@ -70,7 +83,7 @@ public sealed class MetadataStore : IProvideAttributeTable
         ("ExpanderCustom", 280, 120),
         ("FilePickerCustom", 240, 32),
         ("ListBoxCustom", 200, 160),
-        ("NumericUpDownCustom", 160, 32),
+        ("NumericUpDownCustom", 220, 32),
         ("PaginationCustom", 320, 32),
         ("PasswordBoxCustom", 220, 32),
         ("PasswordRevealCustom", 220, 32),
@@ -87,7 +100,7 @@ public sealed class MetadataStore : IProvideAttributeTable
         ("TagBoxCustom", 260, 64),
         ("TextBoxCustom", 220, 32),
         ("TimePickerCustom", 160, 32),
-        ("ToastCustom", 320, 80),
+        ("ToastCustom", 0, 0), // sans taille : voir AttributeTable
         ("ToggleSwitchCustom", 120, 32),
     };
 }

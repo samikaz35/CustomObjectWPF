@@ -443,6 +443,21 @@ public static partial class Animations
         // moment tout de suite si l'état est déjà là.
         try
         {
+            if (e.Property == AnimationBrushProperty)
+            {
+                // Pinceau change pendant qu'un effet de focus est
+                // tenu (anneau/halo affiche) : sans rejeu, l'ancien
+                // pinceau reste a l'ecran jusqu'au prochain focus
+                // (CI416 ANIM-62, retour au sain inexact).
+                Etat etatBrush = EtatDe(element);
+                if (etatBrush.FocusActif != null)
+                {
+                    string nomBrush = etatBrush.FocusActif;
+                    etatBrush.FocusActif = null;
+                    Relacher(element, nomBrush, focus: true);
+                    Focus(element, true);
+                }
+            }
             if (e.Property == HoverAnimationProperty)
                 BrancherProximite(element);
             if (e.Property == HoverAnimationProperty && element.IsMouseOver)

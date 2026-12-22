@@ -20,6 +20,11 @@
          n'était jamais découverte : ni catégorie boîte à
          outils, ni taille/initializer au dépôt. -->
     <TargetFramework>net472</TargetFramework>
+    <!-- Bibliotheque design-time, jamais un projet de demarrage :
+         explicite pour que Visual Studio ne la propose pas au
+         lancement (erreur ConfiguredProject null du registrar
+         de demarrage, 2026-12-21). -->
+    <OutputType>Library</OutputType>
     <LangVersion>12</LangVersion>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ImplicitUsings>disable</ImplicitUsings>

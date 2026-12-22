@@ -17,8 +17,8 @@
                                surimpression)
            PART_GlowBorder   : cadre de la barre, couche vide
                                derrière les boutons (porte le
-                               Néon ; taille recopiée en code par
-                               SyncGlowSize)
+                               Néon ; en stretch, il suit la
+                               taille posée du contrôle)
            PART_ButtonsPanel : StackPanel horizontal hôte des
                                boutons (rempli en code, marge 4) -->
 
@@ -31,12 +31,19 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:PaginationCustom}">
-                    <Grid x:Name="PART_RootGrid" Background="Transparent"
-                          HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <!-- Hauteur/largeur explicites (2026-12-21) :
+                         racine et fond en stretch, les boutons
+                         restent à gauche centrés verticalement.
+                         Avant (Left/Center + taille recopiée par
+                         SyncGlowSize), Width/Height grandissaient
+                         le contrôle mais la barre restait figée à
+                         sa taille naturelle — même défaut que
+                         l'Expander Auto/Auto, et badge au coin de
+                         la barre au lieu du coin du contrôle. -->
+                    <Grid x:Name="PART_RootGrid" Background="Transparent">
                         <Border x:Name="PART_GlowBorder"
                                 Background="{TemplateBinding Background}"
-                                CornerRadius="{TemplateBinding CornerRadius}"
-                                HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                CornerRadius="{TemplateBinding CornerRadius}"/>
                         <StackPanel x:Name="PART_ButtonsPanel" Orientation="Horizontal"
                                     HorizontalAlignment="Left" VerticalAlignment="Center"
                                     Margin="4"/>

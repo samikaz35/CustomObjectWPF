@@ -893,8 +893,9 @@ public class PaginationCustom : Control
     // numéros — ici le texte, ce sont les numéros de page).
     // Depuis la v53 (V9), ce Border est une couche VIDE, sœur du
     // panneau des boutons : en v52 les boutons étaient ses enfants,
-    // donc l'effet floutait les numéros. Sa taille est recopiée
-    // sur celle du panneau par SyncGlowSize (voir plus bas).
+    // donc l'effet floutait les numéros. En stretch dans la grille
+    // racine, il suit la taille posée du contrôle (SyncGlowSize
+    // ne recopie plus aucune taille, voir plus bas).
     private Grid? _rootGrid;
     private Border? _glowBorder;
     private StackPanel? _buttonsPanel;
@@ -966,15 +967,9 @@ public class PaginationCustom : Control
     {
         base.OnApplyTemplate();
 
-        // On se désabonne de l'ancien panneau avant de le remplacer
-        // (RA6.3 : le template peut être réappliqué).
-        if (_buttonsPanel != null) _buttonsPanel.SizeChanged -= ButtonsPanel_SizeChanged;
-
         _rootGrid = GetTemplateChild("PART_RootGrid") as Grid;
         _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
         _buttonsPanel = GetTemplateChild("PART_ButtonsPanel") as StackPanel;
-
-        if (_buttonsPanel != null) _buttonsPanel.SizeChanged += ButtonsPanel_SizeChanged;
 
         RefreshNeon();
         EnsureBadge();
@@ -987,42 +982,29 @@ public class PaginationCustom : Control
         SyncGlowSize();
     }
 
-    // Taille du cadre néon : le Border qui porte la lueur est
-    // une couche VIDE, sœur des boutons (RA8.1) — il ne se
-    // mesure donc plus sur son contenu. On recopie la taille du
-    // panneau des boutons (+ 2 × sa marge de 4 px) à chaque
-    // changement de taille du panneau (RebuildButtons
-    // reconstruit les boutons, la taille suit via SizeChanged).
-    // Sans bouton (TotalPages = 0), le cadre vaut 0 : pas de
-    // petit carré blanc vide.
-    private void ButtonsPanel_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        SyncGlowSize();
-    }
-
+    // Taille du cadre néon (2026-12-21) : le Border qui porte la
+    // lueur est une couche VIDE, sœur des boutons (RA8.1), en
+    // stretch dans la grille racine : il suit la taille posée du
+    // contrôle (Width/Height explicites, cellule Grid stretch)
+    // au lieu de recopier la taille du panneau — avant, la barre
+    // restait figée à sa taille naturelle, même défaut que
+    // l'Expander Auto/Auto. En taille auto, la grille se mesure
+    // sur le panneau (le fond vide ne demande rien) : rendu
+    // inchangé. Aucune rétroaction possible : rien ne dérive
+    // d'ActualWidth/DesiredSize (le piège de boucle de layout
+    // du balayage gels 2026-12-05 disparaît avec la recopie).
+    // Sans bouton (TotalPages = 0), le cadre reste Collapsed :
+    // pas de barre vide visible, comportement d'avant conservé
+    // (décision non tranchée par Samuel, zéro risque d'abord).
+    // Appelé à OnApplyTemplate et à chaque RebuildButtons.
     private void SyncGlowSize()
     {
         if (_glowBorder == null || _buttonsPanel == null) return;
-        if (_buttonsPanel.Children.Count == 0)
-        {
-            if (_glowBorder.Width != 0) _glowBorder.Width = 0;
-            if (_glowBorder.Height != 0) _glowBorder.Height = 0;
-            return;
-        }
-        // Balayage gels 2026-12-05 : la taille du cadre dérive de
-        // la taille DÉSIRÉE du panneau (contenu + marges), pas de
-        // sa taille arrangée. Dériver d'ActualWidth créait une
-        // rétroaction possible : un template consommateur qui
-        // étire le panneau dans la même cellule que le cadre
-        // ferait grandir le cadre, donc la cellule, donc le
-        // panneau, +8 à chaque passe (boucle de layout). La
-        // DesiredSize ne dépend que des boutons : point fixe
-        // garanti. Repli ActualWidth+8 avant la première mesure.
-        Size desiree = _buttonsPanel.DesiredSize;
-        double largeur = desiree.Width > 0 ? desiree.Width : _buttonsPanel.ActualWidth + 8;
-        double hauteur = desiree.Height > 0 ? desiree.Height : _buttonsPanel.ActualHeight + 8;
-        if (_glowBorder.Width != largeur) _glowBorder.Width = largeur;
-        if (_glowBorder.Height != hauteur) _glowBorder.Height = hauteur;
+        if (!double.IsNaN(_glowBorder.Width)) _glowBorder.Width = double.NaN;
+        if (!double.IsNaN(_glowBorder.Height)) _glowBorder.Height = double.NaN;
+        Visibility voulu = _buttonsPanel.Children.Count == 0
+            ? Visibility.Collapsed : Visibility.Visible;
+        if (_glowBorder.Visibility != voulu) _glowBorder.Visibility = voulu;
     }
 
     // BorderBrush / BorderThickness sont héritées de Control (pas de
@@ -1110,8 +1092,8 @@ public class PaginationCustom : Control
 
     // Le template vit en XAML (Model/PaginationCustom.xaml, v59) :
     // grille PART_RootGrid (fond Transparent), cadre PART_GlowBorder
-    // (couche vide derrière les boutons, porte le Néon, taille
-    // recopiée par SyncGlowSize), panneau hôte PART_ButtonsPanel
+    // (couche vide derrière les boutons, porte le Néon, stretch :
+    // suit la taille posée), panneau hôte PART_ButtonsPanel
     // rempli en code (RebuildButtons), désactivé estompé (trigger
     // IsEnabled).
 
@@ -1358,6 +1340,7 @@ public class PaginationCustom : Control
         // devenir orphelin (VAL-54).
         if (TotalPages < 1)
         {
+            SyncGlowSize();
             if (pageFocalisee.HasValue || roleNavFocalise != null) Focus();
             return;
         }
@@ -1416,6 +1399,7 @@ public class PaginationCustom : Control
         {
             last.Margin = new Thickness(0);
         }
+        SyncGlowSize();
 
         // Restauration du focus : même Tag si le bouton existe
         // encore et est actif, sinon le bouton de la page courante,

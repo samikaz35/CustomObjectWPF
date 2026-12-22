@@ -117,10 +117,22 @@
     <Using Include="System.Threading.Tasks" />
     <!-- Polyfills langage/attributs en source générée, jamais livrés. -->
     <PackageReference Include="PolySharp" Version="1.15.0" PrivateAssets="all" />
-    <!-- JSON : version corrigée CVE-2024-43485, livrée aux consommateurs
-         des cibles anciennes (dépendance du package, groupe par TFM). -->
+  </ItemGroup>
+
+  <!-- JSON : versions corrigées CVE-2024-43485, livrées aux consommateurs
+       des cibles anciennes (dépendance du package, groupe par TFM).
+       net472 : Json 8.0.5 / Encodings.Web 8.0.0, supportés.
+       netcoreapp3.1-windows : Json 8.x ne supporte pas cette cible
+       (avertissement de build chez le consommateur) ; 6.0.10 / 6.0.0
+       sont les dernières versions supportées et 6.0.10 inclut le même
+       correctif CVE. API utilisées présentes depuis .NET Core 3.0. -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net472'">
     <PackageReference Include="System.Text.Json" Version="8.0.5" />
     <PackageReference Include="System.Text.Encodings.Web" Version="8.0.0" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'netcoreapp3.1-windows'">
+    <PackageReference Include="System.Text.Json" Version="6.0.10" />
+    <PackageReference Include="System.Text.Encodings.Web" Version="6.0.0" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net472'">

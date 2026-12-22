@@ -96,9 +96,17 @@
                         </ControlTemplate>
                     </ControlTemplate.Resources>
                     <Grid x:Name="PART_RootGrid">
+                        <!-- Hauteur explicite (Samuel 2026-12-21) : la rangée
+                             du CONTENU est en étoile, l'en-tête reste Auto.
+                             Avant, Auto/Auto : un Height posé (ou la poignée
+                             du designer) grandissait le contrôle mais le fond
+                             et le contenu restaient figés à leur taille
+                             naturelle, la largeur seule suivait (colonne
+                             implicite en étoile). RefreshDirection échange
+                             les définitions en ExpandDirection=Up. -->
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <Border x:Name="PART_GlowBorder" Grid.RowSpan="2"
                                 Background="{TemplateBinding Background}"
