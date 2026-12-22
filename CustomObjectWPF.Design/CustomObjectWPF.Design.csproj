@@ -77,14 +77,42 @@
        même dans la boîte à outils (scan du projet référencé
        après build), mais sans catégorie, taille de dépôt ni
        contenu d'exemple. -->
-  <Target Name="CopierDesignToolsVersSortiesLibrairie" AfterTargets="Build">
-    <Copy SourceFiles="$(TargetPath)"
-          DestinationFolder="../CustomObjectWPF/bin/$(Configuration)/%(DestinationTfm.Identity)"
-          SkipUnchangedFiles="true">
-      <Output TaskParameter="CopiedFiles" ItemName="DesignToolsCopie" />
-    </Copy>
-  </Target>
   <ItemGroup>
     <DestinationTfm Include="net472;netcoreapp3.1-windows;net6.0-windows;net8.0-windows;net10.0-windows" />
+    <DesignToolsDestination
+        Include="@(DestinationTfm->'../CustomObjectWPF/bin/$(Configuration)/%(Identity)/CustomObjectWPF.DesignTools.dll')" />
   </ItemGroup>
+  <!-- Verrouillage designer (2026-12-21, MSB3027 chez Samuel) :
+       Visual Studio charge DesignTools.dll dans son processus et
+       la garde verrouillee tant qu'il est ouvert. Ecraser la
+       copie en place echoue donc des que la DLL change
+       (MSB3026 x10 puis MSB3027, build en echec). Windows
+       autorise par contre RENOMMER un fichier charge : on
+       deplace l'ancienne copie en .old-<guid> (VS continue sur
+       l'ancienne jusqu'au redemarrage, ce qui est inevitable :
+       une assembly chargee ne se recharge pas), puis on copie
+       la nouvelle a sa place, prete pour la prochaine ouverture
+       du designer. Inputs/Outputs : rien a faire si les copies
+       sont deja a jour, aucun .old superflu. Les .old vivent
+       dans bin/ (ignore par git) et partent au Clean. -->
+  <Target Name="CopierDesignToolsVersSortiesLibrairie"
+          AfterTargets="Build"
+          Inputs="$(TargetPath)"
+          Outputs="@(DesignToolsDestination)">
+    <PropertyGroup>
+      <DesignToolsSuffixe>$([System.Guid]::NewGuid().ToString("N"))</DesignToolsSuffixe>
+    </PropertyGroup>
+    <Move SourceFiles="@(DesignToolsDestination)"
+          DestinationFiles="@(DesignToolsDestination->'%(FullPath).old-$(DesignToolsSuffixe)')"
+          Condition="Exists('%(DesignToolsDestination.FullPath)')" />
+    <Copy SourceFiles="@(DesignToolsDestination->'$(TargetPath)')"
+          DestinationFiles="@(DesignToolsDestination)" />
+  </Target>
+  <Target Name="NettoyerDesignToolsAnciens" BeforeTargets="Clean">
+    <ItemGroup>
+      <DesignToolsAnciens
+          Include="../CustomObjectWPF/bin/$(Configuration)/*/CustomObjectWPF.DesignTools.dll.old-*" />
+    </ItemGroup>
+    <Delete Files="@(DesignToolsAnciens)" />
+  </Target>
 </Project>
