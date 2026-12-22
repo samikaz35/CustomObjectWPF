@@ -654,6 +654,10 @@ public sealed class Drp09SurvolVisuel : ScenarioBase
             Width = 320,
             AllowDrop = true,
             BorderBrush = Brushes.Gray,
+            // v0.2.6 : HoverBorderBrush défaut = accent thème ;
+            // posé = Gray pour juger la retombée DragLeave
+            // sans dépendre de la position du curseur CI.
+            HoverBorderBrush = Brushes.Gray,
             FocusedBorderBrush = Brushes.Red
         };
         ctx.Zone.Children.Add(picker);

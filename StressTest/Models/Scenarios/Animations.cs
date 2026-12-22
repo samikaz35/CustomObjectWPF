@@ -2336,7 +2336,7 @@ public sealed class Anim34EasingTaillesCouleurs : ScenarioBase
     public override string Controle => "Button/ProgressBar/Card";
     public override string Description =>
         "Même Pop en Linear vs EaseIn vs Bounce : échelles mesurées " +
-        "différentes à mi-course. Ripple = anneau sans remplissage, " +
+        "différentes à mi-course. Ripple = remplissage teinté + anneau franc (v0.2.6), " +
         "rayon contenu. LiquidWave suit FillBrush rouge, rayures " +
         "bornées. Reflet TiltShine étroit et borné à la hauteur.";
     public override long SeuilLentMs => 12000;
@@ -2405,8 +2405,12 @@ public sealed class Anim34EasingTaillesCouleurs : ScenarioBase
         await ctx.PomperAsync();
         var anneaux = VisuelsAdorners(bouton).OfType<System.Windows.Shapes.Ellipse>().ToList();
         ctx.Verifier(anneaux.Count > 0, "ANIM-34 : Ripple sans anneau adorner");
-        ctx.Verifier(anneaux.All(a => a.Fill == null && a.Stroke != null),
-            "ANIM-34 : Ripple rempli (anneau transparent attendu)");
+        // v0.2.6 (rapport v0.2.5, Majeur catalogue) : Ripple
+        // visible = remplissage teinté + anneau franc, fini le
+        // trait seul invisible sur fond clair.
+        ctx.Verifier(anneaux.All(a => a.Fill != null && a.Stroke != null
+                && a.StrokeThickness >= 3),
+            "ANIM-34 : Ripple sans remplissage teinté + anneau franc (invisible, rapport v0.2.5)");
         double diagonale = Math.Sqrt(220 * 220 + 46 * 46);
         ctx.Verifier(anneaux.All(a => a.Width < diagonale * 1.3),
             "ANIM-34 : anneau Ripple encore trop gros");
@@ -5140,9 +5144,10 @@ public sealed class Anim65PopupUnfoldReouvertures : ScenarioBase
         panneau.UpdateLayout();
         await ctx.PomperAsync();
 
-        FrameworkElement EnfantPopup(FrameworkElement hote, string nom)
+        FrameworkElement EnfantPopup(FrameworkElement hote, string nom,
+            string partie = "PART_Popup")
         {
-            FrameworkElement? popup = AnimAide.Partie(hote, "PART_Popup");
+            FrameworkElement? popup = AnimAide.Partie(hote, partie);
             FrameworkElement? enfant =
                 (popup as System.Windows.Controls.Primitives.Popup)?.Child
                     as FrameworkElement;
@@ -5190,7 +5195,7 @@ public sealed class Anim65PopupUnfoldReouvertures : ScenarioBase
         {
             date.IsDropDownOpen = true;
             await ctx.PomperAsync();
-            FrameworkElement enfant = EnfantPopup(date, "DatePicker");
+            FrameworkElement enfant = EnfantPopup(date, "DatePicker", "PART_CalendarPopup");
             ScaleTransform echelle = Echelle(enfant);
             double minY = echelle.ScaleY;
             var chrono = System.Diagnostics.Stopwatch.StartNew();
