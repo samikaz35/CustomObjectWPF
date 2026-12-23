@@ -5634,9 +5634,14 @@ public sealed class Anim69MagneticHitTestVisuel : ScenarioBase
             // (900 ms), apres le passage sous 0,5 px : attendre
             // l'etat restaure, pas une seule pompe (CI 424 :
             // enfants 4 -> 5 lus trop tot).
+            // CI 426 : enfants restaures mais fond encore
+            // null a la lecture immediate (restauration en
+            // cours ou re-attraction reelle du curseur CI) :
+            // attendre l'etat complet, enfants ET fond.
             bool restaure = await AnimAide.AttendreCondition(ctx,
                 () => racine is Panel pr
-                    && pr.Children.Count == enfantsAvant, 4000);
+                    && pr.Children.Count == enfantsAvant
+                    && pr.Background != null, 4000);
             ctx.Verifier(restaure,
                 "ANIM-69 : restauration surface jamais arrivee");
             int enfantsApres = racine is Panel p1 ? p1.Children.Count : -2;
