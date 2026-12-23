@@ -5459,10 +5459,10 @@ public sealed class Anim67RippleRingFondGeometrie : ScenarioBase
         // (la matrice brute inclut la translation de couche,
         // son M11 seul ne prouve ni centre ni taille).
         AdornerLayer couche67 = AdornerLayer.GetAdornerLayer(champ)!;
-        Rect bornesChamp = champ.TransformToAncestor(couche67)
+        Rect bornesChamp = champ.TransformToVisual(couche67)
             .TransformBounds(new Rect(0, 0,
                 champ.ActualWidth, champ.ActualHeight));
-        Rect bornesAdorner = adorners[0].TransformToAncestor(couche67)
+        Rect bornesAdorner = adorners[0].TransformToVisual(couche67)
             .TransformBounds(new Rect(0, 0,
                 adorners[0].ActualWidth, adorners[0].ActualHeight));
         ctx.Journal($"ANIM-67 : bornes champ={bornesChamp} adorner={bornesAdorner}");
@@ -5787,11 +5787,11 @@ public sealed class Anim70LiquidTiltClip : ScenarioBase
             // 415,96/109,98) : comparer M11/M22 ne prouvait
             // ni le centre ni la taille a l'ecran.
             AdornerLayer couche70 = AdornerLayer.GetAdornerLayer(carte)!;
-            Rect bornesCarte = carte.TransformToAncestor(couche70)
+            Rect bornesCarte = carte.TransformToVisual(couche70)
                 .TransformBounds(new Rect(0, 0,
                     carte.ActualWidth, carte.ActualHeight));
             Rect bornesReflet = adorners is { Length: > 0 }
-                ? adorners[0].TransformToAncestor(couche70)
+                ? adorners[0].TransformToVisual(couche70)
                     .TransformBounds(new Rect(0, 0,
                         adorners[0].ActualWidth,
                         adorners[0].ActualHeight))
@@ -5911,8 +5911,13 @@ public sealed class Anim71PixelTexteChamp : ScenarioBase
             "ANIM-71 : surcouche AnimatedText ou hote absent");
         Point coinHote = hote!.TranslatePoint(new Point(0, 0), champ);
         ctx.Journal($"ANIM-71 : surcouche Padding={surcouche!.Padding}, hote coin={coinHote} taille={hote.ActualWidth:F0}x{hote.ActualHeight:F0}");
-        ctx.Verifier(Math.Abs(surcouche.Padding.Left - coinHote.X) <= 2,
-            $"ANIM-71 : surcouche decalee a gauche ({surcouche.Padding.Left:F1} vs hote {coinHote.X:F1})");
+        // Contrat v0.2.8 (rapport Samuel) : X = glyphe reel,
+        // donc Padding.Left = coin hote + marge interne du
+        // champ (CI 431 : 18,0 vs hote 8,0), jamais le bord
+        // gauche de l'hote. ANIM-73 assert le rect glyphe exact.
+        ctx.Verifier(surcouche.Padding.Left > coinHote.X + 2
+                && surcouche.Padding.Left <= coinHote.X + 14,
+            $"ANIM-71 : surcouche X hors glyphe reel ({surcouche.Padding.Left:F1} vs hote {coinHote.X:F1})");
         ctx.Verifier(surcouche.Padding.Top > coinHote.Y + 2,
             $"ANIM-71 : surcouche collee en haut (Padding.Top={surcouche.Padding.Top:F1}, hote Y={coinHote.Y:F1}) — saut coin superieur gauche");
         bool fini = await AnimAide.AttendreCondition(ctx,
@@ -5980,10 +5985,10 @@ public sealed class Anim72RingSuitBouton : ScenarioBase
             await ctx.AttendreAsync(150);
             AdornerLayer couche = AdornerLayer.GetAdornerLayer(bouton)!;
             Adorner adorner = couche.GetAdorners(bouton)![0];
-            Rect bornesBouton = bouton.TransformToAncestor(couche)
+            Rect bornesBouton = bouton.TransformToVisual(couche)
                 .TransformBounds(new Rect(0, 0,
                     bouton.ActualWidth, bouton.ActualHeight));
-            Rect bornesRing = adorner.TransformToAncestor(couche)
+            Rect bornesRing = adorner.TransformToVisual(couche)
                 .TransformBounds(new Rect(0, 0,
                     adorner.ActualWidth, adorner.ActualHeight));
             ctx.Journal($"ANIM-72 : survol echelle={AnimAide.EchelleX(bouton):F3} " +
@@ -6273,10 +6278,10 @@ public sealed class Anim75RippleOutCentre : ScenarioBase
             ctx.Verifier(ellipse != null,
                 "ANIM-75 : ellipse RippleOut absente en pleine action");
             AdornerLayer couche = AdornerLayer.GetAdornerLayer(cible)!;
-            Rect bornesCible = cible.TransformToAncestor(couche)
+            Rect bornesCible = cible.TransformToVisual(couche)
                 .TransformBounds(new Rect(0, 0,
                     cible.ActualWidth, cible.ActualHeight));
-            Rect bornesEllipse = ellipse!.TransformToAncestor(couche)
+            Rect bornesEllipse = ellipse!.TransformToVisual(couche)
                 .TransformBounds(new Rect(0, 0,
                     ellipse.ActualWidth, ellipse.ActualHeight));
             Point centreCible = new(
@@ -6380,10 +6385,10 @@ public sealed class Anim76TiltShineSuit : ScenarioBase
             await ctx.AttendreAsync(400);
             AdornerLayer couche = AdornerLayer.GetAdornerLayer(carte)!;
             Adorner adorner = couche.GetAdorners(carte)![0];
-            Rect bornesCarte = carte.TransformToAncestor(couche)
+            Rect bornesCarte = carte.TransformToVisual(couche)
                 .TransformBounds(new Rect(0, 0,
                     carte.ActualWidth, carte.ActualHeight));
-            Rect bornesAdorner = adorner.TransformToAncestor(couche)
+            Rect bornesAdorner = adorner.TransformToVisual(couche)
                 .TransformBounds(new Rect(0, 0,
                     adorner.ActualWidth, adorner.ActualHeight));
             ctx.Journal($"ANIM-76 : bornes carte={bornesCarte} adorner={bornesAdorner}");
@@ -6456,8 +6461,8 @@ public sealed class Anim77ProgressBarAffleurant : ScenarioBase
         // TransformBounds suit le miroir RTL.
         Rect RectVisuel(FrameworkElement e) => e.TransformToAncestor(barre)
             .TransformBounds(new Rect(0, 0, e.ActualWidth, e.ActualHeight));
-        Rect rectPiste = RectVisuel(piste);
-        Rect rectFill = RectVisuel(remplissage);
+        Rect rectPiste = RectVisuel(piste!);
+        Rect rectFill = RectVisuel(remplissage!);
         ctx.Journal($"ANIM-77 : piste={rectPiste}, remplissage={rectFill}");
         ctx.Verifier(Math.Abs(rectFill.Left - rectPiste.Left) < 0.01
                 && Math.Abs(rectFill.Top - rectPiste.Top) < 0.01
@@ -6469,19 +6474,23 @@ public sealed class Anim77ProgressBarAffleurant : ScenarioBase
         barre.Value = 100;
         await ctx.PomperAsync();
         barre.UpdateLayout();
-        rectFill = RectVisuel(remplissage);
+        rectFill = RectVisuel(remplissage!);
         ctx.Verifier(Math.Abs(rectFill.Right - rectPiste.Right) < 0.01
                 && Math.Abs(rectFill.Width - barre.ActualWidth) < 0.01,
             $"ANIM-77 : 100 % droite remplissage {rectFill.Right:F2} " +
             $"!= piste {rectPiste.Right:F2} (1 px manquant)");
 
         // RTL : le remplissage part de la droite, affleurant a droite.
+        // Mesure en coordonnees zone (ecran) : TransformToAncestor(barre)
+        // rend les coordonnees pre-miroir, le fill y reste a gauche.
         barre.FlowDirection = FlowDirection.RightToLeft;
         barre.Value = 25;
         await ctx.PomperAsync();
         barre.UpdateLayout();
-        rectPiste = RectVisuel(piste);
-        rectFill = RectVisuel(remplissage);
+        Rect RectZone(FrameworkElement e) => e.TransformToVisual(ctx.Zone)
+            .TransformBounds(new Rect(0, 0, e.ActualWidth, e.ActualHeight));
+        rectPiste = RectZone(piste!);
+        rectFill = RectZone(remplissage!);
         ctx.Journal($"ANIM-77 : RTL piste={rectPiste}, remplissage={rectFill}");
         ctx.Verifier(Math.Abs(rectFill.Right - rectPiste.Right) < 0.01
                 && rectFill.Left > rectPiste.Left + 0.01

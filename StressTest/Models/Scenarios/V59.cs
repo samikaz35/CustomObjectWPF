@@ -1708,7 +1708,7 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
         // Intention préservée : piste carrée posée en
         // code, trait entier dans le contrôle, arc =
         // piste, superposés.
-        ctx.VerifierEgal(120.0 - 2, pisteAnneau!.Width, "Circular : piste carrée, diamètre extérieur rentré de 1 px de chaque côté (RefreshRing)");
+        ctx.VerifierEgal(120.0, pisteAnneau!.Width, "Circular : piste carrée, diamètre extérieur affleurant sans rentrée 1 px (RefreshRing v0.2.8)");
         ctx.VerifierEgal(pisteAnneau.Width, pisteAnneau.Height, "Circular : piste carrée (largeur = hauteur)");
         ctx.VerifierEgal(pisteAnneau.StrokeThickness, arc.StrokeThickness, "Circular : épaisseur arc = épaisseur piste");
 
@@ -1719,7 +1719,7 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
         await ctx.PomperAsync();
         ctx.Verifier(arc.Data != null, "Circular Value=100 : arc plein absent");
         // Arc plein = même diamètre de centre de trait
-        // que la piste (110) : bornes de la géométrie
+        // que la piste (112) : bornes de la géométrie
         // (sans le trait) = Width de la piste moins
         // l'épaisseur, centrées dans le contrôle
         // (origine 5,5) comme la piste centrée — les
