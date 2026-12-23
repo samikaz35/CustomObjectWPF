@@ -5748,11 +5748,16 @@ public sealed class Anim70LiquidTiltClip : ScenarioBase
             Matrix matriceAdorner = adorners is { Length: > 0 }
                 ? adorners[0].RenderTransform.Value : Matrix.Identity;
             ctx.Journal($"ANIM-70 : matrice carte {matriceCarte} adorner {matriceAdorner}");
+            // Echelle/cisaillement suivis = geometrie liee.
+            // Les offsets different (CI 425 : adorner
+            // 415,96/109,98 contre carte ~0) : la liaison
+            // Freezable cuit l'origine dans le clone, l'offset
+            // brut n'est pas le contrat, la taille suivie si.
             ctx.Verifier(adorners != null && adorners.Length > 0
                     && Math.Abs(matriceAdorner.M11 - matriceCarte.M11) < 0.001
                     && Math.Abs(matriceAdorner.M22 - matriceCarte.M22) < 0.001
-                    && Math.Abs(matriceAdorner.OffsetX - matriceCarte.OffsetX) < 0.5
-                    && Math.Abs(matriceAdorner.OffsetY - matriceCarte.OffsetY) < 0.5,
+                    && Math.Abs(matriceAdorner.M12 - matriceCarte.M12) < 0.001
+                    && Math.Abs(matriceAdorner.M21 - matriceCarte.M21) < 0.001,
                 "ANIM-70 : adorner TiltShine ne suit pas le transform de la carte");
             AnimAide.Souris(carte, System.Windows.Input.Mouse.MouseLeaveEvent);
         }

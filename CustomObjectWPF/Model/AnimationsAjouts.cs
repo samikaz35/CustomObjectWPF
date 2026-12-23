@@ -1419,7 +1419,16 @@ public static partial class Animations
             }
             if (etat.AncreFondRetire && etat.Ancre != null
                 && etat.Ancre.Background == null)
+            {
                 etat.Ancre.ClearValue(Panel.BackgroundProperty);
+                // CI 425 ANIM-69 : ClearValue n'a pas rendu la
+                // valeur de template (fond reste null, hit-test
+                // d'origine perdu). Le fond retire etait
+                // transparent par construction : le reposer
+                // explicitement si rien n'est revenu.
+                if (etat.Ancre.Background == null)
+                    etat.Ancre.Background = Brushes.Transparent;
+            }
             if (FondsBordure.TryGetValue(element, out Border? bordure))
             {
                 if (etat.BordureFondEtaitTransparent
