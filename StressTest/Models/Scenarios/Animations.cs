@@ -5629,7 +5629,16 @@ public sealed class Anim69MagneticHitTestVisuel : ScenarioBase
                     return Math.Abs(t.X) < 0.5 && Math.Abs(t.Y) < 0.5;
                 }, 4000);
             ctx.Verifier(retour, "ANIM-69 : pas de retour identite");
-            await ctx.PomperAsync();
+            // La restauration (surface retiree) arrive a la
+            // convergence du ressort ou a l'echeance dure
+            // (900 ms), apres le passage sous 0,5 px : attendre
+            // l'etat restaure, pas une seule pompe (CI 424 :
+            // enfants 4 -> 5 lus trop tot).
+            bool restaure = await AnimAide.AttendreCondition(ctx,
+                () => racine is Panel pr
+                    && pr.Children.Count == enfantsAvant, 4000);
+            ctx.Verifier(restaure,
+                "ANIM-69 : restauration surface jamais arrivee");
             int enfantsApres = racine is Panel p1 ? p1.Children.Count : -2;
             ctx.Verifier(enfantsApres == enfantsAvant,
                 $"ANIM-69 : surface de hit-test survivante (enfants {enfantsAvant} -> {enfantsApres})");
@@ -5731,10 +5740,20 @@ public sealed class Anim70LiquidTiltClip : ScenarioBase
                 "ANIM-70 : clip reflet hors boite de la carte");
             Adorner[]? adorners = AdornerLayer.GetAdornerLayer(carte)
                 ?.GetAdorners(carte);
+            // Contrat reel : la geometrie de l'adorner suit
+            // celle de la carte (matrices egales). ReferenceEquals
+            // est faux en CI 424 : la liaison WPF d'un Freezable
+            // (Transform) livre un clone, pas l'objet source.
+            Matrix matriceCarte = carte.RenderTransform.Value;
+            Matrix matriceAdorner = adorners is { Length: > 0 }
+                ? adorners[0].RenderTransform.Value : Matrix.Identity;
+            ctx.Journal($"ANIM-70 : matrice carte {matriceCarte} adorner {matriceAdorner}");
             ctx.Verifier(adorners != null && adorners.Length > 0
-                    && ReferenceEquals(adorners[0].RenderTransform,
-                        carte.RenderTransform),
-                "ANIM-70 : adorner TiltShine non lie au transform de la carte");
+                    && Math.Abs(matriceAdorner.M11 - matriceCarte.M11) < 0.001
+                    && Math.Abs(matriceAdorner.M22 - matriceCarte.M22) < 0.001
+                    && Math.Abs(matriceAdorner.OffsetX - matriceCarte.OffsetX) < 0.5
+                    && Math.Abs(matriceAdorner.OffsetY - matriceCarte.OffsetY) < 0.5,
+                "ANIM-70 : adorner TiltShine ne suit pas le transform de la carte");
             AnimAide.Souris(carte, System.Windows.Input.Mouse.MouseLeaveEvent);
         }
         finally
