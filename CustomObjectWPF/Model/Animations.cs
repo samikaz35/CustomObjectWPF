@@ -1504,7 +1504,7 @@ public static partial class Animations
                 }
                 if (AdornedElement is not FrameworkElement orne)
                     return;
-                Rect bornes = orne.TransformToAncestor(couche)
+                Rect bornes = orne.TransformToVisual(couche) // couche non ancetre : TransformToAncestor levait, avale par le catch, synchro morte (CI 432)
                     .TransformBounds(new Rect(0, 0,
                         Math.Max(1, orne.ActualWidth),
                         Math.Max(1, orne.ActualHeight)));

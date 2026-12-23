@@ -1818,7 +1818,7 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
             anneau.RingThickness = epaisseur;
             await ctx.PomperAsync();
             anneau.UpdateLayout();
-            double exterieur = Math.Min(largeur, hauteur) - 2;
+            double exterieur = Math.Min(largeur, hauteur); // v0.2.8 affleurant, plus de rentree 1 px
             Point originePiste = pisteAnneau.TranslatePoint(new Point(0, 0), anneau);
             Rect bornesArc = arc.Data!.Bounds;
             double arcExterieurX = bornesArc.X - epaisseur / 2;
