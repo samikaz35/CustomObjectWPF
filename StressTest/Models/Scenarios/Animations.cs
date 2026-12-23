@@ -5621,6 +5621,12 @@ public sealed class Anim69MagneticHitTestVisuel : ScenarioBase
             AnimAide.DeplacerCurseurDecale(bouton,
                 bouton.ActualWidth / 2, bouton.ActualHeight + 700);
             await ctx.AttendreAsync(80);
+            // Meme depart que ANIM-51 : PreviewMouseMove racine
+            // avant le Leave, sinon le curseur reel CI (clamp
+            // dans la fenetre) re-attire en boucle et la
+            // restauration n'arrive jamais (CI 425-427).
+            AnimAide.Souris(fenetre,
+                System.Windows.Input.Mouse.PreviewMouseMoveEvent);
             AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseLeaveEvent);
             bool retour = await AnimAide.AttendreCondition(ctx,
                 () =>
@@ -5642,6 +5648,7 @@ public sealed class Anim69MagneticHitTestVisuel : ScenarioBase
                 () => racine is Panel pr
                     && pr.Children.Count == enfantsAvant
                     && pr.Background != null, 4000);
+            ctx.Journal($"ANIM-69 : apres attente enfants={(racine as Panel)?.Children.Count} fond={(racine as Panel)?.Background} IsMouseOver={bouton.IsMouseOver}");
             ctx.Verifier(restaure,
                 "ANIM-69 : restauration surface jamais arrivee");
             int enfantsApres = racine is Panel p1 ? p1.Children.Count : -2;
