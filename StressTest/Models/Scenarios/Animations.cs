@@ -6021,7 +6021,7 @@ public sealed class Anim72RingSuitBouton : ScenarioBase
                 AnimAide.Partie(bouton, "PART_GlowBorder");
             ctx.Verifier(anneau != null && bordure != null,
                 "ANIM-72 : anneau ou PART_GlowBorder introuvable au clic");
-            Rect rectAnneau = anneau!.TransformToAncestor(bouton)
+            Rect rectAnneau = anneau!.TransformToVisual(bouton)
                 .TransformBounds(new Rect(0, 0,
                     anneau.ActualWidth, anneau.ActualHeight));
             Rect rectBordure = bordure!.TransformToAncestor(bouton)

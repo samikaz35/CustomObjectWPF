@@ -1848,7 +1848,7 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
         // géométrie (départ haut, arrivée droite, rayon).
         var figureIndet = (arc.Data as PathGeometry)?.Figures.FirstOrDefault();
         var segmentIndet = figureIndet?.Segments.OfType<ArcSegment>().FirstOrDefault();
-        double rayonIndet = (Math.Min(201.0, 120.0) - 2 - 12) / 2;
+        double rayonIndet = (Math.Min(201.0, 120.0) - 12) / 2; // v0.2.8 affleurant
         ctx.Journal($"TPL-04 Circular indéterminé 201x120 ép.12 : départ ({figureIndet?.StartPoint.X:0.###},{figureIndet?.StartPoint.Y:0.###}), arrivée ({segmentIndet?.Point.X:0.###},{segmentIndet?.Point.Y:0.###}), rayon {segmentIndet?.Size.Width:0.###}, centre attendu (100.5,60)");
         ctx.Verifier(figureIndet != null && segmentIndet != null
             && Math.Abs(figureIndet.StartPoint.X - 100.5) < 0.01
