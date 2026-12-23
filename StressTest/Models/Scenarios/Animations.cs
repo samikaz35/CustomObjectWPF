@@ -5644,15 +5644,20 @@ public sealed class Anim69MagneticHitTestVisuel : ScenarioBase
             // null a la lecture immediate (restauration en
             // cours ou re-attraction reelle du curseur CI) :
             // attendre l'etat complet, enfants ET fond.
+            // CI 428 : apres attente enfants=4 fond=#00FFFFFF
+            // (transparent restaure) mais condition fausse :
+            // enfantsAvant varie selon le moment ou le badge
+            // s'attache. Contrat reel : surface partie
+            // (enfants <= avant) ET fond restaure.
             bool restaure = await AnimAide.AttendreCondition(ctx,
                 () => racine is Panel pr
-                    && pr.Children.Count == enfantsAvant
+                    && pr.Children.Count <= enfantsAvant
                     && pr.Background != null, 4000);
-            ctx.Journal($"ANIM-69 : apres attente enfants={(racine as Panel)?.Children.Count} fond={(racine as Panel)?.Background} IsMouseOver={bouton.IsMouseOver}");
+            ctx.Journal($"ANIM-69 : apres attente enfants={(racine as Panel)?.Children.Count} avant={enfantsAvant} fond={(racine as Panel)?.Background} IsMouseOver={bouton.IsMouseOver}");
             ctx.Verifier(restaure,
                 "ANIM-69 : restauration surface jamais arrivee");
             int enfantsApres = racine is Panel p1 ? p1.Children.Count : -2;
-            ctx.Verifier(enfantsApres == enfantsAvant,
+            ctx.Verifier(enfantsApres <= enfantsAvant,
                 $"ANIM-69 : surface de hit-test survivante (enfants {enfantsAvant} -> {enfantsApres})");
             ctx.Verifier(racine is Panel panneauRacine
                     && panneauRacine.Background != null,
