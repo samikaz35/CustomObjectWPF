@@ -108,11 +108,18 @@
     <Copy SourceFiles="@(DesignToolsDestination->'$(TargetPath)')"
           DestinationFiles="@(DesignToolsDestination)" />
   </Target>
+  <!-- Clean best-effort (v0.2.7, MSB3061 chez Samuel) : un
+       .old-<guid> encore charge par Visual Studio est verrouille
+       et sa suppression echoue. Ce menage est cosmetique (les
+       .old vivent dans bin/, ignore par git) : il ne doit JAMAIS
+       casser un Clean ni un build. ContinueOnError transforme
+       l'echec de suppression en avertissement visible ; le .old
+       verrouille partira au prochain Clean, VS ferme. -->
   <Target Name="NettoyerDesignToolsAnciens" BeforeTargets="Clean">
     <ItemGroup>
       <DesignToolsAnciens
           Include="../CustomObjectWPF/bin/$(Configuration)/*/CustomObjectWPF.DesignTools.dll.old-*" />
     </ItemGroup>
-    <Delete Files="@(DesignToolsAnciens)" />
+    <Delete Files="@(DesignToolsAnciens)" ContinueOnError="true" />
   </Target>
 </Project>

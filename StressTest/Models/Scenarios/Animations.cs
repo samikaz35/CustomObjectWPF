@@ -5356,3 +5356,499 @@ public sealed class Anim66HoverThemeSpotlightCoins : ScenarioBase
         ctx.Journal("ANIM-66 : Hover thème famille, posé gagne, spotlight coins suivis");
     }
 }
+
+// =====================================================================
+// ANIM-67..71 (v0.2.7, rapport Samuel v0.2.6 + reponses) :
+// Ripple/Ring contour defaut + AnimationFillBrush opt-in,
+// geometrie transformee des adorners, Glow carre exemple C
+// retire, Magnetic zone de clic suivant le visuel,
+// LiquidWave clip fixe / TiltShine coins, symetrie pixel
+// ProgressBar/Circular, AnimatedText TextBox aligne.
+// Denominateur : 508 + 5 = 513.
+// =====================================================================
+
+public sealed class Anim67RippleRingFondGeometrie : ScenarioBase
+{
+    public override string Id => "ANIM-67";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "Ripple/Ring (v0.2.7) : contour seul défaut, AnimationFillBrush opt-in, géométrie transformée";
+    public override string Controle => "Button/TextBox";
+    public override string Description =>
+        "Decision Samuel : fond Ripple/Ring transparent par defaut, " +
+        "contour visible couleur assortie ; AnimationFillBrush pose " +
+        "(couleur + alpha) = fond. Adorner a la taille transformee " +
+        "(echelle 1,2 posee : l'adorner suit, pas la boite de layout). " +
+        "Ring affleurant a la bordure. AnimationFillBrush seul ne " +
+        "demarre rien.";
+    public override long SeuilLentMs => 14000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var bouton = new ButtonCustom
+            { Content = "Onde", Width = 300, Height = 52 };
+        Animations.SetAnimationDuration(bouton, 2000);
+        var champ = new TextBoxCustom
+            { Width = 320, Height = 44, Text = "Ring" };
+        Animations.SetFocusAnimation(champ, "Ring");
+        Animations.SetAnimationDuration(champ, 400);
+        var reglageSeul = new TextBoxCustom
+            { Width = 320, Height = 42, Text = "Fond seul" };
+        Animations.SetAnimationFillBrush(reglageSeul,
+            new SolidColorBrush(Color.FromArgb(0x66, 0xF9, 0x73, 0x16)));
+        var panneau = new StackPanel();
+        panneau.Children.Add(bouton);
+        panneau.Children.Add(champ);
+        panneau.Children.Add(reglageSeul);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+
+        ctx.Verifier(Animations.GetAnimationFillBrush(bouton) == null,
+            "ANIM-67 : AnimationFillBrush par defaut non null (opt-in attendu)");
+
+        // Defaut : contour seul, fond transparent.
+        ctx.Verifier(AnimationManager.Play(bouton, "Ripple"),
+            "ANIM-67 : Ripple refuse");
+        await ctx.PomperAsync();
+        var ellipse = AnimAide.DescendantsAdorners(bouton)
+            .OfType<System.Windows.Shapes.Ellipse>().FirstOrDefault();
+        ctx.Verifier(ellipse != null, "ANIM-67 : ellipse Ripple absente");
+        ctx.Journal($"ANIM-67 : Ripple defaut Fill={ellipse!.Fill} Stroke={AnimAide.CouleurUnie(ellipse.Stroke)}");
+        ctx.Verifier(ellipse.Fill == null,
+            "ANIM-67 : fond Ripple plein par defaut (contour seul attendu)");
+        ctx.Verifier(ellipse.Stroke != null && ellipse.StrokeThickness >= 2.5,
+            "ANIM-67 : contour Ripple invisible par defaut");
+        AnimationManager.Stop(bouton);
+        await ctx.PomperAsync();
+
+        // Opt-in : fond = couleur + alpha poses, tels quels.
+        var fondPose = Color.FromArgb(0x66, 0xF9, 0x73, 0x16);
+        Animations.SetAnimationFillBrush(bouton,
+            new SolidColorBrush(fondPose));
+        ctx.Verifier(AnimationManager.Play(bouton, "Ripple"),
+            "ANIM-67 : Ripple fond pose refuse");
+        await ctx.PomperAsync();
+        ellipse = AnimAide.DescendantsAdorners(bouton)
+            .OfType<System.Windows.Shapes.Ellipse>().FirstOrDefault();
+        ctx.Verifier(ellipse != null
+                && AnimAide.CouleurUnie(ellipse.Fill) == fondPose,
+            $"ANIM-67 : fond Ripple pose ignore ({AnimAide.CouleurUnie(ellipse?.Fill)}, attendu {fondPose})");
+        AnimationManager.Stop(bouton);
+        Animations.SetAnimationFillBrush(bouton, null);
+        await ctx.PomperAsync();
+
+        // Geometrie transformee : echelle posee 1,2 sur le
+        // champ, Ring au focus suit l'echelle (adorner lie au
+        // RenderTransform), pas la boite de layout.
+        champ.RenderTransformOrigin = new Point(0.5, 0.5);
+        champ.RenderTransform = new ScaleTransform(1.2, 1.2);
+        champ.Focus();
+        await ctx.PomperAsync();
+        Adorner[]? adorners = AdornerLayer.GetAdornerLayer(champ)
+            ?.GetAdorners(champ);
+        ctx.Verifier(adorners != null && adorners.Length > 0,
+            "ANIM-67 : adorner Ring absent au focus");
+        double m11 = adorners![0].RenderTransform?.Value.M11 ?? 1;
+        ctx.Journal($"ANIM-67 : adorner Ring M11={m11:F2} (echelle posee 1,2)");
+        ctx.Verifier(Math.Abs(m11 - 1.2) < 0.01,
+            $"ANIM-67 : Ring a la taille non transformee (M11={m11:F2})");
+        Border? anneau = AnimAide.BordAdorner(champ);
+        ctx.Verifier(anneau != null && anneau.Background == null,
+            "ANIM-67 : fond Ring plein par defaut (transparent attendu)");
+        ctx.Verifier(anneau != null && Math.Abs(anneau.Margin.Left) < 0.01
+                && Math.Abs(anneau.Margin.Top) < 0.01,
+            $"ANIM-67 : Ring non affleurant a la bordure (Margin={anneau?.Margin})");
+
+        // Fond Ring opt-in, suivi a chaud au refocus.
+        Animations.SetAnimationFillBrush(champ,
+            new SolidColorBrush(fondPose));
+        bouton.Focus();
+        await ctx.PomperAsync();
+        champ.Focus();
+        await ctx.PomperAsync();
+        anneau = AnimAide.BordAdorner(champ);
+        ctx.Verifier(anneau != null
+                && AnimAide.CouleurUnie(anneau.Background) == fondPose,
+            "ANIM-67 : fond Ring pose ignore");
+        champ.RenderTransform = null;
+
+        // Reglage seul : aucun moment, rien ne demarre.
+        reglageSeul.Focus();
+        await ctx.AttendreAsync(400);
+        ctx.Verifier(AnimAide.Adorners(reglageSeul) == 0
+                && !AnimationManager.IsAnimating(reglageSeul),
+            "ANIM-67 : AnimationFillBrush seul a demarre une animation");
+        AnimationManager.Stop(bouton);
+        AnimationManager.Stop(champ);
+        ctx.Journal("ANIM-67 : contour defaut, fond opt-in, geometrie transformee");
+    }
+}
+
+public sealed class Anim68GlowExempleC : ScenarioBase
+{
+    public override string Id => "ANIM-68";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "Glow (v0.2.7) : carré exemple C CheckBox retiré, clip sans troncature carrée";
+    public override string Controle => "CheckBox/TextBox";
+    public override string Description =>
+        "Decision Samuel : exemple C (CheckBox AnimationEnabled=True, " +
+        "FocusAnimation=None) n'a aucun halo au focus. Glow explicite " +
+        "ailleurs intact, sans fond, clip elargi au-dela du flou " +
+        "(intensite 2 : aucun bord carre de troncature).";
+    public override long SeuilLentMs => 10000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var cocheC = new CheckBoxCustom
+            { Content = "C · AnimationEnabled=True" };
+        Animations.SetAnimationEnabled(cocheC, true);
+        Animations.SetFocusAnimation(cocheC, "None");
+        var champ = new TextBoxCustom
+            { Width = 320, Height = 44, Text = "Glow" };
+        Animations.SetFocusAnimation(champ, "Glow");
+        Animations.SetAnimationIntensity(champ, 2);
+        Animations.SetAnimationDuration(champ, 400);
+        var panneau = new StackPanel();
+        panneau.Children.Add(cocheC);
+        panneau.Children.Add(champ);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+
+        cocheC.Focus();
+        await ctx.AttendreAsync(400);
+        ctx.Verifier(AnimAide.Adorners(cocheC) == 0,
+            $"ANIM-68 : halo survivant sur l'exemple C ({AnimAide.Adorners(cocheC)} adorner)");
+        cocheC.IsChecked = true;
+        await ctx.PomperAsync();
+        ctx.Journal("ANIM-68 : exemple C sans halo au focus, coche fonctionnelle");
+        ctx.Verifier(cocheC.IsChecked == true,
+            "ANIM-68 : CheckBox exemple C cassee");
+
+        champ.Focus();
+        await ctx.PomperAsync();
+        Border? glow = AnimAide.BordAdorner(champ);
+        ctx.Verifier(glow != null, "ANIM-68 : Glow explicite absent");
+        ctx.Verifier(glow!.Background == null,
+            "ANIM-68 : Glow avec fond plein (rectangle neon)");
+        Rect clip = AnimAide.ClipAdorner(champ);
+        ctx.Journal($"ANIM-68 : clip Glow intensite 2 = {clip}");
+        // Flou 9*2=18, expansion 5 : clip a -25 ou plus loin.
+        ctx.Verifier(clip.X <= -24
+                && clip.Width >= champ.ActualWidth + 48,
+            $"ANIM-68 : clip Glow tronque le flou en carre ({clip})");
+        AnimationManager.Stop(champ);
+        AnimationManager.Stop(cocheC);
+        ctx.Journal("ANIM-68 : Glow C retire, Glow explicite sans carre");
+    }
+}
+
+public sealed class Anim69MagneticHitTestVisuel : ScenarioBase
+{
+    public override string Id => "ANIM-69";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "Magnetic (v0.2.7) : zone de clic suit le visuel déplacé, sans élargissement";
+    public override string Controle => "Button";
+    public override string Description =>
+        "Decision Samuel : attire a droite (distance 30), le point " +
+        "libere a gauche ne clique plus le bouton, le point du " +
+        "visuel deplace au-dela du bord d'origine le clique. " +
+        "Retour identite : fond d'ancre et enfants de grille " +
+        "restaures exactement.";
+    public override long SeuilLentMs => 14000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var bouton = new ButtonCustom
+        {
+            Content = "Magnetic hit", Width = 320, Height = 56,
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        Animations.SetHoverAnimation(bouton, "Magnetic");
+        Animations.SetMagneticProximity(bouton, 0);
+        Animations.SetMagneticDistance(bouton, 30);
+        ctx.Zone.Children.Add(bouton);
+        await ctx.PomperAsync();
+        bouton.UpdateLayout();
+        await ctx.PomperAsync();
+        FrameworkElement? racine = AnimAide.Partie(bouton, "PART_RootGrid");
+        int enfantsAvant = racine is Panel p0 ? p0.Children.Count : -1;
+        Window fenetre = Window.GetWindow(ctx.Zone)!;
+        var curseurInitial = AnimAide.CurseurActuel();
+
+        bool ToucheBouton(Point pointBouton)
+        {
+            Point pointFenetre = bouton.TranslatePoint(pointBouton, fenetre);
+            HitTestResult? resultat =
+                VisualTreeHelper.HitTest(fenetre, pointFenetre);
+            DependencyObject? courant = resultat?.VisualHit;
+            while (courant != null)
+            {
+                if (ReferenceEquals(courant, bouton)) return true;
+                courant = VisualTreeHelper.GetParent(courant);
+            }
+            return false;
+        }
+
+        try
+        {
+            AnimAide.DeplacerCurseur(bouton, 0.95, 0.5);
+            await ctx.AttendreAsync(120);
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseEnterEvent);
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseMoveEvent);
+            bool attire = await AnimAide.AttendreCondition(ctx,
+                () => AnimAide.TranslationMax(bouton).X > 12, 3000);
+            Point deplacement = AnimAide.TranslationMax(bouton);
+            ctx.Journal($"ANIM-69 : deplacement = ({deplacement.X:F1}, {deplacement.Y:F1})");
+            ctx.Verifier(attire, "ANIM-69 : aucune attraction a droite");
+            double milieuY = bouton.ActualHeight / 2;
+            ctx.Verifier(!ToucheBouton(new Point(2, milieuY)),
+                "ANIM-69 : l'ancien emplacement libere clique encore (zone fixe survivante)");
+            ctx.Verifier(ToucheBouton(
+                    new Point(bouton.ActualWidth + 4, milieuY)),
+                "ANIM-69 : le visuel deplace au-dela du bord ne clique pas");
+            ctx.Verifier(ToucheBouton(
+                    new Point(bouton.ActualWidth / 2 + deplacement.X, milieuY)),
+                "ANIM-69 : centre du visuel deplace non cliquable");
+
+            AnimAide.DeplacerCurseurDecale(bouton,
+                bouton.ActualWidth / 2, bouton.ActualHeight + 700);
+            await ctx.AttendreAsync(80);
+            AnimAide.Souris(bouton, System.Windows.Input.Mouse.MouseLeaveEvent);
+            bool retour = await AnimAide.AttendreCondition(ctx,
+                () =>
+                {
+                    Point t = AnimAide.TranslationMax(bouton);
+                    return Math.Abs(t.X) < 0.5 && Math.Abs(t.Y) < 0.5;
+                }, 4000);
+            ctx.Verifier(retour, "ANIM-69 : pas de retour identite");
+            await ctx.PomperAsync();
+            int enfantsApres = racine is Panel p1 ? p1.Children.Count : -2;
+            ctx.Verifier(enfantsApres == enfantsAvant,
+                $"ANIM-69 : surface de hit-test survivante (enfants {enfantsAvant} -> {enfantsApres})");
+            ctx.Verifier(racine is Panel panneauRacine
+                    && panneauRacine.Background != null,
+                "ANIM-69 : fond transparent d'ancre non restaure");
+            ctx.Verifier(ToucheBouton(new Point(2, milieuY)),
+                "ANIM-69 : bouton non cliquable a sa place apres retour");
+        }
+        finally
+        {
+            AnimAide.RestaurerCurseur(curseurInitial);
+            AnimationManager.Stop(bouton);
+        }
+        ctx.Journal("ANIM-69 : clic = visuel deplace, restauration exacte");
+    }
+}
+
+public sealed class Anim70LiquidTiltClip : ScenarioBase
+{
+    public override string Id => "ANIM-70";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "LiquidWave/TiltShine (v0.2.7) : clip fixe, reflet aux coins de la carte";
+    public override string Controle => "ProgressBar/Card";
+    public override string Description =>
+        "LiquidWave : le clip des rayures est sur un conteneur non " +
+        "transforme (avant il defilait avec les rayures), rect " +
+        "stable pendant le defilement, borne au remplissage. " +
+        "TiltShine : clip du reflet = boite de la carte, adorner " +
+        "lie au transform de la carte (coins suivis).";
+    public override long SeuilLentMs => 14000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var barre = new ProgressBarCustom
+        {
+            Width = 420, Height = 24, Minimum = 0, Maximum = 100,
+            Value = 35, HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        Animations.SetStateChangedAnimation(barre, "LiquidWave");
+        Animations.SetAnimationDuration(barre, 2000);
+        var carte = new CardCustom
+        {
+            Title = "TiltShine", Content = "Reflet aux coins",
+            Width = 340, Height = 110,
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        Animations.SetHoverAnimation(carte, "TiltShine");
+        var panneau = new StackPanel();
+        panneau.Children.Add(barre);
+        panneau.Children.Add(carte);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+        var curseurInitial = AnimAide.CurseurActuel();
+        try
+        {
+            barre.Value = 60;
+            await ctx.AttendreAsync(160);
+            var groupe = AnimAide.DescendantsAdorners(barre)
+                .OfType<Canvas>().FirstOrDefault(c => c.Clip is RectangleGeometry);
+            ctx.Verifier(groupe != null, "ANIM-70 : groupe rayures sans clip");
+            ctx.Verifier(groupe!.RenderTransform == null
+                    || groupe.RenderTransform == Transform.Identity,
+                "ANIM-70 : clip LiquidWave sur element transforme (clip deplace)");
+            Rect clip1 = ((RectangleGeometry)groupe.Clip!).Rect;
+            FrameworkElement? remplissage =
+                AnimAide.Partie(barre, "PART_FillBorder");
+            ctx.Verifier(Math.Abs(clip1.Width
+                    - (remplissage?.ActualWidth ?? 0)) <= 3,
+                $"ANIM-70 : clip rayures {clip1.Width:F1} != remplissage {remplissage?.ActualWidth:F1}");
+            await ctx.AttendreAsync(350);
+            Rect clip2 = groupe.Clip is RectangleGeometry geo
+                ? geo.Rect : Rect.Empty;
+            ctx.Journal($"ANIM-70 : clip rayures {clip1} -> {clip2}");
+            ctx.Verifier(Math.Abs(clip2.X - clip1.X) < 0.01
+                    && Math.Abs(clip2.Width - clip1.Width) < 0.01,
+                "ANIM-70 : clip LiquidWave bouge pendant le defilement");
+            AnimationManager.Stop(barre);
+
+            AnimAide.DeplacerCurseur(carte, 0.5, 0.5);
+            await ctx.AttendreAsync(120);
+            AnimAide.Souris(carte, System.Windows.Input.Mouse.MouseEnterEvent);
+            AnimAide.Souris(carte, System.Windows.Input.Mouse.MouseMoveEvent);
+            bool reflet = await AnimAide.AttendreCondition(ctx,
+                () => AnimAide.Adorners(carte) > 0, 3000);
+            ctx.Verifier(reflet, "ANIM-70 : reflet TiltShine absent");
+            await ctx.PomperAsync();
+            var grille = AnimAide.DescendantsAdorners(carte)
+                .OfType<Grid>().FirstOrDefault(g => g.Clip != null);
+            ctx.Verifier(grille?.Clip != null,
+                "ANIM-70 : reflet sans clip aux coins");
+            Rect bornes = grille!.Clip!.Bounds;
+            ctx.Journal($"ANIM-70 : clip reflet {bornes}, carte {carte.ActualWidth:F0}x{carte.ActualHeight:F0}");
+            ctx.Verifier(Math.Abs(bornes.Width - carte.ActualWidth) <= 1
+                    && Math.Abs(bornes.Height - carte.ActualHeight) <= 1,
+                "ANIM-70 : clip reflet hors boite de la carte");
+            Adorner[]? adorners = AdornerLayer.GetAdornerLayer(carte)
+                ?.GetAdorners(carte);
+            ctx.Verifier(adorners != null && adorners.Length > 0
+                    && ReferenceEquals(adorners[0].RenderTransform,
+                        carte.RenderTransform),
+                "ANIM-70 : adorner TiltShine non lie au transform de la carte");
+            AnimAide.Souris(carte, System.Windows.Input.Mouse.MouseLeaveEvent);
+        }
+        finally
+        {
+            AnimAide.RestaurerCurseur(curseurInitial);
+            AnimationManager.Stop(barre);
+            AnimationManager.Stop(carte);
+        }
+        ctx.Journal("ANIM-70 : clip LiquidWave fixe, reflet aux coins");
+    }
+}
+
+public sealed class Anim71PixelTexteChamp : ScenarioBase
+{
+    public override string Id => "ANIM-71";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "Pixel + texte champ (v0.2.7) : ProgressBar/Circular symétriques, AnimatedText aligné";
+    public override string Controle => "ProgressBar/CircularProgressBar/TextBox";
+    public override string Description =>
+        "ProgressBar 301 px a 33 % : remplissage cale pixel " +
+        "physique, coins droits plats (pas d'encoche de vide), " +
+        "100 % exact. Circular 121 px : diametre cale, marges " +
+        "gauche/droite egales, arc centre. AnimatedText sur " +
+        "TextBox : surcouche centree verticalement comme le " +
+        "texte reel, pas au coin superieur gauche.";
+    public override long SeuilLentMs => 14000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var barre = new ProgressBarCustom
+        {
+            Width = 301, Height = 28, Minimum = 0, Maximum = 100,
+            Value = 33, CornerRadius = new CornerRadius(9),
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        var anneau = new CircularProgressBarCustom
+        {
+            Width = 121, Height = 121, Minimum = 0, Maximum = 100,
+            Value = 100, HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        var champ = new TextBoxCustom
+        {
+            Width = 320, Height = 42, FontSize = 16,
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        Animations.SetAnimatedText(champ, "Champ : 128 films");
+        var panneau = new StackPanel();
+        panneau.Children.Add(barre);
+        panneau.Children.Add(anneau);
+        panneau.Children.Add(champ);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+
+        double echelle = VisualTreeHelper.GetDpi(barre).DpiScaleX;
+        Border? remplissage = AnimAide.Partie(barre, "PART_FillBorder") as Border;
+        Border? piste = AnimAide.Partie(barre, "PART_TrackBorder") as Border;
+        ctx.Verifier(remplissage != null && piste != null,
+            "ANIM-71 : parties ProgressBar introuvables");
+        double pixels = remplissage!.Width * echelle;
+        ctx.Journal($"ANIM-71 : remplissage {remplissage.Width:F2} px logiques, {pixels:F2} physiques (DPI {echelle:F2})");
+        ctx.Verifier(Math.Abs(pixels - Math.Round(pixels)) < 0.01,
+            "ANIM-71 : remplissage non cale sur le pixel physique");
+        ctx.Verifier(Math.Abs(remplissage.CornerRadius.TopLeft - 9) < 0.01
+                && remplissage.CornerRadius.TopRight == 0
+                && remplissage.CornerRadius.BottomRight == 0,
+            $"ANIM-71 : coins du remplissage {remplissage.CornerRadius} (gauche piste, droite plats attendus)");
+        barre.Value = 100;
+        await ctx.PomperAsync();
+        ctx.Verifier(Math.Abs(remplissage.Width - barre.ActualWidth) < 0.01
+                && Math.Abs(remplissage.Width - piste!.ActualWidth) < 0.01,
+            $"ANIM-71 : 100 % remplissage {remplissage.Width:F1} != piste {piste!.ActualWidth:F1} (zone vide survivante)");
+        ctx.Verifier(Math.Abs(remplissage.CornerRadius.TopRight - 9) < 0.01,
+            "ANIM-71 : coins droits non restaures a 100 %");
+
+        var pisteAnneau = AnimAide.Partie(anneau, "PART_TrackEllipse")
+            as System.Windows.Shapes.Ellipse;
+        var arc = AnimAide.Partie(anneau, "PART_FillPath")
+            as System.Windows.Shapes.Path;
+        ctx.Verifier(pisteAnneau != null && arc?.Data != null,
+            "ANIM-71 : parties Circular introuvables");
+        double diametrePixels = pisteAnneau!.Width * echelle;
+        ctx.Verifier(Math.Abs(diametrePixels - Math.Round(diametrePixels)) < 0.01,
+            "ANIM-71 : diametre Circular non cale sur le pixel physique");
+        Point coinPiste = pisteAnneau.TranslatePoint(new Point(0, 0), anneau);
+        double margeGauche = coinPiste.X;
+        double margeDroite = anneau.ActualWidth
+            - (coinPiste.X + pisteAnneau.ActualWidth);
+        ctx.Journal($"ANIM-71 : Circular marges G={margeGauche:F2} D={margeDroite:F2} diametre={pisteAnneau.Width:F2}");
+        ctx.Verifier(Math.Abs(margeGauche - margeDroite) <= 0.51,
+            $"ANIM-71 : marges Circular asymetriques G={margeGauche:F2} D={margeDroite:F2}");
+        ctx.Verifier(Math.Abs(arc!.Data!.Bounds.X
+                - (anneau.ActualWidth - arc.Data.Bounds.Width) / 2) < 0.01,
+            "ANIM-71 : arc Circular non centre horizontalement");
+
+        // AnimatedText champ : surcouche alignee sur le texte
+        // reel (centre vertical), pas coin superieur gauche.
+        Animations.SetAnimatedText(champ, "Champ : 256 films");
+        await ctx.AttendreAsync(80);
+        var surcouche = AnimAide.DescendantsAdorners(champ)
+            .OfType<TextBlock>().FirstOrDefault();
+        FrameworkElement? hote = AnimAide.Partie(champ, "PART_ContentHost");
+        ctx.Verifier(surcouche != null && hote != null,
+            "ANIM-71 : surcouche AnimatedText ou hote absent");
+        Point coinHote = hote!.TranslatePoint(new Point(0, 0), champ);
+        ctx.Journal($"ANIM-71 : surcouche Padding={surcouche!.Padding}, hote coin={coinHote} taille={hote.ActualWidth:F0}x{hote.ActualHeight:F0}");
+        ctx.Verifier(Math.Abs(surcouche.Padding.Left - coinHote.X) <= 2,
+            $"ANIM-71 : surcouche decalee a gauche ({surcouche.Padding.Left:F1} vs hote {coinHote.X:F1})");
+        ctx.Verifier(surcouche.Padding.Top > coinHote.Y + 2,
+            $"ANIM-71 : surcouche collee en haut (Padding.Top={surcouche.Padding.Top:F1}, hote Y={coinHote.Y:F1}) — saut coin superieur gauche");
+        bool fini = await AnimAide.AttendreCondition(ctx,
+            () => AnimAide.Adorners(champ) == 0, 3000);
+        ctx.Verifier(fini && champ.Text == "Champ : 256 films",
+            "ANIM-71 : transition AnimatedText non terminee proprement");
+        ctx.Journal("ANIM-71 : pixel symetrique, texte champ aligne");
+    }
+}

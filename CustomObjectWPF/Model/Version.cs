@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.2.6
+// VERSION : 0.2.7
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -1341,6 +1341,31 @@
 //        ApplyTheme point variable, AnimatedText multi-
 //        contrôles, badge runtime), ANIM-63..66,
 //        dénominateur 508.
+//   v0.2.7 — patch suite au rapport v0.2.6 de Samuel
+//        (2026-12-22, 69 lignes : OK 50, Mineur 8, Majeur 2,
+//        aucun GO/NO-GO écrit ; GO/NO-GO après sa passe
+//        v0.2.7) : géométrie des adorners liée au
+//        RenderTransform de l'élément (Ripple/Ring suivent
+//        la taille pendant clic/survol, TiltShine coins,
+//        LiquidWave clip non transformé), Ripple/Ring
+//        contour par défaut fond transparent, nouvelle
+//        propriété opt-in AnimationFillBrush (couleur +
+//        alpha du fond du cercle, ne démarre rien seule),
+//        Glow carré exemple C EnableDefaults retiré +
+//        clip Glow au-delà du flou, Magnetic zone de clic
+//        qui suit le visuel déplacé sans élargir,
+//        AnimatedText/AnimatedNumber alignés sur le texte
+//        réel (plus de saut coin supérieur gauche),
+//        ProgressBar/Circular calés pixel physique (plus
+//        de zone vide ~1 px), 5 mini-apps fumée séparées
+//        MiniApps/ (net472/Core 3.1/net6/net8/net10,
+//        source partagée, badge cible/runtime/asset),
+//        Clean DesignTools .old-* best-effort (MSB3061 =
+//        avertissement), template réordonné animations
+//        ensemble / thèmes ensemble / ordre vitrine /
+//        zéro doublon (orange 14, jaune 6, bleu critique
+//        31, exception batch seulement), ANIM-67..71,
+//        dénominateur 513.
 //   RÈGLE VERSION (Samuel, 2026-12-18 15:30) : les vagues dev
 //        animations restent v0.2.0 tant que la v0.2.0 n'est pas
 //        stable et testée par Samuel — aucun incrément 0.2.1/
@@ -1358,6 +1383,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.2.6";
+    public const string Version = "0.2.7";
 }
 

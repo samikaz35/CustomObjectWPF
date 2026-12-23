@@ -34,7 +34,12 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:ProgressBarCustom}">
-                    <Grid x:Name="PART_RootGrid">
+                    <!-- UseLayoutRounding False (v0.2.7) : la largeur du
+                         remplissage est calee sur le pixel physique en
+                         code (RefreshFill), l'arrondi de layout ne doit
+                         pas la re-decaler d'un demi-pixel. -->
+                    <Grid x:Name="PART_RootGrid"
+                          UseLayoutRounding="False" SnapsToDevicePixels="False">
                         <Border x:Name="PART_TrackBorder"
                                 Background="{TemplateBinding TrackBrush}"
                                 CornerRadius="{TemplateBinding CornerRadius}"

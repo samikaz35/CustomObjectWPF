@@ -31,7 +31,14 @@ internal static class ZonesTouchees
     internal const int PushVise = 282;
 
     /// <summary>
-    /// Zones du 2026-12-22 (v0.2.6, rapport v0.2.5 Samuel :
+    /// Zones du 2026-12-22 (v0.2.7 equipe A, rapport v0.2.6
+    /// Samuel + reponses : Ripple/Ring contour defaut +
+    /// AnimationFillBrush opt-in, geometrie transformee,
+    /// Glow carre exemple C retire, Magnetic clic suivant
+    /// le visuel, LiquidWave/TiltShine clip, symetrie pixel
+    /// ProgressBar/Circular, AnimatedText TextBox aligne,
+    /// ANIM-67..71 nouveaux, denominateur 513) sur la base
+    /// du 2026-12-22 (v0.2.6, rapport v0.2.5 Samuel :
     /// Brighten/Ripple visibles, Focus Glow/Ring tenus,
     /// PopupUnfold réouvertures, HoverBackground thème
     /// famille, CursorSpotlight coins, ANIM-63..66 nouveaux,
@@ -95,6 +102,11 @@ internal static class ZonesTouchees
         "id:ANIM-64",
         "id:ANIM-65",
         "id:ANIM-66",
+        "id:ANIM-67",
+        "id:ANIM-68",
+        "id:ANIM-69",
+        "id:ANIM-70",
+        "id:ANIM-71",
         "famille:VALSTATE",
         "id:TPL-04",
         "id:PERF-12",

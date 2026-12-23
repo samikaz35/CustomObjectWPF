@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Mini-app fumée net10.0-windows (v0.2.7) : net10.0-windows : même passe fumée que les autres cibles, en plus de la vitrine.
+       Projet FIN : tout le code vit dans MiniApps/Shared (lié
+       ci-dessous), écrit en C# 7.3 pour compiler sur les cinq
+       cibles. Ce projet ne porte que le TargetFramework exact,
+       la constante du badge et la référence librairie.
+       Lancer : définir ce projet comme projet de démarrage dans
+       Visual Studio, ou dotnet run, projet MiniApps/Net10,
+       depuis la racine du repo (le runtime visé doit être
+       installé : Framework 4.7.2+, Core 3.1, .NET 6, 8 ou 10).
+       Ne jamais retargeter la vitrine vers cette cible : son
+       code net10 ne compile pas ici (Nullable, record struct,
+       double.TryParse à 3 arguments). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- Plus petit dénominateur commun des cinq cibles : si le
+         code partagé compile ici en C# 7.3 sans Nullable ni
+         implicit usings, il compile partout. -->
+    <LangVersion>7.3</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>MiniApp</RootNamespace>
+    <!-- Constante du badge « Cible » affiché au démarrage. -->
+    <DefineConstants>$(DefineConstants);SMOKE_NET10</DefineConstants>
+  </PropertyGroup>
+
+  <!-- Source partagée liée (un seul endroit à corriger). -->
+  <ItemGroup>
+    <ApplicationDefinition Include="..\Shared\App.xaml" Link="App.xaml" />
+    <Page Include="..\Shared\MainWindow.xaml" Link="MainWindow.xaml" />
+    <Compile Include="..\Shared\App.xaml.cs" Link="App.xaml.cs" />
+    <Compile Include="..\Shared\MainWindow.xaml.cs" Link="MainWindow.xaml.cs" />
+  </ItemGroup>
+
+  <!-- Même bascule que vitrine/MesFilms/StressTest
+       (Directory.Build.props) : référence de projet par défaut,
+       package NuGet local si UseCustomObjectPackage=true. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\CustomObjectWPF\CustomObjectWPF.csproj" Condition="'$(UseCustomObjectPackage)' != 'true'" />
+    <PackageReference Include="CustomObjectWPF" Version="1.0.0-beta.1" Condition="'$(UseCustomObjectPackage)' == 'true'" />
+  </ItemGroup>
+</Project>

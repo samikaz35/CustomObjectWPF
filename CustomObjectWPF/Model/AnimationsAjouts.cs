@@ -19,11 +19,15 @@
 // l'element entier (bouton : fond, bordure et contenu) suit le
 // curseur en elastique ; distance maximale 8 / 14 / 22 selon
 // Subtil / Normal / Marquant a intensite 1. La ZONE DE CLIC
-// RESTE FIXE : on deplace les enfants visuels sous une ancre
-// de hit-test immobile (grille racine du template, panneau) ;
-// a defaut (template Border, TextBlock...), l'element se
-// deplace sous un adorner-zone fixe qui recoit les clics a la
-// place d'origine et les transmet.
+// SUIT LE VISUEL DEPLACE, sans jamais s'elargir au-dela
+// (v0.2.7, decision Samuel rapport v0.2.6 ; avant zone fixe
+// a la place d'origine) : les enfants visuels deplaces
+// gardent leur hit-test, le fond transparent de l'ancre
+// (grille racine) est retire le temps de l'attraction et
+// remplace par une surface de hit-test deplacee de la meme
+// taille exacte ; a defaut de parties (template Border,
+// TextBlock...), l'element entier se deplace et son
+// hit-test natif suit, aucun adorner-zone fixe.
 //
 // Corrections v0.2.5 (rapport Samuel) : Magnetic s'active en
 // APPROCHE (MagneticProximity, defaut 56 px, 0 = survol seul)
@@ -229,8 +233,6 @@ public static partial class Animations
     {
         public FrameworkElement Element = null!;
         public TranslateTransform Translation = null!;
-        public bool HitAvant = true;
-        public bool HitModifie;
     }
 
     private sealed class MagnetEtat
@@ -240,21 +242,26 @@ public static partial class Animations
         public bool Ponctuel;
         public readonly List<PartieMagnetique> Parties = new();
         public Panel? Ancre;
-        public bool AncreFondPose;
-        public Adorner? AdornerZone;
-        public FrameworkElement? Zone;
+        // Fond transparent de l'ancre retire pendant
+        // l'attraction (v0.2.7) : il capturait les clics a la
+        // place d'origine ; restaure par ClearValue.
+        public bool AncreFondRetire;
+        // Surface de hit-test deplacee (meme taille exacte
+        // que l'ancre, meme translation que les parties) :
+        // la zone de clic suit le visuel sans s'elargir.
+        public Border? SurfaceHit;
+        public bool BordureFondEtaitTransparent;
         public double CibleX, CibleY, PosX, PosY, VelX, VelY;
         public bool Boucle;
         public bool Relachement;
         public bool CompteActif;
-        public bool PresseZone;
         public bool BrancheDechargement;
         public DispatcherTimer? MinuteurPonctuel;
         // Echeance dure du Play ponctuel : restauration
         // garantie meme si CompositionTarget.Rendering ne
         // tire plus (fenetre couverte, CI sans rendu).
         public DispatcherTimer? MinuteurEcheance;
-        // Sortie explicite (MouseLeave element ou zone fixe) :
+        // Sortie explicite (MouseLeave element) :
         // un MouseMove seul ne relance pas l'attraction, seul
         // MouseEnter / Play explicite leve le verrou
         // (CI405 ANIM-51).
@@ -590,6 +597,47 @@ public static partial class Animations
         Point coin;
         try { coin = masque.TranslatePoint(new Point(0, 0), element); }
         catch { coin = new Point(0, 0); }
+        // Decalages internes du texte reel (v0.2.7, rapport
+        // Samuel : AnimatedText/AnimatedNumber sur TextBox
+        // sautait au coin superieur gauche) : le texte d'un
+        // champ est centre verticalement dans l'hote de
+        // contenu (VerticalContentAlignment) et decale du
+        // defilement, un TextBlock porte son Padding. Avant,
+        // la surcouche partait du coin de l'hote, texte colle
+        // en haut a gauche, puis le vrai texte revenait au
+        // centre a la fin : le saut.
+        double decalageX = 0, decalageY = 0;
+        if (masque is TextBlock blocMasque)
+        {
+            decalageX = blocMasque.Padding.Left;
+            decalageY = blocMasque.Padding.Top;
+        }
+        else if (element is TextBox champTexte)
+        {
+            if (masque is ScrollViewer hoteDefilement)
+            {
+                decalageX -= hoteDefilement.HorizontalOffset;
+                decalageY -= hoteDefilement.VerticalOffset;
+            }
+            // Hauteur reelle d'une ligne a la police posee,
+            // mesuree sur la finale (meme police que l'hote).
+            surcouche.Text = valeur;
+            surcouche.Measure(new Size(double.PositiveInfinity,
+                double.PositiveInfinity));
+            double hauteurLigne = surcouche.DesiredSize.Height;
+            if (Compat.EstFini(hauteurLigne) && hauteurLigne > 0
+                && masque.ActualHeight > hauteurLigne)
+            {
+                double libre = masque.ActualHeight - hauteurLigne;
+                decalageY += champTexte.VerticalContentAlignment switch
+                {
+                    VerticalAlignment.Center => libre / 2,
+                    VerticalAlignment.Bottom => libre,
+                    _ => 0
+                };
+            }
+        }
+        coin = new Point(coin.X + decalageX, coin.Y + decalageY);
         double largeur = Math.Max(1, element.ActualWidth);
         double centreTexte = coin.X + Math.Max(0, masque.ActualWidth) / 2;
         double gauche = 0, droite = 0;
@@ -857,13 +905,9 @@ public static partial class Animations
         double brut = GetAnimationIntensity(element);
         if (!Compat.EstFini(brut)) brut = 1;
         // Intensite 1 = distances annoncees 8 / 14 / 22 ;
-        // plafond 44 pour garder la zone fixe credible.
+        // plafond 44 pour garder le deplacement credible.
         return Compat.Borner(baseDistance * Compat.Borner(brut, 0, 4), 0, 44);
     }
-
-    private static bool MagnetiqueParZone(FrameworkElement element)
-        => EtatsMagnet.TryGetValue(element, out MagnetEtat? etat)
-           && etat.Actif && etat.ParZone;
 
     private static void MagnetiqueDemarrer(
         FrameworkElement element, Point? origine, bool tenir)
@@ -875,7 +919,7 @@ public static partial class Animations
         etat.Sorti = false;
         if (!etat.Actif && tenir && element.IsMouseOver)
         {
-            // Entree par le visuel deplace hors zone fixe
+            // Entree par le visuel deplace hors boite d'origine
             // (retour elastique en cours) : ne pas repartir.
             Point survol = Mouse.GetPosition(element);
             if (survol.X < 0 || survol.Y < 0
@@ -895,7 +939,6 @@ public static partial class Animations
                 etat.CompteActif = true;
             }
             BrancherDechargementMagnet(element, etat);
-            if (etat.ParZone) PoserZoneMagnetique(element, etat);
         }
         else
         {
@@ -951,13 +994,16 @@ public static partial class Animations
         }
     }
 
-    // Prepare les parties deplacees sous une ancre fixe.
-    // Panneau : ses enfants bougent, son fond (hit-test) reste.
-    // Controle a template racine Panneau (ButtonCustom, Card,
-    // CheckBox...) : les enfants de la racine bougent, la racine
-    // transparente garde la zone de clic d'origine.
-    // Sinon (template Border, TextBlock, contenu direct) :
-    // l'element entier bouge sous un adorner-zone fixe.
+    // Prepare les parties deplacees (v0.2.7 : la zone de
+    // clic suit le visuel, jamais elargie).
+    // Panneau / template racine Panneau (ButtonCustom, Card,
+    // CheckBox...) : les enfants bougent AVEC leur hit-test ;
+    // le fond transparent de l'ancre (hit-test a la place
+    // d'origine) est retire et remplace par une surface de
+    // hit-test deplacee de taille exacte. Fond d'ancre reel
+    // (visible) : l'element entier bouge, fond compris.
+    // Sinon (template Border sans fond, TextBlock...) :
+    // l'enfant ou l'element entier bouge, hit-test natif.
     private static bool MagnetiquePreparer(FrameworkElement element, MagnetEtat etat)
     {
         try
@@ -972,28 +1018,25 @@ public static partial class Animations
             }
             else if (element is Border bordure
                      && bordure.BorderThickness is { Left: <= 0, Top: <= 0, Right: <= 0, Bottom: <= 0 }
-                     && bordure.Child is FrameworkElement enfantBordure)
+                     && bordure.Child is FrameworkElement enfantBordure
+                     && (bordure.Background == null
+                         || FondTransparent(bordure.Background)))
             {
-                // Bordure sans trait : l'enfant bouge, le fond fixe.
-                // (Ancre = null mais pas de zone : fond de la
-                // bordure assure ci-dessous via le repli fond.)
-                if (bordure.Background == null
-                    && BindingOperations.GetBinding(bordure, Border.BackgroundProperty) != null)
+                // Bordure sans trait ni fond visible : l'enfant
+                // bouge avec son hit-test. Fond transparent
+                // pose : retire le temps de l'attraction (il
+                // capturait a la place d'origine), restaure
+                // par marqueur (voir Restaurer). Fond lie :
+                // ne pas casser la liaison, element entier.
+                if (BindingOperations.GetBinding(bordure, Border.BackgroundProperty) == null)
                 {
-                    // Fond lie et nul : ne pas casser la liaison,
-                    // repli zone fixe (parties vide ci-dessous).
-                }
-                else
-                {
-                parties.Add(enfantBordure);
-                if (bordure.Background == null)
-                {
-                    bordure.Background = Brushes.Transparent;
-                    etat.AncreFondPose = true;
-                    etat.Ancre = null;
-                    // Restauration par marqueur : voir Restaurer.
-                    MagnetFondBordure(element, bordure);
-                }
+                    parties.Add(enfantBordure);
+                    if (bordure.Background != null)
+                    {
+                        etat.BordureFondEtaitTransparent = true;
+                        bordure.Background = null;
+                        MagnetFondBordure(element, bordure);
+                    }
                 }
             }
             else if (PremierEnfantVisuel(element) is Panel racine)
@@ -1002,12 +1045,14 @@ public static partial class Animations
                 foreach (UIElement enfant in racine.Children)
                     if (enfant is FrameworkElement fe && fe is not CoucheSpotlight) parties.Add(fe);
             }
-            // Fond d'ancre lie (TemplateBinding / Binding) et
-            // nul : poser Transparent casserait la liaison, et
-            // sans fond l'ancre n'a pas de hit-test stable.
-            // Repli zone fixe dans ce cas.
-            if (ancre != null && ancre.Background == null
-                && BindingOperations.GetBinding(ancre, Panel.BackgroundProperty) != null)
+            // Fond d'ancre reel (visible, lie ou non) : il
+            // resterait fixe pendant que les enfants bougent
+            // (zone de clic = union, elargie). L'element
+            // entier bouge alors, fond compris (repli
+            // ci-dessous). Fond nul ou transparent : aucun
+            // hit-test fixe, les parties portent le clic.
+            if (ancre != null && ancre.Background != null
+                && !FondTransparent(ancre.Background))
                 parties.Clear();
             if (parties.Count == 0 || parties.Count > 128)
             {
@@ -1019,10 +1064,40 @@ public static partial class Animations
             else
                 etat.ParZone = false;
             etat.Ancre = ancre;
-            if (ancre != null && ancre.Background == null)
+            if (ancre != null && ancre.Background != null
+                && FondTransparent(ancre.Background)
+                && BindingOperations.GetBinding(ancre, Panel.BackgroundProperty) == null)
             {
-                ancre.Background = Brushes.Transparent;
-                etat.AncreFondPose = true;
+                // Fond transparent de template (ex. racine
+                // ButtonCustom) : retire, sinon il capture les
+                // clics a la place d'origine. ClearValue a la
+                // restauration rend la valeur de template.
+                ancre.Background = null;
+                etat.AncreFondRetire = true;
+            }
+            // Surface de hit-test deplacee : seulement dans
+            // une Grid (superposition sans layout), en
+            // dessous des parties, taille exacte de l'ancre.
+            // Sans elle, un bouton a fond nul ne serait
+            // cliquable que sur son texte ; avec, la zone est
+            // exactement le visuel deplace, pas un pixel de
+            // plus (decision Samuel).
+            if (ancre is Grid grilleAncre && parties.Count > 0
+                && !etat.ParZone)
+            {
+                var surface = new Border
+                {
+                    Background = Brushes.Transparent,
+                    IsHitTestVisible = true,
+                    Focusable = false
+                };
+                if (grilleAncre.RowDefinitions.Count > 1)
+                    Grid.SetRowSpan(surface, grilleAncre.RowDefinitions.Count);
+                if (grilleAncre.ColumnDefinitions.Count > 1)
+                    Grid.SetColumnSpan(surface, grilleAncre.ColumnDefinitions.Count);
+                grilleAncre.Children.Insert(0, surface);
+                etat.SurfaceHit = surface;
+                parties.Add(surface);
             }
             etat.Parties.Clear();
             foreach (FrameworkElement partie in parties)
@@ -1040,22 +1115,14 @@ public static partial class Animations
                 }
                 translation.BeginAnimation(TranslateTransform.XProperty, null);
                 translation.BeginAnimation(TranslateTransform.YProperty, null);
-                var entree = new PartieMagnetique
+                // Les parties deplacees GARDENT leur hit-test
+                // (v0.2.7) : la zone de clic est le visuel
+                // deplace, exactement, sans elargissement.
+                etat.Parties.Add(new PartieMagnetique
                 {
                     Element = partie,
-                    Translation = translation,
-                    HitAvant = partie.IsHitTestVisible
-                };
-                // Bouton : les parties deplacees ne prennent plus
-                // le hit-test, seule l'ancre fixe recoit le clic
-                // (zone exactement d'origine). Autres elements :
-                // les enfants interactifs gardent leur hit-test.
-                if (element is ButtonBase && !ReferenceEquals(partie, element))
-                {
-                    partie.IsHitTestVisible = false;
-                    entree.HitModifie = true;
-                }
-                etat.Parties.Add(entree);
+                    Translation = translation
+                });
             }
             etat.PosX = etat.Parties.Count > 0
                 ? ValeurSure(etat.Parties[0].Translation.X) : 0;
@@ -1072,8 +1139,20 @@ public static partial class Animations
         }
     }
 
-    // Bordure sans trait : fond transparent pose pour le
-    // hit-test fixe, restaure a la fin via cette table faible.
+    // Pinceau sans aucun rendu visible (alpha 0) : son seul
+    // role possible est le hit-test. Garde hostile.
+    private static bool FondTransparent(Brush? pinceau)
+    {
+        try
+        {
+            return pinceau is SolidColorBrush uni
+                && (uni.Color.A == 0 || uni.Opacity <= 0);
+        }
+        catch { return false; }
+    }
+
+    // Bordure sans trait : fond transparent retire pendant
+    // l'attraction, restaure a la fin via cette table faible.
     private static readonly ConditionalWeakTable<FrameworkElement, Border> FondsBordure = new();
     private static void MagnetFondBordure(FrameworkElement element, Border bordure)
         => FondsBordure.AddOrUpdate(element, bordure);
@@ -1105,7 +1184,7 @@ public static partial class Animations
         MagnetEtat etat = MagnetDe(element);
         if (!etat.Actif)
         {
-            // Re-entree dans la zone fixe pendant le meme survol
+            // Re-entree dans la boite d'origine pendant le meme survol
             // (sortie par le visuel deplace, exception levee...).
             if (!etat.Sorti
                 && positionBrute.X >= 0 && positionBrute.Y >= 0
@@ -1129,9 +1208,16 @@ public static partial class Animations
             MagnetiqueBoucle(element, etat);
             return;
         }
-        // Sortie de la zone fixe (meme si le visuel deplace est
-        // encore sous le curseur) : relachement elastique.
-        if (!etat.ParZone
+        // Sortie du visuel DEPLACE (v0.2.7 : la zone de clic
+        // suit le visuel) : curseur hors du rectangle deplace
+        // et hors approche = relachement elastique. Curseur
+        // encore sur le visuel deplace, meme hors boite
+        // d'origine : l'attraction continue.
+        bool surVisuel = position.X >= etat.PosX
+            && position.Y >= etat.PosY
+            && position.X <= etat.PosX + element.ActualWidth
+            && position.Y <= etat.PosY + element.ActualHeight;
+        if (!surVisuel
             && (position.X < 0 || position.Y < 0
                 || position.X > element.ActualWidth
                 || position.Y > element.ActualHeight))
@@ -1313,30 +1399,37 @@ public static partial class Animations
                     partie.Translation.BeginAnimation(TranslateTransform.YProperty, null);
                     partie.Translation.X = 0;
                     partie.Translation.Y = 0;
-                    if (partie.HitModifie)
-                        partie.Element.IsHitTestVisible = partie.HitAvant;
                 }
                 catch { /* partie detachee */ }
             }
             etat.Parties.Clear();
-            if (etat.AncreFondPose && etat.Ancre != null
-                && ReferenceEquals(etat.Ancre.Background, Brushes.Transparent))
-                etat.Ancre.Background = null;
+            // Surface de hit-test deplacee retiree, fond
+            // transparent d'ancre rendu (ClearValue = valeur
+            // de template/style d'origine).
+            if (etat.SurfaceHit != null)
+            {
+                try
+                {
+                    if (VisualTreeHelper.GetParent(etat.SurfaceHit)
+                        is Panel parentSurface)
+                        parentSurface.Children.Remove(etat.SurfaceHit);
+                }
+                catch { /* surface detachee */ }
+                etat.SurfaceHit = null;
+            }
+            if (etat.AncreFondRetire && etat.Ancre != null
+                && etat.Ancre.Background == null)
+                etat.Ancre.ClearValue(Panel.BackgroundProperty);
             if (FondsBordure.TryGetValue(element, out Border? bordure))
             {
-                if (ReferenceEquals(bordure.Background, Brushes.Transparent))
-                    bordure.Background = null;
+                if (etat.BordureFondEtaitTransparent
+                    && bordure.Background == null)
+                    bordure.Background = Brushes.Transparent;
                 FondsBordure.Remove(element);
             }
+            etat.BordureFondEtaitTransparent = false;
             etat.Ancre = null;
-            etat.AncreFondPose = false;
-            if (etat.AdornerZone != null)
-            {
-                RetirerAdorner(element, etat.AdornerZone);
-                etat.AdornerZone = null;
-            }
-            etat.Zone = null;
-            etat.PresseZone = false;
+            etat.AncreFondRetire = false;
             etat.Actif = false;
             etat.ProximiteActive = false;
             etat.ParZone = false;
@@ -1376,7 +1469,7 @@ public static partial class Animations
     // seulement pour un HoverAnimation = "Magnetic" explicite et
     // MagneticProximity > 0. Le controle commence a suivre
     // avant le survol ; hysteresis de sortie (+16 px) pour ne
-    // pas clignoter au bord. Zone de clic fixe inchangee.
+    // pas clignoter au bord. Zone de clic = visuel deplace.
     // -----------------------------------------------------------------
     private static double ProximiteMagnetique(FrameworkElement element)
     {
@@ -1490,7 +1583,7 @@ public static partial class Animations
     }
 
     // Sortie avalee au nom de l'approche (MouseLeave element
-    // ou zone fixe) : SEULEMENT si l'approche est deja active
+    // de l'element) : SEULEMENT si l'approche est deja active
     // (CI414 ANIM-51). Avant, la seule position reelle du
     // curseur dans les 56 px avalait un MouseLeave explicite
     // alors que l'attraction venait du survol : curseur
@@ -1523,10 +1616,20 @@ public static partial class Animations
                 && position.Y <= element.ActualHeight;
             if (dedans)
             {
-                // Survol reel : le moment Hover normal possede
-                // l'attraction (MouseEnter / zone), l'approche
-                // se retire sans relacher.
+                // Boite d'origine : l'approche se retire sans
+                // relacher. Attraction deja active : piloter
+                // la cible ici aussi (v0.2.7) — le visuel
+                // deplace n'est pas forcement sous le curseur,
+                // donc MouseMove de l'element peut ne pas
+                // tirer ; sans ce pilotage la cible resterait
+                // figee. Demarrage nouveau : MouseEnter seul
+                // (verrou Sorti preserve).
                 etat.ProximiteActive = false;
+                if (etat.Actif && !etat.Relachement)
+                {
+                    MagnetiqueCible(element, etat, position);
+                    MagnetiqueBoucle(element, etat);
+                }
                 return;
             }
             if (MagnetiqueDansZoneProximite(element, position))
@@ -1560,216 +1663,6 @@ public static partial class Animations
             }
         }
         catch { /* mouvement contenu, jamais propage */ }
-    }
-
-    // Adorner-zone fixe (repli) : rectangle transparent exactement
-    // a la place d'origine, il recoit souris/tactile et transmet
-    // a l'element deplace. Les boutons sont invoques via leur
-    // pair UIA (Click + Command, bascule comprise) seulement si
-    // le relachement a lieu dans la zone fixe.
-    private static void PoserZoneMagnetique(FrameworkElement element, MagnetEtat etat)
-    {
-        var zone = new ZoneMagnetique
-        {
-            IsHitTestVisible = true,
-            Focusable = false,
-            Cursor = element.Cursor
-                ?? (element is ButtonBase ? Cursors.Hand : null),
-            ToolTip = element.ToolTip,
-            ContextMenu = element.ContextMenu
-        };
-        AdornerAnimation? adorner = PoserAdorner(element, zone);
-        if (adorner == null) return;
-        etat.AdornerZone = adorner;
-        etat.Zone = zone;
-        zone.MouseEnter += (_, _) => etat.Sorti = false;
-        zone.MouseMove += (_, e) =>
-        {
-            MagnetiqueMouvement(element, e.GetPosition(zone));
-            LeverSouris(element, UIElement.PreviewMouseMoveEvent, e.Timestamp);
-            LeverSouris(element, UIElement.MouseMoveEvent, e.Timestamp);
-        };
-        zone.MouseLeave += (_, e) =>
-        {
-            if (etat.PresseZone) return; // capture : voir MouseUp
-            // Sortie vers la zone d'approche (v0.2.5) : garder
-            // l'attraction, le suivi racine relachera plus loin.
-            if (MagnetiqueDansProximite(element))
-            {
-                etat.ProximiteActive = true;
-                return;
-            }
-            etat.Sorti = true;
-            LeverSouris(element, UIElement.MouseLeaveEvent, e.Timestamp);
-            EtatDe(element).SurvolActif = null;
-            MagnetiqueRelacher(element, elastique: true);
-        };
-        zone.MouseLeftButtonDown += (_, e) =>
-        {
-            if (!element.IsEnabled) return;
-            etat.PresseZone = true;
-            zone.CaptureMouse();
-            if (element.Focusable) element.Focus();
-            LeverBoutonSouris(element, UIElement.PreviewMouseLeftButtonDownEvent, e);
-            if (element is ButtonBase bouton)
-            {
-                if (bouton.ClickMode == ClickMode.Press)
-                    InvoquerBouton(bouton);
-            }
-            else
-                LeverBoutonSouris(element, UIElement.MouseLeftButtonDownEvent, e);
-            e.Handled = true;
-        };
-        zone.MouseLeftButtonUp += (_, e) =>
-        {
-            Point position = e.GetPosition(zone);
-            bool dedans = position.X >= 0 && position.Y >= 0
-                && position.X <= element.ActualWidth
-                && position.Y <= element.ActualHeight;
-            bool etaitPresse = etat.PresseZone;
-            etat.PresseZone = false;
-            zone.ReleaseMouseCapture();
-            LeverBoutonSouris(element, UIElement.PreviewMouseLeftButtonUpEvent, e);
-            if (element is ButtonBase bouton)
-            {
-                if (etaitPresse && dedans
-                    && bouton.ClickMode == ClickMode.Release)
-                    InvoquerBouton(bouton);
-            }
-            else
-                LeverBoutonSouris(element, UIElement.MouseLeftButtonUpEvent, e);
-            e.Handled = true;
-            if (!dedans)
-            {
-                etat.Sorti = true;
-                EtatDe(element).SurvolActif = null;
-                MagnetiqueRelacher(element, elastique: true);
-            }
-        };
-        zone.MouseRightButtonDown += (_, e) =>
-        {
-            if (element.ContextMenu != null) return;
-            LeverBoutonSouris(element, UIElement.PreviewMouseRightButtonDownEvent, e);
-            LeverBoutonSouris(element, UIElement.MouseRightButtonDownEvent, e);
-        };
-        zone.MouseRightButtonUp += (_, e) =>
-        {
-            if (element.ContextMenu != null) return;
-            LeverBoutonSouris(element, UIElement.PreviewMouseRightButtonUpEvent, e);
-            LeverBoutonSouris(element, UIElement.MouseRightButtonUpEvent, e);
-        };
-        zone.MouseWheel += (_, e) =>
-        {
-            try
-            {
-                var args = new MouseWheelEventArgs(
-                    Mouse.PrimaryDevice, e.Timestamp, e.Delta)
-                {
-                    RoutedEvent = UIElement.PreviewMouseWheelEvent,
-                    Source = element
-                };
-                element.RaiseEvent(args);
-                args.RoutedEvent = UIElement.MouseWheelEvent;
-                element.RaiseEvent(args);
-            }
-            catch { /* hote hostile contenu */ }
-        };
-        zone.LostMouseCapture += (_, _) =>
-        {
-            if (!etat.PresseZone) return;
-            etat.PresseZone = false;
-            Point position = Mouse.GetPosition(zone);
-            if (position.X < 0 || position.Y < 0
-                || position.X > element.ActualWidth
-                || position.Y > element.ActualHeight)
-            {
-                etat.Sorti = true;
-                EtatDe(element).SurvolActif = null;
-                MagnetiqueRelacher(element, elastique: true);
-            }
-        };
-        zone.TouchDown += (_, e) =>
-        {
-            if (!element.IsEnabled) return;
-            etat.PresseZone = true;
-            zone.CaptureTouch(e.TouchDevice);
-            if (element.Focusable) element.Focus();
-            e.Handled = true;
-        };
-        zone.TouchUp += (_, e) =>
-        {
-            Point position = e.GetTouchPoint(zone).Position;
-            bool dedans = position.X >= 0 && position.Y >= 0
-                && position.X <= element.ActualWidth
-                && position.Y <= element.ActualHeight;
-            bool etaitPresse = etat.PresseZone;
-            etat.PresseZone = false;
-            zone.ReleaseTouchCapture(e.TouchDevice);
-            if (etaitPresse && dedans && element is ButtonBase bouton
-                && bouton.ClickMode != ClickMode.Hover)
-                InvoquerBouton(bouton);
-            e.Handled = true;
-        };
-    }
-
-    private static void LeverSouris(
-        FrameworkElement element, RoutedEvent evenement, int horodatage)
-    {
-        try
-        {
-            element.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, horodatage)
-            {
-                RoutedEvent = evenement,
-                Source = element
-            });
-        }
-        catch { /* gestionnaire hote contenu */ }
-    }
-
-    private static void LeverBoutonSouris(
-        FrameworkElement element, RoutedEvent evenement, MouseButtonEventArgs origine)
-    {
-        try
-        {
-            element.RaiseEvent(new MouseButtonEventArgs(
-                Mouse.PrimaryDevice, origine.Timestamp, origine.ChangedButton)
-            {
-                RoutedEvent = evenement,
-                Source = element
-            });
-        }
-        catch { /* gestionnaire hote contenu */ }
-    }
-
-    private static void InvoquerBouton(ButtonBase bouton)
-    {
-        try
-        {
-            if (!bouton.IsEnabled) return;
-            AutomationPeer? pair =
-                UIElementAutomationPeer.CreatePeerForElement(bouton);
-            if (pair is IInvokeProvider invoquer)
-            {
-                invoquer.Invoke();
-                return;
-            }
-            // Repli sans pair : bascule, Click, Commande — l'ordre
-            // de ButtonBase.OnClick. Exceptions hote contenues.
-            if (bouton is ToggleButton bascule)
-            {
-                bascule.IsChecked = bascule.IsChecked switch
-                {
-                    true => bascule.IsThreeState ? null : false,
-                    false => true,
-                    _ => true
-                };
-            }
-            bouton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, bouton));
-            if (bouton.Command != null
-                && bouton.Command.CanExecute(bouton.CommandParameter))
-                bouton.Command.Execute(bouton.CommandParameter);
-        }
-        catch { /* commande / gestionnaire hostile contenu */ }
     }
 
     // -----------------------------------------------------------------
@@ -2638,21 +2531,6 @@ public static partial class Animations
     private sealed class TexteSurcouche : TextBlock
     {
         protected override AutomationPeer OnCreateAutomationPeer() => null!;
-    }
-
-    // Zone de clic fixe Magnetic : aucun pair UIA (l'element
-    // deplace garde le sien, a sa place logique).
-    private sealed class ZoneMagnetique : FrameworkElement
-    {
-        protected override AutomationPeer OnCreateAutomationPeer() => null!;
-
-        protected override void OnRender(DrawingContext contexte)
-        {
-            // Remplissage transparent : hit-test sur toute la
-            // zone fixe, aucun rendu visible.
-            contexte.DrawRectangle(Brushes.Transparent, null,
-                new Rect(0, 0, ActualWidth, ActualHeight));
-        }
     }
 
     // Couche de rendu du spotlight : mesure 0 (aucun effet de

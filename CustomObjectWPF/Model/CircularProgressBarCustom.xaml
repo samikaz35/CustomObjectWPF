@@ -33,7 +33,12 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:CircularProgressBarCustom}">
-                    <Grid x:Name="PART_RootGrid">
+                    <!-- UseLayoutRounding False a la racine aussi (v0.2.7) :
+                         sinon l'arrondi de la grille decalait l'ellipse
+                         centree d'un demi-pixel, pas l'arc — zone vide
+                         ~1 px plus grande d'un cote (rapport Samuel). -->
+                    <Grid x:Name="PART_RootGrid"
+                          UseLayoutRounding="False" SnapsToDevicePixels="False">
                         <Border x:Name="PART_FrameBorder" IsHitTestVisible="False"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"/>

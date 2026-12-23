@@ -1255,7 +1255,23 @@ public class CircularProgressBarCustom : Control
         // (diamètre extérieur - épaisseur) / 2. Ex. 120 px,
         // épaisseur 8 : extérieur 118, centre de trait 110,
         // intérieur 102 des deux côtés, même centre.
-        double diametreExterieur = Math.Max(0, taille - 2);
+        // Symetrie pixel (v0.2.7, rapport Samuel : zone vide
+        // ~1 px plus grande que l'arc, gauche/droite) :
+        // diametre cale sur le pixel physique, centre commun
+        // piste/arc inchange — les marges gauche et droite
+        // sont egales par construction, sans colonne
+        // anticrenelee d'un seul cote. A 120 px / DPI 1 :
+        // 118 exact, contrat v0.1.87 preserve.
+        double echelleDpi = 1;
+        try
+        {
+            double dpi = System.Windows.Media.VisualTreeHelper
+                .GetDpi(this).DpiScaleX;
+            if (Compat.EstFini(dpi) && dpi > 0) echelleDpi = dpi;
+        }
+        catch { /* DPI illisible : pixel logique */ }
+        double diametreExterieur = Math.Max(0,
+            Math.Floor(Math.Max(0, taille - 2) * echelleDpi) / echelleDpi);
         double diametreCentreTrait = Math.Max(0, diametreExterieur - epaisseur);
         if (_trackEllipse != null && Compat.EstFini(taille) && taille > 0)
         {

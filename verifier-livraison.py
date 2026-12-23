@@ -753,9 +753,23 @@ def _pool_pour(ctx, xinfo):
         if ctx.generic in ctx.xaml_cache:
             pool |= keys_closure(ctx.xaml_cache[ctx.generic], ctx.root, ctx.xaml_cache, ctx.xaml_paths)
     elif parts:
-        app = ctx.root / parts[0] / "App.xaml"
-        if app in ctx.xaml_cache:
-            pool |= keys_closure(ctx.xaml_cache[app], ctx.root, ctx.xaml_cache, ctx.xaml_paths)
+        # App.xaml du projet : dossier du fichier, puis ancêtres
+        # jusqu'à la racine. L'ancien calcul (racine/<1er segment>/
+        # App.xaml) supposait chaque app à la racine du repo ; les
+        # mini-apps fumée vivent dans MiniApps/Shared (source liée
+        # dans MiniApps/Net472, NetCore31, Net6, Net8, Net10) et
+        # leur App.xaml n'aurait jamais été trouvé. Pour les apps
+        # à la racine (CustomObject, StressTest, TestApp), le
+        # résultat est identique.
+        dossier = xinfo.path.parent
+        while dossier != ctx.root.parent:
+            app = dossier / "App.xaml"
+            if app in ctx.xaml_cache:
+                pool |= keys_closure(ctx.xaml_cache[app], ctx.root, ctx.xaml_cache, ctx.xaml_paths)
+                break
+            if dossier == ctx.root:
+                break
+            dossier = dossier.parent
     return pool
 
 

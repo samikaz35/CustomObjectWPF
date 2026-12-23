@@ -36,7 +36,8 @@
 // AnimatedText / AnimatedNumber (texte et chiffres, premiere
 // pose directe, valeur finale posee tout de suite pour UIA),
 // Magnetic (38e prefaite : bouton entier elastique, zone de
-// clic fixe) et CursorSpotlight (halo sous le contenu +
+// clic qui suit le visuel deplace sans s'elargir, v0.2.7) et
+// CursorSpotlight (halo sous le contenu +
 // bordures illuminees, traverse les controles). Memes regles :
 // opt-in seulement, animations reduites respectees, aucune
 // exception exotique propagee a l'hote.
@@ -149,7 +150,8 @@ public static class AnimationManager
     /// hors du controle, bornee a son propre rayon ; nom a
     /// valider par Samuel) et Magnetic (v0.2.4, 38e prefaite :
     /// l'element entier suit le curseur en elastique au survol,
-    /// zone de clic fixe ; distances 8 / 14 / 22 selon
+    /// zone de clic suivant le visuel (v0.2.7, decision
+    /// Samuel : jamais elargie au-dela) ; distances 8 / 14 / 22 selon
     /// Subtil / Normal / Marquant, a intensite 1).
     /// </summary>
     public static IReadOnlyList<string> Catalogue => Animations.Names;
@@ -317,6 +319,22 @@ public static partial class Animations
             typeof(Animations), new PropertyMetadata(null, OnAttachedChanged));
 
     /// <summary>
+    /// Fond des effets dessines (v0.2.7, opt-in, decision
+    /// Samuel rapport v0.2.6) : Ripple, RippleOut et Ring
+    /// sont un CONTOUR seul par defaut, fond transparent.
+    /// Poser ce pinceau ajoute le fond ; sa couleur ET son
+    /// alpha sont le reglage (alpha = opacite du fond,
+    /// ex. #6600D1FF = fond cyan a 40 %). Defaut null =
+    /// aucun fond. Simple reglage comme AnimationBrush :
+    /// poser le pinceau ne marque pas le controle et ne
+    /// demarre aucune animation. Pinceau hostile contenu
+    /// (repli transparent).
+    /// </summary>
+    public static readonly DependencyProperty AnimationFillBrushProperty =
+        DependencyProperty.RegisterAttached("AnimationFillBrush", typeof(Brush),
+            typeof(Animations), new PropertyMetadata(null, OnAttachedChanged));
+
+    /// <summary>
     /// Délégué libre (niveau 3) joué au changement d'état, sous
     /// les protections du moteur. Défaut null.
     /// </summary>
@@ -371,6 +389,10 @@ public static partial class Animations
     public static Brush? GetAnimationBrush(FrameworkElement e) => (Brush?)e.GetValue(AnimationBrushProperty);
     /// <summary>AnimationBrush.</summary>
     public static void SetAnimationBrush(FrameworkElement e, Brush? v) => e.SetValue(AnimationBrushProperty, v);
+    /// <summary>AnimationFillBrush (fond opt-in Ripple/Ring, null = transparent).</summary>
+    public static Brush? GetAnimationFillBrush(FrameworkElement e) => (Brush?)e.GetValue(AnimationFillBrushProperty);
+    /// <summary>AnimationFillBrush (fond opt-in Ripple/Ring, null = transparent).</summary>
+    public static void SetAnimationFillBrush(FrameworkElement e, Brush? v) => e.SetValue(AnimationFillBrushProperty, v);
 
     // -----------------------------------------------------------------
     // État par élément (références faibles : aucun élément retenu)
@@ -425,6 +447,12 @@ public static partial class Animations
         public bool SuiviTilt;
         public TranslateTransform? RefletTenu;
         public double RefletLargeur;
+        // Grille + voile du reflet TiltShine tenu (v0.2.7) :
+        // clip arrondi et hauteur recales si la carte change
+        // de taille pendant le survol (coins qui ne suivaient
+        // plus la bordure, rapport Samuel v0.2.6).
+        public System.Windows.Controls.Grid? RefletGrille;
+        public Rectangle? RefletVoile;
         // Entrance differee jusqu'a visible (v0.2.2).
         public bool EntreeMasquee;
         public bool AttenteVisible;
@@ -449,7 +477,8 @@ public static partial class Animations
         // moment tout de suite si l'état est déjà là.
         try
         {
-            if (e.Property == AnimationBrushProperty)
+            if (e.Property == AnimationBrushProperty
+                || e.Property == AnimationFillBrushProperty)
             {
                 // Pinceau change pendant qu'un effet de focus est
                 // tenu (anneau/halo affiche) : sans rejeu, l'ancien
@@ -986,10 +1015,9 @@ public static partial class Animations
         }
         else
         {
-            // Magnetic par adorner-zone (v0.2.4) : l'adorner fixe
-            // couvre l'element, son MouseLeave a lui pilote la
-            // sortie ; celui de l'element (couvert) est ignore.
-            if (MagnetiqueParZone(element)) return;
+            // Magnetic (v0.2.7) : la zone de clic suit le
+            // visuel deplace, le MouseLeave de l'element est
+            // donc la vraie sortie du visuel.
             // Proximite Magnetic (v0.2.5) : sortie de la boite
             // mais curseur encore dans la zone d'approche, on
             // garde l'attraction (le suivi racine relachera
@@ -1086,13 +1114,13 @@ public static partial class Animations
     private static void Mouvement(FrameworkElement element, MouseEventArgs e)
     {
         Etat etat = EtatDe(element);
-        // Magnetic (v0.2.4) : cible souris, zone de clic fixe.
+        // Magnetic (v0.2.4) : cible souris, zone de clic = visuel deplace (v0.2.7).
         if (string.Equals(etat.SurvolActif, "Magnetic", StringComparison.OrdinalIgnoreCase) || string.Equals(etat.FocusActif, "Magnetic", StringComparison.OrdinalIgnoreCase))
         {
             MagnetiqueMouvement(element, e.GetPosition(element));
             return;
         }
-        // Re-entree dans la zone fixe apres une sortie par le
+        // Re-entree dans la boite apres une sortie par le
         // visuel deplace (Magnetic jamais par defaut : explicite
         // seulement, lecture locale directe).
         if (element.ReadLocalValue(HoverAnimationProperty) is string survolBrut
@@ -1172,6 +1200,26 @@ public static partial class Animations
                 TranslateTransform.YProperty, ry * 2.5 * force, facteur));
             // Reflet TiltShine tenu, meme horloge : centre sur
             // la souris, synchrone par construction.
+            if (etat.SurvolActif == "TiltShine" && etat.RefletGrille != null
+                && etat.RefletVoile != null)
+            {
+                // Carte redimensionnee pendant le survol
+                // (v0.2.7) : le clip arrondi et la hauteur du
+                // reflet suivent la bordure reelle, sinon les
+                // coins du reflet ne collent plus a la carte.
+                double lw = Math.Max(1, element.ActualWidth);
+                double lh = Math.Max(1, element.ActualHeight);
+                if (etat.RefletGrille.Clip is not RectangleGeometry clipReflet
+                    || Math.Abs(clipReflet.Rect.Width - lw) > 0.5
+                    || Math.Abs(clipReflet.Rect.Height - lh) > 0.5)
+                {
+                    etat.RefletGrille.Clip = GeometrieArrondie(
+                        new Rect(0, 0, lw, lh), CoinElement(element));
+                    etat.RefletVoile.Height = lh;
+                    etat.RefletVoile.Width = Math.Max(8, lw * 0.16);
+                    etat.RefletLargeur = etat.RefletVoile.Width;
+                }
+            }
             if (etat.SurvolActif == "TiltShine" && etat.RefletTenu != null)
                 // Reflet toujours DANS la boite (v0.2.5 :
                 // depassement TiltShine) : centre souris borne
@@ -1363,6 +1411,35 @@ public static partial class Animations
             AddVisualChild(_enfant);
             _debord = Math.Max(0, debord);
             IsHitTestVisible = false;
+            // Geometrie transformee (v0.2.7, rapport Samuel
+            // v0.2.6 : Ripple/Ring a la taille NON transformee
+            // pendant clic/survol, Ring trop petit sur un
+            // bouton agrandi au survol puis bonne taille a la
+            // sortie, reflet TiltShine decale des coins) : un
+            // adorner ne recoit PAS le RenderTransform de
+            // l'element orne, il reste a la boite de layout.
+            // On lie donc le transform (et l'origine) de
+            // l'adorner a ceux de l'element : meme objet
+            // partage, chaque image d'echelle/translation/
+            // cisaillement de l'element deplace l'effet
+            // exactement comme le visuel, clip compris.
+            if (adorned is FrameworkElement orne)
+            {
+                try
+                {
+                    System.Windows.Data.BindingOperations.SetBinding(this,
+                        UIElement.RenderTransformProperty,
+                        new System.Windows.Data.Binding(
+                            nameof(UIElement.RenderTransform))
+                        { Source = orne });
+                    System.Windows.Data.BindingOperations.SetBinding(this,
+                        UIElement.RenderTransformOriginProperty,
+                        new System.Windows.Data.Binding(
+                            nameof(UIElement.RenderTransformOrigin))
+                        { Source = orne });
+                }
+                catch { /* element hostile : adorner a la boite */ }
+            }
             // Clip pose des la construction (taille actuelle) :
             // avant le premier arrange il etait null, donc aucun
             // clip du tout pendant une image (CI 392 ANIM-37).
@@ -1440,6 +1517,24 @@ public static partial class Animations
         }
         catch { /* pinceau hostile : repli accent */ }
         return PinceauAccent(element);
+    }
+
+    // Fond opt-in des effets dessines (v0.2.7, decision
+    // Samuel) : AnimationFillBrush pose = fond tel quel
+    // (couleur + alpha = fond/opacite, aucune opacite forcee
+    // par-dessus), absent = null (transparent, contour seul
+    // pour Ripple/Ring). Meme garde hostile que
+    // PinceauAnimation : repli transparent, jamais propage.
+    private static Brush? PinceauFond(FrameworkElement element)
+    {
+        try
+        {
+            Brush? pose = GetAnimationFillBrush(element);
+            if (pose != null && pose.CheckAccess())
+                return pose.CloneCurrentValue();
+        }
+        catch { /* pinceau hostile : fond transparent */ }
+        return null;
     }
 
     // Coins bornes : chaque rayon + delta (expansion du halo,
@@ -1749,18 +1844,19 @@ public static partial class Animations
                          (centre - new Point(w, h)).Length))
             : Math.Sqrt(w * w + h * h) * (0.42 + 0.13 * Math.Min(force, 2));
         double dureeEffet = duree * (propage ? 2.6 : 1.8);
-        // Visible (v0.2.6, Majeur catalogue) : avant trait seul
-        // 2 px a 0,55 dont l'opacite Quartic chutait des le
-        // depart = « tellement pale qu'on les voit pas ».
-        // Remplissage teinte + anneau franc, couleur =
-        // AnimationBrush si pose, sinon accent contraste
-        // contre le fond effectif ; opacite tenue puis chute
-        // tardive (keyframes ci-dessous).
+        // Contour visible, fond transparent par defaut
+        // (v0.2.7, decision Samuel rapport v0.2.6 : le cercle
+        // plein v0.2.6 est retire). Le trait garde la
+        // visibilite v0.2.6 (franc, opacite tenue puis chute
+        // tardive) et la couleur assortie : AnimationBrush si
+        // pose, sinon accent contraste contre le fond
+        // effectif (catalogue : couleur defaut assortie).
+        // Le fond n'existe que si AnimationFillBrush est pose
+        // (opt-in, couleur + alpha tels quels).
         Brush basePinceau = PinceauVisible(element);
         var pinceau = basePinceau.CloneCurrentValue();
         pinceau.Opacity = 0.95;
-        var remplissage = PinceauAnimation(element).CloneCurrentValue();
-        remplissage.Opacity = 0.28;
+        Brush? remplissage = PinceauFond(element);
         var echelle = new ScaleTransform(0.12, 0.12);
         var ellipse = new Ellipse
         {
@@ -1810,7 +1906,13 @@ public static partial class Animations
             coins = cible is Border bordCible
                 ? bordCible.CornerRadius : CoinElement(cible);
         }
-        double expansion = anneau ? -1 : 5;
+        // Anneau affleurant (v0.2.7) : expansion 0, le bord
+        // exterieur de l'anneau epouse exactement la bordure
+        // du controle (avant rentre de 1 px : « Ring trop
+        // petit, pixels qui depassent », rapport Samuel).
+        // Le trait se dessine vers l'interieur, le clip
+        // adorner (boite exacte) ne coupe rien.
+        double expansion = anneau ? 0 : 5;
         var marge = new Thickness(
             coinX - expansion, coinY - expansion,
             w - (coinX + cibleW) - expansion,
@@ -1818,17 +1920,13 @@ public static partial class Animations
         CornerRadius forme = CoinsBornes(coins, cibleW, cibleH, expansion);
         if (anneau)
         {
-            // Anneau DANS la boite (v0.2.2) : avant, Margin -4 +
-            // clip adorner le coupaient entierement (Glow/Ring/
-            // FieldFocus « morts », rapport Samuel). Fond
-            // teinte seulement si demande : FieldFocus =
-            // contour seul, aucun voile sur les caracteres.
-            Brush? fondPinceau = null;
-            if (fond)
-            {
-                fondPinceau = PinceauAnimation(element).CloneCurrentValue();
-                fondPinceau.Opacity = 0.08;
-            }
+            // Anneau affleurant a la bordure (v0.2.7).
+            // Fond transparent par defaut, comme Ripple
+            // (decision Samuel) : fond seulement si
+            // AnimationFillBrush pose (opt-in) et si l'effet
+            // accepte un fond (FieldFocus = contour seul
+            // toujours, aucun voile sur les caracteres).
+            Brush? fondPinceau = fond ? PinceauFond(element) : null;
             return new System.Windows.Controls.Border
             {
                 Background = fondPinceau,
@@ -1859,6 +1957,14 @@ public static partial class Animations
         };
     }
 
+    // Debord de clip Glow (v0.2.7) : expansion 5 + rayon de
+    // flou entier + marge, pour que le flou soit eteint
+    // AVANT le bord carre du clip (a forte intensite le
+    // debord fixe 16 tronquait le flou en carre parasite).
+    // Force 1 : 5 + 9 + 2 = 16, inchange.
+    private static double DebordGlow(double force)
+        => 7 + 9 * Math.Max(0.4, force);
+
     private static void Halo(FrameworkElement element, double duree, double force,
         bool anneau, bool fond = true)
     {
@@ -1867,7 +1973,7 @@ public static partial class Animations
         {
             Cles(bord, UIElement.OpacityProperty, element, duree * 2.4,
                 (0, 0), (0.3, Math.Min(1, force)), (0.7, Math.Min(1, force)), (1, 0));
-        }, duree * 2.4, debord: anneau ? 0 : 16);
+        }, duree * 2.4, debord: anneau ? 0 : DebordGlow(force));
     }
 
     // Version tenue (focus/survol) : l'effet reste visible tant
@@ -2021,6 +2127,8 @@ public static partial class Animations
             Etat etat = EtatDe(element);
             etat.RefletTenu = deplacement;
             etat.RefletLargeur = voile.Width;
+            etat.RefletGrille = grille;
+            etat.RefletVoile = voile;
             AdornerTenu(element, grille, duree);
             return;
         }
@@ -2508,7 +2616,17 @@ public static partial class Animations
         Brush pinceau = CouleurContrastee(source, 0.70,
             melangeSombre: 0.30, melangeClair: 0.45);
         double pas = Math.Max(9, barH * 0.85);
+        // Clip fixe, defilement interne (v0.2.7, rapport
+        // Samuel : lignes LiquidWave replacees/decalees) :
+        // avant, le meme Canvas portait le Clip ET le
+        // RenderTransform de defilement — le clip bougeait
+        // avec les rayures (+/- pas/2), depassant le
+        // remplissage d'un cote et laissant un trou de
+        // l'autre. Ici le groupe exterieur porte le clip
+        // (jamais transforme), la toile interne defile.
         var groupe = new System.Windows.Controls.Canvas { IsHitTestVisible = false };
+        var rayures = new System.Windows.Controls.Canvas { IsHitTestVisible = false };
+        groupe.Children.Add(rayures);
         for (double x = -pas * 2; x < w + pas * 2; x += pas)
         {
             var rayure = new Rectangle
@@ -2525,7 +2643,7 @@ public static partial class Animations
             };
             System.Windows.Controls.Canvas.SetLeft(rayure, x);
             System.Windows.Controls.Canvas.SetTop(rayure, haut - barH * 0.4);
-            groupe.Children.Add(rayure);
+            rayures.Children.Add(rayure);
         }
         var echelleTete = new ScaleTransform(1, 1);
         var positionTete = new TranslateTransform(0, 0);
@@ -2549,7 +2667,7 @@ public static partial class Animations
         toile.Children.Add(groupe);
         toile.Children.Add(tete);
         var defilementRayures = new TranslateTransform(0, 0);
-        groupe.RenderTransform = defilementRayures;
+        rayures.RenderTransform = defilementRayures;
         // Coin reel du remplissage (v0.2.5) : le bout est
         // coin + largeur, pas la seule largeur — un remplissage
         // decale (marge, cadre) mettait la boule en recul.
@@ -2569,8 +2687,23 @@ public static partial class Animations
         double dernierBout = double.NaN;
         void Suivre()
         {
+            // Coin recalcule (v0.2.7) : un deplacement de
+            // layout pendant l'effet (marge, cadre) laissait
+            // clip et tete a l'ancien coin.
+            if (remplissage != null)
+            {
+                try
+                {
+                    Point coin = remplissage.TranslatePoint(new Point(0, 0), element);
+                    coinX = coin.X;
+                    if (remplissage.ActualHeight > 0) coinY = coin.Y;
+                }
+                catch { /* garde le dernier coin connu */ }
+            }
             double bout = remplissage != null && remplissage.ActualWidth > 0
-                ? Math.Min(w, coinX + remplissage.ActualWidth) : w * 0.5;
+                ? Math.Min(Math.Max(1, element.ActualWidth),
+                    coinX + remplissage.ActualWidth)
+                : Math.Max(1, element.ActualWidth) * 0.5;
             if (Math.Abs(bout - dernierBout) < 0.01) return;
             dernierBout = bout;
             // Rayures SEULEMENT sur la partie couleur (Samuel),
@@ -3072,7 +3205,7 @@ public static partial class Animations
                 // souris = pulse puis effacement complet (plus
                 // de halo persistant), clavier = reste lisible.
                 if (tenir) AdornerTenu(element, BordHalo(element, force, anneau: false),
-                    duree, debord: 16,
+                    duree, debord: DebordGlow(force),
                     opaciteRepos: 0.45);
                 else Halo(element, duree, force, anneau: false);
                 break;
@@ -3305,7 +3438,7 @@ public static partial class Animations
         try
         {
             // Magnetic (v0.2.4) : retour elastique a l'identite,
-            // zone fixe retiree a la fin du ressort ; les autres
+            // surface de hit-test retiree a la fin du ressort ; les autres
             // moments tenus (focus) ne sont pas touches.
             if (string.Equals(nom, "Magnetic", StringComparison.OrdinalIgnoreCase))
             {
@@ -3324,6 +3457,8 @@ public static partial class Animations
             if (!focus)
             {
                 etat.RefletTenu = null;
+                etat.RefletGrille = null;
+                etat.RefletVoile = null;
                 etat.SuiviTilt = false;
             }
             // Canaux separes (v0.2.6) : relacher le SURVOL remet
@@ -3412,6 +3547,8 @@ public static partial class Animations
             etat.AdornerSurvol = null;
             etat.AdornerFocus = null;
             etat.RefletTenu = null;
+            etat.RefletGrille = null;
+            etat.RefletVoile = null;
             etat.SuiviTilt = false;
             etat.AdornerVague = null;
             etat.SuiviVague = null;

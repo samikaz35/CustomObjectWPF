@@ -1077,7 +1077,41 @@ public class ProgressBarCustom : Control
         double ratio = RatioProgression(Value, lo, hi);
 
         if (_fillBorder != null)
-            _fillBorder.Width = ActualWidth * ratio;
+        {
+            // Symetrie pixel (v0.2.7, rapport Samuel : zone
+            // vide ~1 px plus grande que la partie remplie,
+            // gauche/droite) : largeur du remplissage calee
+            // sur le pixel physique (une largeur fractionnaire
+            // rendait une colonne anticrenelee pale lue comme
+            // du vide), 0 et 100 % exacts aux bornes. Coins :
+            // seuls les coins gauches suivent la piste tant
+            // que la barre n'est pas pleine — les coins droits
+            // arrondis creusaient des encoches de vide en
+            // haut/bas du bout rempli.
+            double largeur = Compat.EstFini(ActualWidth)
+                ? Math.Max(0, ActualWidth) : 0;
+            double remplie;
+            if (ratio <= 0) remplie = 0;
+            else if (ratio >= 1) remplie = largeur;
+            else
+            {
+                double echelle = 1;
+                try
+                {
+                    double dpi = System.Windows.Media.VisualTreeHelper
+                        .GetDpi(this).DpiScaleX;
+                    if (Compat.EstFini(dpi) && dpi > 0) echelle = dpi;
+                }
+                catch { /* DPI illisible : pixel logique */ }
+                remplie = Math.Min(largeur,
+                    Math.Round(largeur * ratio * echelle) / echelle);
+            }
+            _fillBorder.Width = remplie;
+            CornerRadius coins = CornerRadius;
+            _fillBorder.CornerRadius = ratio >= 1
+                ? coins
+                : new CornerRadius(coins.TopLeft, 0, 0, coins.BottomLeft);
+        }
 
         if (_percentageText != null)
         {
@@ -1108,6 +1142,10 @@ public class ProgressBarCustom : Control
 
         double width = Compat.EstFini(ActualWidth) ? Math.Max(0, ActualWidth) : 0;
         _indeterminateBorder.Width = width * 0.3;
+        // Bloc a coins plats (v0.2.7) : le clip arrondi de la
+        // piste forme les extremites, les coins propres du
+        // bloc creusaient des encoches de vide en glissant.
+        _indeterminateBorder.CornerRadius = new CornerRadius(0);
 
         if (_indeterminateClipGeometry != null && _indeterminateClip != null)
         {

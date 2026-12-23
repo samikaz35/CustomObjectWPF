@@ -96,6 +96,8 @@ The showcase is dressed in dark (that's its decor), but **the library's default 
 - Visual Studio 2022 or the `dotnet` CLI.
 - Exact `TargetFramework` to write in **your application** project (the library asset NuGet picks is named after it, except Core): .NET Framework app → `<TargetFramework>net472</TargetFramework>`; .NET Core 3.1 app → `<TargetFramework>netcoreapp3.1</TargetFramework>` with `<UseWPF>true</UseWPF>` (no `-windows` suffix — that suffix is only the library asset name `netcoreapp3.1-windows` inside the package); modern app → `<TargetFramework>net6.0-windows</TargetFramework>`, `net8.0-windows`, or `net10.0-windows` with `<UseWPF>true</UseWPF>`. Steps: create the WPF app, set that one line in its `.csproj`, add the reference/package, rebuild. The showcase shows its own detected runtime in the sidebar badge (“Runtime détecté”) and on the home card, so you can see which framework a running copy actually uses.
 
+- Ready-made per-target smoke apps (v0.2.7): `MiniApps/Net472`, `MiniApps/NetCore31`, `MiniApps/Net6`, `MiniApps/Net8`, and `MiniApps/Net10` are five separate tiny applications (one shared source) that each run on their own target and show a badge with the declared target, the real runtime, and the consumed library asset. Open one as the startup project (or `dotnet run` it) to prove that target on your Windows — never retarget the net10 showcase to test Framework/Core 3.1/net6, its code is net10-only and will not compile there. See `MiniApps/README.md`.
+
 > **NuGet status:** packaging metadata is prepared for `1.0.0-beta.1`, but the package is not presented here as published. Use a project reference from this repository until a release announcement says otherwise.
 
 ---
