@@ -31,7 +31,13 @@ internal static class ZonesTouchees
     internal const int PushVise = 282;
 
     /// <summary>
-    /// Zones du 2026-12-22 (v0.2.7 equipe A, rapport v0.2.6
+    /// Zones du 2026-12-23 (v0.2.8 equipe A, rapport v0.2.7
+    /// Samuel : Ring suit le bouton survol/clic, AnimatedText
+    /// X reel du champ, CursorSpotlight bordure reduite au
+    /// clic, RippleOut centre en pleine action, TiltShine
+    /// shine suivant carte+souris, ANIM-72..76 nouveaux,
+    /// denominateur 520 integration equipes A+B) sur la
+    /// base du 2026-12-22 (v0.2.7 equipe A, rapport v0.2.6
     /// Samuel + reponses : Ripple/Ring contour defaut +
     /// AnimationFillBrush opt-in, geometrie transformee,
     /// Glow carre exemple C retire, Magnetic clic suivant
@@ -107,6 +113,13 @@ internal static class ZonesTouchees
         "id:ANIM-69",
         "id:ANIM-70",
         "id:ANIM-71",
+        "id:ANIM-72",
+        "id:ANIM-73",
+        "id:ANIM-74",
+        "id:ANIM-75",
+        "id:ANIM-76",
+        "id:ANIM-77",
+        "id:ANIM-78",
         "famille:VALSTATE",
         "id:TPL-04",
         "id:PERF-12",

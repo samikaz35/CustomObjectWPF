@@ -23,10 +23,20 @@ namespace MiniApp
     ///    référence de projet ou le package.
     /// C# 7.3 partout : pas de record, pas de Nullable, pas
     /// d'API post-net6.
+    /// Animations (v0.2.8, demande Samuel après sa passe
+    /// v0.2.7) : la section Animations de MainWindow.xaml prouve
+    /// le moteur sur chaque runtime (Hover/Press/Focus, Magnetic,
+    /// CursorSpotlight, AnimatedText/AnimatedNumber, entrée
+    /// FadeUp rejouable). Tout est opt-in par les propriétés
+    /// attachées Animations.* ; ici, seuls les changements de
+    /// texte/nombre passent par SetAnimatedText/SetAnimatedNumber
+    /// (le changement seul s'anime, la première pose est directe).
     /// </summary>
     public partial class MainWindow : Window
     {
         private int _clics;
+        private int _etapeAnimation;
+        private int _clicsMagnetique;
         private bool _themeSombre = true;
 
         public MainWindow()
@@ -82,8 +92,55 @@ namespace MiniApp
         private void BoutonCompteur_Click(object sender, RoutedEventArgs e)
         {
             _clics++;
-            TexteCompteur.Text = "Clics : " + _clics;
+            // AnimatedText : le compteur transite au lieu de
+            // sauter sec (première pose en XAML, directe).
+            Animations.SetAnimatedText(TexteCompteur, "Clics : " + _clics);
             BoutonCompteur.BadgeText = _clics.ToString();
+        }
+
+        private void BoutonAnimations_Click(object sender, RoutedEventArgs e)
+        {
+            // Chaque clic change le texte ET le nombre : les deux
+            // transitions doivent se voir sur ce runtime. La cible
+            // déclarée est dans le texte animé, donc une capture
+            // prise après un clic prouve aussi quelle mini-app a
+            // animé.
+            string[] phrases = new string[]
+            {
+                "Animations OK",
+                "Le moteur répond",
+                "Encore un tour",
+                "Toujours fluide"
+            };
+            double[] valeurs = new double[] { 1000, 42, 256, 7 };
+            int etape = _etapeAnimation % phrases.Length;
+            _etapeAnimation++;
+            Animations.SetAnimatedText(TexteAnime,
+                phrases[etape] + " sur " + CibleDeclaree());
+            Animations.SetAnimatedNumber(NombreAnime, valeurs[etape]);
+        }
+
+        private void BoutonMagnetique_Click(object sender, RoutedEventArgs e)
+        {
+            _clicsMagnetique++;
+            Animations.SetAnimatedText(TexteAnime,
+                "Magnetic cliqué : " + _clicsMagnetique
+                + " fois sur " + CibleDeclaree());
+        }
+
+        private void BoutonSpotlight_Click(object sender, RoutedEventArgs e)
+        {
+            Animations.SetAnimatedText(TexteAnime,
+                "Spotlight cliqué sur " + CibleDeclaree());
+        }
+
+        private void BoutonRejouerEntree_Click(object sender, RoutedEventArgs e)
+        {
+            // Entrée rejouable à la demande (au démarrage, le
+            // FadeUp du titre et du bouton compteur joue une
+            // seule fois) : prouve AnimationManager.Play.
+            AnimationManager.Play(TitreAnimations, "FadeUp");
+            AnimationManager.Play(TexteAnime, "Pop");
         }
 
         private void BoutonTheme_Click(object sender, RoutedEventArgs e)

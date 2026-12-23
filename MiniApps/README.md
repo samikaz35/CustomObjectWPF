@@ -42,7 +42,13 @@ En dessous : bouton avec badge et compteur de clics, champ texte,
 case à cocher, liste déroulante, curseur, barre de progression,
 champ numérique, un bouton qui bascule le thème Dark / Light
 (`ThemeManager.ApplyTheme`), un bouton Toast et un bouton
-DataHelper JSON (écriture puis relecture affichée). Si tout
+DataHelper JSON (écriture puis relecture affichée). Une section
+« Animations (opt-in) — à jouer » prouve aussi le moteur
+d'animations sur le runtime lancé : bouton Scale au survol /
+Ripple au clic / Ring au focus (chaque clic cycle un AnimatedText
+nommant la cible et un AnimatedNumber), bouton Magnetic, zone
+CursorSpotlight avec bouton Lift + RippleOut + Glow, et entrée
+FadeUp rejouable. Si tout
 s'affiche, que le compteur monte, que le thème bascule, que le
 Toast paraît et que la valeur DataHelper se relit, la cible est
 prouvée.

@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.2.7
+// VERSION : 0.2.8
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -1366,6 +1366,27 @@
 //        zéro doublon (orange 14, jaune 6, bleu critique
 //        31, exception batch seulement), ANIM-67..71,
 //        dénominateur 513.
+//   v0.2.8 — patch suite au rapport v0.2.7 de Samuel
+//        (2026-12-23, 51 lignes : OK 42, Mineur 8,
+//        Majeur 1 AnimationBrush ; avertissements
+//        transitoires partis apres le run, ignores
+//        cette fois selon Samuel ; aucun GO/NO-GO
+//        ecrit, GO/NO-GO apres sa passe v0.2.8) :
+//        adorners synchronises par image sur les
+//        bornes reelles element -> couche (Ring
+//        centre/taille au survol et au clic,
+//        RippleOut centre en pleine action — vrai
+//        bug librairie, pas l'exemple —, TiltShine
+//        shine incline avec la carte), AnimatedText
+//        X reel du champ TextBox, CursorSpotlight
+//        bordure reduite au clic (un seul trait),
+//        ProgressBar snapping piste/remplissage/
+//        cadre et Circular diametre sans rentree
+//        1 px (FillBrush affleurant), animations
+//        jouables dans les 5 mini-apps .NET,
+//        template deduplique (orange 7, jaune 5,
+//        bleu critique 28, exception batch
+//        seulement), ANIM-72..78, denominateur 520.
 //   RÈGLE VERSION (Samuel, 2026-12-18 15:30) : les vagues dev
 //        animations restent v0.2.0 tant que la v0.2.0 n'est pas
 //        stable et testée par Samuel — aucun incrément 0.2.1/
@@ -1383,6 +1404,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.2.7";
+    public const string Version = "0.2.8";
 }
 

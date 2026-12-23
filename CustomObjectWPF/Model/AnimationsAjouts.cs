@@ -312,6 +312,15 @@ public static partial class Animations
             DerniersTraitsRendus;
         public bool CacheSale = true;
         public long CacheTick = -1000;
+        // Rendu par image tant que le halo est visible
+        // (v0.2.8) : un bouton appuye/reduit par le clic
+        // (echelle interne 0,97, Press anime) sans
+        // mouvement de souris ne declenchait aucun rendu,
+        // la bordure illuminee restait a la taille normale
+        // (rapport Samuel). Le rendu identique est deja
+        // filtre par signature dans SpotlightRendre :
+        // au repos, aucune invalidation.
+        public EventHandler? RenduParImage;
         public readonly List<FrameworkElement> CacheBordures = new();
     }
 
@@ -616,7 +625,14 @@ public static partial class Animations
         {
             if (masque is ScrollViewer hoteDefilement)
             {
-                decalageX -= hoteDefilement.HorizontalOffset;
+                // Marge interne du TextBoxView (2,0) : le
+                // premier glyphe reel est 2 px a droite du
+                // coin de l'hote. Sans elle la surcouche
+                // partait sur le bord gauche du champ puis
+                // le vrai texte revenait a sa place a la fin
+                // (rapport Samuel v0.2.7, X seulement, Y
+                // deja centre en v0.2.7).
+                decalageX += 2 - hoteDefilement.HorizontalOffset;
                 decalageY -= hoteDefilement.VerticalOffset;
             }
             // Hauteur reelle d'une ligne a la police posee,
@@ -638,6 +654,40 @@ public static partial class Animations
             }
         }
         coin = new Point(coin.X + decalageX, coin.Y + decalageY);
+        // Position reelle du premier glyphe (v0.2.8) :
+        // GetRectFromCharacterIndex donne le rect du
+        // caractere en coordonnees du champ, marge interne
+        // du TextBoxView, bordure, Padding et defilement
+        // deja compris — la surcouche part exactement ou
+        // le vrai texte est, en X comme en Y. Alignement
+        // gauche seulement : centre/droite gardent le
+        // calcul par boite ci-dessous (la largeur des
+        // glyphes transitoires ne doit pas deplacer le
+        // centre). Rect absent/hostile/hors boite : repli
+        // sur le calcul coin + marge interne ci-dessus.
+        double? gaucheReelle = null;
+        if (element is TextBox champReel
+            && surcouche.TextAlignment == TextAlignment.Left
+            && valeur.Length > 0)
+        {
+            try
+            {
+                Rect rectGlyphe = champReel
+                    .GetRectFromCharacterIndex(0);
+                if (Compat.EstFini(rectGlyphe.X)
+                    && Compat.EstFini(rectGlyphe.Y)
+                    && rectGlyphe.X >= -1
+                    && rectGlyphe.X <= element.ActualWidth
+                    && rectGlyphe.Y >= -1
+                    && rectGlyphe.Y <= element.ActualHeight)
+                {
+                    gaucheReelle = Math.Max(0, rectGlyphe.X);
+                    coin = new Point(coin.X,
+                        Math.Max(0, rectGlyphe.Y));
+                }
+            }
+            catch { /* layout pas pret : repli calcule */ }
+        }
         double largeur = Math.Max(1, element.ActualWidth);
         double centreTexte = coin.X + Math.Max(0, masque.ActualWidth) / 2;
         double gauche = 0, droite = 0;
@@ -650,7 +700,7 @@ public static partial class Animations
         else if (surcouche.TextAlignment == TextAlignment.Right)
             droite = Math.Max(0, largeur - (coin.X + masque.ActualWidth));
         else
-            gauche = Math.Max(0, coin.X);
+            gauche = gaucheReelle ?? Math.Max(0, coin.X);
         surcouche.Padding = new Thickness(gauche, Math.Max(0, coin.Y), droite, 0);
         surcouche.Width = largeur;
         surcouche.Height = Math.Max(1, element.ActualHeight);
@@ -2108,6 +2158,12 @@ public static partial class Animations
     private static void SpotlightCacher(SpotEtat etat)
     {
         etat.Visible = false;
+        if (etat.RenduParImage != null)
+        {
+            System.Windows.Media.CompositionTarget.Rendering
+                -= etat.RenduParImage;
+            etat.RenduParImage = null;
+        }
         if (etat.Fond != null) etat.Fond.Visibility = Visibility.Hidden;
         if (etat.Bordures != null) etat.Bordures.Visibility = Visibility.Hidden;
     }
@@ -2138,6 +2194,31 @@ public static partial class Animations
         etat.Visible = true;
         if (synchrone) SpotlightRendre(element, etat);
         else SpotlightPlanifier(element, etat);
+        // Suivi par image tant que visible (v0.2.8) :
+        // transform anime d'un candidat (clic tenu, Press,
+        // survol Scale/Lift) sans mouvement de souris =
+        // traits recales a chaque image, signature
+        // identique = aucun rendu applique. Desabonne par
+        // SpotlightCacher (sortie, desactivation, retrait).
+        if (etat.RenduParImage == null)
+        {
+            etat.RenduParImage = (_, _) =>
+            {
+                try
+                {
+                    if (!etat.Visible
+                        || !GetCursorSpotlight(element))
+                    {
+                        SpotlightCacher(etat);
+                        return;
+                    }
+                    SpotlightRendre(element, etat);
+                }
+                catch { /* rendu contenu */ }
+            };
+            System.Windows.Media.CompositionTarget.Rendering
+                += etat.RenduParImage;
+        }
     }
 
     private static void SpotlightMouvement(FrameworkElement element, MouseEventArgs e)
@@ -2396,8 +2477,7 @@ public static partial class Animations
                     continue;
                 Rect rect = ReferenceEquals(candidat, element)
                     ? new Rect(0, 0, element.ActualWidth, element.ActualHeight)
-                    : candidat.TransformToAncestor(element).TransformBounds(
-                        new Rect(0, 0, candidat.ActualWidth, candidat.ActualHeight));
+                    : RectCandidatSpotlight(candidat, element);
                 if (!Compat.EstFini(rect.X) || !Compat.EstFini(rect.Y)
                     || !Compat.EstFini(rect.Width) || !Compat.EstFini(rect.Height)
                     || rect.Width <= 4 || rect.Height <= 4
@@ -2436,6 +2516,61 @@ public static partial class Animations
         traits.Sort((a, b) => b.Force.CompareTo(a.Force));
         if (traits.Count > 96) traits.RemoveRange(96, traits.Count - 96);
         return traits;
+    }
+
+    // Rect reel d'un candidat spotlight (v0.2.8, rapport
+    // Samuel : bouton appuye/reduit par le clic, bordure
+    // en taille normale quand meme eclairee). Mecanisme :
+    // l'echelle du clic de ButtonCustom vit sur
+    // PART_RootGrid, DANS le controle ; le rect du controle
+    // (TransformToAncestor) reste la boite de layout, et
+    // le dedoublonnage controle/bordure interne ne fusionne
+    // plus (ecart > tolerances) : deux traits, dont celui
+    // en taille normale. Correctif famille : le rect du
+    // candidat est celui de sa partie visuelle pleine
+    // boite (PART_GlowBorder...) quand elle existe — elle
+    // porte le transform interne, le trait epouse le
+    // visuel reduit et dedoublonne avec la bordure interne.
+    // Partie cherchee une fois par candidat (cache faible,
+    // candidat lui-meme = aucune partie), re-cherchee si
+    // detachee (template reapplique).
+    private static readonly ConditionalWeakTable<FrameworkElement,
+        FrameworkElement> PartiesSpotlight = new();
+
+    private static Rect RectCandidatSpotlight(
+        FrameworkElement candidat, FrameworkElement element)
+    {
+        FrameworkElement? partie = null;
+        if (PartiesSpotlight.TryGetValue(candidat,
+                out FrameworkElement? connue)
+            && !ReferenceEquals(connue, candidat)
+            && VisualTreeHelper.GetParent(connue) != null)
+            partie = connue;
+        else
+        {
+            double w = Math.Max(1, candidat.ActualWidth);
+            double h = Math.Max(1, candidat.ActualHeight);
+            foreach (string nom in new[]
+                     { "PART_GlowBorder", "PART_RootBorder",
+                       "PART_GroupBorder", "PART_FrameBorder",
+                       "PART_Border", "PART_TrackBorder" })
+            {
+                FrameworkElement? trouvee = Partie(candidat, nom);
+                if (trouvee != null
+                    && trouvee.ActualWidth >= w * 0.9
+                    && trouvee.ActualHeight >= h * 0.9)
+                {
+                    partie = trouvee;
+                    break;
+                }
+            }
+            PartiesSpotlight.AddOrUpdate(candidat,
+                partie ?? candidat);
+        }
+        FrameworkElement source = partie ?? candidat;
+        return source.TransformToAncestor(element).TransformBounds(
+            new Rect(0, 0, Math.Max(1, source.ActualWidth),
+                Math.Max(1, source.ActualHeight)));
     }
 
     private static void RafraichirCacheBordures(FrameworkElement element, SpotEtat etat)

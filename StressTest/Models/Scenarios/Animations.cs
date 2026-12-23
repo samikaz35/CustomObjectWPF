@@ -5454,8 +5454,23 @@ public sealed class Anim67RippleRingFondGeometrie : ScenarioBase
             "ANIM-67 : adorner Ring absent au focus");
         double m11 = adorners![0].RenderTransform?.Value.M11 ?? 1;
         ctx.Journal($"ANIM-67 : adorner Ring M11={m11:F2} (echelle posee 1,2)");
-        ctx.Verifier(Math.Abs(m11 - 1.2) < 0.01,
-            $"ANIM-67 : Ring a la taille non transformee (M11={m11:F2})");
+        // Contrat reel (v0.2.8) : les BORNES de l'adorner
+        // dans la couche epousent celles du champ transforme
+        // (la matrice brute inclut la translation de couche,
+        // son M11 seul ne prouve ni centre ni taille).
+        AdornerLayer couche67 = AdornerLayer.GetAdornerLayer(champ)!;
+        Rect bornesChamp = champ.TransformToAncestor(couche67)
+            .TransformBounds(new Rect(0, 0,
+                champ.ActualWidth, champ.ActualHeight));
+        Rect bornesAdorner = adorners[0].TransformToAncestor(couche67)
+            .TransformBounds(new Rect(0, 0,
+                adorners[0].ActualWidth, adorners[0].ActualHeight));
+        ctx.Journal($"ANIM-67 : bornes champ={bornesChamp} adorner={bornesAdorner}");
+        ctx.Verifier(Math.Abs(bornesAdorner.X - bornesChamp.X) <= 1.5
+                && Math.Abs(bornesAdorner.Y - bornesChamp.Y) <= 1.5
+                && Math.Abs(bornesAdorner.Width - bornesChamp.Width) <= 2
+                && Math.Abs(bornesAdorner.Height - bornesChamp.Height) <= 2,
+            $"ANIM-67 : Ring pas centre/taille du champ transforme (adorner={bornesAdorner}, champ={bornesChamp})");
         Border? anneau = AnimAide.BordAdorner(champ);
         ctx.Verifier(anneau != null && anneau.Background == null,
             "ANIM-67 : fond Ring plein par defaut (transparent attendu)");
@@ -5765,17 +5780,29 @@ public sealed class Anim70LiquidTiltClip : ScenarioBase
             Matrix matriceAdorner = adorners is { Length: > 0 }
                 ? adorners[0].RenderTransform.Value : Matrix.Identity;
             ctx.Journal($"ANIM-70 : matrice carte {matriceCarte} adorner {matriceAdorner}");
-            // Echelle/cisaillement suivis = geometrie liee.
-            // Les offsets different (CI 425 : adorner
-            // 415,96/109,98 contre carte ~0) : la liaison
-            // Freezable cuit l'origine dans le clone, l'offset
-            // brut n'est pas le contrat, la taille suivie si.
+            // Contrat reel (v0.2.8) : bornes de l'adorner
+            // dans la couche = bornes de la carte inclinee
+            // (centre + taille). La matrice brute inclut la
+            // translation de couche (CI 425 : offset
+            // 415,96/109,98) : comparer M11/M22 ne prouvait
+            // ni le centre ni la taille a l'ecran.
+            AdornerLayer couche70 = AdornerLayer.GetAdornerLayer(carte)!;
+            Rect bornesCarte = carte.TransformToAncestor(couche70)
+                .TransformBounds(new Rect(0, 0,
+                    carte.ActualWidth, carte.ActualHeight));
+            Rect bornesReflet = adorners is { Length: > 0 }
+                ? adorners[0].TransformToAncestor(couche70)
+                    .TransformBounds(new Rect(0, 0,
+                        adorners[0].ActualWidth,
+                        adorners[0].ActualHeight))
+                : Rect.Empty;
+            ctx.Journal($"ANIM-70 : bornes carte={bornesCarte} adorner={bornesReflet}");
             ctx.Verifier(adorners != null && adorners.Length > 0
-                    && Math.Abs(matriceAdorner.M11 - matriceCarte.M11) < 0.001
-                    && Math.Abs(matriceAdorner.M22 - matriceCarte.M22) < 0.001
-                    && Math.Abs(matriceAdorner.M12 - matriceCarte.M12) < 0.001
-                    && Math.Abs(matriceAdorner.M21 - matriceCarte.M21) < 0.001,
-                "ANIM-70 : adorner TiltShine ne suit pas le transform de la carte");
+                    && Math.Abs(bornesReflet.X - bornesCarte.X) <= 1.5
+                    && Math.Abs(bornesReflet.Y - bornesCarte.Y) <= 1.5
+                    && Math.Abs(bornesReflet.Width - bornesCarte.Width) <= 2
+                    && Math.Abs(bornesReflet.Height - bornesCarte.Height) <= 2,
+                $"ANIM-70 : adorner TiltShine ne suit pas la carte (adorner={bornesReflet}, carte={bornesCarte})");
             AnimAide.Souris(carte, System.Windows.Input.Mouse.MouseLeaveEvent);
         }
         finally
@@ -5893,5 +5920,667 @@ public sealed class Anim71PixelTexteChamp : ScenarioBase
         ctx.Verifier(fini && champ.Text == "Champ : 256 films",
             "ANIM-71 : transition AnimatedText non terminee proprement");
         ctx.Journal("ANIM-71 : pixel symetrique, texte champ aligne");
+    }
+}
+
+// =====================================================================
+// ANIM-72..76 (v0.2.8, rapport Samuel v0.2.7, equipe A) :
+// Ring qui suit le bouton (survol Scale + echelle interne du
+// clic), AnimatedText/Number X reel du champ, CursorSpotlight
+// bordure reduite au clic, RippleOut centre/taille pendant le
+// rebond, TiltShine shine qui suit la carte et la souris.
+// Denominateur : 513 + 5 = 518 (avant integration equipe B).
+// =====================================================================
+
+public sealed class Anim72RingSuitBouton : ScenarioBase
+{
+    public override string Id => "ANIM-72";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "Ring (v0.2.8) : suit le bouton au survol Scale et au clic tenu";
+    public override string Controle => "Button";
+    public override string Description =>
+        "AnimationBrush exemples 1/3 : Ring de focus centre et a la " +
+        "taille du bouton pendant le survol Scale (transform anime, " +
+        "aucun layout) et pendant le clic tenu (echelle interne " +
+        "0,97 de PART_RootGrid). Bornes adorner = bornes bouton / " +
+        "bordure visuelle, pas l'instantane de layout.";
+    public override long SeuilLentMs => 12000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var bouton = new ButtonCustom
+        {
+            Content = "Ring suit", Width = 380, Height = 46,
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        Animations.SetFocusAnimation(bouton, "Ring");
+        Animations.SetHoverAnimation(bouton, "Scale");
+        Animations.SetPressAnimation(bouton, "None");
+        Animations.SetAnimationBrush(bouton,
+            new SolidColorBrush(Color.FromRgb(0xF9, 0x73, 0x16)));
+        Animations.SetAnimationIntensity(bouton, 2);
+        Animations.SetAnimationDuration(bouton, 300);
+        ctx.Zone.Children.Add(bouton);
+        await ctx.PomperAsync();
+        bouton.UpdateLayout();
+        await ctx.PomperAsync();
+        try
+        {
+            bouton.Focus();
+            await ctx.PomperAsync();
+            ctx.Verifier(AnimAide.Adorners(bouton) >= 1,
+                "ANIM-72 : adorner Ring absent au focus");
+            AnimAide.Souris(bouton,
+                System.Windows.Input.Mouse.MouseEnterEvent);
+            bool agrandi = await AnimAide.AttendreCondition(ctx,
+                () => AnimAide.EchelleX(bouton) > 1.04, 3000);
+            ctx.Verifier(agrandi,
+                "ANIM-72 : Scale de survol jamais arrive (echelle <= 1,04)");
+            await ctx.AttendreAsync(150);
+            AdornerLayer couche = AdornerLayer.GetAdornerLayer(bouton)!;
+            Adorner adorner = couche.GetAdorners(bouton)![0];
+            Rect bornesBouton = bouton.TransformToAncestor(couche)
+                .TransformBounds(new Rect(0, 0,
+                    bouton.ActualWidth, bouton.ActualHeight));
+            Rect bornesRing = adorner.TransformToAncestor(couche)
+                .TransformBounds(new Rect(0, 0,
+                    adorner.ActualWidth, adorner.ActualHeight));
+            ctx.Journal($"ANIM-72 : survol echelle={AnimAide.EchelleX(bouton):F3} " +
+                $"bouton={bornesBouton} ring={bornesRing}");
+            ctx.Verifier(Math.Abs(bornesRing.X - bornesBouton.X) <= 1.5
+                    && Math.Abs(bornesRing.Y - bornesBouton.Y) <= 1.5
+                    && Math.Abs(bornesRing.Width - bornesBouton.Width) <= 2
+                    && Math.Abs(bornesRing.Height - bornesBouton.Height) <= 2,
+                $"ANIM-72 : Ring pas centre/taille pendant le survol (ring={bornesRing}, bouton={bornesBouton})");
+            AnimAide.Souris(bouton,
+                System.Windows.Input.Mouse.MouseLeaveEvent);
+            bool revenu = await AnimAide.AttendreCondition(ctx,
+                () => Math.Abs(AnimAide.EchelleX(bouton) - 1) < 0.005,
+                3000);
+            ctx.Verifier(revenu,
+                "ANIM-72 : echelle de survol non revenue a 1");
+
+            // Clic tenu : echelle interne 0,97 (PART_RootGrid),
+            // le Ring epouse la bordure visuelle reduite.
+            bouton.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(
+                System.Windows.Input.Mouse.PrimaryDevice, 0,
+                System.Windows.Input.MouseButton.Left)
+            {
+                RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent,
+                Source = bouton,
+            });
+            await ctx.AttendreAsync(200);
+            Border? anneau = AnimAide.BordAdorner(bouton);
+            FrameworkElement? bordure =
+                AnimAide.Partie(bouton, "PART_GlowBorder");
+            ctx.Verifier(anneau != null && bordure != null,
+                "ANIM-72 : anneau ou PART_GlowBorder introuvable au clic");
+            Rect rectAnneau = anneau!.TransformToAncestor(bouton)
+                .TransformBounds(new Rect(0, 0,
+                    anneau.ActualWidth, anneau.ActualHeight));
+            Rect rectBordure = bordure!.TransformToAncestor(bouton)
+                .TransformBounds(new Rect(0, 0,
+                    bordure.ActualWidth, bordure.ActualHeight));
+            ctx.Journal($"ANIM-72 : clic tenu anneau={rectAnneau} bordure={rectBordure}");
+            ctx.Verifier(rectBordure.Width < bouton.ActualWidth - 5,
+                "ANIM-72 : echelle interne du clic absente (test non discriminant)");
+            ctx.Verifier(Math.Abs(rectAnneau.X - rectBordure.X) <= 1.5
+                    && Math.Abs(rectAnneau.Width - rectBordure.Width) <= 2,
+                $"ANIM-72 : Ring en taille normale pendant le clic tenu (anneau={rectAnneau}, bordure={rectBordure})");
+            bouton.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(
+                System.Windows.Input.Mouse.PrimaryDevice, 0,
+                System.Windows.Input.MouseButton.Left)
+            {
+                RoutedEvent = UIElement.PreviewMouseLeftButtonUpEvent,
+                Source = bouton,
+            });
+            await ctx.AttendreAsync(150);
+        }
+        finally
+        {
+            AnimationManager.Stop(bouton);
+        }
+        ctx.Journal("ANIM-72 : Ring centre/taille survol + clic tenu");
+    }
+}
+
+public sealed class Anim73AnimatedTextXReel : ScenarioBase
+{
+    public override string Id => "ANIM-73";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "AnimatedText/Number (v0.2.8) : surcouche sur le X reel du champ";
+    public override string Controle => "TextBox";
+    public override string Description =>
+        "Surcouche alignee sur le premier glyphe reel " +
+        "(GetRectFromCharacterIndex, marge interne TextBoxView " +
+        "comprise) en X et en Y, AnimatedText et AnimatedNumber. " +
+        "Avant : coin de l'hote, texte sur le bord gauche.";
+    public override long SeuilLentMs => 12000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var champ = new TextBoxCustom
+        {
+            Width = 320, Height = 42, FontSize = 16,
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        var champNombre = new TextBoxCustom
+        {
+            Width = 320, Height = 42, FontSize = 16,
+            Margin = new Thickness(0, 10, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        Animations.SetAnimatedText(champ, "Champ : 128 films");
+        Animations.SetAnimatedNumber(champNombre, 128);
+        var panneau = new StackPanel();
+        panneau.Children.Add(champ);
+        panneau.Children.Add(champNombre);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        await ctx.PomperAsync();
+        try
+        {
+            Animations.SetAnimatedText(champ, "Champ : 256 films");
+            await ctx.AttendreAsync(80);
+            var surcouche = AnimAide.DescendantsAdorners(champ)
+                .OfType<TextBlock>().FirstOrDefault();
+            ctx.Verifier(surcouche != null,
+                "ANIM-73 : surcouche AnimatedText absente");
+            Rect glyphe = champ.GetRectFromCharacterIndex(0);
+            ctx.Journal($"ANIM-73 : texte Padding={surcouche!.Padding} glyphe={glyphe}");
+            ctx.Verifier(Math.Abs(surcouche.Padding.Left - glyphe.X) <= 1
+                    && Math.Abs(surcouche.Padding.Top - glyphe.Y) <= 1.5,
+                $"ANIM-73 : surcouche AnimatedText hors glyphe reel (Padding={surcouche.Padding}, glyphe={glyphe})");
+            bool fini = await AnimAide.AttendreCondition(ctx,
+                () => AnimAide.Adorners(champ) == 0, 3000);
+            ctx.Verifier(fini && champ.Text == "Champ : 256 films",
+                "ANIM-73 : transition AnimatedText non terminee");
+
+            Animations.SetAnimatedNumber(champNombre, 256);
+            await ctx.AttendreAsync(80);
+            var surcoucheNombre = AnimAide.DescendantsAdorners(champNombre)
+                .OfType<TextBlock>().FirstOrDefault();
+            ctx.Verifier(surcoucheNombre != null,
+                "ANIM-73 : surcouche AnimatedNumber absente");
+            Rect glypheNombre = champNombre.GetRectFromCharacterIndex(0);
+            ctx.Journal($"ANIM-73 : nombre Padding={surcoucheNombre!.Padding} glyphe={glypheNombre}");
+            ctx.Verifier(Math.Abs(surcoucheNombre.Padding.Left - glypheNombre.X) <= 1
+                    && Math.Abs(surcoucheNombre.Padding.Top - glypheNombre.Y) <= 1.5,
+                $"ANIM-73 : surcouche AnimatedNumber hors glyphe reel (Padding={surcoucheNombre.Padding}, glyphe={glypheNombre})");
+            fini = await AnimAide.AttendreCondition(ctx,
+                () => AnimAide.Adorners(champNombre) == 0, 3000);
+            ctx.Verifier(fini,
+                "ANIM-73 : transition AnimatedNumber non terminee");
+        }
+        finally
+        {
+            AnimationManager.Stop(champ);
+            AnimationManager.Stop(champNombre);
+        }
+        ctx.Journal("ANIM-73 : surcouche sur le glyphe reel, texte + nombre");
+    }
+}
+
+public sealed class Anim74SpotlightBordurePressee : ScenarioBase
+{
+    public override string Id => "ANIM-74";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "CursorSpotlight (v0.2.8) : bordure reduite au clic, pas la normale";
+    public override string Controle => "Border/Button";
+    public override string Description =>
+        "Bouton appuye sans mouvement de souris : un seul trait, " +
+        "a la taille visuelle reduite (echelle interne 0,97), " +
+        "aucun trait en taille normale. Avant : rect du controle " +
+        "+ bordure interne = deux traits, normale eclairee.";
+    public override long SeuilLentMs => 16000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var bouton = new ButtonCustom
+        {
+            Content = "Presse-moi", Width = 320, Height = 52,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+        var zone = new Border
+        {
+            Width = 520, Height = 230,
+            Background = Brushes.WhiteSmoke,
+            BorderBrush = Brushes.Gray, BorderThickness = new Thickness(2),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(14),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Child = bouton,
+        };
+        Animations.SetSpotlightRadius(zone, 220);
+        Animations.SetSpotlightOpacity(zone, 0.35);
+        Animations.SetCursorSpotlight(zone, true);
+        ctx.Zone.Children.Add(zone);
+        await ctx.PomperAsync();
+        zone.UpdateLayout();
+        await ctx.PomperAsync();
+        var curseurInitial = AnimAide.CurseurActuel();
+        try
+        {
+            AnimAide.DeplacerCurseur(bouton, 0.5, 0.5);
+            await ctx.AttendreAsync(120);
+            AnimAide.Souris(zone,
+                System.Windows.Input.Mouse.MouseEnterEvent);
+            AnimAide.Souris(zone,
+                System.Windows.Input.Mouse.PreviewMouseMoveEvent);
+            bool visible = await AnimAide.AttendreCondition(ctx,
+                () => AnimAide.TraitsBordures(zone) >= 1, 3000);
+            ctx.Verifier(visible,
+                "ANIM-74 : aucune bordure illuminee avant le clic");
+
+            bouton.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(
+                System.Windows.Input.Mouse.PrimaryDevice, 0,
+                System.Windows.Input.MouseButton.Left)
+            {
+                RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent,
+                Source = bouton,
+            });
+            // Aucun mouvement de souris : le suivi par image
+            // doit recaler le trait tout seul.
+            await ctx.AttendreAsync(350);
+            FrameworkElement? bordure =
+                AnimAide.Partie(bouton, "PART_GlowBorder");
+            ctx.Verifier(bordure != null,
+                "ANIM-74 : PART_GlowBorder introuvable");
+            Rect rectVisuel = bordure!.TransformToAncestor(zone)
+                .TransformBounds(new Rect(0, 0,
+                    bordure.ActualWidth, bordure.ActualHeight));
+            var traitsBouton = AnimAide.TraitsDetails(zone)
+                .Where(t => t.Rect.Width > 280 && t.Rect.Width < 360)
+                .ToList();
+            ctx.Journal($"ANIM-74 : visuel={rectVisuel} traits bouton=" +
+                string.Join(" ; ", traitsBouton.Select(t => t.Rect.ToString())));
+            ctx.Verifier(rectVisuel.Width < bouton.ActualWidth - 5,
+                "ANIM-74 : echelle interne du clic absente (test non discriminant)");
+            ctx.Verifier(traitsBouton.Count == 1,
+                $"ANIM-74 : {traitsBouton.Count} traits sur le bouton presse (1 attendu, doublon normale+reduite ?)");
+            ctx.Verifier(traitsBouton.Count == 1
+                    && Math.Abs(traitsBouton[0].Rect.Width
+                        - rectVisuel.Width) <= 3
+                    && Math.Abs(traitsBouton[0].Rect.X
+                        - rectVisuel.X) <= 3,
+                $"ANIM-74 : trait en taille normale pendant le clic (trait={(traitsBouton.Count == 1 ? traitsBouton[0].Rect : Rect.Empty)}, visuel={rectVisuel})");
+            bouton.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(
+                System.Windows.Input.Mouse.PrimaryDevice, 0,
+                System.Windows.Input.MouseButton.Left)
+            {
+                RoutedEvent = UIElement.PreviewMouseLeftButtonUpEvent,
+                Source = bouton,
+            });
+            await ctx.AttendreAsync(200);
+            AnimAide.Souris(zone,
+                System.Windows.Input.Mouse.MouseLeaveEvent);
+        }
+        finally
+        {
+            AnimAide.RestaurerCurseur(curseurInitial);
+            Animations.SetCursorSpotlight(zone, false);
+            AnimationManager.Stop(zone);
+            AnimationManager.Stop(bouton);
+        }
+        ctx.Journal("ANIM-74 : spotlight suit la bordure reduite au clic");
+    }
+}
+
+public sealed class Anim75RippleOutCentre : ScenarioBase
+{
+    public override string Id => "ANIM-75";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "RippleOut catalogue (v0.2.8) : centre et taille pendant le rebond";
+    public override string Controle => "Button";
+    public override string Description =>
+        "Play RippleOut sur la cible catalogue (rebond d'echelle " +
+        "ButtonCustom) : le centre de l'ellipse reste sur le " +
+        "centre du bouton et son diametre suit l'echelle du " +
+        "bouton en pleine action. Vrai bug librairie (adorner " +
+        "instantane), pas l'exemple vitrine.";
+    public override long SeuilLentMs => 12000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var cible = new ButtonCustom
+        {
+            Content = "Cible", Width = 260, Height = 52,
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        Animations.SetAnimationDuration(cible, 350);
+        Animations.SetAnimationIntensity(cible, 2);
+        ctx.Zone.Children.Add(cible);
+        await ctx.PomperAsync();
+        cible.UpdateLayout();
+        await ctx.PomperAsync();
+        try
+        {
+            ctx.Verifier(AnimationManager.Play(cible, "RippleOut"),
+                "ANIM-75 : RippleOut refuse");
+            // Creux du rebond : echelle ~0,91 a 35 % de 560 ms.
+            bool creux = await AnimAide.AttendreCondition(ctx,
+                () => AnimAide.EchelleX(cible) < 0.95, 3000);
+            ctx.Verifier(creux,
+                "ANIM-75 : rebond RippleOut jamais arrive (echelle >= 0,95)");
+            var ellipse = AnimAide.DescendantsAdorners(cible)
+                .OfType<System.Windows.Shapes.Ellipse>().FirstOrDefault();
+            ctx.Verifier(ellipse != null,
+                "ANIM-75 : ellipse RippleOut absente en pleine action");
+            AdornerLayer couche = AdornerLayer.GetAdornerLayer(cible)!;
+            Rect bornesCible = cible.TransformToAncestor(couche)
+                .TransformBounds(new Rect(0, 0,
+                    cible.ActualWidth, cible.ActualHeight));
+            Rect bornesEllipse = ellipse!.TransformToAncestor(couche)
+                .TransformBounds(new Rect(0, 0,
+                    ellipse.ActualWidth, ellipse.ActualHeight));
+            Point centreCible = new(
+                bornesCible.X + bornesCible.Width / 2,
+                bornesCible.Y + bornesCible.Height / 2);
+            Point centreEllipse = new(
+                bornesEllipse.X + bornesEllipse.Width / 2,
+                bornesEllipse.Y + bornesEllipse.Height / 2);
+            double ratioAttendu = ellipse.Width / cible.ActualWidth;
+            double ratioReel = bornesEllipse.Width / bornesCible.Width;
+            ctx.Journal($"ANIM-75 : echelle={AnimAide.EchelleX(cible):F3} " +
+                $"centre cible={centreCible} ellipse={centreEllipse} " +
+                $"ratio={ratioReel:F3} attendu={ratioAttendu:F3}");
+            ctx.Verifier(Math.Abs(centreEllipse.X - centreCible.X) <= 2
+                    && Math.Abs(centreEllipse.Y - centreCible.Y) <= 2,
+                $"ANIM-75 : RippleOut decentre en pleine action (ellipse={centreEllipse}, cible={centreCible})");
+            // L'ellipse grandit aussi par sa propre echelle
+            // locale : le ratio ne peut que croitre depuis
+            // 0,12 x ratioAttendu ; borne haute = ratioAttendu
+            // (echelle locale 1) + tolerance. Un adorner
+            // instantane donne ratioAttendu / echelle bouton
+            // (> borne au creux du rebond).
+            ctx.Verifier(ratioReel <= ratioAttendu * 1.02 + 0.01,
+                $"ANIM-75 : RippleOut ne suit pas l'echelle du bouton (ratio={ratioReel:F3}, attendu <= {ratioAttendu:F3})");
+            bool retire = await AnimAide.AttendreCondition(ctx,
+                () => AnimAide.Adorners(cible) == 0, 5000);
+            ctx.Verifier(retire,
+                "ANIM-75 : adorner RippleOut survivant apres l'effet");
+        }
+        finally
+        {
+            AnimationManager.Stop(cible);
+        }
+        ctx.Journal("ANIM-75 : RippleOut centre et a l'echelle en pleine action");
+    }
+}
+
+public sealed class Anim76TiltShineSuit : ScenarioBase
+{
+    public override string Id => "ANIM-76";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "TiltShine Card (v0.2.8) : shine suit la carte et la souris";
+    public override string Controle => "Card";
+    public override string Description =>
+        "Survol TiltShine : le reflet traverse avec la souris " +
+        "(gauche -> droite) et ses bornes epousent la carte " +
+        "inclinee (cisaillement/echelle/translation), pas un " +
+        "emplacement fixe axis-aligne.";
+    public override long SeuilLentMs => 16000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var carte = new CardCustom
+        {
+            Title = "TiltShine", Content = "Reflet qui suit",
+            Width = 360, Height = 110,
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        Animations.SetHoverAnimation(carte, "TiltShine");
+        Animations.SetAnimationIntensity(carte, 2);
+        Animations.SetAnimationDuration(carte, 300);
+        ctx.Zone.Children.Add(carte);
+        await ctx.PomperAsync();
+        carte.UpdateLayout();
+        await ctx.PomperAsync();
+        var curseurInitial = AnimAide.CurseurActuel();
+        try
+        {
+            AnimAide.DeplacerCurseur(carte, 0.15, 0.5);
+            await ctx.AttendreAsync(120);
+            AnimAide.Souris(carte,
+                System.Windows.Input.Mouse.MouseEnterEvent);
+            AnimAide.Souris(carte,
+                System.Windows.Input.Mouse.MouseMoveEvent);
+            bool reflet = await AnimAide.AttendreCondition(ctx,
+                () => AnimAide.Adorners(carte) > 0, 3000);
+            ctx.Verifier(reflet, "ANIM-76 : reflet TiltShine absent");
+            await ctx.AttendreAsync(600);
+            var voile = AnimAide.DescendantsAdorners(carte)
+                .OfType<System.Windows.Shapes.Rectangle>()
+                .FirstOrDefault();
+            ctx.Verifier(voile != null,
+                "ANIM-76 : voile du reflet introuvable");
+            double xGauche = voile!.RenderTransform
+                is TranslateTransform tGauche ? tGauche.X : double.NaN;
+            ctx.Journal($"ANIM-76 : reflet a gauche X={xGauche:F1}");
+
+            AnimAide.DeplacerCurseur(carte, 0.85, 0.5);
+            await ctx.AttendreAsync(80);
+            AnimAide.Souris(carte,
+                System.Windows.Input.Mouse.MouseMoveEvent);
+            bool traverse = await AnimAide.AttendreCondition(ctx,
+                () => voile.RenderTransform is TranslateTransform t
+                    && t.X > xGauche + 120, 3000);
+            double xDroite = voile.RenderTransform
+                is TranslateTransform tDroite ? tDroite.X : double.NaN;
+            ctx.Journal($"ANIM-76 : reflet a droite X={xDroite:F1}");
+            ctx.Verifier(traverse,
+                $"ANIM-76 : shine fixe dans son emplacement (X {xGauche:F1} -> {xDroite:F1})");
+            await ctx.AttendreAsync(400);
+            AdornerLayer couche = AdornerLayer.GetAdornerLayer(carte)!;
+            Adorner adorner = couche.GetAdorners(carte)![0];
+            Rect bornesCarte = carte.TransformToAncestor(couche)
+                .TransformBounds(new Rect(0, 0,
+                    carte.ActualWidth, carte.ActualHeight));
+            Rect bornesAdorner = adorner.TransformToAncestor(couche)
+                .TransformBounds(new Rect(0, 0,
+                    adorner.ActualWidth, adorner.ActualHeight));
+            ctx.Journal($"ANIM-76 : bornes carte={bornesCarte} adorner={bornesAdorner}");
+            ctx.Verifier(Math.Abs(bornesAdorner.X - bornesCarte.X) <= 1.5
+                    && Math.Abs(bornesAdorner.Y - bornesCarte.Y) <= 1.5
+                    && Math.Abs(bornesAdorner.Width - bornesCarte.Width) <= 2
+                    && Math.Abs(bornesAdorner.Height - bornesCarte.Height) <= 2,
+                $"ANIM-76 : shine pas incline avec la carte (adorner={bornesAdorner}, carte={bornesCarte})");
+            AnimAide.Souris(carte,
+                System.Windows.Input.Mouse.MouseLeaveEvent);
+            await ctx.PomperAsync();
+            ctx.Verifier(AnimAide.Adorners(carte) == 0,
+                "ANIM-76 : reflet survivant apres MouseLeave");
+        }
+        finally
+        {
+            AnimAide.RestaurerCurseur(curseurInitial);
+            AnimationManager.Stop(carte);
+        }
+        ctx.Journal("ANIM-76 : shine suit souris + inclinaison carte");
+    }
+}
+// =====================================================================
+// ANIM-77/73 (v0.2.8, rapport v0.2.7 Samuel, equipe B, renumerote integration) : FillBrush
+// affleurant — ProgressBar (snapping rendu piste/remplissage/cadre,
+// bords partages identiques, RTL, indetermine) et Circular
+// (diametre exterieur = taille calee pixel, plus de rentree 1 px).
+// =====================================================================
+
+public sealed class Anim77ProgressBarAffleurant : ScenarioBase
+{
+    public override string Id => "ANIM-77";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "ProgressBar FillBrush affleurant (v0.2.8) : snapping, bords piste = remplissage, RTL";
+    public override string Controle => "ProgressBarCustom";
+    public override string Description =>
+        "Hauteur impaire 25 / BarHeight 18 (centrage fractionnaire) : " +
+        "piste, remplissage et cadre SnapsToDevicePixels (sans quoi les " +
+        "bords anticreneles sur la piste se lisent comme 1 px manquant), " +
+        "bords haut/bas/gauche du remplissage = ceux de la piste a 33 % " +
+        "et a 100 % (droite affleurante, aucun debordement), RTL " +
+        "affleurant a droite, bloc indetermine a hauteur BarHeight.";
+    public override long SeuilLentMs => 10000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        var barre = new ProgressBarCustom
+        {
+            Width = 301, Height = 25, Minimum = 0, Maximum = 100,
+            Value = 33, HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        ctx.Zone.Children.Add(barre);
+        await ctx.PomperAsync();
+        barre.UpdateLayout();
+        await ctx.PomperAsync();
+
+        Border? piste = AnimAide.Partie(barre, "PART_TrackBorder") as Border;
+        Border? remplissage = AnimAide.Partie(barre, "PART_FillBorder") as Border;
+        Border? cadre = AnimAide.Partie(barre, "PART_FrameBorder") as Border;
+        ctx.Verifier(piste != null && remplissage != null && cadre != null,
+            "ANIM-77 : parties ProgressBar introuvables");
+        ctx.Verifier(piste!.SnapsToDevicePixels
+                && remplissage!.SnapsToDevicePixels
+                && cadre!.SnapsToDevicePixels,
+            "ANIM-77 : piste/remplissage/cadre sans SnapsToDevicePixels " +
+            "(bords anticreneles = 1 px pale de tous les bords)");
+
+        // Rectangle visuel dans les coordonnees du controle :
+        // TransformBounds suit le miroir RTL.
+        Rect RectVisuel(FrameworkElement e) => e.TransformToAncestor(barre)
+            .TransformBounds(new Rect(0, 0, e.ActualWidth, e.ActualHeight));
+        Rect rectPiste = RectVisuel(piste);
+        Rect rectFill = RectVisuel(remplissage);
+        ctx.Journal($"ANIM-77 : piste={rectPiste}, remplissage={rectFill}");
+        ctx.Verifier(Math.Abs(rectFill.Left - rectPiste.Left) < 0.01
+                && Math.Abs(rectFill.Top - rectPiste.Top) < 0.01
+                && Math.Abs(rectFill.Bottom - rectPiste.Bottom) < 0.01,
+            "ANIM-77 : bords gauche/haut/bas du remplissage != piste (retrait)");
+        ctx.Verifier(rectFill.Right <= rectPiste.Right + 0.01,
+            "ANIM-77 : remplissage partiel deborde de la piste a droite");
+
+        barre.Value = 100;
+        await ctx.PomperAsync();
+        barre.UpdateLayout();
+        rectFill = RectVisuel(remplissage);
+        ctx.Verifier(Math.Abs(rectFill.Right - rectPiste.Right) < 0.01
+                && Math.Abs(rectFill.Width - barre.ActualWidth) < 0.01,
+            $"ANIM-77 : 100 % droite remplissage {rectFill.Right:F2} " +
+            $"!= piste {rectPiste.Right:F2} (1 px manquant)");
+
+        // RTL : le remplissage part de la droite, affleurant a droite.
+        barre.FlowDirection = FlowDirection.RightToLeft;
+        barre.Value = 25;
+        await ctx.PomperAsync();
+        barre.UpdateLayout();
+        rectPiste = RectVisuel(piste);
+        rectFill = RectVisuel(remplissage);
+        ctx.Journal($"ANIM-77 : RTL piste={rectPiste}, remplissage={rectFill}");
+        ctx.Verifier(Math.Abs(rectFill.Right - rectPiste.Right) < 0.01
+                && rectFill.Left > rectPiste.Left + 0.01
+                && Math.Abs(rectFill.Top - rectPiste.Top) < 0.01
+                && Math.Abs(rectFill.Bottom - rectPiste.Bottom) < 0.01,
+            "ANIM-77 : RTL remplissage non affleurant a droite");
+        barre.FlowDirection = FlowDirection.LeftToRight;
+
+        // Indetermine : bloc a hauteur BarHeight, clip visible.
+        barre.IsIndeterminate = true;
+        await ctx.PomperAsync();
+        barre.UpdateLayout();
+        Border? bloc = AnimAide.Partie(barre, "PART_IndeterminateBorder") as Border;
+        ctx.Verifier(bloc != null
+                && Math.Abs(bloc.ActualHeight - barre.BarHeight) < 0.01,
+            $"ANIM-77 : bloc indetermine hauteur {bloc?.ActualHeight:F2} != BarHeight {barre.BarHeight:F2}");
+        barre.IsIndeterminate = false;
+        ctx.Journal("ANIM-77 : FillBrush affleurant, snapping piste/remplissage/cadre");
+    }
+}
+
+public sealed class Anim78CircularAffleurant : ScenarioBase
+{
+    public override string Id => "ANIM-78";
+    public override string Groupe => "Animations v0.2.0";
+    public override string Titre => "Circular FillBrush affleurant (v0.2.8) : diametre exterieur = taille, marges < 1 px physique";
+    public override string Controle => "CircularProgressBarCustom";
+    public override string Description =>
+        "Anneau 120, 121 et 160x120 a 100 %, 25 % et indetermine : " +
+        "diametre exterieur piste = taille calee pixel physique (plancher), " +
+        "sans la rentree de 1 px par cote (1 px manquant de tous les " +
+        "bords), arc exterieur (bounds + epaisseur) = diametre piste, " +
+        "centres confondus, aucun debordement.";
+    public override long SeuilLentMs => 10000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        using var etat = new AnimAide.EtatGlobal();
+        foreach ((double largeur, double hauteur) in
+            new[] { (120.0, 120.0), (121.0, 121.0), (160.0, 120.0) })
+        {
+            var anneau = new CircularProgressBarCustom
+            {
+                Width = largeur, Height = hauteur,
+                Minimum = 0, Maximum = 100, Value = 100,
+                HorizontalAlignment = HorizontalAlignment.Left,
+            };
+            ctx.Zone.Children.Add(anneau);
+            await ctx.PomperAsync();
+            anneau.UpdateLayout();
+            await ctx.PomperAsync();
+
+            double echelle = VisualTreeHelper.GetDpi(anneau).DpiScaleX;
+            double taille = Math.Min(anneau.ActualWidth, anneau.ActualHeight);
+            double attendu = Math.Floor(taille * echelle) / echelle;
+            var piste = AnimAide.Partie(anneau, "PART_TrackEllipse")
+                as System.Windows.Shapes.Ellipse;
+            var arc = AnimAide.Partie(anneau, "PART_FillPath")
+                as System.Windows.Shapes.Path;
+            ctx.Verifier(piste != null && arc?.Data != null,
+                $"ANIM-78 : parties Circular introuvables a {largeur}x{hauteur}");
+            ctx.Journal($"ANIM-78 : {largeur}x{hauteur} diametre={piste!.Width:F2} " +
+                $"attendu={attendu:F2} (DPI {echelle:F2})");
+            ctx.Verifier(Math.Abs(piste.Width - attendu) < 0.01
+                    && Math.Abs(piste.Height - attendu) < 0.01,
+                $"ANIM-78 : diametre {piste.Width:F2} != taille calee {attendu:F2} " +
+                "a " + $"{largeur}x{hauteur} (rentree 1 px/cote survivante)");
+            Point coin = piste.TranslatePoint(new Point(0, 0), anneau);
+            double margeG = coin.X;
+            double margeD = anneau.ActualWidth - (coin.X + piste.ActualWidth);
+            double margeH = coin.Y;
+            double margeB = anneau.ActualHeight - (coin.Y + piste.ActualHeight);
+            ctx.Verifier(Math.Abs(margeG - margeD) < 0.01
+                    && Math.Abs(margeH - margeB) < 0.01
+                    && margeG >= -0.01 && margeH >= -0.01,
+                $"ANIM-78 : marges asymetriques/debordement G={margeG:F2} D={margeD:F2} " +
+                $"H={margeH:F2} B={margeB:F2}");
+            // Cote court : marge totale < 1 px physique (affleurant).
+            double margeCourt = largeur <= hauteur ? margeG + margeD : margeH + margeB;
+            ctx.Verifier(margeCourt * echelle < 1.01,
+                $"ANIM-78 : marge totale cote court {margeCourt:F2} >= 1 px physique");
+            // Arc exterieur = bounds geometrie + epaisseur de trait.
+            double arcExterieur = arc!.Data!.Bounds.Width + anneau.RingThickness;
+            ctx.Verifier(Math.Abs(arcExterieur - piste.Width) < 0.01,
+                $"ANIM-78 : arc exterieur {arcExterieur:F2} != piste {piste.Width:F2}");
+
+            anneau.Value = 25;
+            await ctx.PomperAsync();
+            anneau.UpdateLayout();
+            ctx.Verifier(Math.Abs(piste.Width - attendu) < 0.01,
+                "ANIM-78 : diametre change a valeur partielle");
+            anneau.IsIndeterminate = true;
+            await ctx.PomperAsync();
+            anneau.UpdateLayout();
+            ctx.Verifier(Math.Abs(piste.Width - attendu) < 0.01,
+                "ANIM-78 : diametre change en indetermine");
+            anneau.IsIndeterminate = false;
+            ctx.Zone.Children.Remove(anneau);
+        }
+        ctx.Journal("ANIM-78 : anneau affleurant aux bords, arc = piste");
     }
 }

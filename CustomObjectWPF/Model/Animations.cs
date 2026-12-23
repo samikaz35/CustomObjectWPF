@@ -1224,12 +1224,22 @@ public static partial class Animations
                 // Reflet toujours DANS la boite (v0.2.5 :
                 // depassement TiltShine) : centre souris borne
                 // aux bords, en plus du clip arrondi du voile.
-                Approcher(etat.RefletTenu, TranslateTransform.XProperty,
+                // L'ecart du reflet compte dans la convergence
+                // (v0.2.8, shine « fixe dans son emplacement »,
+                // rapport Samuel) : avant, la boucle par image
+                // s'arretait des que cisaillement/echelle/
+                // translation avaient converge, reflet encore
+                // loin de la souris apres un saut — il restait
+                // fige a mi-course tant que la souris ne
+                // rebougeait pas. Ecart normalise par la
+                // largeur pour le comparer aux autres canaux.
+                ecart = Math.Max(ecart, Approcher(etat.RefletTenu,
+                    TranslateTransform.XProperty,
                     Compat.Borner(
                         (rx + 0.5) * Math.Max(1, element.ActualWidth)
                             - etat.RefletLargeur / 2,
                         0, Math.Max(0, element.ActualWidth - etat.RefletLargeur)),
-                    facteur);
+                    facteur) / Math.Max(1, element.ActualWidth));
             if (ecart < 0.001)
             {
                 System.Windows.Media.CompositionTarget.Rendering -= parImage;
@@ -1394,6 +1404,17 @@ public static partial class Animations
     {
         private readonly UIElement _enfant;
         private readonly double _debord;
+        // Suivi par image de la geometrie reelle (v0.2.8) :
+        // derniere matrice element -> couche appliquee, partie
+        // visuelle pleine boite (PART_GlowBorder...) et son
+        // dernier rect, transform d'enfant pose par nous.
+        private Rect _dernieresBornes = Rect.Empty;
+        private bool _matricePosee;
+        private FrameworkElement? _partieVisuelle;
+        private bool _partieCherchee;
+        private Rect _dernierRectVisuel = Rect.Empty;
+        private bool _transformEnfantPose;
+        private EventHandler? _parImage;
         public AdornerAnimation(UIElement adorned, UIElement enfant, double debord = 0)
             : base(adorned)
         {
@@ -1411,35 +1432,32 @@ public static partial class Animations
             AddVisualChild(_enfant);
             _debord = Math.Max(0, debord);
             IsHitTestVisible = false;
-            // Geometrie transformee (v0.2.7, rapport Samuel
-            // v0.2.6 : Ripple/Ring a la taille NON transformee
-            // pendant clic/survol, Ring trop petit sur un
-            // bouton agrandi au survol puis bonne taille a la
-            // sortie, reflet TiltShine decale des coins) : un
-            // adorner ne recoit PAS le RenderTransform de
-            // l'element orne, il reste a la boite de layout.
-            // On lie donc le transform (et l'origine) de
-            // l'adorner a ceux de l'element : meme objet
-            // partage, chaque image d'echelle/translation/
-            // cisaillement de l'element deplace l'effet
-            // exactement comme le visuel, clip compris.
-            if (adorned is FrameworkElement orne)
-            {
-                try
-                {
-                    System.Windows.Data.BindingOperations.SetBinding(this,
-                        UIElement.RenderTransformProperty,
-                        new System.Windows.Data.Binding(
-                            nameof(UIElement.RenderTransform))
-                        { Source = orne });
-                    System.Windows.Data.BindingOperations.SetBinding(this,
-                        UIElement.RenderTransformOriginProperty,
-                        new System.Windows.Data.Binding(
-                            nameof(UIElement.RenderTransformOrigin))
-                        { Source = orne });
-                }
-                catch { /* element hostile : adorner a la boite */ }
-            }
+            // Geometrie transformee (v0.2.8, rapport Samuel
+            // v0.2.7 : Ring pas centre / pas bonne taille
+            // pendant le survol, correct a la sortie ;
+            // RippleOut qui se repositionne en pleine action ;
+            // shine TiltShine fixe pendant que la carte
+            // s'incline). Mecanisme prouve : AdornerLayer
+            // positionne l'adorner en ECRIVANT son
+            // RenderTransform (AdornerTransform interne =
+            // RenderTransform, matrice element -> couche,
+            // origine deja cuite dedans), mais seulement aux
+            // passes de layout. Une animation de
+            // RenderTransform (Lift/Scale/Tilt/rebond Ripple)
+            // ne declenche aucun layout : la matrice reste
+            // l'instantane d'avant l'animation. La liaison
+            // v0.2.7 sur RenderTransform/RenderTransformOrigin
+            // se battait avec cette ecriture de la couche
+            // (ecrasee a la passe suivante, origine 0,5,0,5
+            // en plus de la matrice = decalage). Correctif :
+            // aucune liaison, origine (0,0), et par image on
+            // demande a la couche de recalculer SA matrice
+            // (AdornerLayer.Update) seulement quand la
+            // matrice element -> couche a change. L'effet
+            // suit alors le visuel exactement une fois.
+            RenderTransformOrigin = new Point(0, 0);
+            _parImage = (_, _) => SynchroniserGeometrie();
+            System.Windows.Media.CompositionTarget.Rendering += _parImage;
             // Clip pose des la construction (taille actuelle) :
             // avant le premier arrange il etait null, donc aucun
             // clip du tout pendant une image (CI 392 ANIM-37).
@@ -1452,6 +1470,123 @@ public static partial class Animations
         internal UIElement Child => _enfant;
         protected override int VisualChildrenCount => 1;
         protected override Visual GetVisualChild(int index) => _enfant;
+        // Par image, tant que l'adorner est dans sa couche :
+        // 1) matrice element -> couche changee (transform
+        //    anime de l'element ou d'un ancetre) =
+        //    AdornerLayer.Update recalcule le
+        //    RenderTransform de l'adorner ; inchangee =
+        //    aucun appel (aucun churn layout/rendu, le halo
+        //    CursorSpotlight long-lived reste au repos).
+        // 2) boite visuelle interne changee (echelle du
+        //    clic 0,97 sur PART_RootGrid de ButtonCustom :
+        //    le visuel retrecit DANS la boite de layout,
+        //    aucun transform d'element ne le dit) = l'enfant
+        //    pleine boite est recale sur le rect reel de la
+        //    partie visuelle (PART_GlowBorder...) par un
+        //    transform d'enfant, retire au retour a la
+        //    boite. Parties non pleine boite (case
+        //    CheckBox, champ + message de validation) :
+        //    aucun recalage, comportement inchange.
+        // Adorner retire de sa couche = desabonnement a
+        // l'image suivante, aucune retention.
+        private void SynchroniserGeometrie()
+        {
+            try
+            {
+                if (VisualTreeHelper.GetParent(this)
+                        is not AdornerLayer couche)
+                {
+                    if (_parImage != null)
+                        System.Windows.Media.CompositionTarget
+                            .Rendering -= _parImage;
+                    _parImage = null;
+                    return;
+                }
+                if (AdornedElement is not FrameworkElement orne)
+                    return;
+                Rect bornes = orne.TransformToAncestor(couche)
+                    .TransformBounds(new Rect(0, 0,
+                        Math.Max(1, orne.ActualWidth),
+                        Math.Max(1, orne.ActualHeight)));
+                if (!_matricePosee || bornes != _dernieresBornes)
+                {
+                    _dernieresBornes = bornes;
+                    _matricePosee = true;
+                    couche.Update(orne);
+                }
+                SynchroniserBoiteVisuelle(orne);
+            }
+            catch { /* arbre detache/hostile : image sautee */ }
+        }
+
+        private void SynchroniserBoiteVisuelle(FrameworkElement orne)
+        {
+            // Couche CursorSpotlight : ses traits sont deja
+            // calcules en coordonnees element (rects de
+            // parties visuelles), la recaler la doublerait.
+            if (_enfant is CoucheSpotlight) return;
+            double w = Math.Max(1, orne.ActualWidth);
+            double h = Math.Max(1, orne.ActualHeight);
+            if (!_partieCherchee)
+            {
+                // Template pas encore applique : reessayer a
+                // l'image suivante plutot que conclure absent.
+                if (VisualTreeHelper.GetChildrenCount(orne) == 0)
+                    return;
+                _partieCherchee = true;
+                foreach (string nom in new[]
+                         { "PART_GlowBorder", "PART_RootBorder",
+                           "PART_GroupBorder", "PART_FrameBorder",
+                           "PART_Border", "PART_TrackBorder" })
+                {
+                    FrameworkElement? partie = Partie(orne, nom);
+                    if (partie != null
+                        && partie.ActualWidth >= w * 0.9
+                        && partie.ActualHeight >= h * 0.9)
+                    {
+                        _partieVisuelle = partie;
+                        break;
+                    }
+                }
+            }
+            if (_partieVisuelle == null) return;
+            Rect rect = _partieVisuelle.TransformToAncestor(orne)
+                .TransformBounds(new Rect(0, 0,
+                    Math.Max(1, _partieVisuelle.ActualWidth),
+                    Math.Max(1, _partieVisuelle.ActualHeight)));
+            if (!Compat.EstFini(rect.X) || !Compat.EstFini(rect.Y)
+                || !Compat.EstFini(rect.Width)
+                || !Compat.EstFini(rect.Height)
+                || rect.Width <= 1 || rect.Height <= 1)
+                return;
+            if (rect == _dernierRectVisuel) return;
+            _dernierRectVisuel = rect;
+            bool pleineBoite = Math.Abs(rect.X) <= 0.01
+                && Math.Abs(rect.Y) <= 0.01
+                && Math.Abs(rect.Width - w) <= 0.01
+                && Math.Abs(rect.Height - h) <= 0.01;
+            if (pleineBoite)
+            {
+                if (_transformEnfantPose)
+                {
+                    _enfant.RenderTransform = Transform.Identity;
+                    _transformEnfantPose = false;
+                }
+                return;
+            }
+            // Jamais ecraser un transform d'enfant qui n'est
+            // pas le notre (enfants internes actuels : aucun).
+            if (!_transformEnfantPose
+                && _enfant.RenderTransform != null
+                && _enfant.RenderTransform != Transform.Identity)
+                return;
+            _enfant.RenderTransformOrigin = new Point(0, 0);
+            _enfant.RenderTransform = new MatrixTransform(new Matrix(
+                rect.Width / w, 0, 0, rect.Height / h,
+                rect.X, rect.Y));
+            _transformEnfantPose = true;
+        }
+
         // Borné à la taille de l'élément orné, JAMAIS à la
         // contrainte reçue : dans un ScrollViewer elle est infinie
         // et l'enfant (bordure Glow/Ring, voile Brighten, reflet)

@@ -1249,19 +1249,21 @@ public class CircularProgressBarCustom : Control
         // même « diamètre » des deux côtés donnait donc un
         // arc plus grand que la piste de toute l'épaisseur
         // (8 px au défaut). On raisonne en diamètre
-        // EXTÉRIEUR commun, rentré de 1 px de chaque côté
-        // (bord extérieur affleurant = anticrénelage rogné) :
-        // piste Width = diamètre extérieur, arc rayon =
-        // (diamètre extérieur - épaisseur) / 2. Ex. 120 px,
-        // épaisseur 8 : extérieur 118, centre de trait 110,
-        // intérieur 102 des deux côtés, même centre.
-        // Symetrie pixel (v0.2.7, rapport Samuel : zone vide
-        // ~1 px plus grande que l'arc, gauche/droite) :
-        // diametre cale sur le pixel physique, centre commun
-        // piste/arc inchange — les marges gauche et droite
-        // sont egales par construction, sans colonne
-        // anticrenelee d'un seul cote. A 120 px / DPI 1 :
-        // 118 exact, contrat v0.1.87 preserve.
+        // EXTÉRIEUR commun : piste Width = diamètre
+        // extérieur, arc rayon = (diamètre extérieur -
+        // épaisseur) / 2.
+        // Affleurement (v0.2.8, rapport v0.2.7 Samuel :
+        // « il manque 1 px de tous les bords ») : l'ancien
+        // diametre etait rentre de 1 px de chaque cote
+        // (taille - 2), l'anneau entier flottait donc a
+        // 1 px des bords du controle. Le diametre exterieur
+        // vaut maintenant la taille, calee sur le pixel
+        // physique (plancher : jamais de debordement, les
+        // marges restantes sont egales des deux cotes par
+        // construction, centre commun piste/arc inchange).
+        // Ex. 120 px, epaisseur 8, DPI 1 : exterieur 120,
+        // centre de trait 112, interieur 104 des deux
+        // cotes, meme centre, bord exterieur affleurant.
         double echelleDpi = 1;
         try
         {
@@ -1271,7 +1273,7 @@ public class CircularProgressBarCustom : Control
         }
         catch { /* DPI illisible : pixel logique */ }
         double diametreExterieur = Math.Max(0,
-            Math.Floor(Math.Max(0, taille - 2) * echelleDpi) / echelleDpi);
+            Math.Floor(Math.Max(0, taille) * echelleDpi) / echelleDpi);
         double diametreCentreTrait = Math.Max(0, diametreExterieur - epaisseur);
         if (_trackEllipse != null && Compat.EstFini(taille) && taille > 0)
         {

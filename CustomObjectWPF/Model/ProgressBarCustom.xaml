@@ -37,15 +37,27 @@
                     <!-- UseLayoutRounding False (v0.2.7) : la largeur du
                          remplissage est calee sur le pixel physique en
                          code (RefreshFill), l'arrondi de layout ne doit
-                         pas la re-decaler d'un demi-pixel. -->
+                         pas la re-decaler d'un demi-pixel.
+                         SnapsToDevicePixels True sur piste/remplissage/
+                         cadre (v0.2.8, rapport v0.2.7 Samuel : 1 px
+                         manquant de tous les bords du FillBrush) : sans
+                         snapping, les bords haut/bas/gauche du
+                         remplissage, poses a position fractionnaire
+                         (centrage BarHeight, DPI), etaient anticreneles
+                         sur la piste sombre — une rangee pale lue comme
+                         un retrait de 1 px. Piste et remplissage partagent
+                         les memes bords haut/bas/gauche : ils se calent
+                         a l'identique, remplissage affleurant et plein.
+                         Le bloc indetermine glissant reste non cale
+                         (animation continue). -->
                     <Grid x:Name="PART_RootGrid"
                           UseLayoutRounding="False" SnapsToDevicePixels="False">
-                        <Border x:Name="PART_TrackBorder"
+                        <Border x:Name="PART_TrackBorder" SnapsToDevicePixels="True"
                                 Background="{TemplateBinding TrackBrush}"
                                 CornerRadius="{TemplateBinding CornerRadius}"
                                 Height="{TemplateBinding BarHeight}"
                                 VerticalAlignment="Center"/>
-                        <Border x:Name="PART_FillBorder"
+                        <Border x:Name="PART_FillBorder" SnapsToDevicePixels="True"
                                 Background="{TemplateBinding FillBrush}"
                                 CornerRadius="{TemplateBinding CornerRadius}"
                                 Height="{TemplateBinding BarHeight}"
@@ -59,7 +71,7 @@
                                     Height="{TemplateBinding BarHeight}"
                                     HorizontalAlignment="Left" VerticalAlignment="Center"/>
                         </Border>
-                        <Border x:Name="PART_FrameBorder"
+                        <Border x:Name="PART_FrameBorder" SnapsToDevicePixels="True"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="{TemplateBinding CornerRadius}"
