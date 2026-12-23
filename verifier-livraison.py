@@ -1633,6 +1633,27 @@ def etape5_compteurs(ctx, res):
     out("  scénarios harnais : %d" % len(scen))
     if doublons:
         res.echec("scénarios harnais : Id en double : %s" % ", ".join(doublons))
+    # Complétude des shards CI : l'union des fichiers shard-*.txt doit
+    # couvrir exactement le registre (CI 423 : ANIM-67..71 absents des
+    # shards, bilan fusionné 508 au lieu de 513, non détecté avant).
+    shards_dir = ctx.root / "StressTest" / "shards"
+    ids_shards = []
+    if shards_dir.is_dir():
+        for p in sorted(shards_dir.glob("shard-*.txt")):
+            for ligne in read_sig(p).splitlines():
+                ligne = ligne.strip()
+                if ligne and not ligne.startswith("#"):
+                    ids_shards.append(ligne)
+    manquants = sorted(set(scen) - set(ids_shards))
+    inconnus = sorted(set(ids_shards) - set(scen))
+    doublons_shards = sorted({s for s in ids_shards if ids_shards.count(s) > 1})
+    out("  shards CI : %d ID(s) pour %d scénario(s)" % (len(ids_shards), len(scen)))
+    if manquants:
+        res.echec("shards CI : scénarios absents des shards : %s" % ", ".join(manquants))
+    if inconnus:
+        res.echec("shards CI : ID inconnus au registre : %s" % ", ".join(inconnus))
+    if doublons_shards:
+        res.echec("shards CI : ID en double entre shards : %s" % ", ".join(doublons_shards))
     tests = []
     tests_dir = ctx.root / "StressTest" / "Console" / "Tests"
     if tests_dir.is_dir():

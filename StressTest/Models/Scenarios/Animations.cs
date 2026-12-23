@@ -2405,12 +2405,12 @@ public sealed class Anim34EasingTaillesCouleurs : ScenarioBase
         await ctx.PomperAsync();
         var anneaux = VisuelsAdorners(bouton).OfType<System.Windows.Shapes.Ellipse>().ToList();
         ctx.Verifier(anneaux.Count > 0, "ANIM-34 : Ripple sans anneau adorner");
-        // v0.2.6 (rapport v0.2.5, Majeur catalogue) : Ripple
-        // visible = remplissage teinté + anneau franc, fini le
-        // trait seul invisible sur fond clair.
-        ctx.Verifier(anneaux.All(a => a.Fill != null && a.Stroke != null
+        // v0.2.7 (rapport v0.2.6, Samuel) : Ripple contour par
+        // défaut, fond transparent ; le fond coloré/opaque est
+        // opt-in via AnimationFillBrush (ANIM-67). Trait franc.
+        ctx.Verifier(anneaux.All(a => a.Fill == null && a.Stroke != null
                 && a.StrokeThickness >= 3),
-            "ANIM-34 : Ripple sans remplissage teinté + anneau franc (invisible, rapport v0.2.5)");
+            "ANIM-34 : Ripple fond non transparent par défaut ou anneau non franc (rapport v0.2.6)");
         double diagonale = Math.Sqrt(220 * 220 + 46 * 46);
         ctx.Verifier(anneaux.All(a => a.Width < diagonale * 1.3),
             "ANIM-34 : anneau Ripple encore trop gros");
@@ -4412,8 +4412,8 @@ public sealed class Anim58CornerRadiusSuivi : ScenarioBase
     public override string Description =>
         "Glow sur Border CornerRadius=18 : bordure d'adorner à 23 " +
         "(18 + expansion 5) ; sur 2 : à 7, pas une forme fixe. " +
-        "Ring asymétrique (20,4,20,4) : (19,3,19,3), retrait 1 " +
-        "par coin. Géométrie d'adorner lue, pixels non jugés ici.";
+        "Ring asymétrique (20,4,20,4) : (20,4,20,4) affleurant " +
+        "exact (v0.2.7, plus de retrait 1). Géométrie lue.";
     public override long SeuilLentMs => 10000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -4468,10 +4468,10 @@ public sealed class Anim58CornerRadiusSuivi : ScenarioBase
         ctx.Verifier(Math.Abs(coins.TopLeft - 7) < 0.6,
             $"ANIM-58 : halo Glow forme fixe suspectée sur CornerRadius=2 (adorner {coins})");
         coins = await CoinsAuSurvol(ringAsym, "Ring asymétrique");
-        ctx.Verifier(Math.Abs(coins.TopLeft - 19) < 0.6
-                && Math.Abs(coins.TopRight - 3) < 0.6
-                && Math.Abs(coins.BottomRight - 19) < 0.6
-                && Math.Abs(coins.BottomLeft - 3) < 0.6,
+        ctx.Verifier(Math.Abs(coins.TopLeft - 20) < 0.6
+                && Math.Abs(coins.TopRight - 4) < 0.6
+                && Math.Abs(coins.BottomRight - 20) < 0.6
+                && Math.Abs(coins.BottomLeft - 4) < 0.6,
             $"ANIM-58 : anneau Ring asymétrique non suivi par coin (adorner {coins})");
         ctx.Journal("ANIM-58 : halo/anneau suivent le CornerRadius réel");
     }
@@ -4986,7 +4986,9 @@ public sealed class Anim63BrightenRippleVisibles : ScenarioBase
         AnimationManager.Stop(bouton);
         await ctx.PomperAsync();
 
-        // Ripple : remplissage + anneau épais, opacité tenue.
+        // Ripple v0.2.7 : contour seul par défaut (fond
+        // transparent, Samuel rapport v0.2.6), anneau épais,
+        // opacité tenue. Fond opt-in : ANIM-67.
         ctx.Verifier(AnimationManager.Play(bouton, "Ripple"),
             "ANIM-63 : Ripple refusé");
         await ctx.AttendreAsync(250);
@@ -4994,8 +4996,8 @@ public sealed class Anim63BrightenRippleVisibles : ScenarioBase
             .OfType<System.Windows.Shapes.Ellipse>().FirstOrDefault();
         ctx.Verifier(ellipse != null, "ANIM-63 : ellipse Ripple absente");
         ctx.Journal($"ANIM-63 : Ripple fill={ellipse!.Fill} trait={ellipse.StrokeThickness:F1} opacité={ellipse.Opacity:F2}");
-        ctx.Verifier(ellipse.Fill != null,
-            "ANIM-63 : Ripple sans remplissage (trait pâle seul)");
+        ctx.Verifier(ellipse.Fill == null,
+            "ANIM-63 : Ripple fond non transparent par défaut (rapport v0.2.6)");
         ctx.Verifier(ellipse.StrokeThickness >= 3,
             "ANIM-63 : anneau Ripple trop fin");
         ctx.Verifier(ellipse.Opacity > 0.6,
@@ -5022,8 +5024,8 @@ public sealed class Anim63BrightenRippleVisibles : ScenarioBase
             .OfType<System.Windows.Shapes.Ellipse>().FirstOrDefault();
         ctx.Verifier(ellipse != null
                 && AnimAide.CouleurUnie(ellipse.Stroke) == Colors.DarkOrange
-                && ellipse.Fill != null,
-            "ANIM-63 : AnimationBrush ignoré par RippleOut ou sans remplissage");
+                && ellipse.Fill == null,
+            "ANIM-63 : AnimationBrush ignoré par RippleOut ou fond non transparent par défaut");
         AnimationManager.Stop(bouton);
         ctx.Journal("ANIM-63 : Brighten/Ripple visibles, AnimationBrush gagne");
     }
