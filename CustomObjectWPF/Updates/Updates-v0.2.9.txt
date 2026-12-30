@@ -1,0 +1,6 @@
+Updates v0.2.9 - 2026-12-29, patch suite au rapport v0.2.8 de Samuel
+
+Rapport v0.2.8 : 40 lignes colorees toutes OK (orange 7, jaune 5, bleu critique 28), bilan GO/NO-GO vide, aucun invente ; GO/NO-GO stabilisation apres ta passe v0.2.9. Tes 2 commentaires hors couleur sont corriges.
+PaginationCustom prend maintenant la largeur naturelle de ses boutons par defaut, plus toute la carte. Si tu veux l'ancien comportement, pose HorizontalAlignment="Stretch" ou un Width explicite, ca gagne toujours. Le curseur devient une main sur les boutons actifs seulement, pas sur les desactives, les ... ni le fond.
+La page SearchBoxCustom de la vitrine scroll de nouveau : le vrai mecanisme, c'est qu'une liste de suggestions ouverte survivait au changement de page (page cachee n'est pas page dechargee) et son popup gardait la capture de la souris, donc la molette n'arrivait jamais a la page. Maintenant la liste se ferme des que le controle devient invisible, pour toute la famille dropdown, et le retour en haut de page se fait apres le layout pour que le focus ne restaure pas l'ancien offset.
+Template : orange 2 / jaune 0 / bleu critique 28 (bleu critique = exception de cette passe seulement). StressTest DSG-02 + VIE-18 nouveaux, denominateur 522. Attention cache NuGet : meme version de paquet 1.0.0-beta.1, vider le cache local avant de retester un paquet re-emballe.

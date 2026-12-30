@@ -31,7 +31,7 @@ internal static class ZonesTouchees
     internal const int PushVise = 282;
 
     /// <summary>
-    /// Zones du 2026-12-23 (v0.2.8 equipe A, rapport v0.2.7
+    /// Zones du 2026-12-29 (v0.2.9 rapport v0.2.8 Samuel : Pagination largeur naturelle/curseur, dropdown page cachee, DSG-02 + VIE-18 nouveaux, denominateur 522) sur la base du 2026-12-23 (v0.2.8 equipe A, rapport v0.2.7
     /// Samuel : Ring suit le bouton survol/clic, AnimatedText
     /// X reel du champ, CursorSpotlight bordure reduite au
     /// clic, RippleOut centre en pleine action, TiltShine
@@ -120,6 +120,8 @@ internal static class ZonesTouchees
         "id:ANIM-76",
         "id:ANIM-77",
         "id:ANIM-78",
+        "id:DSG-02",
+        "id:VIE-18",
         "famille:VALSTATE",
         "id:TPL-04",
         "id:PERF-12",

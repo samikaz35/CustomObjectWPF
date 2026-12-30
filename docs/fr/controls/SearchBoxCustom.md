@@ -2,6 +2,8 @@
 
 # SearchBoxCustom
 
+> **Propriétaire caché (v0.2.9)** : si le contrôle devient invisible (ex. sa page est cachée) pendant que la liste de suggestions est ouverte, la liste se ferme — une page cachée ne garde jamais un popup qui capture la souris et bloque le défilement.
+
 Une barre de recherche : une loupe à gauche, un X pour effacer (il n'apparaît que quand il y a du texte), un Watermark, et deux événements.
 
 | Propriété | Type | Défaut | Rôle |

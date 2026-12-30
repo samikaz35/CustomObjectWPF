@@ -3406,7 +3406,7 @@ public class SearchBoxCustom : Controls.TextBox
         // RefreshSuggestions n'ouvre plus. On rend le focus au champ
         // dans ce seul cas (parite ComboBox de base) ; aucun vol si
         // le focus est parti vers un vrai element.
-        if (!_isChoosingSuggestion && Keyboard.FocusedElement == null && IsEnabled && IsLoaded)
+        if (!_isChoosingSuggestion && Keyboard.FocusedElement == null && IsEnabled && IsLoaded && IsVisible)
             Focus();
     }
 

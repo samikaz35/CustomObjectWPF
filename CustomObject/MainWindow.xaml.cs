@@ -3258,7 +3258,12 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
                 RemplirCodesCopierColler(nom);
                 cible.Visibility = Visibility.Visible;
             }
-            contentScroll.ScrollToTop();
+            // ScrollToTop differe apres layout (rapport Samuel
+            // 2026-12-29) : synchrone, il partait avant le layout
+            // de la page reaffichee et la restauration du focus
+            // (BringIntoView) restaurait l'ancien offset.
+            Dispatcher.BeginInvoke(new Action(() => contentScroll.ScrollToTop()),
+                System.Windows.Threading.DispatcherPriority.Loaded);
             MarquerGroupeDeplieApresRecherche(nom);
             SynchroNavGen(nom, deplierGroupe: true);
         }

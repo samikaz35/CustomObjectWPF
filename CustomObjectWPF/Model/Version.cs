@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.2.8
+// VERSION : 0.2.9
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -1387,6 +1387,20 @@
 //        template deduplique (orange 7, jaune 5,
 //        bleu critique 28, exception batch
 //        seulement), ANIM-72..78, denominateur 520.
+//   v0.2.9 — patch suite au rapport v0.2.8 de Samuel
+//        (2026-12-29, 40 lignes couleur toutes OK, bilan
+//        GO/NO-GO vide, 2 commentaires hors couleur) :
+//        PaginationCustom largeur naturelle par defaut
+//        (HorizontalAlignment=Left de style, Stretch/Width
+//        explicites gagnent) + curseur Hand boutons actifs
+//        seulement ; dropdown famille (PopupFollowHelper)
+//        ferme quand le proprietaire devient invisible
+//        (page vitrine SearchBox impossible a scroller :
+//        Popup StaysOpen=False survivait a Collapsed,
+//        capture molette), refocus garde IsVisible
+//        SearchBox/AutoComplete, ShowPage ScrollToTop
+//        differe apres layout ; DSG-02 + VIE-18,
+//        denominateur 522.
 //   RÈGLE VERSION (Samuel, 2026-12-18 15:30) : les vagues dev
 //        animations restent v0.2.0 tant que la v0.2.0 n'est pas
 //        stable et testée par Samuel — aucun incrément 0.2.1/
@@ -1404,6 +1418,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.2.8";
+    public const string Version = "0.2.9";
 }
 

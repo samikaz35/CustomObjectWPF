@@ -2,6 +2,8 @@
 
 # SearchBoxCustom
 
+> **Hidden owner (v0.2.9)**: if the control becomes invisible (e.g. its page is hidden) while the suggestions list is open, the list closes — a hidden page never keeps a mouse-capturing popup that blocks scrolling.
+
 A search bar: a magnifier on the left, an X to clear (it only appears when there's text), a Watermark, and two events.
 
 | Property | Type | Default | What it does |

@@ -219,6 +219,15 @@ internal sealed class PopupFollowHelper
         if (_attache) return;
         _attache = true;
         _owner.Unloaded += OnUnloaded;
+        // Page cachee (Collapsed) != dechargee (rapport Samuel
+        // 2026-12-29, page SearchBox vitrine impossible a
+        // scroller) : un Popup StaysOpen=False ouvert survivait
+        // au changement de page, capture souris comprise, et
+        // confisquait la molette de toute la page au retour.
+        // Fermer des que le proprietaire devient invisible,
+        // pour toute la famille dropdown (mode Popup seulement).
+        if (_getPopup != null)
+            _owner.IsVisibleChanged += OnIsVisibleChanged;
     }
 
     /// <summary>
@@ -294,6 +303,13 @@ internal sealed class PopupFollowHelper
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
+        ArreterSuivi();
+        _fermerAuDechargement?.Invoke();
+    }
+
+    private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (_owner.IsVisible) return;
         ArreterSuivi();
         _fermerAuDechargement?.Invoke();
     }

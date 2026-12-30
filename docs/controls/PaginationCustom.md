@@ -2,6 +2,8 @@
 
 # PaginationCustom
 
+> **Size (v0.2.9)**: by default the control takes the natural width of its buttons (it does not stretch across its card/cell); set `HorizontalAlignment="Stretch"` or an explicit `Width`/`Height` to size it yourself — the background then follows the posed size. Active page/navigation buttons show a hand cursor; disabled buttons, the ellipsis and the background keep the arrow.
+
 Page navigation: numbers + Previous / Next (+ First / Last in
 option). To browse a long list (e.g.: 87 documents over 10 pages)
 without reloading the whole list — the `PageChanged` event reloads

@@ -2,6 +2,8 @@
 
 # PaginationCustom
 
+> **Taille (v0.2.9)** : par défaut le contrôle prend la largeur naturelle de ses boutons (il ne s'étire pas sur toute la carte/cellule) ; posez `HorizontalAlignment="Stretch"` ou un `Width`/`Height` explicite pour le dimensionner vous-même — le fond suit alors la taille posée. Les boutons de page/navigation actifs montrent un curseur main ; boutons désactivés, ellipsis et fond gardent la flèche.
+
 Navigation par pages : numéros + Précédent / Suivant (+ Premier / Dernier en
 option). Pour parcourir une longue liste (par ex. : 87 documents sur 10 pages)
 sans recharger toute la liste — l'événement `PageChanged` recharge

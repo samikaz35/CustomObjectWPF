@@ -1461,6 +1461,10 @@ public class PaginationCustom : Control
         AutomationProperties.SetName(button, toolTip);
         button.Tag = targetPage;
         button.IsEnabled = !disabled;
+        // Curseur main seulement sur ce qui est interagissable
+        // (rapport Samuel 2026-12-29) : bouton actif = Hand,
+        // desactive/ellipsis/fond = curseur normal.
+        button.Cursor = disabled ? Cursors.Arrow : Cursors.Hand;
         button.Click += PageButton_Click;
         button.PreviewKeyDown += PageButton_PreviewKeyDown;
         return button;
@@ -1484,6 +1488,7 @@ public class PaginationCustom : Control
                 ? TexteLanguePagination("Pagination_CurrentPageSuffix", " (current page)")
                 : string.Empty));
         button.Tag = page;
+        button.Cursor = Cursors.Hand;
         bool selected = page == CurrentPage;
         button.Background = selected ? EffectiveSelectedBackground() : EffectivePageButtonBackground();
         button.Foreground = selected ? EffectiveSelectedForeground() : EffectivePageButtonForeground();
@@ -1503,6 +1508,7 @@ public class PaginationCustom : Control
         // bouton, désactivé » — le marqueur visuel ne dit rien.
         AutomationProperties.SetName(button, libelle);
         button.IsEnabled = false;
+        button.Cursor = Cursors.Arrow;
         button.Background = Media.Brushes.Transparent;
         button.BorderBrush = Media.Brushes.Transparent;
         button.BorderThickness = new Thickness(0);

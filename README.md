@@ -1,6 +1,6 @@
 # CustomObjectWPF
 
-[![Version](https://img.shields.io/badge/version-v0.2.8-blue)](docs/version-history.md)
+[![Version](https://img.shields.io/badge/version-v0.2.9-blue)](docs/version-history.md)
 [![.NET](https://img.shields.io/badge/.NET%20Framework%204.7.2%20%7C%20Core%203.1%20%7C%206%20%7C%208%20%7C%2010-512BD4)](docs/getting-started.md#prerequisites)
 [![Platform](https://img.shields.io/badge/platform-Windows%20WPF-0078D4)](docs/getting-started.md)
 [![License: Unlicense](https://img.shields.io/badge/license-Unlicense-green)](LICENSE)
@@ -83,7 +83,7 @@ Animations are off by default. Mark only the moments you want:
               Animations.FocusAnimation="Glow" />
 ```
 
-A control with no animation property never moves, even when the global defaults switch is on. New in v0.2.8: adorners follow the element's real bounds per frame during hover/press (no layout-snapshot lag). In v0.2.7, `Ripple`/`RippleOut`/`Ring` draw a firm outline with a transparent fill by default — set `Animations.AnimationFillBrush` (color + alpha) only if you want a filled circle; drawn effects follow the element transform, so they keep the control size during press/hover; `Magnetic` is clickable exactly where it is rendered. In v0.2.6, `Brighten` darkens a light background (and lightens a dark one) instead of washing it white, `Ripple`/`RippleOut` draw a tinted fill plus a firm ring held through the gesture, focus `Glow`/`Ring` rest visibly for as long as focus lasts, and `PopupUnfold` cleans its clocks on close so the 2nd/3rd opening unfolds like the 1st. `AnimationIntensity`, `MagneticDistance`, and `MagneticProximity` are independent: intensity scales only the automatic amplitude, never the approach zone. See [Animations](docs/animations.md).
+A control with no animation property never moves, even when the global defaults switch is on. New in v0.2.9 (patch from the v0.2.8 report, all 40 colored rows OK): `PaginationCustom` takes its natural button width by default instead of stretching across its card/cell (explicit `HorizontalAlignment="Stretch"` or `Width` still wins) and shows a hand cursor on active buttons only; dropdown popups (SearchBox/AutoComplete family) now close when their owner becomes invisible, so a hidden showcase page no longer keeps a mouse-capturing popup that blocks page scrolling. New in v0.2.8: adorners follow the element's real bounds per frame during hover/press (no layout-snapshot lag). In v0.2.7, `Ripple`/`RippleOut`/`Ring` draw a firm outline with a transparent fill by default — set `Animations.AnimationFillBrush` (color + alpha) only if you want a filled circle; drawn effects follow the element transform, so they keep the control size during press/hover; `Magnetic` is clickable exactly where it is rendered. In v0.2.6, `Brighten` darkens a light background (and lightens a dark one) instead of washing it white, `Ripple`/`RippleOut` draw a tinted fill plus a firm ring held through the gesture, focus `Glow`/`Ring` rest visibly for as long as focus lasts, and `PopupUnfold` cleans its clocks on close so the 2nd/3rd opening unfolds like the 1st. `AnimationIntensity`, `MagneticDistance`, and `MagneticProximity` are independent: intensity scales only the automatic amplitude, never the approach zone. See [Animations](docs/animations.md).
 
 ## Documentation
 
@@ -108,7 +108,7 @@ The `CustomObject/` application is the living catalogue: one page per control, o
 
 ## Project status
 
-Current documented version: **v0.2.8**. The library is pre-1.0.0 and still stabilizing; behavior contracts that are already settled are listed in [Behavior contracts](docs/contracts.md). Visual rendering is verified on Windows through the showcase and StressTest harness.
+Current documented version: **v0.2.9**. The library is pre-1.0.0 and still stabilizing; behavior contracts that are already settled are listed in [Behavior contracts](docs/contracts.md). Visual rendering is verified on Windows through the showcase and StressTest harness.
 
 ## License
 

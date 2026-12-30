@@ -2756,7 +2756,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         // le focus à un champ désactivé ou détaché (fermeture par
         // retrait du parent) n'a aucun sens et pouvait voler le
         // focus pendant un déchargement.
-        if (Keyboard.FocusedElement == null && IsEnabled && IsLoaded)
+        if (Keyboard.FocusedElement == null && IsEnabled && IsLoaded && IsVisible)
         {
             Focus();
         }
