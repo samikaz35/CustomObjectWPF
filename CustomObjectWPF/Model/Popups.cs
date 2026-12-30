@@ -356,6 +356,12 @@ internal sealed class PopupFollowHelper
         if (aNous) Mouse.Capture(null);
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PointEcranNatif { public int X; public int Y; }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out PointEcranNatif point);
+
     /// <summary>
     /// Filet anti-piege molette (v0.2.10, rapport Samuel
     /// v0.2.9 : page SearchBox scroll mort nulle part une fois
@@ -408,17 +414,29 @@ internal sealed class PopupFollowHelper
                 return false;
         }
         // Source etrangere/capturee : le curseur decide.
-        // Position illisible (source de presentation coupee) :
-        // anti-piege d'abord, on ferme et on relaie.
+        // Position curseur REELLE (Win32 + PointFromScreen) :
+        // e.GetPosition sur source capturee PopupRoot peut
+        // rendre un point hors champ alors que le curseur est
+        // sur le champ (CI 438 : filet declenche a tort,
+        // liste fermee + page defilee molette sur champ).
+        // Repli e.GetPosition si Win32 echoue ; position
+        // illisible : anti-piege d'abord, fermer + relayer.
         try
         {
-            Point dansChamp = e.GetPosition(owner);
+            Point? curseurEcran = null;
+            if (GetCursorPos(out PointEcranNatif reel))
+                curseurEcran = new Point(reel.X, reel.Y);
+            Point dansChamp = curseurEcran is Point ecran
+                ? owner.PointFromScreen(ecran)
+                : e.GetPosition(owner);
             if (dansChamp.X >= 0 && dansChamp.X <= owner.ActualWidth
                 && dansChamp.Y >= 0 && dansChamp.Y <= owner.ActualHeight)
                 return false;
             if (popup?.Child is FrameworkElement contenuPopup)
             {
-                Point dansPopup = e.GetPosition(contenuPopup);
+                Point dansPopup = curseurEcran is Point ecranPopup
+                    ? contenuPopup.PointFromScreen(ecranPopup)
+                    : e.GetPosition(contenuPopup);
                 if (dansPopup.X >= 0 && dansPopup.X <= contenuPopup.ActualWidth
                     && dansPopup.Y >= 0 && dansPopup.Y <= contenuPopup.ActualHeight)
                     return false;
