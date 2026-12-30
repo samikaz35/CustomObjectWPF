@@ -389,14 +389,22 @@ internal sealed class PopupFollowHelper
         if (e.Delta == 0) return false;
         if (e.OriginalSource is DependencyObject source)
         {
-            if (ReferenceEquals(source, owner)
-                || (source is Visual visuelSource && owner.IsAncestorOf(visuelSource)))
-                return false;
             if (popup?.Child is DependencyObject contenu
                 && (ReferenceEquals(source, contenu)
                     || (source is Visual visuelListe
                         && contenu is Visual racineListe
                         && racineListe.IsAncestorOf(visuelListe))))
+                return false;
+            // Le Popup lui-meme vit dans l'arbre visuel du
+            // champ (template) mais il n'est PAS le champ :
+            // source Popup/PopupRoot = capture, le curseur
+            // decide (CI 437 : curseur prouve hors champ+
+            // popup, filet muet par cette classification).
+            bool sourceCapture = ReferenceEquals(source, popup)
+                || source.GetType().Name == "PopupRoot";
+            if (!sourceCapture
+                && (ReferenceEquals(source, owner)
+                    || (source is Visual visuelSource && owner.IsAncestorOf(visuelSource))))
                 return false;
         }
         // Source etrangere/capturee : le curseur decide.

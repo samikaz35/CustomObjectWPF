@@ -132,7 +132,11 @@ public sealed class Vie19SearchBoxFocusMasquage : ScenarioBase
             ctx.Verifier(popup?.Child is FrameworkElement,
                 "VIE-19 : PART_SuggestionPopup sans enfant, preparation fautive");
             var contenuPopup = (FrameworkElement)popup!.Child!;
-            UIElement racineCapture = contenuPopup.Parent as UIElement ?? popup;
+            // Racine visuelle du contenu = PopupRoot, la vraie
+            // source capturee (Parent logique = Popup, dans
+            // l'arbre du champ : CI 437).
+            UIElement racineCapture =
+                VisualTreeHelper.GetParent(contenuPopup) as UIElement ?? popup;
             double offsetAvant = page.VerticalOffset;
 
             // Molette capturee curseur sur le champ : liste
