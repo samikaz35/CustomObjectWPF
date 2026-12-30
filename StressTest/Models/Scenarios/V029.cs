@@ -78,9 +78,10 @@ public sealed class Vie18DropdownPageCachee : ScenarioBase
     public override string Titre => "Dropdown (v0.2.9) : page cachee ferme la liste, molette page rendue";
     public override string Controle => "SearchBoxCustom, AutoCompleteBoxCustom";
     public override string Description =>
-        "Liste de suggestions ouverte puis conteneur passe Collapsed (changement de page vitrine, pas Unloaded) : " +
-        "IsDropDownOpen retombe a faux pour SearchBox et AutoComplete, aucun refocus du champ cache, et la molette " +
-        "sur la page derriere defile de nouveau apres reaffichage.";
+        "Liste de suggestions ouverte PAR CODE SANS FOCUS (limite nommee v0.2.10 : ce scenario ne prouve pas " +
+        "la restauration de focus, couverte par VIE-19/VIE-20) puis conteneur passe Collapsed (changement de " +
+        "page vitrine, pas Unloaded) : IsDropDownOpen retombe a faux pour SearchBox et AutoComplete et le " +
+        "reaffichage ne rouvre pas sans geste.";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {

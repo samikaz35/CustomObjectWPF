@@ -2,7 +2,7 @@
 
 # SearchBoxCustom
 
-> **Propriétaire caché (v0.2.9)** : si le contrôle devient invisible (ex. sa page est cachée) pendant que la liste de suggestions est ouverte, la liste se ferme — une page cachée ne garde jamais un popup qui capture la souris et bloque le défilement.
+> **Propriétaire caché (v0.2.9, complété v0.2.10)** : si le contrôle devient invisible (ex. sa page est cachée) pendant que la liste de suggestions est ouverte ou que le champ a le focus, la liste se ferme et ne se rouvre **pas** toute seule quand la page réapparaît et que le focus est restauré — cliquez, tapez, flèche Bas, ou posez `IsDropDownOpen=true` pour rouvrir. Une molette hors du popup ouvert et du champ ferme la liste et défile la page (jamais de scroll mort).
 
 Une barre de recherche : une loupe à gauche, un X pour effacer (il n'apparaît que quand il y a du texte), un Watermark, et deux événements.
 

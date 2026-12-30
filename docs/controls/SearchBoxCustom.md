@@ -2,7 +2,7 @@
 
 # SearchBoxCustom
 
-> **Hidden owner (v0.2.9)**: if the control becomes invisible (e.g. its page is hidden) while the suggestions list is open, the list closes — a hidden page never keeps a mouse-capturing popup that blocks scrolling.
+> **Hidden owner (v0.2.9, completed v0.2.10)**: if the control becomes invisible (e.g. its page is hidden) while the suggestions list is open or the field has focus, the list closes and does **not** reopen by itself when the page is shown again and focus is restored — click, type, press Down, or set `IsDropDownOpen=true` to reopen. A mouse wheel outside the open popup and the field closes the list and scrolls the page (never a dead scroll).
 
 A search bar: a magnifier on the left, an X to clear (it only appears when there's text), a Watermark, and two events.
 

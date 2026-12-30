@@ -346,8 +346,13 @@ public class AutoCompleteBoxCustom : Controls.TextBox
                 + $", capture={Mouse.Captured?.GetType().Name ?? "null"}";
             System.Diagnostics.Trace.WriteLine("[POPUP83] " + DiagEtat);
             if ((bool)e.NewValue)
+            {
+                // Ouverture explicite ou automatique legitime :
+                // suppression apres masquage tombee (v0.2.10).
+                champSurveillance._ouvertureAutoSupprimeeApresMasquage = false;
                 champSurveillance.ArmerSurveillanceFocus(
                     Keyboard.FocusedElement as DependencyObject);
+            }
             else
                 champSurveillance.DesarmerSurveillanceFocus();
         }
@@ -1560,6 +1565,27 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     // évite que OnTextChanged relance le filtre et rouvre la Popup.
     private bool _isChoosing;
 
+    // Suppression d'ouverture automatique apres masquage
+    // (v0.2.10, meme mecanisme que SearchBoxCustom, rapport
+    // Samuel v0.2.9) : page cachee liste ouverte/focus dans
+    // le champ, puis reaffichee, la restauration de focus
+    // (logique compris) rouvrait la liste en fantome, Popup
+    // StaysOpen=False capture comprise. Le drapeau tombe sur
+    // geste reel seulement : clic gauche, frappe
+    // (PreviewTextInput, Retour arriere/Suppr), fleche Bas
+    // liste fermee, IsDropDownOpen=true explicite.
+    private bool _ouvertureAutoSupprimeeApresMasquage;
+
+    // Masquage (PopupFollowHelper, distinct du
+    // dechargement) : armer si liste ouverte ou focus dans
+    // le champ, fermer dans tous les cas.
+    private void AuMasquage()
+    {
+        if (IsDropDownOpen || IsKeyboardFocusWithin || IsFocused)
+            _ouvertureAutoSupprimeeApresMasquage = true;
+        if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false);
+    }
+
     // Filtrage des suggestions : helper partagé avec
     // SearchBoxCustom (Common.cs) — matérialisation et textes
     // cachés, filtrage incrémental, plafond effectif.
@@ -1641,7 +1667,8 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         // Retrait du parent liste ouverte : on ferme proprement au
         // déchargement (PopupFollowHelper, Common.cs).
         _suiviPopup = new PopupFollowHelper(this, () => _popup,
-            () => { if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false); });
+            () => { if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false); },
+            auMasquage: AuMasquage);
         _suiviPopup.Attacher();
 
         // Refiltre différé (SearchDelay) : le tick du minuteur
@@ -2178,11 +2205,16 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             focusLogique = ReferenceEquals(focalise, this)
                 || (focalise is Visual visuel && IsAncestorOf(visuel));
         }
-        if ((IsKeyboardFocusWithin || IsFocused || focusLogique) && peutOuvrir)
+        // v0.2.10 : jamais d'ouverture automatique champ
+        // invisible ou suppression apres masquage armee
+        // (focus logique restaure inclus).
+        if ((IsKeyboardFocusWithin || IsFocused || focusLogique) && peutOuvrir
+            && IsVisible && !_ouvertureAutoSupprimeeApresMasquage)
         {
             SetCurrentValue(IsDropDownOpenProperty, _suggestions.Count > 0);
         }
-        else if (_suggestions.Count == 0 || !peutOuvrir)
+        else if (_suggestions.Count == 0 || !peutOuvrir
+            || _ouvertureAutoSupprimeeApresMasquage)
         {
             SetCurrentValue(IsDropDownOpenProperty, false);
         }
@@ -2356,9 +2388,42 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     /// <summary>OnPreviewMouseWheel(MouseWheelEventArgs).</summary>
     protected override void OnPreviewMouseWheel(MouseWheelEventArgs e)
     {
+        // Filet anti-piege (v0.2.10) : liste ouverte, molette
+        // capturee par le Popup avec curseur hors Popup +
+        // champ = fermer + relayer a la page, jamais scroll
+        // mort. Voir PopupFollowHelper.TraiterMoletteHorsPopup.
+        if (IsDropDownOpen
+            && PopupFollowHelper.TraiterMoletteHorsPopup(this, _popup, e,
+                () => SetCurrentValue(IsDropDownOpenProperty, false)))
+            return;
         if (!IsDropDownOpen && WheelScrollEnabled
             && WheelScrollHelper.RelayerMoletteAncetre(this, e)) return;
         base.OnPreviewMouseWheel(e);
+    }
+
+    // Geste reel (v0.2.10) : clic gauche leve la
+    // suppression apres masquage ; deja focalise, rouvrir
+    // tout de suite, sinon le GotFocus du clic ouvre.
+    /// <inheritdoc/>
+    protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
+    {
+        base.OnPreviewMouseDown(e);
+        if (e.ChangedButton == MouseButton.Left
+            && _ouvertureAutoSupprimeeApresMasquage)
+        {
+            _ouvertureAutoSupprimeeApresMasquage = false;
+            if (IsKeyboardFocusWithin || IsFocused)
+                RefreshSuggestions();
+        }
+    }
+
+    // Geste reel (v0.2.10) : frappe leve la suppression
+    // avant TextChanged/SearchDelay ; Text en code non.
+    /// <inheritdoc/>
+    protected override void OnPreviewTextInput(TextCompositionEventArgs e)
+    {
+        _ouvertureAutoSupprimeeApresMasquage = false;
+        base.OnPreviewTextInput(e);
     }
 
     /// <summary>OnApplyTemplate().</summary>
@@ -2603,6 +2668,12 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         // (navigation arrière), Ctrl+Tab et Shift+Entrée (saut de
         // ligne) étaient volés par la liste.
         bool sansModificateur = Keyboard.Modifiers == ModifierKeys.None;
+
+        // Gestes reels (v0.2.10) : Bas, Retour arriere/Suppr
+        // levent la suppression apres masquage.
+        if ((e.Key == Key.Down && sansModificateur)
+            || e.Key == Key.Back || e.Key == Key.Delete)
+            _ouvertureAutoSupprimeeApresMasquage = false;
 
         if (IsDropDownOpen)
         {

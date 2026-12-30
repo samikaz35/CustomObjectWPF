@@ -1,0 +1,7 @@
+Updates v0.2.10 - 2026-12-30, patch suite au rapport v0.2.9 de Samuel
+
+Ta passe v0.2.9 : Pagination OK, page SearchBox scroll mort nulle part une fois la page ouverte. C'est corrige a la racine, pas juste le symptome.
+Le vrai mecanisme : cacher la page fermait bien la liste (v0.2.9), mais revenir sur la page restaurait le focus dans le champ, ce qui rouvrait la liste de suggestions toute seule en fantome — popup invisible ou hors ecran, mais capture de la souris comprise, donc la molette mourait partout sur la page.
+Maintenant : apres un masquage, la liste ne se rouvre plus toute seule au retour (ni focus restaure, ni texte pose en code). Elle rouvre quand TU agis : clic dans le champ, frappe, fleche Bas, ou IsDropDownOpen=true en code. Meme chose pour AutoComplete.
+Filet en plus, pour ne plus jamais avoir un scroll mort : si la liste est ouverte et que tu molettes ailleurs que sur la liste ou le champ, la liste se ferme et la page defile. Molette sur la liste = suggestions, sur le champ = comme avant.
+Template : orange 1 / jaune 0 / bleu critique famille dropdown 22 (bleu critique = exception de cette passe seulement). StressTest VIE-19 + VIE-20 nouveaux, denominateur 524. Attention cache NuGet : meme version de paquet 1.0.0-beta.1, vider le cache local avant de retester un paquet re-emballe.

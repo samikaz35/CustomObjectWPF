@@ -2,6 +2,8 @@
 
 # AutoCompleteBoxCustom
 
+> **Hidden owner (v0.2.10)**: if the control becomes invisible (e.g. its page is hidden) while the suggestions list is open or the field has focus, the list closes and does **not** reopen by itself when the page is shown again and focus is restored — click, type, press Down, or set `IsDropDownOpen=true` to reopen. A mouse wheel outside the open popup and the field closes the list and scrolls the page (never a dead scroll).
+
 An input field that suggests options as you type. It's a
 `TextBox` (it inherits from it, like `SearchBoxCustom`) with a
 suggestion list in a `Popup` below, filtered on each keystroke, case-

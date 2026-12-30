@@ -2,6 +2,8 @@
 
 # AutoCompleteBoxCustom
 
+> **Propriétaire caché (v0.2.10)** : si le contrôle devient invisible (ex. sa page est cachée) pendant que la liste de suggestions est ouverte ou que le champ a le focus, la liste se ferme et ne se rouvre **pas** toute seule quand la page réapparaît et que le focus est restauré — cliquez, tapez, flèche Bas, ou posez `IsDropDownOpen=true` pour rouvrir. Une molette hors du popup ouvert et du champ ferme la liste et défile la page (jamais de scroll mort).
+
 Un champ de saisie qui suggère des options pendant que vous tapez. C'est un
 `TextBox` (il en hérite, comme `SearchBoxCustom`) avec une
 liste de suggestions dans un `Popup` en dessous, filtrée à chaque frappe, insensible à la

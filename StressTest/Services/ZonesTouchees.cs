@@ -31,7 +31,7 @@ internal static class ZonesTouchees
     internal const int PushVise = 282;
 
     /// <summary>
-    /// Zones du 2026-12-29 (v0.2.9 rapport v0.2.8 Samuel : Pagination largeur naturelle/curseur, dropdown page cachee, DSG-02 + VIE-18 nouveaux, denominateur 522) sur la base du 2026-12-23 (v0.2.8 equipe A, rapport v0.2.7
+    /// Zones du 2026-12-30 (v0.2.10 rapport v0.2.9 Samuel : SearchBox scroll mort page ouverte, suppression ouverture auto apres masquage + filet molette hors Popup, VIE-19 + VIE-20 nouveaux, denominateur 524) sur la base du 2026-12-29 (v0.2.9 rapport v0.2.8 Samuel : Pagination largeur naturelle/curseur, dropdown page cachee, DSG-02 + VIE-18 nouveaux, denominateur 522) sur la base du 2026-12-23 (v0.2.8 equipe A, rapport v0.2.7
     /// Samuel : Ring suit le bouton survol/clic, AnimatedText
     /// X reel du champ, CursorSpotlight bordure reduite au
     /// clic, RippleOut centre en pleine action, TiltShine
@@ -122,6 +122,8 @@ internal static class ZonesTouchees
         "id:ANIM-78",
         "id:DSG-02",
         "id:VIE-18",
+        "id:VIE-19",
+        "id:VIE-20",
         "famille:VALSTATE",
         "id:TPL-04",
         "id:PERF-12",

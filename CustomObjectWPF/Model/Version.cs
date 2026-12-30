@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.2.9
+// VERSION : 0.2.10
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -1401,6 +1401,18 @@
 //        SearchBox/AutoComplete, ShowPage ScrollToTop
 //        differe apres layout ; DSG-02 + VIE-18,
 //        denominateur 522.
+//   v0.2.10 — patch suite au rapport v0.2.9 de Samuel
+//        (2026-12-30, Pagination OK, page SearchBox
+//        scroll mort nulle part une fois la page
+//        ouverte) : suppression d'ouverture automatique
+//        SearchBox/AutoComplete apres masquage (focus
+//        restaure, Text en code, source, minuteur ne
+//        rouvrent plus en fantome ; clic/frappe/Bas/
+//        IsDropDownOpen=true explicite levent), filet
+//        anti-piege molette hors Popup+champ (ferme +
+//        relaie a l'ancetre defilable), capture liberee
+//        au masquage/dechargement famille dropdown ;
+//        VIE-19 + VIE-20, denominateur 524.
 //   RÈGLE VERSION (Samuel, 2026-12-18 15:30) : les vagues dev
 //        animations restent v0.2.0 tant que la v0.2.0 n'est pas
 //        stable et testée par Samuel — aucun incrément 0.2.1/
@@ -1418,6 +1430,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.2.9";
+    public const string Version = "0.2.10";
 }
 

@@ -67,6 +67,10 @@ internal sealed class PopupFollowHelper
     private readonly FrameworkElement _owner;
     private readonly Func<Popup?>? _getPopup;
     private readonly Action? _fermerAuDechargement;
+    // Fermeture specifique au masquage (v0.2.10, SearchBox/
+    // AutoComplete) : distincte du dechargement, elle arme la
+    // suppression d'ouverture automatique apres reaffichage.
+    private readonly Action? _auMasquage;
     private readonly Action? _repositionner;
     private readonly Func<bool>? _suiviAutorise;
     private readonly bool _suivrePosition;
@@ -184,12 +188,14 @@ internal sealed class PopupFollowHelper
         FrameworkElement owner,
         Func<Popup?> getPopup,
         Action fermerAuDechargement,
-        bool suivrePosition = true)
+        bool suivrePosition = true,
+        Action? auMasquage = null)
     {
         _owner = owner;
         _getPopup = getPopup;
         _fermerAuDechargement = fermerAuDechargement;
         _suivrePosition = suivrePosition;
+        _auMasquage = auMasquage;
     }
 
     /// <summary>Mode hôte (Toast) : repositionnement personnalisé sur LayoutUpdated.</summary>
@@ -305,13 +311,117 @@ internal sealed class PopupFollowHelper
     {
         ArreterSuivi();
         _fermerAuDechargement?.Invoke();
+        LibererCapturePiegee();
     }
 
     private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (_owner.IsVisible) return;
         ArreterSuivi();
-        _fermerAuDechargement?.Invoke();
+        // Masquage != dechargement (v0.2.10) : le callback
+        // specifique (SearchBox/AutoComplete) arme la
+        // suppression d'ouverture automatique — sans lui, la
+        // restauration de focus au reaffichage rouvrait la
+        // liste en fantome, Popup StaysOpen=False capture
+        // comprise, parfois hors viewport : molette morte
+        // partout sur la page (rapport Samuel v0.2.9).
+        if (_auMasquage != null) _auMasquage();
+        else _fermerAuDechargement?.Invoke();
+        LibererCapturePiegee();
+    }
+
+    // Anti-piege capture (v0.2.10) : apres fermeture au
+    // masquage/dechargement, si la capture souris est encore
+    // tenue par le proprietaire, son sous-arbre, le contenu
+    // du Popup ou son PopupRoot, la liberer — une capture
+    // survivante route toute la molette au Popup invisible.
+    // La capture d'un frere ou d'un tiers n'est jamais touchee.
+    private void LibererCapturePiegee()
+        => LibererCapturePiegee(_owner, _getPopup?.Invoke());
+
+    private static void LibererCapturePiegee(FrameworkElement owner, Popup? popup)
+    {
+        if (Mouse.Captured is not DependencyObject capture) return;
+        bool aNous = ReferenceEquals(capture, owner)
+            || (capture is Visual visuelCapture && owner.IsAncestorOf(visuelCapture));
+        if (!aNous && popup?.Child is DependencyObject contenu)
+        {
+            aNous = ReferenceEquals(capture, contenu)
+                || (capture is Visual visuelContenu
+                    && contenu is Visual racineContenu
+                    && racineContenu.IsAncestorOf(visuelContenu))
+                || (contenu is Visual visuelRacine
+                    && ReferenceEquals(VisualTreeHelper.GetParent(visuelRacine), capture));
+        }
+        if (aNous) Mouse.Capture(null);
+    }
+
+    /// <summary>
+    /// Filet anti-piege molette (v0.2.10, rapport Samuel
+    /// v0.2.9 : page SearchBox scroll mort nulle part une fois
+    /// la page ouverte). Liste de suggestions ouverte, le
+    /// Popup StaysOpen=False capture la souris (SubTree) :
+    /// molette sur la liste = source dans le contenu du
+    /// Popup, molette sur le champ = source capturee
+    /// (PopupRoot) mais curseur dans le rectangle du champ,
+    /// molette ailleurs = source capturee et curseur hors
+    /// des rectangles Popup + champ. Ce dernier cas fermait
+    /// rien et ne defilait rien : la route mourait a la
+    /// frontiere Popup (ScrollViewerCustom defere) et le
+    /// relais du champ etait desactive liste ouverte.
+    /// Ici : fermer la liste, liberer la capture, relayer
+    /// la molette a l'ancetre defilable — jamais de scroll
+    /// mort. Source dans la liste ou dans le champ (route
+    /// normale sans capture, levees synthetiques des
+    /// scenarios) : aucun effet, comportement actuel.
+    /// Combo/Date/Time/Color (StaysOpen=True, capture SubTree
+    /// tenue par le controle) ne passent pas ici : Date/Time/
+    /// Color laissent deja la page defiler (aucun handler
+    /// molette avaleur, le Popup suit), Combo avale en parite
+    /// native ComboBox (VAL-63) — le filet y casserait la
+    /// parite prouvee, sans piege equivalent (pas de
+    /// reouverture automatique au focus).
+    /// </summary>
+    internal static bool TraiterMoletteHorsPopup(
+        FrameworkElement owner, Popup? popup,
+        MouseWheelEventArgs e, Action fermer)
+    {
+        if (e.Delta == 0) return false;
+        if (e.OriginalSource is DependencyObject source)
+        {
+            if (ReferenceEquals(source, owner)
+                || (source is Visual visuelSource && owner.IsAncestorOf(visuelSource)))
+                return false;
+            if (popup?.Child is DependencyObject contenu
+                && (ReferenceEquals(source, contenu)
+                    || (source is Visual visuelListe
+                        && contenu is Visual racineListe
+                        && racineListe.IsAncestorOf(visuelListe))))
+                return false;
+        }
+        // Source etrangere/capturee : le curseur decide.
+        // Position illisible (source de presentation coupee) :
+        // anti-piege d'abord, on ferme et on relaie.
+        try
+        {
+            Point dansChamp = e.GetPosition(owner);
+            if (dansChamp.X >= 0 && dansChamp.X <= owner.ActualWidth
+                && dansChamp.Y >= 0 && dansChamp.Y <= owner.ActualHeight)
+                return false;
+            if (popup?.Child is FrameworkElement contenuPopup)
+            {
+                Point dansPopup = e.GetPosition(contenuPopup);
+                if (dansPopup.X >= 0 && dansPopup.X <= contenuPopup.ActualWidth
+                    && dansPopup.Y >= 0 && dansPopup.Y <= contenuPopup.ActualHeight)
+                    return false;
+            }
+        }
+        catch { /* position illisible : fermer + relayer */ }
+        fermer();
+        LibererCapturePiegee(owner, popup);
+        if (!WheelScrollHelper.RelayerMoletteAncetre(owner, e))
+            e.Handled = true;
+        return true;
     }
 
     // Ramène le contenu du Popup à sa position attendue
