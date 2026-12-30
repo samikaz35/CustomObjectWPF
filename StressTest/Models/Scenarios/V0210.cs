@@ -156,9 +156,21 @@ public sealed class Vie19SearchBoxFocusMasquage : ScenarioBase
 
             // Filet anti-piege : molette capturee curseur hors
             // Popup + champ = fermer + relayer a la page.
-            DeplacerCurseur(recherche.PointToScreen(
-                new Point(recherche.ActualWidth / 2, recherche.ActualHeight + 260)));
+            // Point a DROITE du champ/popup (CI 436 : point
+            // sous le champ possiblement clampe au bord bas
+            // de l'ecran, encore dans le popup — positions
+            // journalisees pour trancher).
+            Point cibleHors = recherche.PointToScreen(
+                new Point(recherche.ActualWidth + 150, recherche.ActualHeight / 2));
+            DeplacerCurseur(cibleHors);
             await ctx.PomperAsync();
+            Point champEcran = recherche.PointToScreen(new Point(0, 0));
+            Point popupEcran = contenuPopup.PointToScreen(new Point(0, 0));
+            string curseurReel = GetCursorPos(out PointEcran reel)
+                ? $"({reel.X},{reel.Y})" : "inconnu";
+            ctx.Journal($"VIE-19 : filet cible=({cibleHors.X:0},{cibleHors.Y:0}) curseur={curseurReel} " +
+                $"champ=({champEcran.X:0},{champEcran.Y:0},{recherche.ActualWidth:0}x{recherche.ActualHeight:0}) " +
+                $"popup=({popupEcran.X:0},{popupEcran.Y:0},{contenuPopup.ActualWidth:0}x{contenuPopup.ActualHeight:0})");
             LeverMolette(racineCapture, -120);
             await ctx.PomperAsync();
             await ctx.AttendreAsync(50);
