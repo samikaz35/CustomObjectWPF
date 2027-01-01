@@ -1359,6 +1359,9 @@ travail("PasswordStrength.Extrait.cs",
     ("methode", "PasswordRevealCustom.cs",
      "private static bool PatronEvidentForce(char[] normalise, int total)",
      None, None, "verbatim (mot courant/dominant/séquence).", 4),
+    ("methode", "PasswordRevealCustom.cs",
+     "private static bool DominantForce(char[] normalise, int total)",
+     None, None, "verbatim (dominant répété, plafond Fair CI 442).", 4),
     ("texte", "    // Wrapper de test seulement : les tests console passent une\n"
               "    // chaîne littérale ; la librairie ne matérialise jamais le clair.\n"
               "    public static PasswordStrength ComputeStrength(string? password)\n"

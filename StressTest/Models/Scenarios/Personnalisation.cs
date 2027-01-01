@@ -1291,8 +1291,9 @@ public sealed class Perso11ThemeExtreme : ScenarioBase
             ctx.Journal($"Thème invisible appliqué : fond témoin={temoin.Background}, texte témoin={texteTemoin.Foreground}, accent ressource={Application.Current?.Resources[ThemeManager.AccentKey]}.");
             // SEC XAML-02 : texte blanc sur fond blanc refusé,
             // repli lisible (noir) ; le fond blanc, lui, suit.
-            ctx.Verifier(Equals(temoin.Background, Brushes.White)
-                && !Equals(texteTemoin.Foreground, Brushes.White),
+            // Copie scellée : identité différente, couleur égale.
+            ctx.Verifier((temoin.Background as SolidColorBrush)?.Color == Colors.White
+                && (texteTemoin.Foreground as SolidColorBrush)?.Color != Colors.White,
                 "Thème invisible : fond blanc suivi mais texte forcé lisible (XAML-02).");
 
             // Doublon : le second enregistrement remplace le premier.

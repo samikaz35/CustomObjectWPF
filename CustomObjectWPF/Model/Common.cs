@@ -2467,18 +2467,38 @@ internal static class FreezableHelper
         // repasser le callback effectif le dupliquerait
         // (OnStyleChanged/OnContentChanged deux fois). Le transfert
         // hérité vit dans le filet par instance.
+        // ItemStringFormat (CI 442, Crash 76) : ListBoxCustom/
+        // TabControlCustom/ListeSuggestions surchargeaient
+        // ItemStringFormat APRÈS AppliquerCoercitionHeritees
+        // (callback gardé sélecteur) ; la coercition format
+        // F01 ajoutée ici enregistre le type en premier, le
+        // second OverrideMetadata levait
+        // TypeMetadataAlreadyRegistered dans le constructeur
+        // statique. Composition au premier enregistrement
+        // (précédent ItemsSource ci-dessus) : le callback
+        // gardé est posé ici, Merge le chaîne après le
+        // callback natif, et les surcharges doublons sont
+        // retirées des trois constructeurs statiques.
+        PropertyChangedCallback? pcGarde =
+            dp == Controls.ItemsControl.ItemStringFormatProperty
+                ? (d, e) =>
+                {
+                    if (d is Controls.ItemsControl controle)
+                        TexteAfficheGarde.MettreAJourSelecteur(controle);
+                }
+                : null;
         FrameworkPropertyMetadata nouvelles = actuel is FrameworkPropertyMetadata cadre
             ? new FrameworkPropertyMetadata(
                 cadre.DefaultValue,
                 LireFlags(cadre),
-                null,
+                pcGarde,
                 composee,
                 cadre.IsAnimationProhibited,
                 cadre.DefaultUpdateSourceTrigger)
             : new FrameworkPropertyMetadata(
                 actuel.DefaultValue,
                 FrameworkPropertyMetadataOptions.None,
-                null,
+                pcGarde,
                 composee);
         // AddOwner d'abord (FUZZ-01 itération 4, run CI
         // 6) : OverrideMetadata laissait la coercition

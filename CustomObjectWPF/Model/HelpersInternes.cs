@@ -1558,9 +1558,10 @@ internal sealed class ListeSuggestions : Controls.ListBox
         DisplayMemberPathProperty.OverrideMetadata(
             typeof(ListeSuggestions),
             new FrameworkPropertyMetadata(null, OnDisplayMemberPathChangedGarde));
-        ItemStringFormatProperty.OverrideMetadata(
-            typeof(ListeSuggestions),
-            new FrameworkPropertyMetadata(null, OnItemStringFormatChangedGarde));
+        // ItemStringFormat : callback gardé + coercition
+        // format composés au premier enregistrement par
+        // FreezableHelper (CI 442) — ne pas re-surchargez
+        // ici, OverrideMetadata lèverait dans le statique.
     }
 
     private static void OnDisplayMemberPathChangedGarde(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -1569,11 +1570,6 @@ internal sealed class ListeSuggestions : Controls.ListBox
             TexteAfficheGarde.MettreAJourSelecteur(liste);
     }
 
-    private static void OnItemStringFormatChangedGarde(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        if (d is ListeSuggestions liste)
-            TexteAfficheGarde.MettreAJourSelecteur(liste);
-    }
 
     /// <inheritdoc/>
     protected override void OnDisplayMemberPathChanged(string oldDisplayMemberPath, string newDisplayMemberPath)

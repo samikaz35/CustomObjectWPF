@@ -4567,8 +4567,8 @@ public sealed class ValPasswordExtremes : ScenarioBase
         {
             ("abc", PasswordStrength.Weak, "3 car. 1 type"),
             ("abcdefgh", PasswordStrength.Weak, "8 car. 1 type"),
-            ("Abcdefgh", PasswordStrength.Fair, "8 car. 2 types"),
-            ("Abcdefgh12", PasswordStrength.Good, "10 car. 3 types"),
+            ("Abcdefgh", PasswordStrength.Weak, "8 car. 2 types, séquence pénalisée lot A"),
+            ("Abcdefgh12", PasswordStrength.Fair, "10 car. 3 types, séquence pénalisée lot A"),
             ("Abcdefgh123!", PasswordStrength.Good, "12 car. 4 types, séquence ascendante pénalisée (lot A SEC-49)"),
             ("ÉÉÉÉÉÉÉÉÉÉÉ1", PasswordStrength.Fair, "12 car. É dominant répété pénalisé ; É compte majuscule (sinon Weak)"),
             ("motdepasseé1", PasswordStrength.Fair, "mot courant français pénalisé (lot A SEC-49)"),
@@ -4590,8 +4590,8 @@ public sealed class ValPasswordExtremes : ScenarioBase
 
         long dureeRevealGros = ctx.Chronometrer("Reveal Password 10000 caractères", () => reveal.Password = new string('a', 9997) + "B1!");
         await ctx.PomperAsync();
-        Exiger(reveal.Password.Length == 10000 && reveal.Strength == PasswordStrength.Good,
-            $"Reveal 10000 car. : longueur {reveal.Password.Length}, force {reveal.Strength}, attendu 10000/Good (a dominant pénalisé, lot A SEC-49)");
+        Exiger(reveal.Password.Length == 10000 && reveal.Strength == PasswordStrength.Fair,
+            $"Reveal 10000 car. : longueur {reveal.Password.Length}, force {reveal.Strength}, attendu 10000/Fair (a dominant plafonné, lot A SEC-49)");
         Exiger(dureeRevealGros < 3000, $"Reveal 10000 caractères : {dureeRevealGros} ms, attendu < 3000 ms");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
@@ -5564,14 +5564,14 @@ public sealed class ValForceMotDePasseUnicode : ScenarioBase
 
         (string MotDePasse, PasswordStrength Attendu, string Note)[] cas =
         {
-            ("ÉÉÉÉÉÉÉÉÉé1!", PasswordStrength.Strong, "12 scalaires, Lu+Ll+Nd+spécial"),
+            ("ÉÉÉÉÉÉÉÉÉé1!", PasswordStrength.Fair, "12 scalaires, Lu+Ll+Nd+spécial, É dominant plafonné lot A"),
             ("aA1!\U0001F512\U0001F512\U0001F512\U0001F512", PasswordStrength.Fair, "8 scalaires (emoji = 1 chacun), 4 types"),
-            ("aA1!aA1!aA1!", PasswordStrength.Strong, "ASCII 12, 4 types"),
+            ("aA1!aA1!aA1!", PasswordStrength.Good, "ASCII 12, 4 types, patron répété pénalisé lot A"),
             ("éééééééé", PasswordStrength.Weak, "8 minuscules accentuées, 1 type"),
             ("ÉÉÉÉÉÉÉÉ", PasswordStrength.Weak, "8 majuscules accentuées, 1 type"),
-            ("Motdepasse1!", PasswordStrength.Strong, "français 12, 4 types"),
+            ("Motdepasse1!", PasswordStrength.Good, "français 12, 4 types, mot courant pénalisé lot A"),
             ("motdepasse", PasswordStrength.Weak, "10 minuscules, 1 type"),
-            ("Motdepasse1", PasswordStrength.Good, "11, 3 types"),
+            ("Motdepasse1", PasswordStrength.Fair, "11, 3 types, mot courant pénalisé lot A"),
         };
         foreach ((string mdp, PasswordStrength attendu, string note) in cas)
         {

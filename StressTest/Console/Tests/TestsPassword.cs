@@ -64,9 +64,9 @@ public static class TestsPassword
     public static void Test_Force_AccentsComptesSpeciaux()
     {
         string mdp = "ÉÉÉÉÉÉÉÉÉé1!";
-        Cadre.VerifierEgal(PasswordStrength.Good, F(mdp),
+        Cadre.VerifierEgal(PasswordStrength.Fair, F(mdp),
             $"12 caractères accentués (majuscules É, minuscule é, chiffre, spécial) : " +
-            $"attendu Good (4 types, É dominant pénalisé), obtenu {F(mdp)} — les classes Unicode comptent É/é comme lettres (valeur jamais journalisée)");
+            $"attendu Fair (4 types, É dominant plafonné CI 442), obtenu {F(mdp)} — les classes Unicode comptent É/é comme lettres (valeur jamais journalisée)");
     }
 
     public static void Test_Force_EmojiComptentDouble()

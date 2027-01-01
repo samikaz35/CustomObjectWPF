@@ -1,10 +1,11 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
 // Extrait de PasswordRevealCustom.cs:49 le 2027-01-01 — adaptations : verbatim.
 // Extrait de PasswordRevealCustom.cs:2053 le 2027-01-01 — adaptations : mots courants pénalisés (audit 2027-01-01 F09), verbatim.
-// Extrait de PasswordRevealCustom.cs:2449 le 2027-01-01 — adaptations : verbatim sauf visibilité (plafond du balayage de force).
+// Extrait de PasswordRevealCustom.cs:2461 le 2027-01-01 — adaptations : verbatim sauf visibilité (plafond du balayage de force).
 // Extrait de PasswordRevealCustom.cs:2076 le 2027-01-01 — adaptations : verbatim sauf visibilité (audit 2027-01-01 F08/F09 : balayage SecureString sans clair matérialisé, classes Unicode, pénalité patron évident).
-// Extrait de PasswordRevealCustom.cs:2129 le 2027-01-01 — adaptations : verbatim (normalisation leetspeak/minuscules).
-// Extrait de PasswordRevealCustom.cs:2146 le 2027-01-01 — adaptations : verbatim (mot courant/dominant/séquence).
+// Extrait de PasswordRevealCustom.cs:2135 le 2027-01-01 — adaptations : verbatim (normalisation leetspeak/minuscules).
+// Extrait de PasswordRevealCustom.cs:2152 le 2027-01-01 — adaptations : verbatim (mot courant/dominant/séquence).
+// Extrait de PasswordRevealCustom.cs:2181 le 2027-01-01 — adaptations : verbatim (dominant répété, plafond Fair CI 442).
 
 using System;
 using System.Globalization;
@@ -70,7 +71,13 @@ public static class ForceMotDePasseExtrait
                     : (longueur >= 10 && types >= 3) || (longueur >= 12 && types >= 2) ? PasswordStrength.Good
                     : longueur >= 8 && types >= 2 ? PasswordStrength.Fair
                     : PasswordStrength.Weak;
-                if (niveau > PasswordStrength.Weak && PatronEvidentForce(normalise, total))
+                // Dominant répété (>= moitié) : plafond Fair
+                // direct (CI 442 SEC-49 : aaaaaaaaaa1!A
+                // Strong - 1 = Good restait trompeur).
+                if (DominantForce(normalise, total)
+                    && niveau > PasswordStrength.Fair)
+                    niveau = PasswordStrength.Fair;
+                else if (niveau > PasswordStrength.Weak && PatronEvidentForce(normalise, total))
                     niveau--;
                 return niveau;
             }
@@ -108,21 +115,9 @@ public static class ForceMotDePasseExtrait
                 if (egal) return true;
             }
         }
+        if (DominantForce(normalise, total)) return true;
         if (total >= 8)
         {
-            // Dominant : comptage borné à la fenêtre, seuil
-            // moitié de la fenêtre (pas du total géant).
-            for (int i = 0; i < n; i++)
-            {
-                bool dejaVu = false;
-                for (int j = 0; j < i; j++)
-                    if (normalise[j] == normalise[i]) { dejaVu = true; break; }
-                if (dejaVu) continue;
-                int compte = 0;
-                for (int j = i; j < n; j++)
-                    if (normalise[j] == normalise[i]) compte++;
-                if (compte * 2 >= n) return true;
-            }
             int montee = 1, descente = 1;
             for (int i = 1; i < n; i++)
             {
@@ -131,6 +126,23 @@ public static class ForceMotDePasseExtrait
                 descente = ecart == -1 ? descente + 1 : 1;
                 if (montee >= 8 || descente >= 8) return true;
             }
+        }
+        return false;
+    }
+    private static bool DominantForce(char[] normalise, int total)
+    {
+        int n = normalise.Length;
+        if (total < 8) return false;
+        for (int i = 0; i < n; i++)
+        {
+            bool dejaVu = false;
+            for (int j = 0; j < i; j++)
+                if (normalise[j] == normalise[i]) { dejaVu = true; break; }
+            if (dejaVu) continue;
+            int compte = 0;
+            for (int j = i; j < n; j++)
+                if (normalise[j] == normalise[i]) compte++;
+            if (compte * 2 >= n) return true;
         }
         return false;
     }

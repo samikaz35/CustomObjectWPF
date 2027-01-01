@@ -221,9 +221,10 @@ public class TabControlCustom : Controls.TabControl
         DisplayMemberPathProperty.OverrideMetadata(
             typeof(TabControlCustom),
             new FrameworkPropertyMetadata(null, OnDisplayMemberPathChangedGarde));
-        ItemStringFormatProperty.OverrideMetadata(
-            typeof(TabControlCustom),
-            new FrameworkPropertyMetadata(null, OnItemStringFormatChangedGarde));
+        // ItemStringFormat : callback gardé + coercition
+        // format composés au premier enregistrement par
+        // FreezableHelper (CI 442) — ne pas re-surchargez
+        // ici, OverrideMetadata lèverait dans le statique.
 
         // HeaderTemplate dynamique sur TabItem explicite
         // (résiduels 2026-12-06) : coercition pré-commit

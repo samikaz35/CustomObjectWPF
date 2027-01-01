@@ -2111,7 +2111,13 @@ public class PasswordRevealCustom : Control
                     : (longueur >= 10 && types >= 3) || (longueur >= 12 && types >= 2) ? PasswordStrength.Good
                     : longueur >= 8 && types >= 2 ? PasswordStrength.Fair
                     : PasswordStrength.Weak;
-                if (niveau > PasswordStrength.Weak && PatronEvidentForce(normalise, total))
+                // Dominant répété (>= moitié) : plafond Fair
+                // direct (CI 442 SEC-49 : aaaaaaaaaa1!A
+                // Strong - 1 = Good restait trompeur).
+                if (DominantForce(normalise, total)
+                    && niveau > PasswordStrength.Fair)
+                    niveau = PasswordStrength.Fair;
+                else if (niveau > PasswordStrength.Weak && PatronEvidentForce(normalise, total))
                     niveau--;
                 return niveau;
             }
@@ -2157,21 +2163,9 @@ public class PasswordRevealCustom : Control
                 if (egal) return true;
             }
         }
+        if (DominantForce(normalise, total)) return true;
         if (total >= 8)
         {
-            // Dominant : comptage borné à la fenêtre, seuil
-            // moitié de la fenêtre (pas du total géant).
-            for (int i = 0; i < n; i++)
-            {
-                bool dejaVu = false;
-                for (int j = 0; j < i; j++)
-                    if (normalise[j] == normalise[i]) { dejaVu = true; break; }
-                if (dejaVu) continue;
-                int compte = 0;
-                for (int j = i; j < n; j++)
-                    if (normalise[j] == normalise[i]) compte++;
-                if (compte * 2 >= n) return true;
-            }
             int montee = 1, descente = 1;
             for (int i = 1; i < n; i++)
             {
@@ -2180,6 +2174,24 @@ public class PasswordRevealCustom : Control
                 descente = ecart == -1 ? descente + 1 : 1;
                 if (montee >= 8 || descente >= 8) return true;
             }
+        }
+        return false;
+    }
+
+    private static bool DominantForce(char[] normalise, int total)
+    {
+        int n = normalise.Length;
+        if (total < 8) return false;
+        for (int i = 0; i < n; i++)
+        {
+            bool dejaVu = false;
+            for (int j = 0; j < i; j++)
+                if (normalise[j] == normalise[i]) { dejaVu = true; break; }
+            if (dejaVu) continue;
+            int compte = 0;
+            for (int j = i; j < n; j++)
+                if (normalise[j] == normalise[i]) compte++;
+            if (compte * 2 >= n) return true;
         }
         return false;
     }
@@ -3341,10 +3353,24 @@ public class PasswordRevealCustom : Control
         };
         var pile = new Stack<(DependencyObject Element, int Profondeur)>();
         pile.Push((this, 0));
+        // CI 442 SEC-47 : à OnApplyTemplate, l'arbre visuel
+        // du template n'est pas encore matérialisé
+        // (GetChildrenCount(this) = 0 avant mesure) : le
+        // balayage visuel seul ne visitait que le contrôle
+        // et le miroir ElementName recevait le clair. On
+        // amorce aussi depuis le parent logique des parties
+        // (racine du template) et on parcourt les deux
+        // arbres, dédupliqués par référence.
+        if ((_txtBox as FrameworkElement)?.Parent is DependencyObject racineClair)
+            pile.Push((racineClair, 0));
+        if ((_pwdBox as FrameworkElement)?.Parent is DependencyObject racineMasque)
+            pile.Push((racineMasque, 0));
+        var dejaVus = new HashSet<object?>(Compat.ComparateurReference);
         int visites = 0;
         while (pile.Count > 0 && visites < 10000)
         {
             (DependencyObject element, int profondeur) = pile.Pop();
+            if (!dejaVus.Add(element)) continue;
             visites++;
             if (!ReferenceEquals(element, this))
             {
@@ -3367,7 +3393,7 @@ public class PasswordRevealCustom : Control
                 for (int i = enfants - 1; i >= 0; i--)
                     pile.Push((VisualTreeHelper.GetChild(element, i), profondeur + 1));
             }
-            else if (element is FrameworkContentElement || element is FrameworkElement)
+            if (element is FrameworkContentElement || element is FrameworkElement)
             {
                 foreach (object enfant in LogicalTreeHelper.GetChildren(element))
                     if (enfant is DependencyObject d) pile.Push((d, profondeur + 1));

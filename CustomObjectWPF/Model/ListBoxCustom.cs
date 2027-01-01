@@ -116,9 +116,10 @@ public class ListBoxCustom : Controls.ListBox
         DisplayMemberPathProperty.OverrideMetadata(
             typeof(ListBoxCustom),
             new FrameworkPropertyMetadata(null, OnDisplayMemberPathChangedGarde));
-        ItemStringFormatProperty.OverrideMetadata(
-            typeof(ListBoxCustom),
-            new FrameworkPropertyMetadata(null, OnItemStringFormatChangedGarde));
+        // ItemStringFormat : callback gardé + coercition
+        // format composés au premier enregistrement par
+        // FreezableHelper (CI 442) — ne pas re-surchargez
+        // ici, OverrideMetadata lèverait dans le statique.
     }
 
     // Chaînés APRÈS les callbacks natifs (Merge, base
@@ -130,11 +131,6 @@ public class ListBoxCustom : Controls.ListBox
             TexteAfficheGarde.MettreAJourSelecteur(liste);
     }
 
-    private static void OnItemStringFormatChangedGarde(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        if (d is ListBoxCustom liste)
-            TexteAfficheGarde.MettreAJourSelecteur(liste);
-    }
 
     // Pré-hooks (crash VAL-60, 2026-12-05) : le callback
     // statique natif appelle cette virtuelle AVANT
