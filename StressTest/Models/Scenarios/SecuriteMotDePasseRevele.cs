@@ -105,10 +105,16 @@ public sealed class Sec41CopieBloqueeRevele : ScenarioBase
 
             // Constructeurs internes à WPF : instanciation par
             // réflexion, comme le geste réel les lèverait.
-            var menu = (ContextMenuEventArgs)Activator.CreateInstance(
-                typeof(ContextMenuEventArgs),
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic,
-                null, new object[] { clair, 0.0, 0.0 }, null)!;
+            // Signature interne variable selon runtime :
+            // chercher le constructeur (source, double, double).
+            var ctorMenu = typeof(ContextMenuEventArgs)
+                .GetConstructors(System.Reflection.BindingFlags.Instance
+                    | System.Reflection.BindingFlags.Public
+                    | System.Reflection.BindingFlags.NonPublic)
+                .First(c => c.GetParameters().Length == 3
+                    && c.GetParameters()[1].ParameterType == typeof(double));
+            var menu = (ContextMenuEventArgs)ctorMenu.Invoke(
+                new object[] { clair, 0.0, 0.0 });
             menu.RoutedEvent = FrameworkElement.ContextMenuOpeningEvent;
             clair.RaiseEvent(menu);
             ctx.Verifier(menu.Handled, "SEC-41 : menu contextuel du champ clair non supprimé sans opt-in.");

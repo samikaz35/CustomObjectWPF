@@ -298,11 +298,15 @@ public sealed class Sec45CrossThreadInccInpc : ScenarioBase
         liste.UpdateLayout();
         await ctx.PomperAsync();
 
+        // Le getter SelectedItems natif VerifyAccess (parité
+        // native, CI 444) : la référence est capturée sur le
+        // thread UI, l'Add part en arrière-plan.
+        System.Collections.IList selection = liste.SelectedItems;
         await Task.Run(() =>
         {
             segmente.Items.Add(new SegmentedItem { Text = "Deux" });
             items[0].Nombre = 42;
-            liste.SelectedItems.Add(items[1]);
+            selection.Add(items[1]);
         });
         await ctx.PomperAsync();
         await ctx.AttendreAsync(100);

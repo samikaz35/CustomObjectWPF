@@ -2062,14 +2062,30 @@ internal static class FreezableHelper
                 compte = precedent.Compte + 1;
             if (e.NewValue != null)
                 compteurs[dp] = (e.NewValue, compte);
-            if (compte > 3)
+            // CI 444 SEC-61 : la re-pose peut lever
+            // ArgumentException (RemoveSelfAsInheritanceContext :
+            // le Freezable étranger en quarantaine n'est pas
+            // un contexte d'héritage de ce contrôle). La
+            // valeur effective est déjà la valeur coercée
+            // sûre : la re-pose est un confort (binding),
+            // jamais un crash chez le consommateur.
+            try
+            {
+                if (compte > 3)
+                {
+                    System.Diagnostics.Trace.TraceWarning(
+                        $"FreezableHelper : oscillation de transfert hérité sur {dp.Name} ({compte} re-poses de la même référence étrangère) — valeur transférée posée par SetValue, binding rompu.");
+                    d.SetValue(dp, resultat);
+                }
+                else
+                    d.SetCurrentValue(dp, resultat);
+            }
+            catch (Exception ex) when (ex is ArgumentException
+                or InvalidOperationException)
             {
                 System.Diagnostics.Trace.TraceWarning(
-                    $"FreezableHelper : oscillation de transfert hérité sur {dp.Name} ({compte} re-poses de la même référence étrangère) — valeur transférée posée par SetValue, binding rompu.");
-                d.SetValue(dp, resultat);
+                    $"FreezableHelper : re-pose du transfert hérité refusée ({dp.Name}, {ex.GetType().Name}) — valeur effective coercée conservée.");
             }
-            else
-                d.SetCurrentValue(dp, resultat);
             return;
         }
     }

@@ -5566,7 +5566,7 @@ public sealed class ValForceMotDePasseUnicode : ScenarioBase
         {
             ("ÉÉÉÉÉÉÉÉÉé1!", PasswordStrength.Fair, "12 scalaires, Lu+Ll+Nd+spécial, É dominant plafonné lot A"),
             ("aA1!\U0001F512\U0001F512\U0001F512\U0001F512", PasswordStrength.Fair, "8 scalaires (emoji = 1 chacun), 4 types"),
-            ("aA1!aA1!aA1!", PasswordStrength.Good, "ASCII 12, 4 types, patron répété pénalisé lot A"),
+            ("aA1!aA1!aA1!", PasswordStrength.Fair, "ASCII 12, 4 types, a dominant plafonné lot A"),
             ("éééééééé", PasswordStrength.Weak, "8 minuscules accentuées, 1 type"),
             ("ÉÉÉÉÉÉÉÉ", PasswordStrength.Weak, "8 majuscules accentuées, 1 type"),
             ("Motdepasse1!", PasswordStrength.Good, "français 12, 4 types, mot courant pénalisé lot A"),

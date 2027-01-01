@@ -1905,6 +1905,12 @@ public class PasswordRevealCustom : Control
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        // CI 444 SEC-47 : à OnApplyTemplate l'arbre du
+        // template hostile n'est pas encore parenté, le
+        // balayage ne voyait pas le miroir. Re-balayage au
+        // Loaded (arbre matérialisé) et avant chaque pose
+        // révélée (SyncPasswordToBoxesUneFois).
+        NeutraliserBindingsTemplate();
         Window? fenetre = Window.GetWindow(this);
         if (!ReferenceEquals(fenetre, _fenetreHote))
         {
@@ -2886,6 +2892,7 @@ public class PasswordRevealCustom : Control
     {
         if (IsPasswordRevealed)
         {
+            NeutraliserBindingsTemplate();
             ViderMasqueInterne();
             if (_txtBox != null)
             {

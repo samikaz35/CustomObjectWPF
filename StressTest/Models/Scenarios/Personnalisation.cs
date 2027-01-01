@@ -1300,7 +1300,7 @@ public sealed class Perso11ThemeExtreme : ScenarioBase
             ThemeManager.RegisterTheme("StressDup", new Theme { Name = "StressDup", Accent = Brushes.Red });
             ThemeManager.RegisterTheme("StressDup", new Theme { Name = "StressDup", Accent = Brushes.Blue });
             ctx.Journal($"Doublon StressDup : accent relu={ThemeManager.Themes["StressDup"].Accent} (bleu attendu).");
-            ctx.Verifier(Equals(ThemeManager.Themes["StressDup"].Accent, Brushes.Blue),
+            ctx.Verifier((ThemeManager.Themes["StressDup"].Accent as SolidColorBrush)?.Color == Colors.Blue,
                 "Réenregistrer un nom doit remplacer le thème.");
 
             // ApplyTheme inexistant : False, rien ne change.
