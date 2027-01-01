@@ -1386,7 +1386,7 @@ public sealed class Perso11ThemeExtreme : ScenarioBase
                 ThemeManager.RegisterTheme("StressRe", new Theme { Name = "StressRe", Accent = Brushes.Green });
                 await ctx.PomperAsync();
                 ctx.Journal($"W15 ré-enregistrement actif : accent ressource={Application.Current?.Resources[ThemeManager.AccentKey]}, ThemeChanged {changementsTheme}.");
-                ctx.Verifier(Equals(Application.Current?.Resources[ThemeManager.AccentKey], Brushes.Green),
+                ctx.Verifier((Application.Current?.Resources[ThemeManager.AccentKey] as SolidColorBrush)?.Color == Colors.Green,
                     "W15 : ré-enregistrer le nom actif doit appliquer le nouveau thème immédiatement (accent vert).");
                 ctx.Verifier(changementsTheme >= 1,
                     $"W15 ré-enregistrement : ThemeChanged levé {changementsTheme} fois, attendu ≥ 1");

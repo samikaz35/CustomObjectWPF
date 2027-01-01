@@ -4,6 +4,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Markup;
 using CustomObjectWPF.Model;
@@ -111,10 +112,15 @@ public sealed class Sec41CopieBloqueeRevele : ScenarioBase
                 .GetConstructors(System.Reflection.BindingFlags.Instance
                     | System.Reflection.BindingFlags.Public
                     | System.Reflection.BindingFlags.NonPublic)
-                .First(c => c.GetParameters().Length == 3
-                    && c.GetParameters()[1].ParameterType == typeof(double));
-            var menu = (ContextMenuEventArgs)ctorMenu.Invoke(
-                new object[] { clair, 0.0, 0.0 });
+                .OrderByDescending(c => c.GetParameters().Length)
+                .First(c => c.GetParameters().Any(
+                    p => p.ParameterType == typeof(double)));
+            object[] argsMenu = ctorMenu.GetParameters()
+                .Select(p => p.ParameterType == typeof(double) ? (object)0.0
+                    : p.ParameterType == typeof(bool) ? false
+                    : (object)clair)
+                .ToArray();
+            var menu = (ContextMenuEventArgs)ctorMenu.Invoke(argsMenu);
             menu.RoutedEvent = FrameworkElement.ContextMenuOpeningEvent;
             clair.RaiseEvent(menu);
             ctx.Verifier(menu.Handled, "SEC-41 : menu contextuel du champ clair non supprimé sans opt-in.");
@@ -499,6 +505,10 @@ public sealed class Sec47TemplateHostile : ScenarioBase
         await ctx.PomperAsync();
         reveal.ApplyTemplate();
         await ctx.PomperAsync();
+        Controls.TextBlock? miroirDiag = SecReveleAide.Partie<Controls.TextBlock>(reveal, "MiroirTexte");
+        var exprDiag = miroirDiag == null ? null
+            : BindingOperations.GetBindingExpressionBase(miroirDiag, Controls.TextBlock.TextProperty);
+        ctx.Journal($"SEC-47 diag miroir : expr={exprDiag?.GetType().Name} parent={exprDiag?.ParentBindingBase?.GetType().Name} elementName={(exprDiag?.ParentBindingBase as Binding)?.ElementName} path={(exprDiag?.ParentBindingBase as Binding)?.Path?.Path} source={(exprDiag?.ParentBindingBase as Binding)?.Source?.GetType().Name} texteLen={miroirDiag?.Text.Length}");
         reveal.IsPasswordRevealed = true;
         await ctx.PomperAsync();
 
