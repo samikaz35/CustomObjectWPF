@@ -2487,9 +2487,9 @@ public sealed class Anim35DureesThemeLibres : ScenarioBase
         ThemeManager.TransitionMode = ThemeTransitionMode.Interpolation;
         ThemeManager.ThemeTransitionDuration = 6000;
         ThemeManager.ApplyTheme("Light");
-        ctx.Journal($"ANIM-35 diag interpolation : enCours={ThemeManager.IsThemeTransitionInProgress} repli=[{ThemeManager.DiagnosticLastFallback}] images={ThemeManager.DiagnosticInterpolationFrames}");
+        ctx.Journal($"ANIM-35 diag interpolation : enCours={ThemeManager.IsThemeTransitionInProgress} repli=[{ThemeAide.Diagnostic("DiagnosticLastFallback")}] images={ThemeAide.Diagnostic("DiagnosticInterpolationFrames")}");
         await ctx.AttendreAsync(500);
-        ctx.Journal($"ANIM-35 diag +500 ms : enCours={ThemeManager.IsThemeTransitionInProgress} repli=[{ThemeManager.DiagnosticLastFallback}] images={ThemeManager.DiagnosticInterpolationFrames} installations={ThemeManager.DiagnosticInterpolationInstallations}");
+        ctx.Journal($"ANIM-35 diag +500 ms : enCours={ThemeManager.IsThemeTransitionInProgress} repli=[{ThemeAide.Diagnostic("DiagnosticLastFallback")}] images={ThemeAide.Diagnostic("DiagnosticInterpolationFrames")} installations={ThemeAide.Diagnostic("DiagnosticInterpolationInstallations")}");
         ctx.Verifier(ThemeManager.IsThemeTransitionInProgress,
             "ANIM-35 : interpolation plafonnée terminée avant 500 ms");
         bool interpPlafonnee = await ThemeAide.AttendreFinTransition(ctx, 2500);
