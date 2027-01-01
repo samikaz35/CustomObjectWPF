@@ -140,6 +140,8 @@ public sealed class Sec41CopieBloqueeRevele : ScenarioBase
                 .ToArray();
             var glisser = (QueryContinueDragEventArgs)ctorGlisser.Invoke(argsGlisser);
             glisser.RoutedEvent = DragDrop.QueryContinueDragEvent;
+            glisser.Source = clair;
+            ctx.Journal($"SEC-41 diag drag ctor={ctorGlisser} actionAvant={glisser.Action} clairType={clair.GetType().Name} allowCopy={reveal.AllowCopyWhenRevealed}");
             clair.RaiseEvent(glisser);
             ctx.Verifier(glisser.Action == DragAction.Cancel && glisser.Handled,
                 $"SEC-41 : QueryContinueDrag non annulé (Action={glisser.Action}).");
@@ -518,6 +520,7 @@ public sealed class Sec47TemplateHostile : ScenarioBase
         Controls.TextBlock? miroirDiag = SecReveleAide.Partie<Controls.TextBlock>(reveal, "MiroirTexte");
         var exprDiag = miroirDiag == null ? null
             : BindingOperations.GetBindingExpressionBase(miroirDiag, Controls.TextBlock.TextProperty);
+        ctx.Journal($"SEC-47 diag detail={typeof(PasswordRevealCustom).GetProperty("DiagnosticNeutralisationDetail", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)?.GetValue(null)}");
         ctx.Journal($"SEC-47 diag neutralisation visites={typeof(PasswordRevealCustom).GetProperty("DiagnosticNeutralisationVisites", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)?.GetValue(null)} retraits={typeof(PasswordRevealCustom).GetProperty("DiagnosticNeutralisationRetraits", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)?.GetValue(null)}");
         ctx.Journal($"SEC-47 diag miroir : expr={exprDiag?.GetType().Name} parent={exprDiag?.ParentBindingBase?.GetType().Name} elementName={(exprDiag?.ParentBindingBase as Binding)?.ElementName} path={(exprDiag?.ParentBindingBase as Binding)?.Path?.Path} source={(exprDiag?.ParentBindingBase as Binding)?.Source?.GetType().Name} texteLen={miroirDiag?.Text.Length}");
         reveal.IsPasswordRevealed = true;

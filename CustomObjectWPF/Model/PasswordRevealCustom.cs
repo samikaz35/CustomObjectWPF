@@ -3345,6 +3345,7 @@ public class PasswordRevealCustom : Control
     // relais d'accessibilité posé après) ne matchent pas.
     internal static int DiagnosticNeutralisationVisites { get; private set; }
     internal static int DiagnosticNeutralisationRetraits { get; private set; }
+    internal static string DiagnosticNeutralisationDetail { get; private set; } = string.Empty;
 
     private void NeutraliserBindingsTemplate()
     {
@@ -3406,6 +3407,8 @@ public class PasswordRevealCustom : Control
                     {
                         BindingOperations.ClearBinding(element, propriete);
                         DiagnosticNeutralisationRetraits++;
+                        DiagnosticNeutralisationDetail +=
+                            element.GetType().Name + "/" + propriete.Name + ";";
                         try { element.ClearValue(propriete); } catch { /* valeur déjà sûre */ }
                     }
                 }
