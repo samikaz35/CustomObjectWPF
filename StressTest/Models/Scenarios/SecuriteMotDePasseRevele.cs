@@ -142,7 +142,12 @@ public sealed class Sec41CopieBloqueeRevele : ScenarioBase
             glisser.RoutedEvent = DragDrop.QueryContinueDragEvent;
             glisser.Source = clair;
             ctx.Journal($"SEC-41 diag drag ctor={ctorGlisser} actionAvant={glisser.Action} clairType={clair.GetType().Name} allowCopy={reveal.AllowCopyWhenRevealed}");
+            bool sondeDrag = false;
+            QueryContinueDragEventHandler sonde = (_, _) => sondeDrag = true;
+            clair.AddHandler(DragDrop.QueryContinueDragEvent, sonde, true);
             clair.RaiseEvent(glisser);
+            clair.RemoveHandler(DragDrop.QueryContinueDragEvent, sonde);
+            ctx.Journal($"SEC-41 diag drag sonde={sondeDrag} actionApres={glisser.Action} handled={glisser.Handled}");
             ctx.Verifier(glisser.Action == DragAction.Cancel && glisser.Handled,
                 $"SEC-41 : QueryContinueDrag non annulé (Action={glisser.Action}).");
 
@@ -525,6 +530,9 @@ public sealed class Sec47TemplateHostile : ScenarioBase
         ctx.Journal($"SEC-47 diag miroir : expr={exprDiag?.GetType().Name} parent={exprDiag?.ParentBindingBase?.GetType().Name} elementName={(exprDiag?.ParentBindingBase as Binding)?.ElementName} path={(exprDiag?.ParentBindingBase as Binding)?.Path?.Path} source={(exprDiag?.ParentBindingBase as Binding)?.Source?.GetType().Name} texteLen={miroirDiag?.Text.Length}");
         reveal.IsPasswordRevealed = true;
         await ctx.PomperAsync();
+        var exprApres = miroirDiag == null ? null
+            : BindingOperations.GetBindingExpressionBase(miroirDiag, Controls.TextBlock.TextProperty);
+        ctx.Journal($"SEC-47 diag apres revelation : expr={exprApres?.GetType().Name} texteLen={miroirDiag?.Text.Length} retraits={typeof(PasswordRevealCustom).GetProperty("DiagnosticNeutralisationRetraits", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)?.GetValue(null)} detail={typeof(PasswordRevealCustom).GetProperty("DiagnosticNeutralisationDetail", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)?.GetValue(null)}");
 
         Controls.TextBox? clair = SecReveleAide.Partie<Controls.TextBox>(reveal, "PART_TxtBox");
         Controls.TextBlock? miroirTexte = SecReveleAide.Partie<Controls.TextBlock>(reveal, "MiroirTexte");
