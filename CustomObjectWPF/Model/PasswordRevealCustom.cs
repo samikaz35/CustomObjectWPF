@@ -3343,6 +3343,9 @@ public class PasswordRevealCustom : Control
     // retirés et valeurs effacées. Les bindings légitimes
     // du template livré (Watermark, IsPasswordRevealed,
     // relais d'accessibilité posé après) ne matchent pas.
+    internal static int DiagnosticNeutralisationVisites { get; private set; }
+    internal static int DiagnosticNeutralisationRetraits { get; private set; }
+
     private void NeutraliserBindingsTemplate()
     {
         DependencyProperty[] proprietes =
@@ -3372,6 +3375,19 @@ public class PasswordRevealCustom : Control
             pile.Push((racineClair, 0));
         if ((_pwdBox as FrameworkElement)?.Parent is DependencyObject racineMasque)
             pile.Push((racineMasque, 0));
+        // Ancêtres visuels des parties (racine template
+        // incluse) : amorces supplémentaires si le parent
+        // logique n'est pas encore posé.
+        foreach (DependencyObject? partie in new DependencyObject?[] { _txtBox, _pwdBox })
+        {
+            DependencyObject? courant = partie;
+            for (int i = 0; i < 64 && courant != null; i++)
+            {
+                pile.Push((courant, 0));
+                courant = courant is Visual visuel
+                    ? VisualTreeHelper.GetParent(visuel) : null;
+            }
+        }
         var dejaVus = new HashSet<object?>(Compat.ComparateurReference);
         int visites = 0;
         while (pile.Count > 0 && visites < 10000)
@@ -3389,6 +3405,7 @@ public class PasswordRevealCustom : Control
                     if (expression != null && BindingExfiltrant(expression.ParentBindingBase))
                     {
                         BindingOperations.ClearBinding(element, propriete);
+                        DiagnosticNeutralisationRetraits++;
                         try { element.ClearValue(propriete); } catch { /* valeur déjà sûre */ }
                     }
                 }
@@ -3406,6 +3423,7 @@ public class PasswordRevealCustom : Control
                     if (enfant is DependencyObject d) pile.Push((d, profondeur + 1));
             }
         }
+        DiagnosticNeutralisationVisites = visites;
     }
 
     private bool BindingExfiltrant(BindingBase? liaison)

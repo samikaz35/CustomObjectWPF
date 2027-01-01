@@ -125,10 +125,20 @@ public sealed class Sec41CopieBloqueeRevele : ScenarioBase
             clair.RaiseEvent(menu);
             ctx.Verifier(menu.Handled, "SEC-41 : menu contextuel du champ clair non supprimé sans opt-in.");
 
-            var glisser = (QueryContinueDragEventArgs)Activator.CreateInstance(
-                typeof(QueryContinueDragEventArgs),
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic,
-                null, new object[] { DragDropKeyStates.LeftMouseButton, false, DragAction.Continue }, null)!;
+            var ctorGlisser = typeof(QueryContinueDragEventArgs)
+                .GetConstructors(System.Reflection.BindingFlags.Instance
+                    | System.Reflection.BindingFlags.Public
+                    | System.Reflection.BindingFlags.NonPublic)
+                .OrderByDescending(c => c.GetParameters().Length)
+                .First();
+            object[] argsGlisser = ctorGlisser.GetParameters()
+                .Select(p => p.ParameterType == typeof(DragDropKeyStates)
+                        ? (object)DragDropKeyStates.LeftMouseButton
+                    : p.ParameterType == typeof(DragAction) ? DragAction.Continue
+                    : p.ParameterType == typeof(bool) ? false
+                    : Activator.CreateInstance(p.ParameterType)!)
+                .ToArray();
+            var glisser = (QueryContinueDragEventArgs)ctorGlisser.Invoke(argsGlisser);
             glisser.RoutedEvent = DragDrop.QueryContinueDragEvent;
             clair.RaiseEvent(glisser);
             ctx.Verifier(glisser.Action == DragAction.Cancel && glisser.Handled,
@@ -508,6 +518,7 @@ public sealed class Sec47TemplateHostile : ScenarioBase
         Controls.TextBlock? miroirDiag = SecReveleAide.Partie<Controls.TextBlock>(reveal, "MiroirTexte");
         var exprDiag = miroirDiag == null ? null
             : BindingOperations.GetBindingExpressionBase(miroirDiag, Controls.TextBlock.TextProperty);
+        ctx.Journal($"SEC-47 diag neutralisation visites={typeof(PasswordRevealCustom).GetProperty("DiagnosticNeutralisationVisites", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)?.GetValue(null)} retraits={typeof(PasswordRevealCustom).GetProperty("DiagnosticNeutralisationRetraits", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)?.GetValue(null)}");
         ctx.Journal($"SEC-47 diag miroir : expr={exprDiag?.GetType().Name} parent={exprDiag?.ParentBindingBase?.GetType().Name} elementName={(exprDiag?.ParentBindingBase as Binding)?.ElementName} path={(exprDiag?.ParentBindingBase as Binding)?.Path?.Path} source={(exprDiag?.ParentBindingBase as Binding)?.Source?.GetType().Name} texteLen={miroirDiag?.Text.Length}");
         reveal.IsPasswordRevealed = true;
         await ctx.PomperAsync();
