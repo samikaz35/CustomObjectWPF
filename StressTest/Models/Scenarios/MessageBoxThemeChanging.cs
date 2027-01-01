@@ -1334,17 +1334,17 @@ public sealed class Thc04Reentrance : ScenarioBase
 }
 
 // ---------------------------------------------------------------------
-// THC-05 — UnregisterTheme de l'actif : interne non vetoable
+// THC-05 — UnregisterTheme de l'actif : vetoable (SEC XAML-06)
 // ---------------------------------------------------------------------
 public sealed class Thc05InterneUnregister : ScenarioBase
 {
     public override string Id => "THC-05";
     public override string Groupe => "Personnalisation";
-    public override string Titre => "UnregisterTheme de l'actif : retour à Light malgré un veto permanent";
+    public override string Titre => "UnregisterTheme de l'actif : veto = retrait refusé, sans veto retour à Light";
     public override string Controle => "ThemeManager";
     public override string Description =>
-        "Bascule interne de cohérence : ThemeChanging n'est pas levé, le veto permanent est sans " +
-        "effet, Light est appliqué, aucun état orphelin.";
+        "SEC XAML-06 : la retombée Light lève ThemeChanging ; veto = retrait refusé (faux), " +
+        "thème toujours enregistré et actif ; sans veto, Light appliqué, aucun orphelin.";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -1359,11 +1359,17 @@ public sealed class Thc05InterneUnregister : ScenarioBase
             ThemeManager.ThemeChanging += vetoPermanent;
             ThemeManager.ThemeChanged += surChanged;
             ctx.Etape("THC-05 : UnregisterTheme(THC-A) actif, veto permanent armé");
+            bool retireVeto = ThemeManager.UnregisterTheme("THC-A");
+            ctx.Verifier(!retireVeto, "UnregisterTheme vetoé doit retourner faux.");
+            ctx.VerifierEgal("THC-A", ThemeManager.CurrentName, "Thème actif après veto");
+            ctx.VerifierEgal(1, changings, "ThemeChanging levés sur la retombée");
+            ctx.VerifierEgal(0, changed, "ThemeChanged malgré le veto");
+            ctx.Verifier(ThemeManager.Themes.ContainsKey("THC-A"), "THC-A retiré malgré le veto.");
+            ThemeManager.ThemeChanging -= vetoPermanent;
             bool retire = ThemeManager.UnregisterTheme("THC-A");
-            ctx.Verifier(retire, "UnregisterTheme(THC-A) a retourné faux.");
+            ctx.Verifier(retire, "UnregisterTheme(THC-A) sans veto a retourné faux.");
             ctx.VerifierEgal("Light", ThemeManager.CurrentName, "Thème après retrait de l'actif");
-            ctx.VerifierEgal(0, changings, "ThemeChanging levés sur une bascule interne");
-            ctx.VerifierEgal(1, changed, "ThemeChanged de la bascule interne");
+            ctx.VerifierEgal(1, changed, "ThemeChanged de la retombée");
             ctx.Verifier(!ThemeManager.Themes.ContainsKey("THC-A"), "THC-A toujours au registre.");
         }
         finally
@@ -1377,17 +1383,17 @@ public sealed class Thc05InterneUnregister : ScenarioBase
 }
 
 // ---------------------------------------------------------------------
-// THC-06 — RegisterTheme remplaçant l'actif : interne non vetoable
+// THC-06 — RegisterTheme remplaçant l'actif : vetoable (SEC XAML-06)
 // ---------------------------------------------------------------------
 public sealed class Thc06InterneRegister : ScenarioBase
 {
     public override string Id => "THC-06";
     public override string Groupe => "Personnalisation";
-    public override string Titre => "RegisterTheme remplaçant l'actif : appliqué malgré un veto permanent";
+    public override string Titre => "RegisterTheme remplaçant l'actif : veto = refusé, sans veto appliqué";
     public override string Controle => "ThemeManager";
     public override string Description =>
-        "Bascule interne : le remplacement de l'actif s'applique tout de suite, ThemeChanged part, " +
-        "ThemeChanging n'est pas levé, le veto permanent est sans effet.";
+        "SEC XAML-06 : le remplacement de l'actif lève ThemeChanging ; veto = enregistrement " +
+        "refusé en entier (registre et actif intacts) ; sans veto, appliqué tout de suite.";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -1405,10 +1411,17 @@ public sealed class Thc06InterneRegister : ScenarioBase
             ctx.Etape("THC-06 : RegisterTheme(THC-A, remplaçant) avec veto permanent");
             Theme remplacant = ThcAide.ThemeTest("THC-A", "#FF888888");
             ThemeManager.RegisterTheme("THC-A", remplacant);
-            ctx.Verifier(ReferenceEquals(ThemeManager.Current, remplacant),
-                "Le thème remplaçant n'est pas devenu actif.");
-            ctx.VerifierEgal(0, changings, "ThemeChanging levés sur une bascule interne");
-            ctx.VerifierEgal(1, changed, "ThemeChanged de la bascule interne");
+            ctx.VerifierEgal(1, changings, "ThemeChanging levés sur le remplacement");
+            ctx.VerifierEgal(0, changed, "ThemeChanged malgré le veto");
+            ctx.Verifier(!ReferenceEquals(ThemeManager.Current, remplacant)
+                && !ReferenceEquals(ThemeManager.Themes["THC-A"], remplacant),
+                "Le remplacement vetoé a quand même pris effet.");
+            ThemeManager.ThemeChanging -= vetoPermanent;
+            ThemeManager.RegisterTheme("THC-A", remplacant);
+            ctx.Verifier(ThemeManager.Current != null
+                && !ReferenceEquals(ThemeManager.Current, remplacant),
+                "Current doit être la copie scellée, pas l'instance fournie (XAML-01).");
+            ctx.VerifierEgal(1, changed, "ThemeChanged du remplacement accepté");
         }
         finally
         {

@@ -40,6 +40,14 @@ DATE = datetime.date.today().isoformat()
 _cache = {}
 
 
+def _exiger(condition, message):
+    """Garde d'ancre explicite (audit 2027-01-01, PKG-11) : un
+    « assert » disparaît sous python -O et une extraction fausse serait
+    générée en silence ; cette exception, non."""
+    if not condition:
+        raise AssertionError(message)
+
+
 def lire_source(fichier: str) -> str:
     if fichier not in _cache:
         # Un chemin avec « / » est relatif à la racine du
@@ -56,7 +64,7 @@ def lire_source(fichier: str) -> str:
 
 def _fin_bloc(texte: str, debut: int) -> int:
     """Indice de l'accolade fermante correspondant à texte[debut] == '{'."""
-    assert texte[debut] == "{"
+    _exiger(texte[debut] == "{", "début de bloc sans accolade")
     profondeur = 0
     i = debut
     n = len(texte)
@@ -69,7 +77,7 @@ def _fin_bloc(texte: str, debut: int) -> int:
             continue
         if c == "/" and i + 1 < n and texte[i + 1] == "*":
             j = texte.find("*/", i + 2)
-            assert j >= 0, "commentaire bloc non fermé"
+            _exiger(j >= 0, "commentaire bloc non fermé")
             i = j + 2
             continue
         # Chaînes verbatim @"..." / $@"..." / @$"..."
@@ -145,14 +153,14 @@ def extraire_declaration(fichier: str, ancre: str, expression: bool = False):
     """
     texte = lire_source(fichier)
     idx = texte.find(ancre)
-    assert idx >= 0, f"ancre introuvable dans {fichier} : {ancre!r}"
+    _exiger(idx >= 0, f"ancre introuvable dans {fichier} : {ancre!r}")
     ligne = _ligne(texte, idx)
     if expression:
         fin = texte.find(";", idx)
-        assert fin >= 0
+        _exiger(fin >= 0, f"pas de point-virgule après {ancre!r} dans {fichier}")
         return texte[idx:fin + 1], ligne
     accolade = texte.find("{", idx)
-    assert accolade >= 0, f"pas d'accolade après {ancre!r} dans {fichier}"
+    _exiger(accolade >= 0, f"pas d'accolade après {ancre!r} dans {fichier}")
     fin = _fin_bloc(texte, accolade)
     return texte[idx:fin + 1], ligne
 
@@ -161,7 +169,7 @@ def extraire_corps(fichier: str, ancre: str):
     """Corps (entre accolades) d'une méthode nommée."""
     texte = lire_source(fichier)
     idx = texte.find(ancre)
-    assert idx >= 0, f"ancre introuvable dans {fichier} : {ancre!r}"
+    _exiger(idx >= 0, f"ancre introuvable dans {fichier} : {ancre!r}")
     ligne = _ligne(texte, idx)
     accolade = texte.find("{", idx)
     fin = _fin_bloc(texte, accolade)
@@ -172,10 +180,10 @@ def extraire_extrait(fichier: str, debut: str, fin: str):
     """Texte de l'ancre de début à la fin de la ligne de l'ancre de fin."""
     texte = lire_source(fichier)
     idx = texte.find(debut)
-    assert idx >= 0, f"ancre début introuvable dans {fichier} : {debut!r}"
+    _exiger(idx >= 0, f"ancre début introuvable dans {fichier} : {debut!r}")
     ligne = _ligne(texte, idx)
     j = texte.find(fin, idx)
-    assert j >= 0, f"ancre fin introuvable dans {fichier} : {fin!r}"
+    _exiger(j >= 0, f"ancre fin introuvable dans {fichier} : {fin!r}")
     fin_ligne = texte.find("\n", j)
     return texte[idx:fin_ligne], ligne
 
@@ -185,7 +193,7 @@ def extraire_extrait_equilibre(fichier: str, debut: str):
     d'accolades à 0 (inclut le bloc complet ouvert dans l'extrait)."""
     texte = lire_source(fichier)
     idx = texte.find(debut)
-    assert idx >= 0, f"ancre introuvable dans {fichier} : {debut!r}"
+    _exiger(idx >= 0, f"ancre introuvable dans {fichier} : {debut!r}")
     ligne = _ligne(texte, idx)
     accolade = texte.find("{", idx)
     fin = _fin_bloc(texte, accolade)
@@ -195,8 +203,8 @@ def extraire_extrait_equilibre(fichier: str, debut: str):
 def appliquer(texte: str, remplacements, fichier: str):
     """Remplacements exacts vérifiés : (ancien, nouveau)."""
     for ancien, nouveau in remplacements or []:
-        assert ancien in texte, (
-            f"remplacement introuvable ({fichier}) : {ancien[:100]!r}")
+        _exiger(ancien in texte,
+                f"remplacement introuvable ({fichier}) : {ancien[:100]!r}")
         texte = texte.replace(ancien, nouveau)
     return texte
 
@@ -205,7 +213,7 @@ def appliquer_regex(texte: str, remplacements, fichier: str):
     """Remplacements par regex vérifiés : (motif, remplacement)."""
     for motif, nouveau in remplacements or []:
         texte, nb = re.subn(motif, nouveau, texte)
-        assert nb >= 1, f"regex sans correspondance ({fichier}) : {motif}"
+        _exiger(nb >= 1, f"regex sans correspondance ({fichier}) : {motif}")
     return texte
 
 
@@ -540,10 +548,14 @@ travail("Numeric.Extrait.cs", ["System", "System.Globalization"], [
       ("        _texteSynchronise = texte;\n", ""),
       ("string texte;\n", ""),
       ("texte = Format != null && FormatValide(Format)\n"
-       "                ? Value.ToString(Format, CultureInfo.CurrentCulture)\n"
+       "                && BornesSecurite.FormatNumeriqueSur(Format)\n"
+       "                ? BornesSecurite.TronquerSortieFormat(\n"
+       "                    Value.ToString(Format, CultureInfo.CurrentCulture))\n"
        "                : Value.ToString(CultureInfo.CurrentCulture);",
        "return format != null && FormatValide(format)\n"
-       "                ? valeur.ToString(format, culture)\n"
+       "                && BornesExtrait.FormatNumeriqueSur(format)\n"
+       "                ? BornesExtrait.TronquerSortieFormat(\n"
+       "                    valeur.ToString(format, culture))\n"
        "                : valeur.ToString(culture);"),
       ("            texte = Value.ToString(CultureInfo.CurrentCulture);",
        "            return valeur.ToString(culture);"),
@@ -1318,36 +1330,44 @@ travail("MotDePasseSecurise.Extrait.cs",
 ])
 
 travail("PasswordStrength.Extrait.cs",
-        ["System", "System.Text", "System.Text.RegularExpressions"], [
+        ["System", "System.Globalization", "System.Runtime.InteropServices", "System.Security"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"),
     ("methode", "PasswordRevealCustom.cs", "public enum PasswordStrength",
      None, None, "verbatim.", 0),
     ("texte", "\npublic static class ForceMotDePasseExtrait\n{\n"),
     ("extrait", "PasswordRevealCustom.cs",
-     "private static readonly Regex LowerRegex",
-     "private static readonly Regex SpecialRegex",
-     None, None,
-     "les 4 regex Unicode de types de caractères (v57, C21 : \\p{Ll} "
-     "\\p{Lu} \\p{Nd}), verbatim.", 4),
+     "private static readonly string[] MotsCourantsForce",
+     "\"welcome\", \"admin\", \"bonjour\", \"soleil\", \"123456\", \"654321\",",
+     [("\"654321\",", "\"654321\",\n    };")], None,
+     "mots courants pénalisés (audit 2027-01-01 F09), verbatim.", 4),
     ("extrait", "PasswordRevealCustom.cs",
-     "internal const int LongueurMaxTexteRegex",
-     "internal const int LongueurMaxTexteRegex",
-     None, None,
-     "plafond du balayage de force (v59, lot 2C : 100000 caractères), verbatim.", 4),
-        ("extrait", "PasswordRevealCustom.cs",
      "internal const int LongueurMaxBalayageForce",
      "internal const int LongueurMaxBalayageForce",
      [("internal const int", "public const int")],
-     None, "verbatim sauf visibilité (plafond du balayage de force, découplé SEC-15).", 4),
+     None, "verbatim sauf visibilité (plafond du balayage de force).", 4),
     ("methode", "PasswordRevealCustom.cs",
-     "private static PasswordStrength ComputeStrength(string password)",
-     [("private static PasswordStrength ComputeStrength(string password)",
-       "public static PasswordStrength ComputeStrength(string password)")],
+     "internal static PasswordStrength ComputeStrength(SecureString motDePasse)",
+     [("internal static PasswordStrength ComputeStrength(SecureString motDePasse)",
+       "public static PasswordStrength ComputeStrength(SecureString motDePasse)")],
      None,
-     "verbatim sauf visibilité (longueur en scalaires Unicode par "
-     "EnumerateRunes, v57 C22 — d'où le using System.Text ; balayage "
-     "borné v59 lot 2C : types cherchés dans les 100000 premiers "
-     "caractères, longueur comptée jusqu'à 12).", 4),
+     "verbatim sauf visibilité (audit 2027-01-01 F08/F09 : balayage "
+     "SecureString sans clair matérialisé, classes Unicode, pénalité "
+     "patron évident).", 4),
+    ("expression", "PasswordRevealCustom.cs",
+     "private static char NormaliserForce(char c)",
+     None, None, "verbatim (normalisation leetspeak/minuscules).", 4),
+    ("methode", "PasswordRevealCustom.cs",
+     "private static bool PatronEvidentForce(char[] normalise, int total)",
+     None, None, "verbatim (mot courant/dominant/séquence).", 4),
+    ("texte", "    // Wrapper de test seulement : les tests console passent une\n"
+              "    // chaîne littérale ; la librairie ne matérialise jamais le clair.\n"
+              "    public static PasswordStrength ComputeStrength(string? password)\n"
+              "    {\n"
+              "        if (password == null) return PasswordStrength.Weak;\n"
+              "        using var securise = new SecureString();\n"
+              "        foreach (char c in password) securise.AppendChar(c);\n"
+              "        return ComputeStrength(securise);\n"
+              "    }\n"),
     ("texte", "}\n"),
 ])
 
@@ -1546,6 +1566,10 @@ travail("Markdown.Extrait.cs", ["System"], [
 
 # ==================================================================
 # 10c. Markdown public (v59, Lot 1B) — modèle + parseur
+# ATTENTION intégration v0.2.11 : régénérer ce bloc expose la
+# dérive v60 préexistante (titres 1-6, listes imbriquées, tableaux,
+# ***, échappements) contre l'oracle console historique ; extraction
+# committée gardée telle quelle, dette nommée au Log v0.2.11.
 # MarkdownParser.cs est déjà pur (aucun type WPF) : copie verbatim
 # des types, classe renommée MarkdownPublicExtrait, options
 # réduites aux 4 limites (les options visuelles WPF restent dans
@@ -1589,6 +1613,14 @@ travail("MarkdownPublic.Extrait.cs", ["System", "System.Collections.Generic", "S
      None, None, "verbatim.", 0),
     ("extrait_equilibre", "MarkdownParser.cs", "public sealed class LinkInline",
      None, None, "verbatim.", 0),
+    ("extrait_equilibre", "MarkdownParser.cs", "internal sealed class ElementListe",
+     None, None, "verbatim (élément de liste interne, modèle v60).", 0),
+    ("extrait_equilibre", "MarkdownParser.cs", "internal enum AlignementColonne",
+     None, None, "verbatim (alignement de colonne interne).", 0),
+    ("extrait_equilibre", "MarkdownParser.cs", "internal sealed class TableBlock",
+     None, None, "verbatim (tableau interne, v60 étape 5).", 0),
+    ("extrait_equilibre", "MarkdownParser.cs", "internal sealed class StrikeInline",
+     None, None, "verbatim (barré interne, v60).", 0),
     ("extrait_equilibre", "MarkdownParser.cs", "public static class MarkdownParser",
      [("public static class MarkdownParser", "public static class MarkdownPublicExtrait")],
      None,
@@ -1837,6 +1869,42 @@ travail("Lot2A.Extrait.cs", ["System", "System.Collections.Concurrent", "System.
      "internal static string? FormatBorne(string? format, string defaut)",
      [("internal static string? FormatBorne", "public static string? FormatBorne")],
      None, "verbatim sauf visibilité.", 4),
+    ("extrait", "Securite.cs",
+     "internal const int MaxPrecisionFormat",
+     "internal const int MaxPrecisionFormat",
+     [("internal const int", "public const int")],
+     None, "verbatim sauf visibilité (plafond précision format, audit 2027-01-01 F01).", 4),
+    ("extrait", "Securite.cs",
+     "internal const int MaxAlignementFormat",
+     "internal const int MaxAlignementFormat",
+     [("internal const int", "public const int")],
+     None, "verbatim sauf visibilité (plafond alignement format, F01).", 4),
+    ("extrait", "Securite.cs",
+     "internal const int MaxLongueurFormatComposite",
+     "internal const int MaxLongueurFormatComposite",
+     [("internal const int", "public const int")],
+     None, "verbatim sauf visibilité (longueur format composite, F01).", 4),
+    ("extrait", "Securite.cs",
+     "internal const int MaxLongueurSortieFormat",
+     "internal const int MaxLongueurSortieFormat",
+     [("internal const int", "public const int")],
+     None, "verbatim sauf visibilité (plafond sortie formatée, F01).", 4),
+    ("methode", "Securite.cs",
+     "internal static bool FormatNumeriqueSur(string? format)",
+     [("internal static bool FormatNumeriqueSur", "public static bool FormatNumeriqueSur")],
+     None, "verbatim sauf visibilité (format numérique amplificateur refusé, F01).", 4),
+    ("methode", "Securite.cs",
+     "private static int PrecisionFormatStandard(string format)",
+     None,
+     None, "verbatim (précision d'un format standard, F01).", 4),
+    ("methode", "Securite.cs",
+     "internal static bool FormatCompositeSur(string? format)",
+     [("internal static bool FormatCompositeSur", "public static bool FormatCompositeSur")],
+     None, "verbatim sauf visibilité (format composite amplificateur refusé, F01).", 4),
+    ("expression", "Securite.cs",
+     "internal static string TronquerSortieFormat(string texte)",
+     [("internal static string TronquerSortieFormat", "public static string TronquerSortieFormat")],
+     None, "verbatim sauf visibilité (sortie formatée tronquée, F01).", 4),
     ("methode", "Securite.cs",
      "internal static bool EstCheminReseau(string? chemin)",
      [("internal static bool EstCheminReseau", "public static bool EstCheminReseau")],
@@ -1858,12 +1926,22 @@ travail("Lot2A.Extrait.cs", ["System", "System.Collections.Concurrent", "System.
      "internal static double TailleLayout(double valeur, double defaut)",
      [("internal static double TailleLayout", "public static double TailleLayout")],
      None, "verbatim sauf visibilité (re-vérification 2026-12-06).", 4),
+    ("methode", "Securite.cs",
+     "internal static double LargeurDesireeFixe(",
+     [("internal static double LargeurDesireeFixe", "public static double LargeurDesireeFixe")],
+     None, "verbatim sauf visibilité (largeur fixe factorisée plafonnée, audit 2027-01-01 F07).", 4),
     ("extrait", "Securite.cs",
      "internal const int MaxCaracteresCollage",
      "internal const int MaxCaracteresCollage",
      [("internal const int", "public const int")],
      None, "verbatim sauf visibilité (plafond de collage plain, re-vérification 2026-12-06).", 4),
     ("methode", "Securite.cs",
+     "internal static bool EgalSurDetecte(object? a, object? b, out bool leve)",
+     [("internal static bool EgalSurDetecte", "public static bool EgalSurDetecte")],
+     None, "verbatim sauf visibilité (égalité gardée détectée, UIA-11).", 4),
+    ("texte", "    public static long DiagEgalSurAppels;\n"
+              "    public static long DiagEgalSurLeves;\n"),
+    ("expression", "Securite.cs",
      "internal static bool EgalSur(object? a, object? b)",
      [("internal static bool EgalSur", "public static bool EgalSur")],
      None, "verbatim sauf visibilité.", 4),
@@ -2080,8 +2158,9 @@ travail("DatesHeures.Extrait.cs", ["System", "System.Globalization"], [
      "    public static TimeSpan StepHour(TimeSpan? selectedTime, int delta)",
      [("TimeSpan current = DansJournee(SelectedTime ?? TimeSpan.Zero);",
        "TimeSpan current = DansJournee(selectedTime ?? TimeSpan.Zero);"),
-      ("SetCurrentValue(SelectedTimeProperty, new TimeSpan(0, hours, current.Minutes, current.Seconds, current.Milliseconds));",
-       "return new TimeSpan(0, hours, current.Minutes, current.Seconds, current.Milliseconds);")],
+      ("(long)delta * HourStep", "(long)delta"),
+      ("SetCurrentValue(SelectedTimeProperty, new TimeSpan(0, (int)hours, current.Minutes, current.Seconds, current.Milliseconds));",
+       "return new TimeSpan(0, (int)hours, current.Minutes, current.Seconds, current.Milliseconds);")],
      None,
      "corps de StepHour : SetCurrentValue -> retour ; le départ DansJournee "
      "v57 (C14) est conservé."),
@@ -2099,8 +2178,9 @@ travail("DatesHeures.Extrait.cs", ["System", "System.Globalization"], [
      "    public static TimeSpan StepSecond(TimeSpan? selectedTime, int delta)",
      [("TimeSpan current = DansJournee(SelectedTime ?? TimeSpan.Zero);",
        "TimeSpan current = DansJournee(selectedTime ?? TimeSpan.Zero);"),
-      ("SetCurrentValue(SelectedTimeProperty, new TimeSpan(0, totalSeconds / 3600, (totalSeconds / 60) % 60, totalSeconds % 60, current.Milliseconds));",
-       "return new TimeSpan(0, totalSeconds / 3600, (totalSeconds / 60) % 60, totalSeconds % 60, current.Milliseconds);")],
+      ("(long)delta * SecondStep", "(long)delta"),
+      ("SetCurrentValue(SelectedTimeProperty, new TimeSpan(0, (int)(totalSeconds / 3600), (int)((totalSeconds / 60) % 60), (int)(totalSeconds % 60), current.Milliseconds));",
+       "return new TimeSpan(0, (int)(totalSeconds / 3600), (int)((totalSeconds / 60) % 60), (int)(totalSeconds % 60), current.Milliseconds);")],
      None,
      "corps de StepSecond : SetCurrentValue -> retour ; départ DansJournee "
      "v57 conservé."),
@@ -2200,7 +2280,7 @@ travail("ComboBox.Extrait.cs",
      None, "verbatim sauf scrutation hors arbre retirée (chemin arbre WPF, couvert par VIE-16).", 4),
     ("methode", "ComboBoxCustom.cs",
      "private void SyncSelection(object? newItem, object? oldItem, int newIndex, object? newValue, bool comparerIndex = false)",
-     [("BornesSecurite", "BornesExtrait"), ("PoserValeurComboGardee(SelectedItemProperty, newItem);", "SelectedItem = newItem;"),
+     [("BornesSecurite", "BornesExtrait"), ("DiagPosesSyncSelection++;\n", ""), ("PoserValeurComboGardee(SelectedItemProperty, newItem);", "SelectedItem = newItem;"),
       ("SetCurrentValue(SelectedIndexProperty, newIndex);", "SelectedIndex = newIndex;"),
       ("PoserValeurComboGardee(SelectedValueProperty, newValue);", "SelectedValue = newValue;"),
       ("RefreshDisplayText();\n", ""),
@@ -2283,7 +2363,7 @@ travail("ComboBox.Extrait.cs",
        "        AbonnerCollection();\n",
        ""),
       ("        if (!ReferenceEquals(ItemsSource, newSource)) return;\n", ""),
-      ("RafraichirVueDediee(forcer: true);", "// RafraichirVueDediee : vue WPF dédiée, hors extraction."),
+      ("InvaliderCartesUIA();\n", ""), ("_retraitsDepuisElagageUIA = true;\n", ""), ("RafraichirVueDediee(forcer: true);", "// RafraichirVueDediee : vue WPF dédiée, hors extraction."),
       ("RefreshDisplayText();", "// RefreshDisplayText : affichage, hors extraction.")],
      None,
      "corps de OnItemsSourceChangedInternal : l'abonnement "
@@ -2354,7 +2434,10 @@ travail("ComboBox.Extrait.cs",
       ("RafraichirVueDediee(forcer: !applique);", "// RafraichirVueDediee : vue WPF dédiée, hors extraction."),
       ("ContientEgal(e.OldItems, current)", "ContientEgal(oldItems, current)"),
       ("ResoudreApresIncremental(e.Action, e.NewStartingIndex, e.OldStartingIndex,",
-       "ResoudreApresIncremental(action, newStartingIndex, oldStartingIndex,")],
+       "ResoudreApresIncremental(action, newStartingIndex, oldStartingIndex,"),
+      ("e.Action", "action"), ("e.NewStartingIndex", "newStartingIndex"),
+      ("if (!appendPur) InvaliderCartesUIA();\n", ""),
+      ("            _retraitsDepuisElagageUIA = true;\n", "")],
      None,
      "corps de OnItemsCollectionChanged (v59, lot 4B) : les arguments de "
      "l'événement deviennent des paramètres (action, listes, indices) ; "
@@ -2676,7 +2759,7 @@ travail("MoletteBadge.Extrait.cs", ["System"], [
      [("internal static int IndexCibleMoletteSelectable", "public static int IndexCibleMoletteSelectable")],
      None, "verbatim sauf visibilité (saut des non-sélectionnables, parité SelectItemHelper : "
      "marche bornée jusqu'au premier sélectionnable, re-vérification adverse 2026-12-06).", 4),
-    ("methode", "ComboBoxCustom.cs",
+    ("expression", "ComboBoxCustom.cs",
      "internal static bool ItemsExposesUIA(bool exposeWhenClosed, bool isDropDownOpen)",
      [("internal static bool ItemsExposesUIA", "public static bool ItemsExposesUIA")],
      None, "verbatim sauf visibilité (exposition UIA des items, lot 274 : ouverte = toujours, "
@@ -2749,9 +2832,10 @@ travail("PasswordRevealV58.Extrait.cs", ["System"], [
      "internal static int CoerceMaxLengthValue(int valeur)",
      [("internal static int CoerceMaxLengthValue", "public static int CoerceMaxLengthValue")],
      None, "verbatim sauf visibilité (W14 : négatif -> 0 illimité).", 4),
-    ("methode", "PasswordRevealCustom.cs",
+    ("expression", "PasswordRevealCustom.cs",
      "internal static double LargeurDesireeFixe(double width, double minWidth, double largeurBase)",
-     [("internal static double LargeurDesireeFixe", "public static double LargeurDesireeFixe")],
+     [("internal static double LargeurDesireeFixe", "public static double LargeurDesireeFixe"),
+      ("BornesSecurite", "BornesExtrait")],
      None, "verbatim sauf visibilité (largeur fixe : MinWidth quand "
      "Width est Auto, v58).", 4),
     ("texte", "}\n"),
@@ -2764,30 +2848,30 @@ travail("PasswordRevealV58.Extrait.cs", ["System"], [
 travail("LargeurFixe.Extrait.cs", ["System"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class LargeurFixeExtrait\n{\n"),
-    ("methode", "SearchBoxCustom.cs",
-     "internal static double LargeurDesireeFixe(double width, double minWidth, double largeurBase)",
-     [("internal static double LargeurDesireeFixe", "public static double SearchBoxLargeurDesireeFixe")],
-     None, "verbatim sauf visibilité et nom (largeur fixe SearchBox, v58).", 4),
-    ("methode", "PasswordBoxCustom.cs",
-     "internal static double LargeurDesireeFixe(double width, double minWidth, double largeurBase)",
-     [("internal static double LargeurDesireeFixe", "public static double PasswordBoxLargeurDesireeFixe")],
-     None, "verbatim sauf visibilité et nom (largeur fixe PasswordBox, v58).", 4),
-    ("methode", "AutoCompleteBoxCustom.cs",
-     "internal static double LargeurDesireeFixe(double width, double minWidth, double largeurBase)",
-     [("internal static double LargeurDesireeFixe", "public static double AutoCompleteLargeurDesireeFixe")],
-     None, "verbatim sauf visibilité et nom (largeur fixe AutoComplete, v58).", 4),
-    ("methode", "NumericUpDownCustom.cs",
-     "internal static double LargeurDesireeFixe(double width, double minWidth, double largeurBase)",
-     [("internal static double LargeurDesireeFixe", "public static double NumericLargeurDesireeFixe")],
-     None, "verbatim sauf visibilité et nom (largeur fixe NumericUpDown, v58).", 4),
-    ("methode", "ComboBoxCustom.cs",
-     "internal static double LargeurDesireeFixe(double width, double minWidth, double largeurBase)",
-     [("internal static double LargeurDesireeFixe", "public static double ComboBoxLargeurDesireeFixe")],
-     None, "verbatim sauf visibilité et nom (largeur fixe ComboBox, v58).", 4),
-    ("methode", "TextBoxCustom.cs",
-     "internal static double LargeurDesireeFixe(double width, double minWidth, double largeurBase)",
-     [("internal static double LargeurDesireeFixe", "public static double TextBoxLargeurDesireeFixe")],
-     None, "verbatim sauf visibilité et nom (largeur fixe TextBox, v58).", 4),
+    ("methode", "Securite.cs",
+     "internal static double LargeurDesireeFixe(",
+     [("internal static double LargeurDesireeFixe", "public static double SearchBoxLargeurDesireeFixe"), ("TailleLayoutMax", "BornesExtrait.TailleLayoutMax")],
+     None, "verbatim sauf visibilité et nom (largeur fixe factorisée BornesSecurite, plafonnée F07 ; SearchBox délègue).", 4),
+    ("methode", "Securite.cs",
+     "internal static double LargeurDesireeFixe(",
+     [("internal static double LargeurDesireeFixe", "public static double PasswordBoxLargeurDesireeFixe"), ("TailleLayoutMax", "BornesExtrait.TailleLayoutMax")],
+     None, "verbatim sauf visibilité et nom (largeur fixe factorisée BornesSecurite, plafonnée F07 ; PasswordBox délègue).", 4),
+    ("methode", "Securite.cs",
+     "internal static double LargeurDesireeFixe(",
+     [("internal static double LargeurDesireeFixe", "public static double AutoCompleteLargeurDesireeFixe"), ("TailleLayoutMax", "BornesExtrait.TailleLayoutMax")],
+     None, "verbatim sauf visibilité et nom (largeur fixe factorisée BornesSecurite, plafonnée F07 ; AutoComplete délègue).", 4),
+    ("methode", "Securite.cs",
+     "internal static double LargeurDesireeFixe(",
+     [("internal static double LargeurDesireeFixe", "public static double NumericLargeurDesireeFixe"), ("TailleLayoutMax", "BornesExtrait.TailleLayoutMax")],
+     None, "verbatim sauf visibilité et nom (largeur fixe factorisée BornesSecurite, plafonnée F07 ; NumericUpDown délègue).", 4),
+    ("methode", "Securite.cs",
+     "internal static double LargeurDesireeFixe(",
+     [("internal static double LargeurDesireeFixe", "public static double ComboBoxLargeurDesireeFixe"), ("TailleLayoutMax", "BornesExtrait.TailleLayoutMax")],
+     None, "verbatim sauf visibilité et nom (largeur fixe factorisée BornesSecurite, plafonnée F07 ; ComboBox délègue).", 4),
+    ("methode", "Securite.cs",
+     "internal static double LargeurDesireeFixe(",
+     [("internal static double LargeurDesireeFixe", "public static double TextBoxLargeurDesireeFixe"), ("TailleLayoutMax", "BornesExtrait.TailleLayoutMax")],
+     None, "verbatim sauf visibilité et nom (largeur fixe factorisée BornesSecurite, plafonnée F07 ; TextBox délègue).", 4),
     ("texte", "}\n\n"
               "public static class ToggleMargeExtrait\n{\n"),
     ("methode", "ToggleSwitchCustom.cs",
@@ -2896,7 +2980,9 @@ travail("ThemeManager.Extrait.cs", ["System", "System.Collections.Generic", "Sys
      None, None, "verbatim.", 4),
     ("methode", "ThemeManager.cs",
      "private static void RegisterThemeCore(string name, Theme theme)",
-     None, None, "verbatim.", 4),
+     [("Theme scelle = AssainirEtSceller(theme);",
+       "Theme scelle = theme; // console : scellage pinceaux WPF hors extraction")],
+     None, "verbatim sauf scellage pinceaux WPF retiré en console.", 4),
     ("methode", "ThemeManager.cs",
      "private static bool UnregisterThemeCore(string name)",
      None, None, "verbatim.", 4),
@@ -2904,11 +2990,21 @@ travail("ThemeManager.Extrait.cs", ["System", "System.Collections.Generic", "Sys
      "private static Theme? CloneThemeCore(string name)",
      None, None, "verbatim.", 4),
     ("methode", "ThemeManager.cs",
-     "private static bool ApplyThemeCore(string name)",
-     None, None, "verbatim.", 4),
+     "private static bool ApplyThemeCore(string name, Point? waveOrigin = null)",
+     [("private static bool ApplyThemeCore(string name, Point? waveOrigin = null)",
+       "private static bool ApplyThemeCore(string name)"),
+      ("return Apply(theme, NomCanonique(name), vetoable: true, waveOrigin);",
+       "return Apply(theme, NomCanonique(name), vetoable: true);")],
+     None, "verbatim sauf origine de vague WPF (Point) retirée en console.", 4),
     ("methode", "ThemeManager.cs",
-     "private static void ApplyThemeCore(Theme theme)",
-     None, None, "verbatim.", 4),
+     "private static void ApplyThemeCore(Theme theme, Point? waveOrigin = null)",
+     [("private static void ApplyThemeCore(Theme theme, Point? waveOrigin = null)",
+       "private static void ApplyThemeCore(Theme theme)"),
+      ("Theme scelle = AssainirEtSceller(theme);",
+       "Theme scelle = theme; // console : Theme chaînes, scellage pinceaux WPF hors extraction"),
+      ("Apply(scelle, name ?? scelle.Name, vetoable: true, waveOrigin);",
+       "Apply(scelle, name ?? scelle.Name, vetoable: true);")],
+     None, "verbatim sauf Point/scellage pinceaux WPF retirés en console.", 4),
     ("methode", "ThemeManager.cs",
      "private static string NomCanonique(string name)",
      None, None, "verbatim (casse canonique du registre).", 4),
@@ -2922,8 +3018,10 @@ travail("ThemeManager.Extrait.cs", ["System", "System.Collections.Generic", "Sys
      "private static (Theme Theme, string? Nom)? _basculeEnCours;",
      None, None, "verbatim (bascule en cours THC-04).", 4),
     ("expression", "ThemeManager.cs",
-     "private static readonly Queue<(Theme Theme, string? Nom, bool Vetoable)> _fileReentrance = new();",
-     None, None, "verbatim (file de réentrance).", 4),
+     "private static readonly Queue<(Theme Theme, string? Nom, bool Vetoable, Point? Origine)> _fileReentrance = new();",
+     [("Queue<(Theme Theme, string? Nom, bool Vetoable, Point? Origine)>",
+       "Queue<(Theme Theme, string? Nom, bool Vetoable)>")],
+     None, "verbatim sauf origine Point WPF retirée (file de réentrance).", 4),
     ("expression", "ThemeManager.cs",
      "private const int BorneReentrance = 100;",
      None, None, "verbatim (borne anti ping-pong).", 4),
@@ -2934,8 +3032,16 @@ travail("ThemeManager.Extrait.cs", ["System", "System.Collections.Generic", "Sys
      "private static (bool Annule, System.Runtime.ExceptionServices.ExceptionDispatchInfo? Erreur) EmettreThemeChanging(Theme? ancien, Theme theme, string? name)",
      None, None, "verbatim (émission isolée ThemeChanging).", 4),
     ("methode", "ThemeManager.cs",
-     "private static bool Apply(Theme theme, string? name, bool vetoable)",
-     [("                        InstallerRessources(courant.Theme);\n", "")],
+     "private static bool Apply(Theme theme, string? name, bool vetoable, Point? waveOrigin = null)",
+     [("private static bool Apply(Theme theme, string? name, bool vetoable, Point? waveOrigin = null)",
+       "private static bool Apply(Theme theme, string? name, bool vetoable)"),
+      ("_fileReentrance.Enqueue((theme, name, vetoable, waveOrigin));",
+       "_fileReentrance.Enqueue((theme, name, vetoable));"),
+      ("(Theme Theme, string? Nom, bool Vetoable, Point? Origine) courant = (theme, name, vetoable, waveOrigin);",
+       "(Theme Theme, string? Nom, bool Vetoable) courant = (theme, name, vetoable);"),
+      ("InstallerAvecTransition(courant.Theme, courant.Vetoable, courant.Origine, premier);\n", ""),
+      ("(Theme Theme, string? Nom, bool Vetoable, Point? Origine) prochain = _fileReentrance.Dequeue();",
+       "(Theme Theme, string? Nom, bool Vetoable) prochain = _fileReentrance.Dequeue();")],
      None,
      "branche sans Application de la librairie : l'appel "
      "d'installation du dictionnaire fusionné (WPF, "
@@ -3322,7 +3428,7 @@ travail("AnimationsAjouts.Extrait.cs",
 ])
 
 def main() -> int:
-    assert MODELE.is_dir(), f"sources introuvables : {MODELE}"
+    _exiger(MODELE.is_dir(), f"sources introuvables : {MODELE}")
     SORTIE.mkdir(parents=True, exist_ok=True)
     for fichier_sortie, usings, blocs in TRAVAILS:
         entetes = []

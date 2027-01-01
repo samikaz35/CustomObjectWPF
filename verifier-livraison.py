@@ -14,6 +14,12 @@ Usage :
     python verifier-livraison.py [--rapide] [--sans-build] [--sans-console]
                                  [--racine CHEMIN]
 
+FRONTIÈRE DE CONFIANCE (audit 2027-01-01, PKG-11) : ce script BUILD
+la solution de la racine visée et exécute le binaire désigné par
+DOTNET_EXE. Le lancer sur un arbre non fiable = exécuter le code
+MSBuild de cet arbre. À ne lancer que sur ce repo (ou un arbre de
+même confiance), jamais sur un clone reçu d'ailleurs sans l'avoir lu.
+
 Étapes (dans l'ordre) :
     1. Compilation — librairie sur les 5 cibles (net472, netcoreapp3.1-windows, net6/8/10-windows) puis
        solution complète. 0 erreur exigée. Les warnings distincts sont
@@ -2505,19 +2511,78 @@ def etape12_doc_template(ctx, res):
             suivis = proc.stdout.decode("utf-8", "replace").splitlines()
         except Exception:
             suivis = []
-        interdits = [s for s in suivis
-                     if s.lower().endswith((".nupkg", ".snupkg"))
-                     or (s.startswith("nuget-local/")
-                         and s != "nuget-local/LISEZMOI.txt")]
+        # Denylist élargie (audit PKG-09) : clés/secrets en plus des
+        # binaires — une clé API NuGet ou un .snk suivi partirait dans
+        # le repo public sans broncher. .env.example (sans valeur)
+        # reste permis.
+        def _interdit(s):
+            bas = s.lower()
+            nom = bas.rsplit("/", 1)[-1]
+            return (bas.endswith((".nupkg", ".snupkg", ".snk", ".key",
+                                  ".pem", ".pfx"))
+                    or (nom.startswith(".env") and nom != ".env.example")
+                    or nom.startswith("credentials")
+                    or (s.startswith("nuget-local/")
+                        and s != "nuget-local/LISEZMOI.txt"))
+        interdits = [s for s in suivis if _interdit(s)]
         if interdits:
             for s in interdits:
                 res.echec("étape 12 : binaire suivi par Git interdit "
                           "(retirer du suivi, pas du disque) : %s" % s)
         else:
-            out("  suivi Git : aucun binaire nuget-local suivi")
+            out("  suivi Git : aucun binaire nuget-local ni secret suivi")
     else:
         res.avertir("étape 12 : pas de .git ici, suivi Git des binaires "
                     "nuget-local non vérifiable dans cet arbre")
+    # Anti-confusion NuGet (audit PKG-01) : le mapping de sources doit
+    # rester en place, sinon CustomObjectWPF pourrait être restauré
+    # depuis nuget.org (ID non publié, squattable).
+    ncfg = root / "nuget.config"
+    if ncfg.is_file():
+        tcfg = read_sig(ncfg)
+        if ("packageSourceMapping" not in tcfg
+                or 'pattern="CustomObjectWPF"' not in tcfg):
+            res.echec("étape 12 : packageSourceMapping CustomObjectWPF "
+                      "absent de nuget.config (PKG-01)")
+        else:
+            out("  nuget.config : packageSourceMapping présent")
+    # Générateurs de rapport (audit PKG-12) : la version affichée doit
+    # être lue depuis Version.cs, jamais une constante figée.
+    for rel_gen in ("StressTest/generer-rapport.py",
+                    "TestApp/generer-rapport.py"):
+        gen = root / rel_gen
+        if not gen.is_file():
+            res.echec("étape 12 : générateur introuvable : %s" % rel_gen)
+            continue
+        tgen = read_sig(gen)
+        if re.search(r'VERSION_LIBRAIRIE\s*=\s*"', tgen):
+            res.echec("étape 12 : VERSION_LIBRAIRIE figée en dur dans %s "
+                      "(lire Version.cs, PKG-12)" % rel_gen)
+        elif "Version.cs" not in tgen:
+            res.echec("étape 12 : %s ne lit pas Version.cs (PKG-12)" % rel_gen)
+    out("  générateurs rapport : version lue depuis Version.cs")
+    # Métadonnées docx (audit PKG-13) : avertissement seulement — les
+    # rapports déjà remplis/édités dans Word portent le nom du compte
+    # Office ; les régénérés doivent être neutres. Le nom n'est jamais
+    # imprimé ici.
+    nb_docx_nom = 0
+    for docx_path in sorted(root.rglob("*.docx")):
+        if any(part in ("bin", "obj", ".verif") for part in docx_path.parts):
+            continue
+        try:
+            with zipfile.ZipFile(docx_path) as z:
+                core = z.read("docProps/core.xml").decode("utf-8", "replace")
+        except Exception:
+            continue
+        m = re.search(r"<[^>]*lastModifiedBy[^>]*>([^<]*)", core)
+        if m and m.group(1).strip() not in ("", "samikaz35"):
+            nb_docx_nom += 1
+    if nb_docx_nom:
+        res.avertir("étape 12 : %d docx portent un lastModifiedBy non "
+                    "neutre (nom du compte Office, PKG-13) — décision "
+                    "Samuel : assumer, régénérer ou purger" % nb_docx_nom)
+    else:
+        out("  docx : métadonnées lastModifiedBy neutres")
     out("  doc/template/README/logs : contrôles terminés")
 
 

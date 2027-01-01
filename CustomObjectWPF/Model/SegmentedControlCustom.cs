@@ -950,6 +950,17 @@ public class SegmentedControlCustom : Control
 
     private void OnItemsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        // SEC lot C+D (THR-06) : Items est publique et
+        // mutable par l'hôte ; une collection synchronisée
+        // mutée en arrière-plan livrait ce handler hors
+        // thread (DP + arbre touchés hors UI). Même renvoi
+        // que le chemin ItemsSource.
+        if (!Dispatcher.CheckAccess())
+        {
+            try { Dispatcher.BeginInvoke(new Action(() => OnItemsCollectionChanged(sender, e))); }
+            catch (Exception) { /* Dispatcher en arrêt */ }
+            return;
+        }
         // Les enfants XAML ne comptent que si ItemsSource n'est pas posée.
         if (ItemsSource == null) RebuildItems();
     }

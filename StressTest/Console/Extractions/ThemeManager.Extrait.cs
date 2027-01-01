@@ -1,28 +1,28 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de ThemeManager.cs:134 le 2026-12-18 — adaptations : verbatim (arguments de l'événement, aucun type WPF).
-// Extrait de ThemeManager.cs:165 le 2026-12-18 — adaptations : verbatim (arguments ThemeChanging, aucun type WPF).
-// Extrait de ThemeManager.cs:429 le 2026-12-18 — adaptations : verbatim (verrou du registre).
-// Extrait de ThemeManager.cs:431 le 2026-12-18 — adaptations : verbatim ; point-virgule final rajouté (l'extraction s'arrête à l'accolade fermante de l'initialiseur).
-// Extrait de ThemeManager.cs:499 le 2026-12-18 — adaptations : RenvoiUI retiré : la console n'a pas de Dispatcher, la librairie exécute alors directement (branche Dispatcher null de RenvoiUI) ; ThemesCore (bloc texte) reproduit le lambda renvoyé mot pour mot (copie du registre sous verrou).
-// Extrait de ThemeManager.cs:506 le 2026-12-18 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:509 le 2026-12-18 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:512 le 2026-12-18 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:515 le 2026-12-18 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:530 le 2026-12-18 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:569 le 2026-12-18 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:654 le 2026-12-18 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:674 le 2026-12-18 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:713 le 2026-12-18 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:689 le 2026-12-18 — adaptations : verbatim (casse canonique du registre).
-// Extrait de ThemeManager.cs:765 le 2026-12-18 — adaptations : verbatim (verrou de sérialisation des Apply).
-// Extrait de ThemeManager.cs:766 le 2026-12-18 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:775 le 2026-12-18 — adaptations : verbatim (bascule en cours THC-04).
-// Extrait de ThemeManager.cs:776 le 2026-12-18 — adaptations : verbatim (file de réentrance).
-// Extrait de ThemeManager.cs:777 le 2026-12-18 — adaptations : verbatim (borne anti ping-pong).
-// Extrait de ThemeManager.cs:921 le 2026-12-18 — adaptations : verbatim (émission isolée par handler).
-// Extrait de ThemeManager.cs:899 le 2026-12-18 — adaptations : verbatim (émission isolée ThemeChanging).
-// Extrait de ThemeManager.cs:792 le 2026-12-18 — adaptations : branche sans Application de la librairie : l'appel d'installation du dictionnaire fusionné (WPF, InstallerRessources/PlanifierReessaiInstallation) est retiré, le reste (file de réentrance bornée, Current, CurrentName, émission isolée) est verbatim.
-// Extrait de ThemeManager.cs:1512 le 2026-12-19 — adaptations : canal RGB linéaire v0.2.2 (demande Samuel : répartition équitable) ; verbatim sauf visibilité, aucun type WPF.
+// Extrait de ThemeManager.cs:167 le 2027-01-01 — adaptations : verbatim (arguments de l'événement, aucun type WPF).
+// Extrait de ThemeManager.cs:198 le 2027-01-01 — adaptations : verbatim (arguments ThemeChanging, aucun type WPF).
+// Extrait de ThemeManager.cs:520 le 2027-01-01 — adaptations : verbatim (verrou du registre).
+// Extrait de ThemeManager.cs:522 le 2027-01-01 — adaptations : verbatim ; point-virgule final rajouté (l'extraction s'arrête à l'accolade fermante de l'initialiseur).
+// Extrait de ThemeManager.cs:816 le 2027-01-01 — adaptations : RenvoiUI retiré : la console n'a pas de Dispatcher, la librairie exécute alors directement (branche Dispatcher null de RenvoiUI) ; ThemesCore (bloc texte) reproduit le lambda renvoyé mot pour mot (copie du registre sous verrou).
+// Extrait de ThemeManager.cs:823 le 2027-01-01 — adaptations : verbatim.
+// Extrait de ThemeManager.cs:826 le 2027-01-01 — adaptations : verbatim.
+// Extrait de ThemeManager.cs:829 le 2027-01-01 — adaptations : verbatim.
+// Extrait de ThemeManager.cs:832 le 2027-01-01 — adaptations : verbatim.
+// Extrait de ThemeManager.cs:944 le 2027-01-01 — adaptations : verbatim sauf scellage pinceaux WPF retiré en console.
+// Extrait de ThemeManager.cs:998 le 2027-01-01 — adaptations : verbatim.
+// Extrait de ThemeManager.cs:1095 le 2027-01-01 — adaptations : verbatim.
+// Extrait de ThemeManager.cs:1127 le 2027-01-01 — adaptations : verbatim sauf origine de vague WPF (Point) retirée en console.
+// Extrait de ThemeManager.cs:1175 le 2027-01-01 — adaptations : verbatim sauf Point/scellage pinceaux WPF retirés en console.
+// Extrait de ThemeManager.cs:1142 le 2027-01-01 — adaptations : verbatim (casse canonique du registre).
+// Extrait de ThemeManager.cs:1230 le 2027-01-01 — adaptations : verbatim (verrou de sérialisation des Apply).
+// Extrait de ThemeManager.cs:1231 le 2027-01-01 — adaptations : verbatim.
+// Extrait de ThemeManager.cs:1240 le 2027-01-01 — adaptations : verbatim (bascule en cours THC-04).
+// Extrait de ThemeManager.cs:1241 le 2027-01-01 — adaptations : verbatim sauf origine Point WPF retirée (file de réentrance).
+// Extrait de ThemeManager.cs:1242 le 2027-01-01 — adaptations : verbatim (borne anti ping-pong).
+// Extrait de ThemeManager.cs:1386 le 2027-01-01 — adaptations : verbatim (émission isolée par handler).
+// Extrait de ThemeManager.cs:1364 le 2027-01-01 — adaptations : verbatim (émission isolée ThemeChanging).
+// Extrait de ThemeManager.cs:1257 le 2027-01-01 — adaptations : branche sans Application de la librairie : l'appel d'installation du dictionnaire fusionné (WPF, InstallerRessources/PlanifierReessaiInstallation) est retiré, le reste (file de réentrance bornée, Current, CurrentName, émission isolée) est verbatim.
+// Extrait de ThemeManager.cs:1803 le 2027-01-01 — adaptations : canal RGB linéaire v0.2.2 (demande Samuel : répartition équitable) ; verbatim sauf visibilité, aucun type WPF.
 
 using System;
 using System.Collections.Generic;
@@ -132,18 +132,33 @@ public static class ThemeManagerExtrait
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Le nom du thème ne peut pas être vide.", nameof(name));
         Compat.ThrowIfNull(theme);
-        // Remplacer le thème actif (v58, W15) : le nouveau thème
-        // est appliqué tout de suite — sinon Current pointerait
-        // sur l'ancienne instance, absente du registre, avec ses
-        // ressources encore en place (état orphelin).
+        // XAML-01/02 : copie assainie+scellée, jamais la
+        // référence de l'appelant.
+        Theme scelle = theme; // console : scellage pinceaux WPF hors extraction
         bool remplaceActif;
         lock (_verrouThemes)
         {
             remplaceActif = CurrentName != null
                 && string.Equals(CurrentName, name, StringComparison.OrdinalIgnoreCase);
-            _themes[name] = theme;
         }
-        if (remplaceActif) Apply(theme, NomCanonique(name), vetoable: false);
+        if (remplaceActif)
+        {
+            // XAML-06 (SEC lot C+D) : remplacer le thème ACTIF
+            // passe par le même veto ThemeChanging qu'un
+            // ApplyTheme public — avant, RegisterTheme(nomActif)
+            // contournait le veto (verrouillage d'apparence
+            // défait par n'importe quel composant). Veto =
+            // enregistrement refusé en entier, registre et
+            // ressources intacts. CASSE nommée : un handler
+            // veto permanent bloque aussi ce remplacement.
+            if (!Apply(scelle, NomCanonique(name), vetoable: true))
+            {
+                Trace.TraceWarning(
+                    "ThemeManager : RegisterTheme({0}) sur le thème actif vetoé, enregistrement refusé.", name);
+                return;
+            }
+        }
+        lock (_verrouThemes) { _themes[name] = scelle; }
     }
     private static bool UnregisterThemeCore(string name)
     {
@@ -185,24 +200,36 @@ public static class ThemeManagerExtrait
         // alors que ses ressources sont installées et valides).
         bool etaitActif = ReferenceEquals(Current, theme);
         string? autreNom = null;
-        lock (_verrouThemes)
+        if (etaitActif && Current != null)
         {
-            if (!_themes.Remove(name)) return false;
-            if (etaitActif && Current != null)
+            lock (_verrouThemes)
             {
                 foreach (KeyValuePair<string, Theme> paire in _themes)
                 {
-                    if (ReferenceEquals(paire.Value, Current)) { autreNom = paire.Key; break; }
+                    if (!string.Equals(paire.Key, name, StringComparison.OrdinalIgnoreCase)
+                        && ReferenceEquals(paire.Value, Current)) { autreNom = paire.Key; break; }
                 }
             }
         }
-        if (etaitActif)
+        if (etaitActif && autreNom == null)
         {
-            if (autreNom != null)
-                CurrentName = autreNom;
-            else
-                Apply(DefaultTheme, "Light", vetoable: false);
+            // XAML-06, même garde que RegisterTheme : la
+            // retombée Light d'un retrait de l'actif est
+            // vetoable ; veto = retrait refusé (faux), thème
+            // toujours enregistré et actif, aucun orphelin.
+            if (!Apply(DefaultTheme, "Light", vetoable: true))
+            {
+                Trace.TraceWarning(
+                    "ThemeManager : UnregisterTheme({0}) de l'actif vetoé, retrait refusé.", name);
+                return false;
+            }
         }
+        lock (_verrouThemes)
+        {
+            if (!_themes.Remove(name)) return false;
+        }
+        if (etaitActif && autreNom != null)
+            CurrentName = autreNom;
         return true;
     }
     private static Theme? CloneThemeCore(string name)
@@ -225,15 +252,18 @@ public static class ThemeManagerExtrait
     private static void ApplyThemeCore(Theme theme)
     {
         Compat.ThrowIfNull(theme);
+        // XAML-01/02 : copie assainie+scellée (identité si déjà
+        // scellé : intégré/registre/Current gardent la leur).
+        Theme scelle = theme; // console : Theme chaînes, scellage pinceaux WPF hors extraction
         string? name = null;
         lock (_verrouThemes)
         {
             foreach (KeyValuePair<string, Theme> paire in _themes)
             {
-                if (ReferenceEquals(paire.Value, theme)) { name = paire.Key; break; }
+                if (ReferenceEquals(paire.Value, scelle)) { name = paire.Key; break; }
             }
         }
-        Apply(theme, name ?? theme.Name, vetoable: true);
+        Apply(scelle, name ?? scelle.Name, vetoable: true);
     }
     private static string NomCanonique(string name)
     {
@@ -334,7 +364,7 @@ public static class ThemeManagerExtrait
                     lock (_verrouApply)
                     {
                         ancien = Current;
-                        Current = courant.Theme;
+                                                Current = courant.Theme;
                         CurrentName = courant.Nom;
                     }
                     erreurHandler ??= EmettreThemeChanged(ancien, courant.Theme, courant.Nom);
@@ -376,7 +406,6 @@ public static class ThemeManagerExtrait
         erreurHandler?.Throw();
         return resultatInitial;
     }
-
     public static byte CanalInterpole(byte depart, int delta, double progression)
     {
         if (double.IsNaN(progression) || progression <= 0) return depart;

@@ -1,8 +1,8 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de SearchBoxCustom.cs:2930 le 2026-12-20 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
-// Extrait de SearchBoxCustom.cs:2950 le 2026-12-20 — adaptations : verbatim.
-// Extrait de SearchBoxCustom.cs:2967 le 2026-12-20 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
-// Extrait de SearchBoxCustom.cs:3029 le 2026-12-20 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
+// Extrait de SearchBoxCustom.cs:3022 le 2027-01-01 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
+// Extrait de SearchBoxCustom.cs:3042 le 2027-01-01 — adaptations : verbatim.
+// Extrait de SearchBoxCustom.cs:3059 le 2027-01-01 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
+// Extrait de SearchBoxCustom.cs:3121 le 2027-01-01 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
 
 using System;
 using System.Reflection;
@@ -201,7 +201,7 @@ public static class SearchBoxExtrait
     }
     // MatchesSuggestionFilter (v59, Lot 4C) : la comparaison vit
     // dans SuggestionFilterHelper.Correspond (Common.cs, extrait
-    // dans AutoComplete.g.cs, même assembly d'extractions) ;
+    // dans AutoComplete.Extrait.cs, même assembly d'extractions) ;
     // wrapper DP -> paramètres, comparaisons OrdinalIgnoreCase
     // inchangées.
     public static bool MatchesSuggestionFilter(object item, string filtre, AutoCompleteFilterMode filterMode, string? displayMemberPath)

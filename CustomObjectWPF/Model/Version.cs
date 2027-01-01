@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 0.2.10
+// VERSION : 0.2.11
 // RÈGLE (Samuel, 2026-12-12) : version du projet en 0.1.N — incrémenter le
 // dernier nombre de 1 à CHAQUE mise à jour (0.1.60, 0.1.61, 0.1.62…).
 // La numérotation des pushes continue séparément, inchangée.
@@ -1413,6 +1413,15 @@
 //        relaie a l'ancetre defilable), capture liberee
 //        au masquage/dechargement famille dropdown ;
 //        VIE-19 + VIE-20, denominateur 524.
+//   v0.2.11 — corrections mega audit securite Samuel
+//        (2027-01-01, lots A+B+CD+E) : mot de passe revele
+//        dur par defaut (6 DP), DoS formats/RTF/DragOver/
+//        Markdown/StyledText/MinWidth/police URI, themes
+//        scelles/liste blanche/veto, vague plafonnee 2 s
+//        (reserve : contredit choix 2026-12-18, a valider),
+//        threading/fuites/UIA, package source mapping/
+//        determinisme/LICENSE ; SEC-41..65, denominateur
+//        549, console 421.
 //   RÈGLE VERSION (Samuel, 2026-12-18 15:30) : les vagues dev
 //        animations restent v0.2.0 tant que la v0.2.0 n'est pas
 //        stable et testée par Samuel — aucun incrément 0.2.1/
@@ -1430,6 +1439,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const string Version = "0.2.10";
+    public const string Version = "0.2.11";
 }
 

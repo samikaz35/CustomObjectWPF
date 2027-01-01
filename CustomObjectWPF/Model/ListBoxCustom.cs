@@ -1180,6 +1180,21 @@ public class ListBoxCustom : Controls.ListBox
             ItemContainerGenerator.StatusChanged -= ItemContainerGenerator_StatusChanged;
             _generateurAbonne = false;
         }
+        // SEC lot C+D (F-01) : désabonner aussi les pastilles
+        // d'item réalisées. Le handler INPC capturait badge +
+        // item + ce ListBox : un item VM longue vie retenait
+        // le contrôle retiré (N navigations = N ListBox
+        // vivants). Réabonnement au Loaded par
+        // RefreshItemBadges(relier: true), déjà en place.
+        try
+        {
+            foreach (ListBoxItem conteneur in ConteneursRealises())
+            {
+                Border? badge = TrouverBadgeItemSansTemplate(conteneur);
+                if (badge != null) DesabonnerBadgeItem(badge);
+            }
+        }
+        catch { /* désabonnement au mieux au détachement */ }
     }
 
     private void ItemContainerGenerator_StatusChanged(object? sender, EventArgs e)
@@ -2322,7 +2337,8 @@ public class ListBoxCustom : Controls.ListBox
         public INotifyPropertyChanged? Source;
         public object? Item;
         public string? Chemin;
-        public PropertyChangedEventHandler? Handler;
+        public EventHandler<System.ComponentModel.PropertyChangedEventArgs>? Handler;
+        public int RenvoiEnAttente;
     }
 
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Border, EtatBadgeItem>
@@ -2341,6 +2357,39 @@ public class ListBoxCustom : Controls.ListBox
         etat.Chemin = chemin;
         etat.Handler = (_, _) =>
         {
+            // THR-06 : PropertyChanged émis en arrière-plan
+            // appliquait la pastille hors thread (VerifyAccess
+            // avalé, pastille périmée en silence). Renvoi
+            // coalescé sur le thread UI.
+            if (!Dispatcher.CheckAccess())
+            {
+                if (System.Threading.Interlocked.Exchange(
+                        ref etat.RenvoiEnAttente, 1) != 0) return;
+                try
+                {
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        System.Threading.Interlocked.Exchange(
+                            ref etat.RenvoiEnAttente, 0);
+                        // Source désabonnée entre-temps (recyclage/
+                        // Unloaded) : ne pas réappliquer un item périmé.
+                        if (etat.Source == null) return;
+                        try
+                        {
+                            object? v = EssayerResoudreValeurBadge(
+                                etat.Item, etat.Chemin, out object? r) ? r : null;
+                            AppliquerBadgeItem(badge, v);
+                        }
+                        catch { /* pastille inchangée */ }
+                    }));
+                }
+                catch
+                {
+                    System.Threading.Interlocked.Exchange(
+                        ref etat.RenvoiEnAttente, 0);
+                }
+                return;
+            }
             try
             {
                 object? valeur = EssayerResoudreValeurBadge(
@@ -2351,7 +2400,13 @@ public class ListBoxCustom : Controls.ListBox
         };
         try
         {
-            source.PropertyChanged += etat.Handler;
+            // F-01 : abonnement FAIBLE (PropertyChangedEventManager,
+            // cohérent RA5.8) — l'item longue vie ne retient
+            // plus la pastille ni ce ListBox, même si un
+            // Unloaded est manqué. Le désabonnement au Unloaded
+            // ci-dessus reste en ceinture.
+            System.ComponentModel.PropertyChangedEventManager.AddHandler(
+                source, etat.Handler, string.Empty);
             etat.Source = source;
         }
         catch
@@ -2359,6 +2414,12 @@ public class ListBoxCustom : Controls.ListBox
             // add INPC hostile : pas d'abonnement, la valeur
             // initiale ci-dessous reste affichée.
             etat.Source = null;
+            try
+            {
+                System.ComponentModel.PropertyChangedEventManager.RemoveHandler(
+                    source, etat.Handler, string.Empty);
+            }
+            catch { /* nettoyage hostile ignoré */ }
         }
     }
 
@@ -2369,8 +2430,12 @@ public class ListBoxCustom : Controls.ListBox
             if (_etatsBadgeItem.TryGetValue(badge, out EtatBadgeItem? etat)
                 && etat.Source != null && etat.Handler != null)
             {
-                try { etat.Source.PropertyChanged -= etat.Handler; }
-                catch { /* remove hostile : abandonné. */ }
+                try
+                {
+                    System.ComponentModel.PropertyChangedEventManager.RemoveHandler(
+                        etat.Source, etat.Handler, string.Empty);
+                }
+                catch { /* remove hostile : abandonné (faible) */ }
                 etat.Source = null;
             }
         }
@@ -4753,6 +4818,12 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
                 : (container as ContentPresenter)?.ContentStringFormat;
             object? valeur = ComboBoxCustom.ResoudreValeurAffiche(item, chemin);
             if (valeur == null) return true;
+            // F01 : un format amplificateur (« {0,-100000000} »)
+            // ne doit pas être appliqué pendant Measure, même
+            // pour ce test — AccessText, le défaut sûr.
+            if (!string.IsNullOrEmpty(format)
+                && !BornesSecurite.FormatCompositeSur(format))
+                return true;
             string? texte = !string.IsNullOrEmpty(format)
                 ? string.Format(CultureInfo.CurrentCulture, format, valeur)
                 : valeur.ToString();
@@ -5706,11 +5777,16 @@ internal sealed class TexteAfficheGardeConverter : IMultiValueConverter
             format = values[3] as string;
         object? valeur = ComboBoxCustom.ResoudreValeurAffiche(item, chemin);
         if (valeur == null) return string.Empty;
-        if (!string.IsNullOrEmpty(format))
+        // F01 : format amplificateur refusé avant application
+        // (repli texte brut ci-dessous), sortie formatée
+        // tronquée au plafond d'affichage.
+        if (!string.IsNullOrEmpty(format)
+            && BornesSecurite.FormatCompositeSur(format))
         {
             try
             {
-                return string.Format(culture, format, valeur);
+                return BornesSecurite.TronquerSortieFormat(
+                    string.Format(culture, format, valeur));
             }
             catch
             {

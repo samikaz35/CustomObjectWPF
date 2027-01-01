@@ -1763,7 +1763,12 @@ public static class MarkdownParser
         // après elle : on le réutilise. Même logique pour ')'
         // (les débuts de recherche ne reculent jamais).
         int prochainFermant = -2;
-        int prochainParen = -2;
+        // Caches des recherches de fermeture (audit entrées
+        // hostiles 2027-01-01, F04) : suites d'accents graves
+        // précalculées, prochain ')' mémorisé — partagés par
+        // le code inline, les fermetures d'emphase et les
+        // sauts de lien de ce balayage.
+        var cache = new CacheRecherchesInline();
         // Échecs de recherche de fermeture mémorisés, un par
         // marqueur : une recherche qui échoue depuis D échoue
         // aussi depuis tout départ >= D (les départs suivent
@@ -1780,7 +1785,7 @@ public static class MarkdownParser
         {
             if (prochainFermant == -1) return -1;
             if (prochainFermant >= debut) return prochainFermant;
-            int trouve = ChercherFermeture(texte, debut, "]", ref echecCrochet);
+            int trouve = ChercherFermeture(texte, debut, "]", ref echecCrochet, cache);
             prochainFermant = trouve;
             return trouve;
         }
@@ -1834,7 +1839,7 @@ public static class MarkdownParser
             {
                 int cloture = 0;
                 while (i + cloture < texte.Length && texte[i + cloture] == '`') cloture++;
-                int fin = ChercherClotureCode(texte, i + cloture, cloture);
+                int fin = cache.ChercherClotureCode(texte, i + cloture, cloture);
                 if (fin > i + cloture)
                 {
                     string contenu = texte.Substring(i + cloture, fin - (i + cloture));
@@ -1866,7 +1871,10 @@ public static class MarkdownParser
                     int finAlt = ChercherCrochet(i + 2);
                     if (finAlt >= i + 2 && finAlt + 1 < texte.Length && texte[finAlt + 1] == '(')
                     {
-                        int finUrlImage = texte.IndexOf(')', finAlt + 2);
+                        // F04 : même cache de ')' que la branche
+                        // lien — sans lui, « ![a](x » répété sans
+                        // ')' rescannait jusqu'à la fin par image.
+                        int finUrlImage = cache.ChercherParen(texte, finAlt + 2);
                         if (finUrlImage >= finAlt + 2)
                         {
                             string alt = DesEchapper(texte.Substring(i + 2, finAlt - (i + 2)));
@@ -1888,7 +1896,7 @@ public static class MarkdownParser
             {
                 if (profondeur + 1 < profondeurMax)
                 {
-                    int fin = ChercherFermeture(texte, i + 3, "***", ref echecTripleEtoile);
+                    int fin = ChercherFermeture(texte, i + 3, "***", ref echecTripleEtoile, cache);
                     if (fin > i + 3)
                     {
                         ViderTexte();
@@ -1913,7 +1921,7 @@ public static class MarkdownParser
             {
                 if (profondeur < profondeurMax)
                 {
-                    int fin = ChercherFermeture(texte, i + 2, "**", ref echecDoubleEtoile);
+                    int fin = ChercherFermeture(texte, i + 2, "**", ref echecDoubleEtoile, cache);
                     if (fin > i + 2)
                     {
                         ViderTexte();
@@ -1934,7 +1942,7 @@ public static class MarkdownParser
             {
                 if (profondeur < profondeurMax)
                 {
-                    int fin = ChercherFermeture(texte, i + 1, "*", ref echecEtoile);
+                    int fin = ChercherFermeture(texte, i + 1, "*", ref echecEtoile, cache);
                     if (fin > i + 1)
                     {
                         ViderTexte();
@@ -1957,7 +1965,7 @@ public static class MarkdownParser
                 {
                     if (profondeur < profondeurMax)
                     {
-                        int fin = ChercherFermeture(texte, i + 2, "~~", ref echecTilde);
+                        int fin = ChercherFermeture(texte, i + 2, "~~", ref echecTilde, cache);
                         if (fin > i + 2)
                         {
                             ViderTexte();
@@ -1988,14 +1996,7 @@ public static class MarkdownParser
                 int finTexte = ChercherCrochet(i + 1);
                 if (finTexte > i + 1 && finTexte + 1 < texte.Length && texte[finTexte + 1] == '(')
                 {
-                    int finUrl;
-                    if (prochainParen == -1) finUrl = -1;
-                    else if (prochainParen >= finTexte + 2) finUrl = prochainParen;
-                    else
-                    {
-                        finUrl = texte.IndexOf(')', finTexte + 2);
-                        prochainParen = finUrl;
-                    }
+                    int finUrl = cache.ChercherParen(texte, finTexte + 2);
                     if (finUrl > finTexte + 2 && !(finTexte == rejetTexte && finUrl == rejetUrl))
                     {
                         if (EssayerUriAutorisee(
@@ -2083,9 +2084,18 @@ public static class MarkdownParser
     // echecCache mémorise le départ d'une recherche échouée :
     // tout départ ultérieur >= échoue aussi (voir
     // AnalyserInline). Rend -1 si absent.
-    private static int ChercherFermeture(string texte, int debut, string marqueur, ref int echecCache)
+    private static int ChercherFermeture(string texte, int debut, string marqueur, ref int echecCache, CacheRecherchesInline cache)
     {
         if (echecCache >= 0 && debut >= echecCache) return -1;
+        // F04 : position du ']' d'un SauterLien échoué dans CE
+        // balayage. Un '[' ultérieur avant cette position
+        // aboutirait au même ']' (le balayage principal saute
+        // les mêmes échappements et codes que le saut de lien,
+        // donc aucun '[' intérieur à un code/échappement n'est
+        // atteint) et échouerait pareil : on ne relance pas le
+        // scan du libellé. Sans cela, « * » suivi de « [a »
+        // répété sans ']' était quadratique.
+        int echecSautLien = -1;
         int i = debut;
         while (i < texte.Length)
         {
@@ -2098,17 +2108,18 @@ public static class MarkdownParser
             {
                 int cloture = 0;
                 while (i + cloture < texte.Length && texte[i + cloture] == '`') cloture++;
-                int fin = ChercherClotureCode(texte, i + cloture, cloture);
+                int fin = cache.ChercherClotureCode(texte, i + cloture, cloture);
                 // Code fermé : sauté entier. Non fermé : la
                 // suite d'accents est littérale, le balayage
                 // continue après elle.
                 i = fin > i + cloture ? fin + cloture : i + cloture;
                 continue;
             }
-            if (texte[i] == '[' && marqueur != "]")
+            if (texte[i] == '[' && marqueur != "]" && i >= echecSautLien)
             {
-                int finLien = SauterLien(texte, i);
+                int finLien = SauterLien(texte, i, cache, out int crochetEchec);
                 if (finLien > i) { i = finLien; continue; }
+                if (crochetEchec > echecSautLien) echecSautLien = crochetEchec;
             }
             if (texte.AsSpan(i).StartsWith(marqueur.AsSpan())) return i;
             i++;
@@ -2121,8 +2132,9 @@ public static class MarkdownParser
     // rend la position juste après le ) fermant ; sinon i.
     // Le libellé se cherche hors échappements et hors codes
     // inline, comme le fait ChercherCrochet.
-    private static int SauterLien(string texte, int i)
+    private static int SauterLien(string texte, int i, CacheRecherchesInline cache, out int crochetEchec)
     {
+        crochetEchec = -1;
         int j = i + 1;
         while (j < texte.Length)
         {
@@ -2135,38 +2147,105 @@ public static class MarkdownParser
             {
                 int cloture = 0;
                 while (j + cloture < texte.Length && texte[j + cloture] == '`') cloture++;
-                int fin = ChercherClotureCode(texte, j + cloture, cloture);
+                int fin = cache.ChercherClotureCode(texte, j + cloture, cloture);
                 j = fin > j + cloture ? fin + cloture : j + cloture;
                 continue;
             }
             if (texte[j] == ']') break;
             j++;
         }
-        if (j >= texte.Length || texte[j] != ']') return i;
-        if (j + 1 >= texte.Length || texte[j + 1] != '(') return i;
-        int finUrl = texte.IndexOf(')', j + 2);
-        return finUrl > j + 2 ? finUrl + 1 : i;
+        if (j >= texte.Length || texte[j] != ']')
+        {
+            // Aucun ']' jusqu'à la fin : tout '[' ultérieur de
+            // ce balayage échouera aussi (voir ChercherFermeture).
+            crochetEchec = texte.Length;
+            return i;
+        }
+        if (j + 1 >= texte.Length || texte[j + 1] != '(')
+        {
+            crochetEchec = j;
+            return i;
+        }
+        int finUrl = cache.ChercherParen(texte, j + 2);
+        if (finUrl <= j + 2)
+        {
+            crochetEchec = j;
+            return i;
+        }
+        return finUrl + 1;
     }
 
-    // Première clôture de code de exactement longueur accents
-    // graves à partir de debut (l'antislash ne compte pas
-    // dans le code : le contenu est littéral). Rend -1 si
-    // absente.
-    private static int ChercherClotureCode(string texte, int debut, int longueur)
+    // Caches de recherche d'un balayage inline (F04). Les
+    // trois recherches qui rescannaient jusqu'à la fin du
+    // texte à chaque marqueur — clôture de code par longueur
+    // (suites d'accents de longueurs toutes distinctes : un
+    // cache d'échec par longueur ne suffit pas, chaque
+    // longueur n'est cherchée qu'une fois), prochain ')'
+    // (images/liens sans fermeture), saut de lien dans une
+    // recherche d'emphase — sont ici bornées en temps total
+    // linéaire, à résultats identiques.
+    private sealed class CacheRecherchesInline
     {
-        int i = debut;
-        while (i < texte.Length)
+        // Positions des suites d'accents graves par longueur,
+        // précalculées en un balayage à la première recherche
+        // de clôture. Invariant des appelants : debut est
+        // juste après une suite complète (texte[debut] n'est
+        // pas un accent grave), donc la première suite à
+        // partir de debut commence à >= debut.
+        private Dictionary<int, List<int>>? _suitesAccents;
+        private int _prochainParen = -2;
+        private int _debutParen = -1;
+
+        // Première clôture de code de exactement longueur
+        // accents graves à partir de debut (l'antislash ne
+        // compte pas dans le code : le contenu est littéral).
+        // Rend -1 si absente.
+        internal int ChercherClotureCode(string texte, int debut, int longueur)
         {
-            if (texte[i] == '`')
+            if (_suitesAccents == null)
             {
-                int n = 0;
-                while (i + n < texte.Length && texte[i + n] == '`') n++;
-                if (n == longueur) return i;
-                i += n;
+                _suitesAccents = new Dictionary<int, List<int>>();
+                int i = 0;
+                while (i < texte.Length)
+                {
+                    if (texte[i] == '`')
+                    {
+                        int n = 0;
+                        while (i + n < texte.Length && texte[i + n] == '`') n++;
+                        if (!_suitesAccents.TryGetValue(n, out List<int>? positions))
+                        {
+                            positions = new List<int>();
+                            _suitesAccents[n] = positions;
+                        }
+                        positions.Add(i);
+                        i += n;
+                    }
+                    else i++;
+                }
             }
-            else i++;
+            if (!_suitesAccents.TryGetValue(longueur, out List<int>? suites))
+                return -1;
+            int index = suites.BinarySearch(debut);
+            if (index >= 0) return suites[index];
+            index = ~index;
+            return index < suites.Count ? suites[index] : -1;
         }
-        return -1;
+
+        // Premier ')' à partir de debut, mémorisé : un résultat
+        // cherché depuis un début antérieur reste le premier
+        // pour tout début ultérieur qu'il dépasse ; -1 vaut
+        // pour tout début ultérieur. Un début qui recule
+        // relance la recherche (résultat toujours exact).
+        internal int ChercherParen(string texte, int debut)
+        {
+            if (_prochainParen == -1 && debut >= _debutParen) return -1;
+            if (_prochainParen >= debut && debut >= _debutParen)
+                return _prochainParen;
+            int trouve = texte.IndexOf(')', debut);
+            _prochainParen = trouve;
+            _debutParen = debut;
+            return trouve;
+        }
     }
 
     private static int ProchainMarqueur(string texte, int depart)

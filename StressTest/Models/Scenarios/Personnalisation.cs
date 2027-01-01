@@ -1289,8 +1289,11 @@ public sealed class Perso11ThemeExtreme : ScenarioBase
             ctx.Verifier(ThemeManager.ApplyTheme("StressInvisible"), "ApplyTheme(StressInvisible) doit réussir.");
             await ctx.PomperAsync();
             ctx.Journal($"Thème invisible appliqué : fond témoin={temoin.Background}, texte témoin={texteTemoin.Foreground}, accent ressource={Application.Current?.Resources[ThemeManager.AccentKey]}.");
-            ctx.Verifier(Equals(temoin.Background, Brushes.White) && Equals(texteTemoin.Foreground, Brushes.White),
-                "Les ressources du thème invisible doivent suivre (fond blanc, texte blanc).");
+            // SEC XAML-02 : texte blanc sur fond blanc refusé,
+            // repli lisible (noir) ; le fond blanc, lui, suit.
+            ctx.Verifier(Equals(temoin.Background, Brushes.White)
+                && !Equals(texteTemoin.Foreground, Brushes.White),
+                "Thème invisible : fond blanc suivi mais texte forcé lisible (XAML-02).");
 
             // Doublon : le second enregistrement remplace le premier.
             ThemeManager.RegisterTheme("StressDup", new Theme { Name = "StressDup", Accent = Brushes.Red });
@@ -1863,16 +1866,22 @@ public sealed class Thm02Horm08Adverse : ScenarioBase
             tMut.Accent = Brushes.Orange;
             await ctx.PomperAsync();
             ctx.VerifierEgal(Colors.Magenta, AccentSonde(),
-                "muter le thème enregistré en place ne met pas les ressources à jour avant réapplication");
+                "muter le thème fourni ne touche pas la copie scellée (XAML-01)");
             ThemeManager.ApplyTheme("Thm02Mut");
             await ctx.PomperAsync();
-            ctx.VerifierEgal(Colors.Orange, AccentSonde(), "réapplication : la mutation prend effet");
+            ctx.VerifierEgal(Colors.Magenta, AccentSonde(),
+                "réapplication par nom : copie scellée inchangée, mutation ignorée");
+            ThemeManager.RegisterTheme("Thm02Mut", tMut);
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(Colors.Orange, AccentSonde(),
+                "re-RegisterTheme du thème muté : la mutation prend effet");
             Theme cloneActif = ThemeManager.CloneTheme("Thm02Mut")!;
             ThemeManager.ApplyTheme(cloneActif);
             await ctx.PomperAsync();
             ctx.Verifier(ThemeManager.UnregisterTheme("Thm02Mut"), "retrait du nom enregistré");
-            ctx.Verifier(ReferenceEquals(cloneActif, ThemeManager.Current),
-                "clone actif non éjecté par le retrait du nom (instance différente du registre)");
+            ctx.Verifier(!ReferenceEquals(cloneActif, ThemeManager.Current)
+                && ThemeManager.CurrentName == cloneActif.Name,
+                "clone actif : Current = copie scellée, non éjectée par le retrait du nom");
             ctx.VerifierEgal(Colors.Orange, AccentSonde(), "clone actif : ressources toujours en place");
             ctx.Journal("THM-02 : mutation + clone actif OK.");
         }

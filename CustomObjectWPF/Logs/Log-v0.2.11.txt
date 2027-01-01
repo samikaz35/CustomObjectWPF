@@ -1,0 +1,14 @@
+Log v0.2.11 - 2027-01-01, corrections mega audit securite Samuel (lots A+B+CD+E, integration)
+
+Declencheur : mega audit securite demande par Samuel, corrections en 4 lots paralleles sur base v0.2.10 3e0b46f, fusion 3-way fichier par fichier (aucun conflit textuel), SEC renumerotes A 41-50 / B 51-57 / CD 58-65, denominateur 524 -> 549, shards 138/137/137/137, zones A regarder 74 declarations, console 421.
+
+Lot A mot de passe dur : 6 DP nouvelles (AllowCopyWhenRevealed/AllowAutomationReveal/ClearOnUnload faux par defaut, AllowAutomationSetValue vrai par defaut parite native + opt-out, sur PasswordBoxCustom et PasswordRevealCustom selon le cas), copie/coupe/glisser/menu bloques revele, remasquage auto (focus/desactivation/masquage/dechargement), undo/redo coupes, peer interne masque, template hostile neutralise, force sans clair materialise + penalite patron evident. SEC-41..50.
+Lot B DoS : formats amplificateurs bornes, RTF imbrique refuse, DragOver presence seule, Markdown/StyledText lineaires, MinWidth plafonne, URI police refusees. SEC-51..57.
+Lot CD : themes scelles + liste blanche pinceaux, RegisterTheme actif vetoable, vague transition plafonnee 2 s, threading/fuites/UIA durcis. SEC-58..65. RESERVE NOMMEE : le plafond dur 2 s contredit le choix Samuel du 2026-12-18 ; defaut dur audit, a valider a la passe visuelle v0.2.11.
+Lot E package : source mapping, gitignore, determinisme PathMap, LICENSE dans le package, generateurs rapport lisent Version.cs, metadonnees docx. Aucun workflow touche, aucun binaire nuget-local.
+
+Console : extraire.py ancres reconciliees (NumericUpDown format sur, force SecureString, TimePicker pas longs, ThemeManager Point/scellage, Combo cartes UIA) ; tests force alignes sur le nouveau contrat (penalite patron, SecureString 65536). Dette nommee : extraction MarkdownPublic commitee perimee vs parseur v60 (titres 1-6, listes imbriquees, tableaux, ***, echappements) ; regenerer expose la derive contre l'oracle historique, hors perimetre audit, a traiter en lot dedie. Console 421 OK.
+Documentation : README EN/FR badge v0.2.11, docs PasswordBox/Reveal EN/FR (6 DP, presse-papiers dur), contrats 24-27 EN/FR, version-history EN/FR, vitrine 6 cartes titres exacts.
+Template rapport en place : orange modifications audit, jaune nouveau, bleu critique batch audit, comptes par script, OOXML strict.
+
+Reste a valider sur le Windows de Samuel : passe visuelle v0.2.11, reserve vague 2 s, GO/NO-GO stabilisation ensuite. Rendu WPF non prouve ici (Linux : compilation, parse XAML, console, scenarios CI).

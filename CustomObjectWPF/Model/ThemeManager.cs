@@ -24,45 +24,75 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public class Theme
 {
-    /// <summary>Nom du thème (ex. : "Dark", "Green").</summary>
-    public string Name { get; set; } = string.Empty;
+    // SEC lot C+D (XAML-01) : une instance SCELLÉE est la copie
+    // validée/gelée que ThemeManager garde (registre, Current,
+    // thèmes intégrés, EventArgs). Ses setters lèvent : muter
+    // ThemeManager.Dark.Foreground ou le thème reçu en
+    // ThemeChanging ne change plus l'UI sans événement/veto.
+    // Un Theme construit par le consommateur reste mutable ;
+    // Clone() rend toujours une copie mutable non scellée.
+    private bool _scelle;
+    internal bool EstScelle => _scelle;
+    internal void Sceller() => _scelle = true;
+    private void VerifierNonScelle()
+    {
+        if (_scelle)
+            throw new InvalidOperationException(
+                "Thème scellé par ThemeManager (intégré, enregistré ou actif) : " +
+                "personnaliser via CloneTheme/Clone() puis RegisterTheme.");
+    }
+
+    private string _name = string.Empty;
+    private Brush _background = Brushes.White;
+    private Brush _surface = new SolidColorBrush(
+        (Color)ColorConverter.ConvertFromString("#FFF2F2F2"));
+    private Brush _foreground = Brushes.Black;
+    private Brush _foregroundSecondary = new SolidColorBrush(
+        (Color)ColorConverter.ConvertFromString("#FF666666"));
+    private Brush _accent = new SolidColorBrush(
+        (Color)ColorConverter.ConvertFromString("#FF007A99"));
+    private Brush _accentForeground = Brushes.White;
+    private Brush _border = new SolidColorBrush(
+        (Color)ColorConverter.ConvertFromString("#FFCCCCCC"));
+    private Brush _error = new SolidColorBrush(
+        (Color)ColorConverter.ConvertFromString("#FFE53935"));
+    private Brush _success = new SolidColorBrush(
+        (Color)ColorConverter.ConvertFromString("#FF43A047"));
+    private Brush _warning = new SolidColorBrush(
+        (Color)ColorConverter.ConvertFromString("#FFFB8C00"));
+
+    /// <summary>Nom du thème (ex. : "Dark", "Green"). Scellé (intégré/enregistré/actif) : lecture seule, setter lève.</summary>
+    public string Name { get => _name; set { VerifierNonScelle(); _name = value; } }
 
     /// <summary>Fond de fenêtre. Défaut : blanc.</summary>
-    public Brush Background { get; set; } = Brushes.White;
+    public Brush Background { get => _background; set { VerifierNonScelle(); _background = value; } }
 
     /// <summary>Fond des cartes / panneaux. Défaut : gris très clair #FFF2F2F2.</summary>
-    public Brush Surface { get; set; } = new SolidColorBrush(
-        (Color)ColorConverter.ConvertFromString("#FFF2F2F2"));
+    public Brush Surface { get => _surface; set { VerifierNonScelle(); _surface = value; } }
 
     /// <summary>Texte principal. Défaut : noir.</summary>
-    public Brush Foreground { get; set; } = Brushes.Black;
+    public Brush Foreground { get => _foreground; set { VerifierNonScelle(); _foreground = value; } }
 
     /// <summary>Texte secondaire (aide, détails). Défaut : gris #FF666666.</summary>
-    public Brush ForegroundSecondary { get; set; } = new SolidColorBrush(
-        (Color)ColorConverter.ConvertFromString("#FF666666"));
+    public Brush ForegroundSecondary { get => _foregroundSecondary; set { VerifierNonScelle(); _foregroundSecondary = value; } }
 
     /// <summary>Couleur d'accent (sélection, survol, liens). Défaut : cyan sombre #FF007A99 (lisible sur blanc).</summary>
-    public Brush Accent { get; set; } = new SolidColorBrush(
-        (Color)ColorConverter.ConvertFromString("#FF007A99"));
+    public Brush Accent { get => _accent; set { VerifierNonScelle(); _accent = value; } }
 
     /// <summary>Texte sur l'accent (ex. : texte blanc sur un bouton accent). Défaut : blanc.</summary>
-    public Brush AccentForeground { get; set; } = Brushes.White;
+    public Brush AccentForeground { get => _accentForeground; set { VerifierNonScelle(); _accentForeground = value; } }
 
     /// <summary>Bordures. Défaut : gris clair #FFCCCCCC.</summary>
-    public Brush Border { get; set; } = new SolidColorBrush(
-        (Color)ColorConverter.ConvertFromString("#FFCCCCCC"));
+    public Brush Border { get => _border; set { VerifierNonScelle(); _border = value; } }
 
     /// <summary>Couleur d'erreur. Défaut : rouge #FFE53935.</summary>
-    public Brush Error { get; set; } = new SolidColorBrush(
-        (Color)ColorConverter.ConvertFromString("#FFE53935"));
+    public Brush Error { get => _error; set { VerifierNonScelle(); _error = value; } }
 
     /// <summary>Couleur de succès. Défaut : vert #FF43A047.</summary>
-    public Brush Success { get; set; } = new SolidColorBrush(
-        (Color)ColorConverter.ConvertFromString("#FF43A047"));
+    public Brush Success { get => _success; set { VerifierNonScelle(); _success = value; } }
 
     /// <summary>Couleur d'avertissement. Défaut : orange #FFFB8C00.</summary>
-    public Brush Warning { get; set; } = new SolidColorBrush(
-        (Color)ColorConverter.ConvertFromString("#FFFB8C00"));
+    public Brush Warning { get => _warning; set { VerifierNonScelle(); _warning = value; } }
 
     /// <summary>
     /// Copie indépendante de ce thème : le Name et les
@@ -524,6 +554,11 @@ public static class ThemeManager
         GelerPinceaux(Sakura);
         GelerPinceaux(Crimson);
         GelerPinceaux(Neon);
+        // XAML-01 : les intégrés sont scellés (setters levants),
+        // pas seulement leurs pinceaux gelés.
+        foreach (Theme integre in new[]
+                 { Light, Dark, Green, Sunset, Ocean, Violet, Sakura, Crimson, Neon })
+            integre.Sceller();
     }
 
     private static void GelerPinceaux(Theme theme)
@@ -544,6 +579,227 @@ public static class ThemeManager
     {
         if (pinceau is { CanFreeze: true })
             pinceau.Freeze();
+    }
+
+
+    // ===== SEC lot C+D (XAML-01/02) : assainissement + scellement =====
+    // RegisterTheme/ApplyTheme ne gardent JAMAIS la référence de
+    // l'appelant : copie validée, pinceaux clonés+gelés, thème
+    // scellé. Liste blanche dure : SolidColorBrush,
+    // LinearGradientBrush, RadialGradientBrush (<= 32 stops).
+    // ImageBrush (URI réseau/intranet au rendu), VisualBrush
+    // (contenu vivant reflété), DrawingBrush, tuilages et tout
+    // autre Brush sont remplacés par le repli lisible du slot
+    // (jamais Transparent pour texte/erreur) + TraceWarning.
+    // Expressions (Binding/Animation sur le pinceau ou un stop)
+    // refusées de même : un getter hostile ne tourne pas au
+    // rendu. Transformations retirées, opacité des slots
+    // texte/état forcée à 1, alpha des slots critiques relevé,
+    // contraste minimal Foreground/Background et
+    // AccentForeground/Accent (solides) : sous le seuil, texte
+    // noir ou blanc, le plus contrasté. CASSE DE CONTRAT
+    // nommée : muter le Theme ou le pinceau fourni après
+    // Register/Apply ne change plus rien (re-Register pour
+    // changer), Current/Themes rendent la copie scellée (pas
+    // l'instance fournie), un fond ImageBrush/VisualBrush ou
+    // un texte invisible n'est plus honoré.
+    private sealed class BoiteThemeScelle
+    {
+        internal Theme Scelle = null!;
+        internal string? Nom;
+        internal Brush?[] Pinceaux = new Brush?[10];
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Theme, BoiteThemeScelle>
+        _copiesScellees = new();
+
+    private static Brush?[] PinceauxDe(Theme t) => new Brush?[]
+    {
+        t.Background, t.Surface, t.Foreground, t.ForegroundSecondary,
+        t.Accent, t.AccentForeground, t.Border, t.Error, t.Success, t.Warning,
+    };
+
+    private static Theme AssainirEtSceller(Theme source)
+    {
+        if (source.EstScelle) return source;
+        Brush?[] actuels = PinceauxDe(source);
+        // Même instance source inchangée ré-enregistrée sous un
+        // autre nom : même copie scellée (le « même thème sous
+        // deux noms » W15 garde son identité). Source mutée
+        // entre-temps (références de pinceaux différentes) :
+        // nouvelle copie.
+        if (_copiesScellees.TryGetValue(source, out BoiteThemeScelle? boite)
+            && boite.Nom == source.Name)
+        {
+            bool identique = true;
+            for (int i = 0; i < 10; i++)
+                if (!ReferenceEquals(boite.Pinceaux[i], actuels[i])) { identique = false; break; }
+            if (identique) return boite.Scelle;
+        }
+        var copie = new Theme
+        {
+            Name = source.Name ?? string.Empty,
+            Background = ValiderPinceauTheme(source.Background, "Background", Colors.White, critique: false),
+            Surface = ValiderPinceauTheme(source.Surface, "Surface", (Color)ColorConverter.ConvertFromString("#FFF2F2F2"), critique: false),
+            Foreground = ValiderPinceauTheme(source.Foreground, "Foreground", Colors.Black, critique: true),
+            ForegroundSecondary = ValiderPinceauTheme(source.ForegroundSecondary, "ForegroundSecondary", (Color)ColorConverter.ConvertFromString("#FF666666"), critique: true),
+            Accent = ValiderPinceauTheme(source.Accent, "Accent", (Color)ColorConverter.ConvertFromString("#FF007A99"), critique: true),
+            AccentForeground = ValiderPinceauTheme(source.AccentForeground, "AccentForeground", Colors.White, critique: true),
+            Border = ValiderPinceauTheme(source.Border, "Border", (Color)ColorConverter.ConvertFromString("#FFCCCCCC"), critique: false),
+            Error = ValiderPinceauTheme(source.Error, "Error", (Color)ColorConverter.ConvertFromString("#FFE53935"), critique: true),
+            Success = ValiderPinceauTheme(source.Success, "Success", (Color)ColorConverter.ConvertFromString("#FF43A047"), critique: true),
+            Warning = ValiderPinceauTheme(source.Warning, "Warning", (Color)ColorConverter.ConvertFromString("#FFFB8C00"), critique: true),
+        };
+        // Contraste minimal (solides seulement ; un dégradé a
+        // déjà l'alpha relevé stop par stop).
+        copie.Foreground = ContrasteMinimal(copie.Foreground, copie.Background, 3.0, "Foreground");
+        copie.AccentForeground = ContrasteMinimal(copie.AccentForeground, copie.Accent, 3.0, "AccentForeground");
+        copie.Error = ContrasteMinimal(copie.Error, copie.Background, 2.0, "Error");
+        copie.Success = ContrasteMinimal(copie.Success, copie.Background, 2.0, "Success");
+        copie.Warning = ContrasteMinimal(copie.Warning, copie.Background, 1.8, "Warning");
+        copie.Sceller();
+        _copiesScellees.AddOrUpdate(source, new BoiteThemeScelle
+        {
+            Scelle = copie, Nom = source.Name, Pinceaux = actuels,
+        });
+        return copie;
+    }
+
+    private static Brush RepliPinceau(string slot, Color couleur, string raison)
+    {
+        Trace.TraceWarning(
+            "ThemeManager : pinceau de thème {0} refusé ({1}), repli lisible installé.",
+            slot, raison);
+        return PinceauHelper.Gele(couleur);
+    }
+
+    private static bool PorteExpression(DependencyObject objet)
+    {
+        try
+        {
+            LocalValueEnumerator e = objet.GetLocalValueEnumerator();
+            while (e.MoveNext())
+                if (e.Current.Value is Expression) return true;
+        }
+        catch { return true; }
+        return false;
+    }
+
+    private static Brush ValiderPinceauTheme(Brush? pinceau, string slot, Color repli, bool critique)
+    {
+        if (pinceau == null) return RepliPinceau(slot, repli, "null");
+        // Type d'abord, sans toucher aux propriétés (un pinceau
+        // étranger lève à la lecture) : hors liste blanche =
+        // refus sec, aucune URI/contenu vivant n'est lu.
+        if (pinceau is not (SolidColorBrush or LinearGradientBrush or RadialGradientBrush))
+            return RepliPinceau(slot, repli, pinceau.GetType().Name + " hors liste blanche");
+        Brush? transfere = PinceauHelper.Transfere(pinceau);
+        if (transfere == null) return RepliPinceau(slot, repli, "transfert inter-thread impossible");
+        try
+        {
+            if (PorteExpression(transfere))
+                return RepliPinceau(slot, repli, "expression/binding dans le pinceau");
+            Brush copie = (Brush)transfere.Clone();
+            if (copie.HasAnimatedProperties)
+                return RepliPinceau(slot, repli, "propriétés animées");
+            copie.Transform = null;
+            copie.RelativeTransform = null;
+            double opacite = copie.Opacity;
+            if (double.IsNaN(opacite) || double.IsInfinity(opacite))
+                return RepliPinceau(slot, repli, "opacité non finie");
+            copie.Opacity = critique ? 1.0 : Math.Max(0.0, Math.Min(1.0, opacite));
+            switch (copie)
+            {
+                case SolidColorBrush uni:
+                    if (critique && uni.Color.A < 128)
+                        uni.Color = Color.FromArgb(255, uni.Color.R, uni.Color.G, uni.Color.B);
+                    break;
+                case GradientBrush degrade:
+                    if (!ValiderDegrade(degrade, critique))
+                        return RepliPinceau(slot, repli, "dégradé hors bornes");
+                    break;
+            }
+            if (!copie.CanFreeze)
+                return RepliPinceau(slot, repli, "non gelable (expression/animation résiduelle)");
+            copie.Freeze();
+            return copie;
+        }
+        catch (Exception ex)
+        {
+            return RepliPinceau(slot, repli, ex.GetType().Name);
+        }
+    }
+
+    private static bool ValiderDegrade(GradientBrush degrade, bool critique)
+    {
+        GradientStopCollection stops = degrade.GradientStops;
+        if (stops == null || stops.Count == 0 || stops.Count > 32) return false;
+        if (!Compat.EnumDefini(degrade.SpreadMethod)
+            || !Compat.EnumDefini(degrade.MappingMode)
+            || !Compat.EnumDefini(degrade.ColorInterpolationMode)) return false;
+        foreach (GradientStop stop in stops)
+        {
+            if (PorteExpression(stop) || stop.HasAnimatedProperties) return false;
+            if (double.IsNaN(stop.Offset) || double.IsInfinity(stop.Offset)) return false;
+            stop.Offset = Math.Max(0.0, Math.Min(1.0, stop.Offset));
+            if (critique && stop.Color.A < 128)
+                stop.Color = Color.FromArgb(255, stop.Color.R, stop.Color.G, stop.Color.B);
+        }
+        static bool PointBorne(Point p) =>
+            Compat.EstFini(p.X) && Compat.EstFini(p.Y)
+            && Math.Abs(p.X) <= 4 && Math.Abs(p.Y) <= 4;
+        switch (degrade)
+        {
+            case LinearGradientBrush lineaire:
+                return PointBorne(lineaire.StartPoint) && PointBorne(lineaire.EndPoint);
+            case RadialGradientBrush radial:
+                return PointBorne(radial.Center) && PointBorne(radial.GradientOrigin)
+                    && Compat.EstFini(radial.RadiusX) && Compat.EstFini(radial.RadiusY)
+                    && radial.RadiusX > 0 && radial.RadiusX <= 4
+                    && radial.RadiusY > 0 && radial.RadiusY <= 4;
+            default:
+                return false;
+        }
+    }
+
+    private static double Luminance(Color c)
+    {
+        static double Canal(byte v)
+        {
+            double x = v / 255.0;
+            return x <= 0.03928 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * Canal(c.R) + 0.7152 * Canal(c.G) + 0.0722 * Canal(c.B);
+    }
+
+    private static double Contraste(Color a, Color b)
+    {
+        double la = Luminance(a), lb = Luminance(b);
+        return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
+    }
+
+    private static Brush ContrasteMinimal(Brush texte, Brush fond, double seuil, string slot)
+    {
+        if (fond is not SolidColorBrush uniFond) return texte;
+        // Dégradé texte : chaque stop doit rester lisible sur
+        // le fond uni (un dégradé blanc->blanc sur blanc ne
+        // passe plus sous prétexte de ne pas être uni).
+        if (texte is GradientBrush degrade)
+        {
+            foreach (GradientStop stop in degrade.GradientStops)
+                if (Contraste(stop.Color, uniFond.Color) < seuil)
+                    goto illisible;
+            return texte;
+        }
+        if (texte is not SolidColorBrush uniTexte) return texte;
+        if (Contraste(uniTexte.Color, uniFond.Color) >= seuil) return texte;
+        illisible:
+        Color choix = Contraste(Colors.Black, uniFond.Color)
+            >= Contraste(Colors.White, uniFond.Color) ? Colors.Black : Colors.White;
+        Trace.TraceWarning(
+            "ThemeManager : {0} illisible sur son fond (contraste sous {1}), texte forcé {2}.",
+            slot, seuil, choix == Colors.Black ? "noir" : "blanc");
+        return PinceauHelper.Gele(choix);
     }
 
     /// <summary>
@@ -604,8 +860,7 @@ public static class ThemeManager
     /// Défaut 250. <b>0 = changement de thème classique, sec,
     /// sans animation</b>, même en mode Interpolation. Le mode
     /// décide (TransitionMode), la durée ne fait que régler la
-    /// vitesse : aucune borne imposée, la valeur posée est
-    /// honorée telle quelle ; NaN, infini ou négatif = sec (0).
+    /// vitesse : plafond effectif dur 2 000 ms (SEC XAML-07) ; NaN, infini ou négatif = sec (0).
     /// Interruption : un nouveau
     /// ApplyTheme repart des couleurs affichées à cet instant,
     /// sans saut. Un pinceau non uni (dégradé personnalisé,
@@ -618,10 +873,9 @@ public static class ThemeManager
 
     /// <summary>
     /// Durée de la vague goutte d'eau, en millisecondes (nouveau
-    /// v0.2.0, corrigé rapport Samuel 2026-12-18 : « on puisse
-    /// choisir sa vitesse », aucun plafond imposé). Défaut 500 ;
-    /// toute valeur &gt; 0 est honorée telle quelle, rapide ou
-    /// lente. 0 = pas de vague : repli sur l'interpolation si
+    /// v0.2.0). Défaut 500 ; plafond effectif dur 2 000 ms
+    /// (SEC XAML-07 : la capture de l'ancien affichage ne
+    /// survit pas au-delà). 0 = pas de vague : repli sur l'interpolation si
     /// mode Interpolation et ThemeTransitionDuration &gt; 0, sinon
     /// sec. NaN, infini ou négatif retombent sur le défaut 500.
     /// </summary>
@@ -692,18 +946,33 @@ public static class ThemeManager
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Le nom du thème ne peut pas être vide.", nameof(name));
         Compat.ThrowIfNull(theme);
-        // Remplacer le thème actif (v58, W15) : le nouveau thème
-        // est appliqué tout de suite — sinon Current pointerait
-        // sur l'ancienne instance, absente du registre, avec ses
-        // ressources encore en place (état orphelin).
+        // XAML-01/02 : copie assainie+scellée, jamais la
+        // référence de l'appelant.
+        Theme scelle = AssainirEtSceller(theme);
         bool remplaceActif;
         lock (_verrouThemes)
         {
             remplaceActif = CurrentName != null
                 && string.Equals(CurrentName, name, StringComparison.OrdinalIgnoreCase);
-            _themes[name] = theme;
         }
-        if (remplaceActif) Apply(theme, NomCanonique(name), vetoable: false);
+        if (remplaceActif)
+        {
+            // XAML-06 (SEC lot C+D) : remplacer le thème ACTIF
+            // passe par le même veto ThemeChanging qu'un
+            // ApplyTheme public — avant, RegisterTheme(nomActif)
+            // contournait le veto (verrouillage d'apparence
+            // défait par n'importe quel composant). Veto =
+            // enregistrement refusé en entier, registre et
+            // ressources intacts. CASSE nommée : un handler
+            // veto permanent bloque aussi ce remplacement.
+            if (!Apply(scelle, NomCanonique(name), vetoable: true))
+            {
+                Trace.TraceWarning(
+                    "ThemeManager : RegisterTheme({0}) sur le thème actif vetoé, enregistrement refusé.", name);
+                return;
+            }
+        }
+        lock (_verrouThemes) { _themes[name] = scelle; }
     }
 
     /// <summary>
@@ -766,24 +1035,36 @@ public static class ThemeManager
         // alors que ses ressources sont installées et valides).
         bool etaitActif = ReferenceEquals(Current, theme);
         string? autreNom = null;
-        lock (_verrouThemes)
+        if (etaitActif && Current != null)
         {
-            if (!_themes.Remove(name)) return false;
-            if (etaitActif && Current != null)
+            lock (_verrouThemes)
             {
                 foreach (KeyValuePair<string, Theme> paire in _themes)
                 {
-                    if (ReferenceEquals(paire.Value, Current)) { autreNom = paire.Key; break; }
+                    if (!string.Equals(paire.Key, name, StringComparison.OrdinalIgnoreCase)
+                        && ReferenceEquals(paire.Value, Current)) { autreNom = paire.Key; break; }
                 }
             }
         }
-        if (etaitActif)
+        if (etaitActif && autreNom == null)
         {
-            if (autreNom != null)
-                CurrentName = autreNom;
-            else
-                Apply(DefaultTheme, "Light", vetoable: false);
+            // XAML-06, même garde que RegisterTheme : la
+            // retombée Light d'un retrait de l'actif est
+            // vetoable ; veto = retrait refusé (faux), thème
+            // toujours enregistré et actif, aucun orphelin.
+            if (!Apply(DefaultTheme, "Light", vetoable: true))
+            {
+                Trace.TraceWarning(
+                    "ThemeManager : UnregisterTheme({0}) de l'actif vetoé, retrait refusé.", name);
+                return false;
+            }
         }
+        lock (_verrouThemes)
+        {
+            if (!_themes.Remove(name)) return false;
+        }
+        if (etaitActif && autreNom != null)
+            CurrentName = autreNom;
         return true;
     }
 
@@ -894,15 +1175,18 @@ public static class ThemeManager
     private static void ApplyThemeCore(Theme theme, Point? waveOrigin = null)
     {
         Compat.ThrowIfNull(theme);
+        // XAML-01/02 : copie assainie+scellée (identité si déjà
+        // scellé : intégré/registre/Current gardent la leur).
+        Theme scelle = AssainirEtSceller(theme);
         string? name = null;
         lock (_verrouThemes)
         {
             foreach (KeyValuePair<string, Theme> paire in _themes)
             {
-                if (ReferenceEquals(paire.Value, theme)) { name = paire.Key; break; }
+                if (ReferenceEquals(paire.Value, scelle)) { name = paire.Key; break; }
             }
         }
-        Apply(theme, name ?? theme.Name, vetoable: true, waveOrigin);
+        Apply(scelle, name ?? scelle.Name, vetoable: true, waveOrigin);
     }
 
     // Les 10 clés du thème, dans l'ordre historique de pose.
@@ -1387,22 +1671,29 @@ public static class ThemeManager
     internal static int DiagnosticInterpolationInstallations { get; private set; }
     internal static double DiagnosticInterpolationFirstFrameMs { get; private set; }
 
+    // SEC lot C+D (XAML-07) : plafond dur 2 000 ms sur les
+    // deux durées effectives. La capture d'écran de la vague
+    // (contenu possiblement sensible) ne reste plus affichée
+    // ni retenue au-delà, et une interpolation énorme ne
+    // laisse plus les couleurs d'erreur/succès indiscernables
+    // indéfiniment. CASSE nommée : les durées > 2 s
+    // précédemment honorées telles quelles (choix Samuel
+    // 2026-12-18) sont ramenées à 2 s effectives ; la valeur
+    // posée reste relisible telle quelle.
+    internal const double PlafondDureeTransitionMs = 2000;
+
     private static double DureeInterpolationEffective()
     {
-        // 0 ms = thème classique sec (Samuel), aucune borne :
-        // la vitesse posée est honorée telle quelle.
         double d = ThemeTransitionDuration;
         if (double.IsNaN(d) || double.IsInfinity(d) || d <= 0) return 0;
-        return d;
+        return Math.Min(d, PlafondDureeTransitionMs);
     }
 
     private static double DureeVagueEffective()
     {
-        // Aucun plafond imposé (Samuel) : toute vitesse > 0 est
-        // honorée ; 0 = pas de vague ; hostile = défaut 500.
         double d = ThemeWaveDuration;
         if (double.IsNaN(d) || double.IsInfinity(d) || d < 0) d = 500;
-        return d;
+        return Math.Min(d, PlafondDureeTransitionMs);
     }
 
     // Installe le thème demandé, avec l'effet opt-in si applicable.
@@ -1885,6 +2176,10 @@ public static class ThemeManager
                 try { transition.Couche.Remove(transition.Adorner); }
                 catch (InvalidOperationException) { }
             }
+            // XAML-07 : la capture de l'ancien affichage est
+            // lâchée explicitement dès la fin (pas seulement
+            // dé-référencée avec l'adorner).
+            transition.Adorner?.LibererCapture();
             // Pinceaux temporaires : le minuteur arrêté suffit,
             // la réinstallation finale les remplace en bloc.
         }
@@ -1905,7 +2200,9 @@ public static class ThemeManager
     // capturée n'est pas déformée pixel par pixel.
     private sealed class VagueAdorner : Adorner
     {
-        private readonly BitmapSource _image;
+        private BitmapSource? _image;
+
+        internal void LibererCapture() => _image = null;
         private readonly Brush _fondAncien;
         private readonly Color _accent;
 
@@ -1967,13 +2264,13 @@ public static class ThemeManager
                 masque.Freeze();
                 dc.PushClip(masque);
                 dc.DrawRectangle(_fondAncien, null, rect);
-                dc.DrawImage(_image, rect);
+                if (_image != null) dc.DrawImage(_image, rect);
                 dc.Pop();
             }
             else
             {
                 dc.DrawRectangle(_fondAncien, null, rect);
-                dc.DrawImage(_image, rect);
+                if (_image != null) dc.DrawImage(_image, rect);
             }
             for (int i = 0; i < Anneaux; i++)
             {

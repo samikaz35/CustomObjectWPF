@@ -332,7 +332,7 @@ public sealed class Sec30RevelationMasquage : ScenarioBase
         clair.SelectAll();
         clair.SelectedText = "Visible124!";
         await ctx.PomperAsync();
-        Exiger(clair.CanUndo, "Après frappe révélée : CanUndo faux, attendu vrai (historique présent avant purge)");
+        Exiger(!clair.CanUndo, "Après frappe révélée : CanUndo vrai, attendu faux (annulation coupée en permanence, lot A SEC-44)");
 
         reveal.IsPasswordRevealed = false;
         await ctx.PomperAsync();
@@ -401,8 +401,8 @@ public sealed class Sec31PoseCodeMaxLength : ScenarioBase
         reveal.IsPasswordRevealed = true;
         await ctx.PomperAsync();
         Controls.TextBox? clair = Sec3Aide.Partie<Controls.TextBox>(reveal, "PART_TxtBox");
-        Exiger(reveal.Password.Length == 8 && interneReveal != null && interneReveal.Password.Length == 8 && clair != null && clair.Text.Length == 8,
-            $"Reveal pose code 8/MaxLength 4 : propriété {reveal.Password.Length}, masqué {interneReveal?.Password.Length}, clair {clair?.Text.Length}, attendu 8/8/8");
+        Exiger(reveal.Password.Length == 8 && interneReveal != null && interneReveal.Password.Length == 0 && clair != null && clair.Text.Length == 8,
+            $"Reveal pose code 8/MaxLength 4 révélé : propriété {reveal.Password.Length}, masqué {interneReveal?.Password.Length}, clair {clair?.Text.Length}, attendu 8/0/8 (un seul champ porteur, lot A SEC-48)");
         // Pose AVANT l'application du template (tampon
         // SecureString pré-template) : la valeur posée en
         // initialiseur, plus longue que MaxLength, doit être

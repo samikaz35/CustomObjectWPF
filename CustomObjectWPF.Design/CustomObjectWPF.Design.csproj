@@ -43,6 +43,19 @@
          ci-dessus, pas une cible runtime en fin de vie. -->
     <NoWarn>$(NoWarn);NETSDK1138</NoWarn>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Mêmes réglages de déterminisme que la librairie (audit
+         2027-01-01, PKG-05) : cette DLL est packée en 5 copies dans
+         le package, son chemin PDB local ne doit pas y partir. -->
+    <Deterministic>true</Deterministic>
+    <DeterministicSourcePaths>true</DeterministicSourcePaths>
+    <!-- PathMap explicite racine du repo -> /_/ (même convention que
+         ContinuousIntegrationBuild/SourceLink) : prouvé au pack local
+         du 2027-01-01 que DeterministicSourcePaths seul ne remappe
+         rien hors checkout Git ; sans ce PathMap, le chemin du poste
+         restait dans la DLL (en-tête debug) et le PDB. -->
+    <PathMap>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))=/_/</PathMap>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    <EmbedUntrackedSources>false</EmbedUntrackedSources>
   </PropertyGroup>
 
   <ItemGroup>
@@ -51,7 +64,10 @@
          l'initializer passe par le modèle design-time. Une
          référence runtime ici forcerait un TFM consommateur
          dans une assembly qui doit rester net472. -->
-    <PackageReference Include="Microsoft.VisualStudio.DesignTools.Extensibility" Version="17.10.34916.79" />
+    <!-- PrivateAssets=all (audit PKG-07) : dépendance design-time
+         seulement ; sans ça, elle fuirait chez le consommateur si ce
+         projet était un jour packé ou référencé. -->
+    <PackageReference Include="Microsoft.VisualStudio.DesignTools.Extensibility" Version="17.10.34916.79" PrivateAssets="all" />
     <!-- Polyfills langage/attributs en source générée, jamais livrés. -->
     <PackageReference Include="PolySharp" Version="1.15.0" PrivateAssets="all" />
     <!-- Références de compilation Framework pour builder sous Linux. -->

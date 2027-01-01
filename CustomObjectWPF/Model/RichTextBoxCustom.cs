@@ -2636,7 +2636,11 @@ public class RichTextBoxCustom : Control
             return null;
         try
         {
-            var operation = proprietaire.BeginInvoke(new Func<byte[]?>(() =>
+            // THR-05 : marshal borné partagé + quarantaine
+            // 30 s du Dispatcher qui ne pompe pas (le premier
+            // timeout de 1 000 ms n'est plus repayé par
+            // document distinct).
+            if (!FreezableHelper.MarshalBorne(proprietaire, new Func<byte[]?>(() =>
             {
                 try
                 {
@@ -2649,14 +2653,8 @@ public class RichTextBoxCustom : Control
                     return flux.ToArray();
                 }
                 catch { return null; }
-            }));
-            if (operation.Wait(TimeSpan.FromMilliseconds(1000))
-                    != System.Windows.Threading.DispatcherOperationStatus.Completed
-                || operation.Result is not byte[] paquet)
-            {
-                try { operation.Abort(); } catch { /* déjà terminée */ }
+            }), 1000, out byte[]? paquet) || paquet == null)
                 return null;
-            }
             // Borne décompressée avant Load (P17, même
             // plafond que le collage XamlPackage) : somme
             // des tailles d'entrées OPC.
@@ -8715,10 +8713,13 @@ public class RichTextBoxCustom : Control
         => RenvoiUI.Executer(this, () =>
         {
             if (!PeutFormater()) return false;
-            if (string.IsNullOrWhiteSpace(nomPolice) || nomPolice.Length > 256)
+            // F06 : nom de famille seulement (≤ 256, ni URI ni
+            // chemin) — FontFamily(string) chargerait sinon une
+            // police distante/locale.
+            if (!BornesSecurite.NomPoliceSur(nomPolice))
                 return false;
             FontFamily police;
-            try { police = new FontFamily(nomPolice); }
+            try { police = new FontFamily(nomPolice.Trim()); }
             catch (Exception) { return false; }
             AppliquerProprieteCaractere(TextElement.FontFamilyProperty, police);
             return true;
@@ -10145,11 +10146,12 @@ public class RichTextBoxCustom : Control
         if (double.IsInfinity(availableSize.Width))
         {
             // MinWidth NaN : traité comme 0, jamais propagé en largeur
-            // désirée NaN.
-            size.Width = double.IsNaN(MinWidth) ? 0 : MinWidth;
+            // désirée NaN ; fini énorme plafonné à
+            // TailleLayoutMax (F07).
+            size.Width = BornesSecurite.TailleLayout(MinWidth, 0.0);
         }
         if (double.IsNaN(size.Width))
-            size.Width = double.IsNaN(MinWidth) ? 0 : MinWidth;
+            size.Width = BornesSecurite.TailleLayout(MinWidth, 0.0);
         return size;
     }
 
@@ -10321,6 +10323,16 @@ public class RichTextBoxCustom : Control
     {
         internal const int MaxTextChars = 10_000_000;
         internal const int MaxRtfChars = 20_000_000;
+
+        // Profondeur maximale de groupes RTF « {…{…}…} »
+        // (audit entrées hostiles 2027-01-01, F02) : sans
+        // borne, un RTF de 20 M d'accolades ouvrantes empilait
+        // 20 M d'objets groupe (plus d'1 Go d'allocations) au
+        // collage par défaut, avant le parseur WPF. Au-delà de
+        // 512 — très au-delà du RTF réel de Word — le RTF est
+        // refusé (repli texte, échec fermé comme les autres
+        // gardes). Même borne dans l'estimateur de texte.
+        internal const int MaxProfondeurGroupesRtf = 512;
 
         /// <summary>
         /// Plafond de texte d'instance borné (MaxPasteTextChars,
@@ -10640,7 +10652,13 @@ public class RichTextBoxCustom : Control
         {
             long totalPixels = 0;
             // Pile de groupes : [0] = groupe racine implicite.
+            // F02 : profondeur bornée (MaxProfondeurGroupesRtf,
+            // dépassement = RTF refusé) et groupes recyclés —
+            // des millions de groupes peu profonds en séquence
+            // réutilisent les mêmes objets au lieu d'allouer un
+            // groupe (et sa liste d'octets) par accolade.
             var pile = new System.Collections.Generic.List<GroupeRtf> { new GroupeRtf() };
+            var libres = new System.Collections.Generic.List<GroupeRtf>();
             int i = 0;
             while (i < rtf.Length)
             {
@@ -10648,7 +10666,15 @@ public class RichTextBoxCustom : Control
                 GroupeRtf courant = pile[pile.Count - 1];
                 if (c == '{')
                 {
-                    pile.Add(new GroupeRtf());
+                    if (pile.Count > MaxProfondeurGroupesRtf) return false;
+                    GroupeRtf groupe;
+                    if (libres.Count > 0)
+                    {
+                        groupe = libres[libres.Count - 1];
+                        libres.RemoveAt(libres.Count - 1);
+                    }
+                    else groupe = new GroupeRtf();
+                    pile.Add(groupe);
                     i++;
                     continue;
                 }
@@ -10658,6 +10684,9 @@ public class RichTextBoxCustom : Control
                     {
                         if (!EvaluerPict(courant, ref totalPixels)) return false;
                         pile.RemoveAt(pile.Count - 1);
+                        courant.Reinitialiser();
+                        if (libres.Count < MaxProfondeurGroupesRtf)
+                            libres.Add(courant);
                     }
                     i++;
                     continue;
@@ -10724,7 +10753,29 @@ public class RichTextBoxCustom : Control
             public int Format; // 0 inconnu, 1 PNG, 2 JPEG, 3 WMF
             public int Nibble = -1;
             public bool Tronque;
-            public readonly System.Collections.Generic.List<byte> Octets = new();
+            // F02 : allocation paresseuse — la liste d'octets ne
+            // naît qu'au premier octet d'image ; un groupe sans
+            // \pict (l'immense majorité, et l'attaque par
+            // accolades) n'alloue aucune liste.
+            public System.Collections.Generic.List<byte>? Octets;
+
+            public void Reinitialiser()
+            {
+                ShpPict = false;
+                ShpInst = false;
+                Pict = false;
+                PictFiltre = false;
+                Format = 0;
+                Nibble = -1;
+                Tronque = false;
+                if (Octets != null)
+                {
+                    // Une grosse capacité d'image ne reste pas
+                    // retenue dans le groupe recyclé.
+                    if (Octets.Capacity > 65_536) Octets = null;
+                    else Octets.Clear();
+                }
+            }
         }
 
         private static void AjouterOctetImage(GroupeRtf groupe, byte octet)
@@ -10732,9 +10783,12 @@ public class RichTextBoxCustom : Control
             // Les en-têtes PNG/JPEG/WMF vivent au début ; 4 Mo
             // suffisent largement (un SOF JPEG après segments
             // APP géants reste borné par la taille des segments).
+            groupe.Octets ??= new System.Collections.Generic.List<byte>();
             if (groupe.Octets.Count < 4_000_000) groupe.Octets.Add(octet);
             else groupe.Tronque = true;
         }
+
+        private static readonly System.Collections.Generic.List<byte> OctetsVides = new();
 
         private static bool EvaluerPict(GroupeRtf groupe, ref long totalPixels)
         {
@@ -10744,11 +10798,12 @@ public class RichTextBoxCustom : Control
             // RTF et passe par l'en-tête placeable ; aucun
             // format ne contourne le plafond pixels.
             long pixels;
-            if (groupe.Format == 1) pixels = PixelsPng(groupe.Octets);
-            else if (groupe.Format == 2) pixels = PixelsJpeg(groupe.Octets);
-            else if (groupe.Format == 4) pixels = PixelsDib(groupe.Octets);
-            else if (groupe.Format == 5) pixels = PixelsEmf(groupe.Octets);
-            else pixels = PixelsWmf(groupe.Octets);
+            var octets = groupe.Octets ?? OctetsVides;
+            if (groupe.Format == 1) pixels = PixelsPng(octets);
+            else if (groupe.Format == 2) pixels = PixelsJpeg(octets);
+            else if (groupe.Format == 4) pixels = PixelsDib(octets);
+            else if (groupe.Format == 5) pixels = PixelsEmf(octets);
+            else pixels = PixelsWmf(octets);
             if (pixels < 0) return false;
             totalPixels += pixels;
             return totalPixels <= MaxImagePixels;
@@ -11209,6 +11264,18 @@ public class RichTextBoxCustom : Control
                 GroupeEstimation courant = pile[pile.Count - 1];
                 if (c == '{')
                 {
+                    // F02 : même borne de profondeur que
+                    // RtfImagesDansPlafond — au-delà, estimation
+                    // « au-delà du plafond » (l'appelant refuse
+                    // ou arbitre, jamais une pile géante). Le
+                    // chemin de collage a déjà refusé ce RTF
+                    // en amont ; défense en profondeur.
+                    if (pile.Count > MaxProfondeurGroupesRtf)
+                    {
+                        reel = plafond + 1;
+                        texteExtrait = null;
+                        return (plafond + 1, plafond + 1);
+                    }
                     pile.Add(new GroupeEstimation
                     {
                         Ignore = courant.Ignore,
@@ -11597,6 +11664,11 @@ public class RichTextBoxCustom : Control
                 using var lecteur = System.Xml.XmlReader.Create(
                     new System.IO.StringReader(xaml), reglages);
                 var pile = new System.Collections.Generic.List<string>();
+                // Compteur d'imbrication Inline/BlockUIContainer
+                // (audit 2027-01-01, F08) : pile.Contains par
+                // élément rendait l'estimation quadratique en
+                // profondeur sur un XAML profondément imbriqué.
+                int embarques = 0;
                 while (lecteur.Read())
                 {
                     switch (lecteur.NodeType)
@@ -11610,8 +11682,7 @@ public class RichTextBoxCustom : Control
                             // et Paragraph qu'ils contiennent
                             // (texte d'un Button...) ne font
                             // pas partie du texte du document.
-                            bool embarque = pile.Contains("InlineUIContainer")
-                                || pile.Contains("BlockUIContainer");
+                            bool embarque = embarques > 0;
                             if (nom == "Run")
                             {
                                 string? texte = lecteur.GetAttribute("Text");
@@ -11649,17 +11720,34 @@ public class RichTextBoxCustom : Control
                             else if (nom == "InlineUIContainer"
                                 || nom == "AccessText")
                                 residus += 1;
-                            if (!lecteur.IsEmptyElement) pile.Add(nom);
+                            if (!lecteur.IsEmptyElement)
+                            {
+                                // Profondeur bornée (F08) : au-delà,
+                                // XAML traité illisible (borne 0,
+                                // plafond infini, mesure détachée)
+                                // plutôt qu'une pile géante.
+                                if (pile.Count >= 1024)
+                                    return (0, long.MaxValue);
+                                pile.Add(nom);
+                                if (nom == "InlineUIContainer"
+                                    || nom == "BlockUIContainer")
+                                    embarques++;
+                            }
                             break;
                         case System.Xml.XmlNodeType.EndElement:
                             if (pile.Count > 0)
+                            {
+                                string ferme = pile[pile.Count - 1];
+                                if (ferme == "InlineUIContainer"
+                                    || ferme == "BlockUIContainer")
+                                    embarques--;
                                 pile.RemoveAt(pile.Count - 1);
+                            }
                             break;
                         case System.Xml.XmlNodeType.Text:
                         case System.Xml.XmlNodeType.CDATA:
                             if (pile.Count > 0 && pile[pile.Count - 1] == "Run"
-                                && !pile.Contains("InlineUIContainer")
-                                && !pile.Contains("BlockUIContainer"))
+                                && embarques == 0)
                             {
                                 compte += lecteur.Value.Length;
                                 long b = BorneCourante();
@@ -12704,15 +12792,22 @@ public class RichTextBoxCustom : Control
         }
     }
 
-    // Sonde légère de dépôt : PreviewDragOver se répète à chaque
-    // mouvement — présence des formats et tailles sans
-    // conversion lourde (pas d'encodage PNG GDI) ; la lecture
-    // complète (LireCollage) ne sert qu'au Pasting et au Drop
-    // complet. Les tailles texte/RTF/XAML sont exactes
-    // (longueurs), les dimensions image viennent du
-    // BitmapSource, de System.Drawing par réflexion ou de
-    // l'en-tête DIB, sans décodage : le curseur au survol est
-    // honnête aussi pour les contenus hors plafond.
+    // Sonde de dépôt au survol : PRÉSENCE des formats
+    // seulement, aucun GetData (audit entrées hostiles
+    // 2027-01-01, F03 — l'ancienne sonde matérialisait texte,
+    // RTF, bitmap et XAML puis relançait trois balayages RTF
+    // complets à chaque mouvement de souris, sans plafond de
+    // longueur préalable : gel/OOM au simple survol d'un
+    // contenu hostile, sans dépôt). Les tailles sont
+    // provisoirement 0 (dans les plafonds) : le curseur dit
+    // « déposable » dès qu'un format retenable est présent, et
+    // la décision complète — tailles, plafonds, balayages RTF
+    // — se prend une seule fois au Drop/Pasting
+    // (LireCollage), avec refus + PasteRefused si le contenu
+    // dépasse. Les cas décidables sans taille restent refusés
+    // au survol : XAML seul sans AllowXamlPaste, format
+    // inconnu seul, aucun format. Même patron que
+    // EditeurBloc_PreviewDragOver.
     private static PasteInput LirePresence(IDataObject source, bool allowXamlPaste)
     {
         bool hasUnicode = EstPresent(source, DataFormats.UnicodeText);
@@ -12724,113 +12819,16 @@ public class RichTextBoxCustom : Control
         bool hasXaml = EstPresent(source, DataFormats.Xaml);
         bool hasXamlPackage = EstPresent(source, DataFormats.XamlPackage);
         bool hasOther = AFormatsInconnus(source);
-
-        long unicodeChars = -1;
-        if (hasUnicode && LireDonnee(source, DataFormats.UnicodeText) is string unicode)
-            unicodeChars = unicode.Length;
-        long textChars = -1;
-        if (hasText && LireDonnee(source, DataFormats.Text) is string texte)
-            textChars = texte.Length;
-        long rtfChars = -1;
-        if (hasRtf)
-        {
-            string? rtf = LireRtf(LireDonnee(source, DataFormats.Rtf));
-            if (rtf != null)
-            {
-                rtfChars = rtf.Length;
-                if (PastePolicy.RtfContientIncludePicture(rtf)
-                    || !PastePolicy.RtfImagesDansPlafond(rtf)
-                    || (!allowXamlPaste && RtfContientObjet(rtf)))
-                    rtfChars = -1;
-            }
-        }
-        long bitmapPixels = -1;
-        if (hasBitmap)
-        {
-            bitmapPixels = DimensionsImageSonde(LireDonnee(source, DataFormats.Bitmap));
-            if (bitmapPixels < 0)
-                bitmapPixels = DimensionsImageSonde(LireDonnee(source, "DeviceIndependentBitmap"));
-            if (bitmapPixels < 0)
-                bitmapPixels = DimensionsImageSonde(LireDonnee(source, "System.Drawing.Bitmap"));
-            if (bitmapPixels < 0 && source is DataObject objetImage)
-            {
-                try
-                {
-                    BitmapSource? image = objetImage.GetImage();
-                    if (image != null)
-                        bitmapPixels = (long)image.PixelWidth * image.PixelHeight;
-                }
-                catch (Exception) { bitmapPixels = -1; }
-            }
-        }
-        long xamlChars = -1;
-        if (hasXaml && allowXamlPaste
-            && LireDonnee(source, DataFormats.Xaml) is string xaml)
-            xamlChars = xaml.Length;
-        long xamlPackageBytes = -1;
-        if (hasXamlPackage && allowXamlPaste)
-            LireXamlPackage(LireDonnee(source, DataFormats.XamlPackage), out xamlPackageBytes);
+        _ = allowXamlPaste; // la politique (Decide) tranche
 
         return new PasteInput(
-            hasUnicode, unicodeChars,
-            hasText, textChars,
-            hasRtf, rtfChars,
-            hasBitmap, bitmapPixels,
-            hasXaml, xamlChars,
-            hasXamlPackage, xamlPackageBytes,
+            hasUnicode, 0,
+            hasText, 0,
+            hasRtf, 0,
+            hasBitmap, 0,
+            hasXaml, 0,
+            hasXamlPackage, 0,
             hasOther);
-    }
-
-    private static long DimensionsImageSonde(object? donnee)
-    {
-        if (donnee is BitmapSource source)
-        {
-            try { return (long)source.PixelWidth * source.PixelHeight; }
-            catch (Exception) { return -1; }
-        }
-        if (donnee is byte[] octets) return DimensionsDib(octets);
-        if (donnee is Stream flux) return DimensionsDibFlux(flux);
-        if (donnee == null) return -1;
-        Type type = donnee.GetType();
-        if (type.FullName != "System.Drawing.Bitmap"
-            && type.FullName != "System.Drawing.Image")
-            return -1;
-        try
-        {
-            int largeur = (int)(type.GetProperty("Width")?.GetValue(donnee) ?? 0);
-            int hauteur = (int)(type.GetProperty("Height")?.GetValue(donnee) ?? 0);
-            return largeur > 0 && hauteur > 0 ? (long)largeur * hauteur : -1;
-        }
-        catch (Exception) { return -1; }
-    }
-
-    // Dimensions d'un DIB depuis son en-tête, sans décodage :
-    // logique pure partagée (BornesSecurite.DimensionsDibPx,
-    // équipe 3 — l'ancien Math.Abs(int) levait sur une
-    // hauteur int.MinValue hostile).
-    private static long DimensionsDib(byte[] octets)
-        => BornesSecurite.DimensionsDibPx(octets);
-
-    private static long DimensionsDibFlux(Stream flux)
-    {
-        // Flux non repositionnable : ne pas le consommer, la
-        // lecture complète au Pasting décidera.
-        if (!flux.CanSeek) return -1;
-        try
-        {
-            long position = flux.Position;
-            byte[] entete = new byte[16];
-            int lu = 0;
-            while (lu < entete.Length)
-            {
-                int n = flux.Read(entete, lu, entete.Length - lu);
-                if (n <= 0) break;
-                lu += n;
-            }
-            flux.Position = position;
-            return lu >= 12 ? DimensionsDib(entete) : -1;
-        }
-        catch (Exception) { return -1; }
     }
 
     // Aperçu Markdown : lecture seule (IsReadOnly dans le
@@ -13125,8 +13123,15 @@ public class RichTextBoxCustom : Control
     {
         try
         {
+            // Énumération bornée : un objet hostile qui rend
+            // des millions de noms de formats ne doit pas faire
+            // payer la liste entière à chaque DragOver — au-delà
+            // de 256 formats, « inconnu présent » (reconstruction
+            // forcée, échec fermé).
+            int comptes = 0;
             foreach (string format in source.GetFormats(false))
             {
+                if (++comptes > 256) return true;
                 if (!EstFormatConnu(format)) return true;
             }
             return false;

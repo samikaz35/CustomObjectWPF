@@ -4569,9 +4569,9 @@ public sealed class ValPasswordExtremes : ScenarioBase
             ("abcdefgh", PasswordStrength.Weak, "8 car. 1 type"),
             ("Abcdefgh", PasswordStrength.Fair, "8 car. 2 types"),
             ("Abcdefgh12", PasswordStrength.Good, "10 car. 3 types"),
-            ("Abcdefgh123!", PasswordStrength.Strong, "12 car. 4 types"),
-            ("ÉÉÉÉÉÉÉÉÉÉÉ1", PasswordStrength.Good, "12 car. majuscules accentuées + chiffre : É doit compter comme majuscule"),
-            ("motdepasseé1", PasswordStrength.Good, "12 car. minuscules + é + chiffre"),
+            ("Abcdefgh123!", PasswordStrength.Good, "12 car. 4 types, séquence ascendante pénalisée (lot A SEC-49)"),
+            ("ÉÉÉÉÉÉÉÉÉÉÉ1", PasswordStrength.Fair, "12 car. É dominant répété pénalisé ; É compte majuscule (sinon Weak)"),
+            ("motdepasseé1", PasswordStrength.Fair, "mot courant français pénalisé (lot A SEC-49)"),
         };
         foreach ((string mdp, PasswordStrength attendu, string note) in forces)
         {
@@ -4584,14 +4584,14 @@ public sealed class ValPasswordExtremes : ScenarioBase
         reveal.Password = "Abcdefgh";
         await ctx.PomperAsync();
         Exiger(!reveal.IsStrongEnough, $"MinimumStrength=Strong, Fair : IsStrongEnough {reveal.IsStrongEnough}, attendu False");
-        reveal.Password = "Abcdefgh123!";
+        reveal.Password = "Xk9!mQ2#vL8&pR4";
         await ctx.PomperAsync();
         Exiger(reveal.IsStrongEnough, $"MinimumStrength=Strong, Strong : IsStrongEnough {reveal.IsStrongEnough}, attendu True");
 
         long dureeRevealGros = ctx.Chronometrer("Reveal Password 10000 caractères", () => reveal.Password = new string('a', 9997) + "B1!");
         await ctx.PomperAsync();
-        Exiger(reveal.Password.Length == 10000 && reveal.Strength == PasswordStrength.Strong,
-            $"Reveal 10000 car. : longueur {reveal.Password.Length}, force {reveal.Strength}, attendu 10000/Strong");
+        Exiger(reveal.Password.Length == 10000 && reveal.Strength == PasswordStrength.Good,
+            $"Reveal 10000 car. : longueur {reveal.Password.Length}, force {reveal.Strength}, attendu 10000/Good (a dominant pénalisé, lot A SEC-49)");
         Exiger(dureeRevealGros < 3000, $"Reveal 10000 caractères : {dureeRevealGros} ms, attendu < 3000 ms");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));

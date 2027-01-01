@@ -3054,7 +3054,11 @@ public class TimePickerCustom : Control
 
         if (double.IsInfinity(availableSize.Width))
         {
-            size.Width = MinWidth;
+            // F07 : MinWidth plafonné (NaN/infini -> défaut du
+            // champ, fini énorme -> TailleLayoutMax) — jamais
+            // un DesiredSize que le parent additionne jusqu'à
+            // +Infini.
+            size.Width = BornesSecurite.TailleLayout(MinWidth, 120.0);
         }
         return size;
     }

@@ -1,16 +1,16 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de AnimationsAjouts.cs:724 le 2026-12-21 — adaptations : verbatim sauf visibilité (paires de substitution et marques combinantes groupées).
-// Extrait de AnimationsAjouts.cs:752 le 2026-12-21 — adaptations : verbatim sauf visibilité (résolution gauche -> droite, caractère de même famille).
-// Extrait de AnimationsAjouts.cs:810 le 2026-12-21 — adaptations : verbatim sauf visibilité (décimales de la valeur, plafond 4 ; Compat.EstFini lié tel quel dans la console).
-// Extrait de AnimationsAjouts.cs:799 le 2026-12-21 — adaptations : culture de l'élément -> paramètre CultureInfo ; corps inchangé (décimales de la référence, pas de -0).
-// Extrait de AnimationsAjouts.cs:1131 le 2026-12-21 — adaptations : cible magnétique : position/taille/distance -> paramètres primitifs, etat.CibleX/Y -> retour tuple ; calcul inchangé (direction normalisée, magnitude = distance).
-// Extrait de AnimationsAjouts.cs:1870 le 2026-12-21 — adaptations : lecture DP -> paramètre ; bornes inchangées (défaut 220 si non fini, plafond 2000).
-// Extrait de AnimationsAjouts.cs:1876 le 2026-12-21 — adaptations : lecture DP -> paramètre ; bornes inchangées (défaut 0,18 si non fini, plafond 1).
-// Extrait de AnimationsAjouts.cs:2448 le 2026-12-21 — adaptations : Point/Rect WPF -> paramètres primitifs ; calcul inchangé (0 sur le périmètre, croissante dedans comme dehors).
-// Extrait de AnimationsAjouts.cs:425 le 2026-12-21 — adaptations : lecture DP + niveau global -> paramètres ; bornes inchangées (défaut 450 si non fini, plafond 5000).
-// Extrait de AnimationsAjouts.cs:827 le 2026-12-21 — adaptations : lectures DP + niveau global -> paramètres ; bornes inchangées (posée absolue 0..64, NaN/infini = auto base x intensité plafonné 44).
-// Extrait de AnimationsAjouts.cs:1361 le 2026-12-21 — adaptations : lecture DP -> paramètre ; bornes inchangées (défaut 56 si non fini, 0..400, 0 = survol seul).
-// Extrait de Animations.cs:1369 le 2026-12-21 — adaptations : CornerRadius WPF -> 4 paramètres + retour tuple ; calcul inchangé (delta halo/anneau, jamais négatif, jamais plus que la moitié du petit côté, non fini = 0).
+// Extrait de AnimationsAjouts.cs:839 le 2027-01-01 — adaptations : verbatim sauf visibilité (paires de substitution et marques combinantes groupées).
+// Extrait de AnimationsAjouts.cs:867 le 2027-01-01 — adaptations : verbatim sauf visibilité (résolution gauche -> droite, caractère de même famille).
+// Extrait de AnimationsAjouts.cs:925 le 2027-01-01 — adaptations : verbatim sauf visibilité (décimales de la valeur, plafond 4 ; Compat.EstFini lié tel quel dans la console).
+// Extrait de AnimationsAjouts.cs:914 le 2027-01-01 — adaptations : culture de l'élément -> paramètre CultureInfo ; corps inchangé (décimales de la référence, pas de -0).
+// Extrait de AnimationsAjouts.cs:1284 le 2027-01-01 — adaptations : cible magnétique : position/taille/distance -> paramètres primitifs, etat.CibleX/Y -> retour tuple ; calcul inchangé (direction normalisée, magnitude = distance).
+// Extrait de AnimationsAjouts.cs:1873 le 2027-01-01 — adaptations : lecture DP -> paramètre ; bornes inchangées (défaut 220 si non fini, plafond 2000).
+// Extrait de AnimationsAjouts.cs:1879 le 2027-01-01 — adaptations : lecture DP -> paramètre ; bornes inchangées (défaut 0,18 si non fini, plafond 1).
+// Extrait de AnimationsAjouts.cs:2660 le 2027-01-01 — adaptations : Point/Rect WPF -> paramètres primitifs ; calcul inchangé (0 sur le périmètre, croissante dedans comme dehors).
+// Extrait de AnimationsAjouts.cs:458 le 2027-01-01 — adaptations : lecture DP + niveau global -> paramètres ; bornes inchangées (défaut 450 si non fini, plafond 5000).
+// Extrait de AnimationsAjouts.cs:942 le 2027-01-01 — adaptations : lectures DP + niveau global -> paramètres ; bornes inchangées (posée absolue 0..64, NaN/infini = auto base x intensité plafonné 44).
+// Extrait de AnimationsAjouts.cs:1533 le 2027-01-01 — adaptations : lecture DP -> paramètre ; bornes inchangées (défaut 56 si non fini, 0..400, 0 = survol seul).
+// Extrait de Animations.cs:1693 le 2027-01-01 — adaptations : CornerRadius WPF -> 4 paramètres + retour tuple ; calcul inchangé (delta halo/anneau, jamais négatif, jamais plus que la moitié du petit côté, non fini = 0).
 
 using System;
 using System.Collections.Generic;
@@ -162,7 +162,7 @@ public static class AnimationsAjoutsExtrait
         
         if (!Compat.EstFini(brut)) brut = 1;
         // Intensite 1 = distances annoncees 8 / 14 / 22 ;
-        // plafond 44 pour garder la zone fixe credible.
+        // plafond 44 pour garder le deplacement credible.
         return Compat.Borner(baseDistance * Compat.Borner(brut, 0, 4), 0, 44);
         }
     public static double ProximiteMagnetique(double brut)

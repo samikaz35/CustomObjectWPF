@@ -1,31 +1,31 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de DataHelper.cs:236 le 2026-12-20 — adaptations : borne de lecture v59 (1 000 000 caractères, les deux formats), verbatim sauf visibilité.
-// Extrait de DataHelper.cs:242 le 2026-12-20 — adaptations : préfixe de routage JSON v59, verbatim sauf visibilité.
-// Extrait de DataHelper.cs:245 le 2026-12-20 — adaptations : version de format JSON v59, verbatim sauf visibilité.
-// Extrait de DataHelper.cs:252 le 2026-12-20 — adaptations : encodeur JSON v59 (UnicodeRanges.All), verbatim sauf visibilité.
-// Extrait de DataHelper.cs:266 le 2026-12-20 — adaptations : cache de parse par instance de chaîne (SEC-37), verbatim sauf visibilité.
-// Extrait de DataHelper.cs:580 le 2026-12-20 — adaptations : dispatch v59 : borne de longueur, routage JSON/ancien format, résultat mémoïsé par instance (SEC-37) ; verbatim sauf visibilité.
-// Extrait de DataHelper.cs:628 le 2026-12-20 — adaptations : routage JSON v59 (objet JSON Data détectable + garde legacy premier séparateur, SEC-37 run 23:47), verbatim sauf visibilité.
-// Extrait de DataHelper.cs:679 le 2026-12-20 — adaptations : verbatim sauf visibilité (clés format/data, casse ignorée, SEC-37 re-vérification 2026-12-06).
-// Extrait de DataHelper.cs:683 le 2026-12-20 — adaptations : verbatim sauf visibilité.
-// Extrait de DataHelper.cs:695 le 2026-12-20 — adaptations : verbatim sauf visibilité (décodage borné des clés JSON, échappements unicode compris, SEC-37 re-vérification 2026-12-06).
-// Extrait de DataHelper.cs:740 le 2026-12-20 — adaptations : verbatim sauf visibilité (lecture hexadécimale bornée des échappements unicode).
-// Extrait de DataHelper.cs:765 le 2026-12-20 — adaptations : verbatim sauf visibilité (saut borné 8 192 vers la 2e clé).
-// Extrait de DataHelper.cs:804 le 2026-12-20 — adaptations : verbatim sauf visibilité (espaces Unicode + BOM U+FEFF).
-// Extrait de DataHelper.cs:815 le 2026-12-20 — adaptations : échec propre v59 (vide + TraceWarning), verbatim sauf visibilité.
-// Extrait de DataHelper.cs:826 le 2026-12-20 — adaptations : lecteur JSON strict v59 (System.Text.Json, MaxDepth 8), verbatim sauf visibilité.
-// Extrait de DataHelper.cs:915 le 2026-12-20 — adaptations : ancien parseur v46-v58 renommé ParseDataLegacy en v59 : corps bit-à-bit identique à l'ancien ParseData ; SplitUnescaped/IndexOfUnescaped/UnescapeData sont extraits ci-dessous (v57).
-// Extrait de DataHelper.cs:947 le 2026-12-20 — adaptations : verbatim sauf visibilité (échappement v57, C7/C16).
-// Extrait de DataHelper.cs:972 le 2026-12-20 — adaptations : verbatim sauf visibilité (échappement v57).
-// Extrait de DataHelper.cs:993 le 2026-12-20 — adaptations : verbatim sauf visibilité (séquences reconnues \ \; \= \n \r \t \s \uXXXX).
-// Extrait de DataHelper.cs:1015 le 2026-12-20 — adaptations : verbatim sauf visibilité.
-// Extrait de DataHelper.cs:1023 le 2026-12-20 — adaptations : verbatim sauf visibilité (décodage v57 : un antislash non reconnu reste littéral, rétrocompatibilité).
-// Extrait de DataHelper.cs:1064 le 2026-12-20 — adaptations : écrivain JSON v59 (Utf8JsonWriter manuel), verbatim sauf visibilité.
-// Extrait de DataHelper.cs:315 le 2026-12-20 — adaptations : corps de GetDataValue : la chaîne attachée (GetData(element)) devient le paramètre data ; le garde élément null est retiré (pas d'élément ici).
-// Extrait de DataHelper.cs:337 le 2026-12-20 — adaptations : corps de SetDataValue : SetData(element, ...) -> retour de la nouvelle chaîne ; nom vide -> retourne data inchangée (l'original ne touche à rien).
-// Extrait de DataHelper.cs:361 le 2026-12-20 — adaptations : corps de RemoveDataValue : SetData(element, ...) -> paramètre out nouveauData (inchangé quand le retour est faux, comme l'original).
-// Extrait de DataHelper.cs:402 le 2026-12-20 — adaptations : corps de HasDataValue : GetData(element) -> paramètre data.
-// Extrait de DataHelper.cs:272 le 2026-12-20 — adaptations : corps de OnDataChanged tronqué après le calcul de 'changees' : le déclenchement de l'événement DataChanged (qui suit dans l'original) est remplacé par le retour de la liste des clés changées (0 = pas d'événement, 1 = événement précis, >1 = événement global).
+// Extrait de DataHelper.cs:236 le 2027-01-01 — adaptations : borne de lecture v59 (1 000 000 caractères, les deux formats), verbatim sauf visibilité.
+// Extrait de DataHelper.cs:242 le 2027-01-01 — adaptations : préfixe de routage JSON v59, verbatim sauf visibilité.
+// Extrait de DataHelper.cs:245 le 2027-01-01 — adaptations : version de format JSON v59, verbatim sauf visibilité.
+// Extrait de DataHelper.cs:256 le 2027-01-01 — adaptations : encodeur JSON paresseux réessayable v0.2.3 (UnicodeRanges.All), verbatim sauf visibilité.
+// Extrait de DataHelper.cs:272 le 2027-01-01 — adaptations : cache de parse par instance de chaîne (SEC-37), verbatim sauf visibilité.
+// Extrait de DataHelper.cs:586 le 2027-01-01 — adaptations : dispatch v59 : borne de longueur, routage JSON/ancien format, résultat mémoïsé par instance (SEC-37) ; verbatim sauf visibilité.
+// Extrait de DataHelper.cs:634 le 2027-01-01 — adaptations : routage JSON v59 (objet JSON Data détectable + garde legacy premier séparateur, SEC-37 run 23:47), verbatim sauf visibilité.
+// Extrait de DataHelper.cs:685 le 2027-01-01 — adaptations : verbatim sauf visibilité (clés format/data, casse ignorée, SEC-37 re-vérification 2026-12-06).
+// Extrait de DataHelper.cs:689 le 2027-01-01 — adaptations : verbatim sauf visibilité.
+// Extrait de DataHelper.cs:701 le 2027-01-01 — adaptations : verbatim sauf visibilité (décodage borné des clés JSON, échappements unicode compris, SEC-37 re-vérification 2026-12-06).
+// Extrait de DataHelper.cs:746 le 2027-01-01 — adaptations : verbatim sauf visibilité (lecture hexadécimale bornée des échappements unicode).
+// Extrait de DataHelper.cs:771 le 2027-01-01 — adaptations : verbatim sauf visibilité (saut borné 8 192 vers la 2e clé).
+// Extrait de DataHelper.cs:810 le 2027-01-01 — adaptations : verbatim sauf visibilité (espaces Unicode + BOM U+FEFF).
+// Extrait de DataHelper.cs:821 le 2027-01-01 — adaptations : échec propre v59 (vide + TraceWarning), verbatim sauf visibilité.
+// Extrait de DataHelper.cs:832 le 2027-01-01 — adaptations : lecteur JSON strict v59 (System.Text.Json, MaxDepth 8), verbatim sauf visibilité.
+// Extrait de DataHelper.cs:928 le 2027-01-01 — adaptations : ancien parseur v46-v58 renommé ParseDataLegacy en v59 : corps bit-à-bit identique à l'ancien ParseData ; SplitUnescaped/IndexOfUnescaped/UnescapeData sont extraits ci-dessous (v57).
+// Extrait de DataHelper.cs:960 le 2027-01-01 — adaptations : verbatim sauf visibilité (échappement v57, C7/C16).
+// Extrait de DataHelper.cs:985 le 2027-01-01 — adaptations : verbatim sauf visibilité (échappement v57).
+// Extrait de DataHelper.cs:1006 le 2027-01-01 — adaptations : verbatim sauf visibilité (séquences reconnues \ \; \= \n \r \t \s \uXXXX).
+// Extrait de DataHelper.cs:1028 le 2027-01-01 — adaptations : verbatim sauf visibilité.
+// Extrait de DataHelper.cs:1036 le 2027-01-01 — adaptations : verbatim sauf visibilité (décodage v57 : un antislash non reconnu reste littéral, rétrocompatibilité).
+// Extrait de DataHelper.cs:1077 le 2027-01-01 — adaptations : écrivain JSON v59 (Utf8JsonWriter manuel), verbatim sauf visibilité.
+// Extrait de DataHelper.cs:321 le 2027-01-01 — adaptations : corps de GetDataValue : la chaîne attachée (GetData(element)) devient le paramètre data ; le garde élément null est retiré (pas d'élément ici).
+// Extrait de DataHelper.cs:343 le 2027-01-01 — adaptations : corps de SetDataValue : SetData(element, ...) -> retour de la nouvelle chaîne ; nom vide -> retourne data inchangée (l'original ne touche à rien).
+// Extrait de DataHelper.cs:367 le 2027-01-01 — adaptations : corps de RemoveDataValue : SetData(element, ...) -> paramètre out nouveauData (inchangé quand le retour est faux, comme l'original).
+// Extrait de DataHelper.cs:408 le 2027-01-01 — adaptations : corps de HasDataValue : GetData(element) -> paramètre data.
+// Extrait de DataHelper.cs:278 le 2027-01-01 — adaptations : corps de OnDataChanged tronqué après le calcul de 'changees' : le déclenchement de l'événement DataChanged (qui suit dans l'original) est remplacé par le retour de la liste des clés changées (0 = pas d'événement, 1 = événement précis, >1 = événement global).
 
 using System;
 using System.Buffers;
@@ -45,7 +45,9 @@ public static class DataHelperExtrait
     public const int LongueurMaxData = 1000000;
     public const string PrefixeDetectionJson = "{\"format\":\"CustomObjectWPF.Data;v";
     public const string FormatJsonV1 = "CustomObjectWPF.Data;v1";
-    public static readonly JavaScriptEncoder EncodeurJson = JavaScriptEncoder.Create(UnicodeRanges.All);
+    public static volatile JavaScriptEncoder? _encodeurJson;
+    public static JavaScriptEncoder EncodeurJson =>
+        _encodeurJson ??= JavaScriptEncoder.Create(UnicodeRanges.All);
     public static readonly ConditionalWeakTable<string, Dictionary<string, string>> CacheParse = new();
     public static Dictionary<string, string> ParseData(string? data)
     {
@@ -252,7 +254,14 @@ public static class DataHelperExtrait
         }
         catch (JsonException ex)
         {
-            return EchecJson("JSON invalide (" + ex.Message + ")");
+            return EchecJson("JSON invalide (ligne " + ex.LineNumber + ", position " + ex.BytePositionInLine + ")");
+        }
+        catch (Exception ex) when (ex is System.IO.FileLoadException
+            or System.IO.FileNotFoundException or BadImageFormatException)
+        {
+            // Assembly JSON absente chez l'hôte net472 (audit F3) :
+            // lecture fermée sans exception, contrat de la classe.
+            return EchecJson("assembly JSON absente");
         }
         try
         {

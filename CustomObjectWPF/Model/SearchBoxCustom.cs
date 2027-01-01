@@ -2960,12 +2960,11 @@ public class SearchBoxCustom : Controls.TextBox
     // sinon la taille de base 200 (RA5.7). Width explicite :
     // largeur de base inchangée (le layout applique Width).
     // Même mécanisme que PasswordRevealCustom (RA5.8).
+    // Factorisé dans BornesSecurite (F07) : MinWidth plafonné
+    // à TailleLayoutMax, une seule implémentation pour les
+    // 7 champs.
     internal static double LargeurDesireeFixe(double width, double minWidth, double largeurBase)
-    {
-        if (!double.IsNaN(width)) return largeurBase;
-        if (double.IsNaN(minWidth) || double.IsInfinity(minWidth) || minWidth <= 0) return 200.0;
-        return minWidth;
-    }
+        => BornesSecurite.LargeurDesireeFixe(width, minWidth, largeurBase);
 
     #endregion
 
@@ -3887,6 +3886,14 @@ public class SearchBoxCustomAutomationPeer : TextBoxAutomationPeer, IExpandColla
         if (Owner is SearchBoxCustom champ)
         {
             if (!champ.IsEnabled) throw new ElementNotEnabledException();
+            // SEC lot C+D (UIA-05) : lecture seule = Expand
+            // refusé. L'ouverture interne était gardée
+            // (!IsReadOnly) mais le peer posait IsDropDownOpen
+            // directement et exposait les suggestions d'un
+            // champ verrouillé.
+            if (champ.IsReadOnly)
+                throw new InvalidOperationException(
+                    "Expand refusé : champ en lecture seule.");
             champ.SetCurrentValue(SearchBoxCustom.IsDropDownOpenProperty, true);
         }
     }

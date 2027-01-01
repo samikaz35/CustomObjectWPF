@@ -605,6 +605,16 @@ public static partial class Animations
         {
             if (e.NewValue is false) Stop(element);
         };
+        // SEC lot C+D (F-02) : retrait de l'arbre = arrêt
+        // complet. Sans ce crochet, un adorner tenu
+        // (Glow/Ring survol/focus) restait dans la couche de
+        // l'ancêtre vivant, retenait l'élément détaché et son
+        // handler Rendering tournait à chaque image à vie
+        // (MouseLeave/LostFocus ne tirent pas toujours au
+        // détachement : onglet, navigation, virtualisation).
+        // Stop retire adorners, animations et transforms ;
+        // la ré-entrée repart propre (survol/focus re-déclenche).
+        element.Unloaded += (_, _) => Stop(element);
         if (element is ToggleButton bascule)
         {
             bascule.Checked += (_, _) => EtatChange(element);
@@ -1494,8 +1504,13 @@ public static partial class Animations
             try
             {
                 if (VisualTreeHelper.GetParent(this)
-                        is not AdornerLayer couche)
+                        is not AdornerLayer couche
+                    || PresentationSource.FromVisual(AdornedElement) == null)
                 {
+                    // F-02 : élément orné détaché (plus de
+                    // PresentationSource) même si la couche le
+                    // retient encore : désabonnement, pas de
+                    // handler Rendering à vie sur arbre mort.
                     if (_parImage != null)
                         System.Windows.Media.CompositionTarget
                             .Rendering -= _parImage;
@@ -3706,13 +3721,54 @@ public static partial class Animations
 
     internal static void StopAll()
     {
+        // SEC lot C+D (THR-03) : un seul renvoi groupé par
+        // Dispatcher, jamais un Invoke synchrone par élément
+        // (deadlock non borné depuis l'arrière-plan, réentrance
+        // en série depuis le thread UI). Sur le thread du
+        // Dispatcher : arrêt direct. Depuis l'arrière-plan :
+        // BeginInvoke groupé, l'appelant ne bloque pas.
+        // CASSE nommée : EnableDefaults=false depuis
+        // l'arrière-plan restaure maintenant de façon
+        // asynchrone (au prochain passage de la pompe), pas
+        // avant le retour du setter.
         List<WeakReference<FrameworkElement>> copie;
         lock (VerrouConnus) copie = Connus.ToList();
+        var parDispatcher = new Dictionary<System.Windows.Threading.Dispatcher, List<FrameworkElement>>();
         foreach (WeakReference<FrameworkElement> r in copie)
-            if (r.TryGetTarget(out FrameworkElement? e))
+        {
+            if (!r.TryGetTarget(out FrameworkElement? e)) continue;
+            System.Windows.Threading.Dispatcher d = e.Dispatcher;
+            if (!parDispatcher.TryGetValue(d, out List<FrameworkElement>? liste))
+                parDispatcher[d] = liste = new List<FrameworkElement>();
+            liste.Add(e);
+        }
+        foreach (KeyValuePair<System.Windows.Threading.Dispatcher, List<FrameworkElement>> paire in parDispatcher)
+        {
+            List<FrameworkElement> elements = paire.Value;
+            void ArreterTous()
             {
-                try { e.Dispatcher.Invoke(() => Stop(e)); } catch { /* fil mort */ }
+                foreach (FrameworkElement e in elements)
+                {
+                    try { Stop(e); }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Trace.TraceWarning(
+                            "Animations.StopAll : arrêt en échec ({0}).", ex.GetType().Name);
+                    }
+                }
             }
+            try
+            {
+                if (paire.Key.CheckAccess()) ArreterTous();
+                else if (!paire.Key.HasShutdownStarted)
+                    paire.Key.BeginInvoke(new Action(ArreterTous));
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning(
+                    "Animations.StopAll : renvoi impossible ({0}).", ex.GetType().Name);
+            }
+        }
     }
 
     internal static bool IsAnimating(FrameworkElement element)

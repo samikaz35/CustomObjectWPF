@@ -1313,12 +1313,11 @@ public class TextBoxCustom : Controls.TextBox
     // sinon la taille de base 200 (RA5.7). Width explicite :
     // largeur de base inchangée (le layout applique Width).
     // Même mécanisme que PasswordRevealCustom (RA5.8).
+    // Factorisé dans BornesSecurite (F07) : MinWidth plafonné
+    // à TailleLayoutMax, une seule implémentation pour les
+    // 7 champs.
     internal static double LargeurDesireeFixe(double width, double minWidth, double largeurBase)
-    {
-        if (!double.IsNaN(width)) return largeurBase;
-        if (double.IsNaN(minWidth) || double.IsInfinity(minWidth) || minWidth <= 0) return 200.0;
-        return minWidth;
-    }
+        => BornesSecurite.LargeurDesireeFixe(width, minWidth, largeurBase);
 
     #endregion
 

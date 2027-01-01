@@ -1242,11 +1242,15 @@ public class SliderCustom : Slider
 
     private string FormatTooltipValue()
     {
-        if (!string.IsNullOrEmpty(ValueTooltipFormat))
+        if (!string.IsNullOrEmpty(ValueTooltipFormat)
+            && BornesSecurite.FormatNumeriqueSur(ValueTooltipFormat))
         {
             try
             {
-                return Value.ToString(ValueTooltipFormat, CultureInfo.InvariantCulture);
+                // F01 : précision bornée + sortie tronquée
+                // (voir BornesSecurite.FormatNumeriqueSur).
+                return BornesSecurite.TronquerSortieFormat(
+                    Value.ToString(ValueTooltipFormat, CultureInfo.InvariantCulture));
             }
             catch (FormatException)
             {

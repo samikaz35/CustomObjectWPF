@@ -1990,11 +1990,15 @@ public class RangeSliderCustom : Control
 
     private string FormatTooltipValue(double valeur)
     {
-        if (!string.IsNullOrEmpty(ValueTooltipFormat))
+        if (!string.IsNullOrEmpty(ValueTooltipFormat)
+            && BornesSecurite.FormatNumeriqueSur(ValueTooltipFormat))
         {
             try
             {
-                return valeur.ToString(ValueTooltipFormat, CultureInfo.InvariantCulture);
+                // F01 : précision bornée + sortie tronquée
+                // (voir BornesSecurite.FormatNumeriqueSur).
+                return BornesSecurite.TronquerSortieFormat(
+                    valeur.ToString(ValueTooltipFormat, CultureInfo.InvariantCulture));
             }
             catch (FormatException)
             {

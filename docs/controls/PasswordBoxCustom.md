@@ -16,6 +16,8 @@ A classic password. In WPF, `PasswordBox` is **sealed** (you can't inherit from 
 | `Watermark` | `string` | `""` (no help) | The help text when the field is empty. |
 | `WatermarkColor` | `Brush` | Gray `#FF808080` | The help text color. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow. |
+| `AllowAutomationSetValue` | `bool` | `True` | UIA `ValuePattern.SetValue` may set the password (native parity). `False` = opt-out: SetValue is refused and UIA `IsReadOnly` is true (v0.2.11). |
+| `ClearOnUnload` | `bool` | `False` | `True` empties the password when the control unloads (v0.2.11). |
 | `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) / `null` (= white) / `2` | The badge (see [The Badge](../concepts.md#the-badge)). |
 
 ```xml

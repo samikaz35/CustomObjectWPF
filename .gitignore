@@ -242,7 +242,7 @@ orleans.codegen.cs
 
 # Including strong name files can present a security risk
 # (https://github.com/github/gitignore/pull/2483#issue-259490424)
-#*.snk
+*.snk
 
 # Since there are multiple workflows, uncomment next line to ignore bower_components
 # (https://github.com/github/gitignore/pull/1529#issuecomment-104372622)
@@ -369,3 +369,12 @@ FodyWeavers.xsd
 # Source NuGet locale : le .nupkg est livré en direct, jamais commité (repo public)
 nuget-local/*
 !nuget-local/LISEZMOI.txt
+
+# Secrets / clés (audit 2027-01-01, PKG-09) : jamais commités (repo
+# public). Couvre notamment la future clé API NuGet si elle transite
+# par un .env. .env.example (sans valeur) reste committable.
+.env
+.env.*
+!.env.example
+*.key
+*.pem

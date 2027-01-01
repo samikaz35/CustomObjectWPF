@@ -188,6 +188,30 @@ internal static class StyledTextParser
         return doc;
     }
 
+    // Nom de police sûr (F06) : un nom de famille, pas une
+    // URI — le constructeur FontFamily(string) de WPF
+    // accepte aussi des URI (pack/file/http) comme source
+    // de police, qu'un [font=http://attaquant/police.ttf#X]
+    // hostile ferait charger au rendu. Refus de '/', '\\',
+    // ':' et '#' (toute forme d'URI/chemin), des contrôles
+    // et des noms de plus de 256 caractères. Les noms
+    // légitimes (« Segoe UI », listes « Arial, Consolas »)
+    // passent. Logique pure ici (fichier lié en console) ;
+    // BornesSecurite.NomPoliceSur délègue pour les sites WPF.
+    internal static bool NomPoliceSur(string? nom)
+    {
+        if (string.IsNullOrWhiteSpace(nom)) return false;
+        string n = nom!.Trim();
+        if (n.Length == 0 || n.Length > 256) return false;
+        foreach (char c in n)
+        {
+            if (c == '/' || c == '\\' || c == ':' || c == '#'
+                || c < 0x20 || c == 0x7F)
+                return false;
+        }
+        return true;
+    }
+
     private static string NormaliserRetours(string texte)
     {
         if (texte.IndexOf('\r') < 0) return texte;
@@ -609,6 +633,7 @@ internal static class StyledTextParser
                 _pos++;
             }
             ViderTexte();
+            ViderRunEnAttente(item.Inlines);
             ElaguerInlines(item.Inlines);
         }
 
@@ -647,6 +672,7 @@ internal static class StyledTextParser
                         break;
                     }
                     ViderTexte();
+                    ViderRunEnAttente(p.Inlines);
                     // Deux sauts consécutifs (une ligne ne
                     // contenant que des balises entre les deux
                     // \n) = ligne vide rendue : séparation de
@@ -720,6 +746,7 @@ internal static class StyledTextParser
                 _pos++;
             }
             ViderTexte();
+            ViderRunEnAttente(p.Inlines);
             ElaguerInlines(p.Inlines);
             ElaguerEspacesDeBord(p.Inlines);
             if (!contenu && p.Inlines.Count == 0) return null;
@@ -776,8 +803,13 @@ internal static class StyledTextParser
                 case "sub": if (b.Valeur != null) return false; nouveau.Position = StyledPosition.Indice; break;
                 case "font":
                     {
+                        // F06 : nom de famille seulement, jamais
+                        // une URI — FontFamily(string) chargerait
+                        // une police distante/locale au rendu.
+                        // Valeur refusée = balise littérale,
+                        // comme les autres valeurs invalides.
                         string? police = b.Valeur?.Trim();
-                        if (string.IsNullOrEmpty(police)) return false;
+                        if (!NomPoliceSur(police)) return false;
                         nouveau.Police = police;
                         break;
                     }
@@ -815,18 +847,51 @@ internal static class StyledTextParser
             return true;
         }
 
+        // Run en cours de fusion, par liste d'inlines (F05) :
+        // la fusion des runs adjacents de même style par
+        // concaténation de chaînes était quadratique
+        // (« [font=X]a[/font] » répété 100 000 fois : 100 000
+        // copies d'une chaîne croissante). Le texte s'accumule
+        // en StringBuilder et ne se matérialise qu'à la
+        // fermeture du run (style différent, saut, fin de
+        // paragraphe/item) — forme canonique identique, temps
+        // linéaire. Par liste, car un item et sa sous-liste
+        // s'entrelacent : le run de l'item survit à la
+        // sous-liste et fusionne avec la suite, comme avant.
+        private sealed class RunEnAttente
+        {
+            internal StyledStyle Style = new StyledStyle();
+            internal readonly StringBuilder Texte = new StringBuilder();
+        }
+
+        private readonly Dictionary<List<StyledInline>, RunEnAttente> _runsEnAttente = new();
+
         private void AjouterRun(List<StyledInline> inlines, string texte, StyledStyle style)
         {
             if (texte.Length == 0) return;
             if (_inlinesRestants > 0) _inlinesRestants--;
-            // Fusion des runs adjacents de même style (canonique).
-            if (inlines.Count > 0 && inlines[inlines.Count - 1] is StyledRun precedent
-                && precedent.Style.Equals(style))
+            if (_runsEnAttente.TryGetValue(inlines, out RunEnAttente? attente)
+                && attente.Style.Equals(style))
             {
-                inlines[inlines.Count - 1] = new StyledRun(precedent.Texte + texte, precedent.Style);
+                attente.Texte.Append(texte);
                 return;
             }
-            inlines.Add(new StyledRun(texte, style.Clone()));
+            ViderRunEnAttente(inlines);
+            var nouveau = new RunEnAttente { Style = style.Clone() };
+            nouveau.Texte.Append(texte);
+            _runsEnAttente[inlines] = nouveau;
+        }
+
+        // Matérialise le run en attente de cette liste (une
+        // seule chaîne, une seule copie) avant toute lecture
+        // de la liste ou tout inline qui casse l'adjacence.
+        private void ViderRunEnAttente(List<StyledInline> inlines)
+        {
+            if (_runsEnAttente.TryGetValue(inlines, out RunEnAttente? attente))
+            {
+                _runsEnAttente.Remove(inlines);
+                inlines.Add(new StyledRun(attente.Texte.ToString(), attente.Style));
+            }
         }
 
         // Le dernier contenu significatif est-il un saut,
@@ -850,6 +915,7 @@ internal static class StyledTextParser
 
         private void AjouterSaut(List<StyledInline> inlines)
         {
+            ViderRunEnAttente(inlines);
             if (_inlinesRestants > 0) _inlinesRestants--;
             inlines.Add(StyledInline.SautDeLigne);
         }

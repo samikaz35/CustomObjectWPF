@@ -1,17 +1,17 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de DatePickerCustom.cs:1278 le 2026-12-08 — adaptations : DP DateFormat et culture d'analyse (FormatAnalyse, audit équipe 1 : Language héritée, grégorien forcé) -> paramètres ; le try/catch FormatException v57 (C4, format invalide -> analyse libre) est dans le corps verbatim.
-// Extrait de DatePickerCustom.cs:1167 le 2026-12-08 — adaptations : corps de SyncText : affectations du champ -> retours ; RefreshWatermark (affichage) retiré ; le try/catch FormatException v57 (C4, repli dd/MM/yyyy) est conservé tel quel.
-// Extrait de DatePickerCustom.cs:2306 le 2026-12-08 — adaptations : corps de CommitText : SetCurrentValue(SelectedDate, date.Date) -> retour de date.Date (v57 C15 : l'heure tapée est abandonnée, SelectedDate reste à minuit) ; SyncText() final (reformatage) -> retour de la date actuelle (frappe invalide jetée).
-// Extrait de TimePickerCustom.cs:1109 le 2026-12-08 — adaptations : verbatim sauf visibilité (modulo 24 h de l'affichage et des pas, v57 C14).
-// Extrait de TimePickerCustom.cs:1120 le 2026-12-08 — adaptations : verbatim sauf visibilité (heure du jour [00:00, 24:00), v57 C10).
-// Extrait de TimePickerCustom.cs:1254 le 2026-12-08 — adaptations : verbatim sauf visibilité (saisies « 14h30 », « 9h05 », « 14h », « 14h30s05 », v57 C11b).
-// Extrait de TimePickerCustom.cs:1184 le 2026-12-08 — adaptations : DP TimeFormat et culture d'analyse (FormatAnalyse, audit équipe 1) -> paramètres ; la chaîne v57 (formats exacts protégés, heure française, TimeSpan.TryParse rejeté hors journée sans secours libre, analyse libre) est dans le corps verbatim, helpers extraits ci-dessus.
-// Extrait de TimePickerCustom.cs:1068 le 2026-12-08 — adaptations : corps de SyncText : affectations -> retours ; l'affichage modulo DansJournee et le catch élargi v57 (FormatException ou ArgumentOutOfRangeException, C14) sont conservés tels quels.
-// Extrait de TimePickerCustom.cs:2403 le 2026-12-08 — adaptations : corps de CommitText : SetCurrentValue(SelectedTime) -> retour ; SyncText() final -> retour de l'heure actuelle.
-// Extrait de TimePickerCustom.cs:1339 le 2026-12-08 — adaptations : corps de StepHour : SetCurrentValue -> retour ; le départ DansJournee v57 (C14) est conservé.
-// Extrait de TimePickerCustom.cs:1355 le 2026-12-08 — adaptations : corps de StepMinute : DP MinuteStep -> paramètre ; SetCurrentValue -> retour ; départ DansJournee v57 conservé.
-// Extrait de TimePickerCustom.cs:1372 le 2026-12-08 — adaptations : corps de StepSecond : SetCurrentValue -> retour ; départ DansJournee v57 conservé.
-// Extrait de TimePickerCustom.cs:1384 le 2026-12-08 — adaptations : corps de StepMillisecond : DP MillisecondStep -> paramètre ; SetCurrentValue -> retour ; départ DansJournee v57 conservé.
+// Extrait de DatePickerCustom.cs:1515 le 2027-01-01 — adaptations : DP DateFormat et culture d'analyse (FormatAnalyse, audit équipe 1 : Language héritée, grégorien forcé) -> paramètres ; le try/catch FormatException v57 (C4, format invalide -> analyse libre) est dans le corps verbatim.
+// Extrait de DatePickerCustom.cs:1405 le 2027-01-01 — adaptations : corps de SyncText : affectations du champ -> retours ; RefreshWatermark (affichage) retiré ; le try/catch FormatException v57 (C4, repli dd/MM/yyyy) est conservé tel quel.
+// Extrait de DatePickerCustom.cs:2617 le 2027-01-01 — adaptations : corps de CommitText : SetCurrentValue(SelectedDate, date.Date) -> retour de date.Date (v57 C15 : l'heure tapée est abandonnée, SelectedDate reste à minuit) ; SyncText() final (reformatage) -> retour de la date actuelle (frappe invalide jetée).
+// Extrait de TimePickerCustom.cs:1409 le 2027-01-01 — adaptations : verbatim sauf visibilité (modulo 24 h de l'affichage et des pas, v57 C14).
+// Extrait de TimePickerCustom.cs:1420 le 2027-01-01 — adaptations : verbatim sauf visibilité (heure du jour [00:00, 24:00), v57 C10).
+// Extrait de TimePickerCustom.cs:1553 le 2027-01-01 — adaptations : verbatim sauf visibilité (saisies « 14h30 », « 9h05 », « 14h », « 14h30s05 », v57 C11b).
+// Extrait de TimePickerCustom.cs:1483 le 2027-01-01 — adaptations : DP TimeFormat et culture d'analyse (FormatAnalyse, audit équipe 1) -> paramètres ; la chaîne v57 (formats exacts protégés, heure française, TimeSpan.TryParse rejeté hors journée sans secours libre, analyse libre) est dans le corps verbatim, helpers extraits ci-dessus.
+// Extrait de TimePickerCustom.cs:1368 le 2027-01-01 — adaptations : corps de SyncText : affectations -> retours ; l'affichage modulo DansJournee et le catch élargi v57 (FormatException ou ArgumentOutOfRangeException, C14) sont conservés tels quels.
+// Extrait de TimePickerCustom.cs:2776 le 2027-01-01 — adaptations : corps de CommitText : SetCurrentValue(SelectedTime) -> retour ; SyncText() final -> retour de l'heure actuelle.
+// Extrait de TimePickerCustom.cs:1643 le 2027-01-01 — adaptations : corps de StepHour : SetCurrentValue -> retour ; le départ DansJournee v57 (C14) est conservé.
+// Extrait de TimePickerCustom.cs:1662 le 2027-01-01 — adaptations : corps de StepMinute : DP MinuteStep -> paramètre ; SetCurrentValue -> retour ; départ DansJournee v57 conservé.
+// Extrait de TimePickerCustom.cs:1681 le 2027-01-01 — adaptations : corps de StepSecond : SetCurrentValue -> retour ; départ DansJournee v57 conservé.
+// Extrait de TimePickerCustom.cs:1697 le 2027-01-01 — adaptations : corps de StepMillisecond : DP MillisecondStep -> paramètre ; SetCurrentValue -> retour ; départ DansJournee v57 conservé.
 
 using System;
 using System.Globalization;
@@ -241,10 +241,13 @@ public static class HeureExtrait
         // DansJournee (v57) : un pas depuis une valeur hors
         // journée part de son heure du jour, comme l'affichage.
         TimeSpan current = DansJournee(selectedTime ?? TimeSpan.Zero);
-        int hours = ((current.Hours + delta) % 24 + 24) % 24;
+        // long : un pas extrême (int.MaxValue) ne déborde pas.
+        long hours = ((current.Hours + (long)delta) % 24 + 24) % 24;
         // SetCurrentValue : le pas met à jour la source du Binding
-        // TwoWay au lieu de le détruire (RA2.5).
-        return new TimeSpan(0, hours, current.Minutes, current.Seconds, current.Milliseconds);
+        // TwoWay au lieu de le détruire (RA2.5). Pas de 0 (ou
+        // multiple de 24) : la valeur reposée est identique, le
+        // DP ne change pas et aucun TimeChanged parasite ne part.
+        return new TimeSpan(0, (int)hours, current.Minutes, current.Seconds, current.Milliseconds);
         }
     public static TimeSpan StepMinute(TimeSpan? selectedTime, int delta, int minuteStep)
     {
@@ -257,9 +260,13 @@ public static class HeureExtrait
     public static TimeSpan StepSecond(TimeSpan? selectedTime, int delta)
     {
         TimeSpan current = DansJournee(selectedTime ?? TimeSpan.Zero);
-        int totalSeconds = (int)current.TotalSeconds + delta;
+        // long : un pas extrême (int.MaxValue) ne déborde pas.
+        // Composantes entières plutôt que TotalSeconds (double) :
+        // aucun arrondi flottant sur les secondes.
+        long totalSeconds = current.Hours * 3600L + current.Minutes * 60L + current.Seconds
+            + (long)delta;
         totalSeconds = ((totalSeconds % 86400) + 86400) % 86400;
-        return new TimeSpan(0, totalSeconds / 3600, (totalSeconds / 60) % 60, totalSeconds % 60, current.Milliseconds);
+        return new TimeSpan(0, (int)(totalSeconds / 3600), (int)((totalSeconds / 60) % 60), (int)(totalSeconds % 60), current.Milliseconds);
         }
     public static TimeSpan StepMillisecond(TimeSpan? selectedTime, int delta, int millisecondStep)
     {

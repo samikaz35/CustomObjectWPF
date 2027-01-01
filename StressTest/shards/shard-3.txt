@@ -1,4 +1,4 @@
-# Shard 3/4 — 131 scénarios (dénominateur 524, v0.2.10 VIE-19/VIE-20)
+# Shard 3/4 — 137 scénarios (dénominateur 549, v0.2.11 audit SEC-41..65)
 # Un ID par ligne ; l'ordre d'exécution suit le registre.
 UIA-03
 UIA-05
@@ -131,3 +131,9 @@ ANIM-69
 ANIM-73
 ANIM-77
 VIE-19
+SEC-53
+SEC-57
+SEC-44
+SEC-48
+SEC-59
+SEC-63

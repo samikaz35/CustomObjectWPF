@@ -2153,7 +2153,7 @@ public sealed class Anim31FluiditeValeursHostiles : ScenarioBase
         ThemeManager.ThemeTransitionDuration = 1e308;
         ThemeManager.ApplyTheme("Light");
         ctx.Verifier(ThemeManager.IsThemeTransitionInProgress,
-            "ANIM-31 : durée énorme non honorée en interpolation (aucun plafond imposé)");
+            "ANIM-31 : durée énorme non démarrée en interpolation (plafond 2 s, SEC XAML-07)");
         ThemeManager.StopThemeTransition();
         ThemeManager.ThemeTransitionDuration = double.NaN;
         ThemeManager.ApplyTheme("Dark");
@@ -2446,13 +2446,13 @@ public sealed class Anim35DureesThemeLibres : ScenarioBase
 {
     public override string Id => "ANIM-35";
     public override string Groupe => "Animations v0.2.0";
-    public override string Titre => "ThemeTransitionDuration 0 = classique, vitesses sans plafond";
+    public override string Titre => "ThemeTransitionDuration 0 = classique, durées plafonnées à 2 s (SEC XAML-07)";
     public override string Controle => "ThemeManager";
     public override string Description =>
-        "Mode Interpolation + durée 0 : sec classique exact, aucune " +
-        "transition. Vague 5000 ms encore en cours après 700 ms " +
-        "(vitesse lente honorée), vague 120 ms terminée vite " +
-        "(vitesse rapide honorée), interpolation 6000 ms en cours.";
+        "Mode Interpolation + durée 0 : sec classique exact. Vague " +
+        "5000 ms plafonnée à 2000 (en cours à 700 ms, finie avant " +
+        "3000), vague 120 ms terminée vite, interpolation 6000 ms " +
+        "plafonnée de même.";
     public override long SeuilLentMs => 12000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -2474,7 +2474,10 @@ public sealed class Anim35DureesThemeLibres : ScenarioBase
         ctx.Verifier(ThemeManager.IsThemeWaveInProgress, "ANIM-35 : vague lente non démarrée");
         await ctx.AttendreAsync(700);
         ctx.Verifier(ThemeManager.IsThemeWaveInProgress,
-            "ANIM-35 : vague 5000 ms terminée trop tôt (plafond imposé ?)");
+            "ANIM-35 : vague plafonnée terminée avant 700 ms");
+        bool plafonnee = await ThemeAide.AttendreFinTransition(ctx, 2500);
+        ctx.Verifier(plafonnee,
+            "ANIM-35 : vague 5000 ms non plafonnée à 2 s (capture survivante)");
         ThemeManager.StopThemeTransition();
         await ctx.PomperAsync();
         ThemeManager.ThemeWaveDuration = 120;
@@ -2483,38 +2486,19 @@ public sealed class Anim35DureesThemeLibres : ScenarioBase
         ctx.Verifier(vite, "ANIM-35 : vague 120 ms non terminée vite (plancher imposé ?)");
         ThemeManager.TransitionMode = ThemeTransitionMode.Interpolation;
         ThemeManager.ThemeTransitionDuration = 6000;
-        var chronoInterp = Stopwatch.StartNew();
         ThemeManager.ApplyTheme("Light");
         await ctx.AttendreAsync(500);
-        long ecouleInterp = chronoInterp.ElapsedMilliseconds;
-        ctx.Journal($"ANIM-35 : interpolation 6000, écoulé réel = {ecouleInterp} ms, en cours = {ThemeManager.IsThemeTransitionInProgress}");
-        if (!ThemeManager.IsThemeTransitionInProgress && ecouleInterp >= 5500)
-        {
-            // Stall hôte : l'attente de 500 ms a duré plus que la
-            // transition, finir est légitime (horloge murale).
-            // Rejuger frais : plafond imposé seulement si une
-            // interpolation 6000 finit avant ~5,5 s réelles.
-            ThemeManager.ApplyTheme("Dark");
-            await ctx.AttendreAsync(300);
-            ctx.Verifier(ThemeManager.IsThemeTransitionInProgress,
-                "ANIM-35 : interpolation 6000 ms terminée trop tôt (plafond imposé ?)");
-            ThemeManager.StopThemeTransition();
-            await ctx.PomperAsync();
-            ThemeManager.ThemeTransitionDuration = 0;
-            ThemeManager.ApplyTheme("Light");
-            await ctx.PomperAsync();
-        }
-        else
-        {
-            ctx.Verifier(ThemeManager.IsThemeTransitionInProgress,
-                "ANIM-35 : interpolation 6000 ms terminée trop tôt (plafond imposé ?)");
-        }
+        ctx.Verifier(ThemeManager.IsThemeTransitionInProgress,
+            "ANIM-35 : interpolation plafonnée terminée avant 500 ms");
+        bool interpPlafonnee = await ThemeAide.AttendreFinTransition(ctx, 2500);
+        ctx.Verifier(interpPlafonnee,
+            "ANIM-35 : interpolation 6000 ms non plafonnée à 2 s");
         ThemeManager.StopThemeTransition();
         await ctx.PomperAsync();
         ctx.Verifier(ReferenceEquals(ThemeAide.Ressource(ThemeManager.BackgroundKey),
                 ThemeManager.Light.Background),
             "ANIM-35 : état final exact non installé");
-        ctx.Journal("ANIM-35 : 0 = classique, vitesses libres honorées");
+        ctx.Journal("ANIM-35 : 0 = classique, plafond 2 s honoré");
     }
 }
 

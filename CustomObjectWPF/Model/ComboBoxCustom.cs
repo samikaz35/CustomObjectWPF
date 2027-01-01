@@ -765,8 +765,9 @@ public class ComboBoxCustom : Control
     /// molette fermé + focusé, code, Binding), motifs Value
     /// (texte choisi), Selection (GetSelection rend toujours le
     /// peer de l'item choisi), ExpandCollapse et ItemContainer
-    /// (FindItemByProperty cherche toujours, à la demande
-    /// explicite du client) restent fonctionnels liste fermée ;
+    /// restent fonctionnels liste fermée, sauf
+    /// FindItemByProperty qui respecte l'opt-out (SEC
+    /// UIA-06 : fermé + opt-out = aucune recherche) ;
     /// un peer d'item déjà détenu par un client reste utilisable
     /// (Select/Invoke). Basculer la propriété liste fermée
     /// notifie les clients (l'arbre est relu) ; la basculer
@@ -8795,12 +8796,11 @@ public class ComboBoxCustom : Control
     // sinon la taille de base 200 (RA5.7). Width explicite :
     // largeur de base inchangée (le layout applique Width).
     // Même mécanisme que PasswordRevealCustom (RA5.8).
+    // Factorisé dans BornesSecurite (F07) : MinWidth plafonné
+    // à TailleLayoutMax, une seule implémentation pour les
+    // 7 champs.
     internal static double LargeurDesireeFixe(double width, double minWidth, double largeurBase)
-    {
-        if (!double.IsNaN(width)) return largeurBase;
-        if (double.IsNaN(minWidth) || double.IsInfinity(minWidth) || minWidth <= 0) return 200.0;
-        return minWidth;
-    }
+        => BornesSecurite.LargeurDesireeFixe(width, minWidth, largeurBase);
 
     #endregion
 
@@ -9728,6 +9728,19 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
             && propertyId != SelectionItemPatternIdentifiers.IsSelectedProperty.Id)
             throw new ArgumentException(
                 "Propriété non prise en charge par FindItemByProperty.", nameof(propertyId));
+
+        // SEC lot C+D (UIA-06) : ExposeItemsToAutomationWhenClosed
+        // = false + liste fermée = FindItemByProperty ne
+        // cherche plus (avant : l'opt-out ne fermait que
+        // GetChildren, la recherche énumérait tous les items
+        // non affichés). GetSelection reste : l'item choisi
+        // est affiché dans le champ. CASSE nommée : un client
+        // UIA doit ouvrir la liste pour chercher quand
+        // l'opt-out est posé.
+        if (!ComboBoxCustom.ItemsExposesUIA(
+                Controle.ExposeItemsToAutomationWhenClosed,
+                Controle.IsDropDownOpen))
+            return null;
 
         IReadOnlyList<int> visibles = Controle.IndicesVisiblesUIA();
         int depart = 0;

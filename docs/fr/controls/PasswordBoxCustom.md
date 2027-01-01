@@ -16,6 +16,8 @@ Un mot de passe classique. Dans WPF, `PasswordBox` est **scellé** (on ne peut p
 | `Watermark` | `string` | `""` (aucune aide) | Le texte d'aide quand le champ est vide. |
 | `WatermarkColor` | `Brush` | gris `#FF808080` | La couleur du texte d'aide. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
+| `AllowAutomationSetValue` | `bool` | `True` | Le `ValuePattern.SetValue` UIA peut poser le mot de passe (parité native). `False` = opt-out : SetValue refusé, `IsReadOnly` UIA vrai (v0.2.11). |
+| `ClearOnUnload` | `bool` | `False` | `True` vide le mot de passe au déchargement du contrôle (v0.2.11). |
 | `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) / `null` (= blanc) / `2` | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
 
 ```xml

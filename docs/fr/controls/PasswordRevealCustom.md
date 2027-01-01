@@ -24,6 +24,10 @@ La fusion des deux : un mot de passe + un bouton œil pour révéler le texte. L
 | `Watermark` | `string` | `""` (aucune aide) | Le texte d'aide quand le champ est vide. |
 | `WatermarkColor` | `Brush` | gris `#FF808080` | La couleur du texte d'aide. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
+| `AllowCopyWhenRevealed` | `bool` | `False` | Le mode révélé bloque copie/coupe/glisser/menu contextuel par défaut ; `True` autorise la copie du clair (v0.2.11). Undo/redo restent coupés et le champ se remasque à la perte de focus, désactivation, masquage et déchargement. |
+| `AllowAutomationReveal` | `bool` | `False` | Le Toggle UIA ne peut pas révéler sans cet opt-in ; remasquer reste toujours permis (v0.2.11). |
+| `AllowAutomationSetValue` | `bool` | `True` | SetValue UIA peut poser le mot de passe (parité native) ; `False` = opt-out (v0.2.11). |
+| `ClearOnUnload` | `bool` | `False` | `True` vide aussi le mot de passe au déchargement (remasquage toujours) (v0.2.11). |
 | `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) / `null` (= blanc) / `2` | Le Badge (voir [Le Badge](../concepts.md#the-badge)). |
 
 ```xml
@@ -41,8 +45,7 @@ bool visible = pwd.IsPasswordRevealed;
 pwd.IsPasswordRevealed = true;
 ```
 
-**Mode révélé et presse-papiers (à lire)** : pendant que le mot de passe est révélé, le champ se comporte comme une zone de texte ordinaire — Copier, Couper et le glisser-déposer mettent le **texte en clair** dans le presse-papiers, où l'historique du presse-papiers Windows (Win+V) et la synchronisation cloud du presse-papiers peuvent le conserver. Le `PasswordBox` masqué natif bloque Copier/Couper ; `PasswordRevealCustom` ne les bloque délibérément **pas** en mode révélé, parce que révéler le mot de passe pour le copier est un usage légitime. Le masquage efface le texte et l'historique d'annulation du champ interne, mais il ne peut pas effacer une copie que l'utilisateur a déjà faite. Si votre application traite des secrets de grande valeur, considérez le mode révélé comme une exposition en texte clair et préférez `PasswordBoxCustom` (toujours masqué, comportement natif du presse-papiers).
-
+**Mode révélé et presse-papiers (v0.2.11, dur par défaut)** : pendant la révélation, copie/coupe/glisser-déposer et menu contextuel sont **bloqués** sauf si vous posez `AllowCopyWhenRevealed="True"` — révéler pour copier devient un opt-in explicite, et le clair copié peut survivre dans l'historique du presse-papiers (Win+V) et la synchro cloud. Undo/redo sont coupés, le peer interne n'expose jamais le clair à UIA, et le champ se remasque à la perte de focus, désactivation, masquage et déchargement.
 ---
 
 [PasswordBoxCustom](PasswordBoxCustom.md) · [Tous les contrôles](README.md) · [SearchBoxCustom](SearchBoxCustom.md) · [Documentation](../README.md) · [README du projet](../../../README.fr.md)

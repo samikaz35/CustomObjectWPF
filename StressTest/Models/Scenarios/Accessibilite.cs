@@ -6248,9 +6248,10 @@ public sealed class UiaExpositionOptInComboBox : ScenarioBase
             $"UIA-21 opt-in fermé : GetSelection rend {choisis.Length} fournisseur(s), attendu 1 non nul");
         var conteneur = UiaAide.MotifClient<IItemContainerProvider>(
             peerPetit, PatternInterface.ItemContainer, "UIA-21 ItemContainer opt-in fermé");
+        // SEC UIA-06 : l'opt-out ferme aussi FindItemByProperty.
         ctx.Verifier(conteneur.FindItemByProperty(null,
-                AutomationElementIdentifiers.NameProperty.Id, "item-3") != null,
-            "UIA-21 opt-in fermé : FindItemByProperty (recherche explicite) ne trouve plus item-3");
+                AutomationElementIdentifiers.NameProperty.Id, "item-3") == null,
+            "UIA-21 opt-in fermé : FindItemByProperty doit rendre null (SEC UIA-06)");
         var expansion = UiaAide.MotifClient<IExpandCollapseProvider>(
             peerPetit, PatternInterface.ExpandCollapse, "UIA-21 ExpandCollapse opt-in fermé");
         ctx.VerifierEgal(ExpandCollapseState.Collapsed, expansion.ExpandCollapseState,

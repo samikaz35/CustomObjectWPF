@@ -1,0 +1,7 @@
+Updates v0.2.11 - 2027-01-01, corrections du mega audit securite
+
+Ton mega audit est corrige en un seul lot v0.2.11 (A mot de passe, B DoS, CD themes/threading/UIA, E package).
+Mot de passe revele dur par defaut : copie/coupe/glisser/menu bloques sauf AllowCopyWhenRevealed=true, remasquage automatique quand tu quittes le champ, UIA ne peut pas reveler sans AllowAutomationReveal=true, SetValue UIA en parite native avec opt-out AllowAutomationSetValue=false, ClearOnUnload en opt-in. La force ne materialise plus le clair et penalise les patrons evidents (Password1! n'est plus Bon).
+Anti-DoS : formats amplificateurs, RTF imbrique, DragOver, Markdown/StyledText, MinWidth extreme, URI de police : bornes.
+Themes scelles + liste blanche de pinceaux, RegisterTheme actif vetoable. ATTENTION reserve : la vague de transition est plafonnee dur a 2 s par l'audit, ce qui contredit ton choix du 2026-12-18 ; c'est a toi de valider ou refuser a ta passe.
+StressTest SEC-41..65 nouveaux, denominateur 549, console 421. Attention cache NuGet : meme version de paquet 1.0.0-beta.1, vider le cache local avant de retester un paquet re-emballe.

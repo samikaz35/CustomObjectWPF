@@ -6,10 +6,11 @@ un rapport à remplir pendant un run Windows de MesFilms (verdict
 OK / Problème par ligne, notes, captures, récapitulatif).
 
 Régénération (à chaque version de la librairie) :
-    python generer-rapport.py        (requiert python-docx : pip install python-docx)
+    python generer-rapport.py        (requiert python-docx : pip install python-docx==1.1.0)
 
 À mettre à jour à chaque version, avant de régénérer :
-  - VERSION_LIBRAIRIE ci-dessous ;
+  - (VERSION_LIBRAIRIE est lue depuis CustomObjectWPF/Model/Version.cs,
+    source unique : rien à mettre à jour ici pour la version) ;
   - les tables SECTIONS et COUVERTURE : chaque ajout à la librairie
     (propriété, événement, effet, comportement) est ajouté dans la même
     version à MesFilms (usage normal) et au StressTest (scénario à bout),
@@ -20,9 +21,27 @@ Régénération (à chaque version de la librairie) :
 from __future__ import annotations
 
 import datetime
+import re
 from pathlib import Path
 
-VERSION_LIBRAIRIE = "v59"
+def _version_librairie():
+    """Version courante lue depuis Version.cs (source unique).
+
+    Avant (audit 2027-01-01, PKG-12) : constante figée à « v59 »
+    alors que la librairie était en 0.2.10 — la preuve de passe
+    visuelle était rattachée à une mauvaise version. Échec bruyant
+    si Version.cs est introuvable ou illisible, jamais de repli sur
+    une version périmée."""
+    chemin = (Path(__file__).resolve().parent.parent
+              / "CustomObjectWPF" / "Model" / "Version.cs")
+    m = re.search(r"VERSION\s*:\s*(\d+\.\d+\.\d+)",
+                  chemin.read_text(encoding="utf-8-sig"))
+    if not m:
+        raise SystemExit(f"Version introuvable dans {chemin}")
+    return "v" + m.group(1)
+
+
+VERSION_LIBRAIRIE = _version_librairie()
 
 REGLE_PERMANENTE = (
     "Règle permanente : chaque ajout futur à la librairie (propriété, événement, "
@@ -50,6 +69,13 @@ COULEUR_SECTION = RGBColor(0x1F, 0x3A, 0x5F)
 
 def nouveau_document():
     doc = Document()
+    # Métadonnées neutres (audit 2027-01-01, PKG-13) : identité
+    # publique du projet seulement, jamais un nom complet. Sans ça,
+    # le gabarit python-docx laisse son propre auteur, et un passage
+    # ultérieur dans Word inscrirait le nom du compte Office dans
+    # lastModifiedBy des copies éditées à la main.
+    doc.core_properties.author = "samikaz35"
+    doc.core_properties.last_modified_by = "samikaz35"
     section = doc.sections[0]
     section.top_margin = Cm(1.27)
     section.bottom_margin = Cm(1.27)

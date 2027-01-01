@@ -24,6 +24,10 @@ The fusion of both: a password + an eye button to reveal the text. Both fields (
 | `Watermark` | `string` | `""` (no help) | The help text when the field is empty. |
 | `WatermarkColor` | `Brush` | Gray `#FF808080` | The help text color. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow. |
+| `AllowCopyWhenRevealed` | `bool` | `False` | Revealed mode blocks Copy/Cut/drag/context menu by default; `True` opts in to copying the clear text (v0.2.11). Undo/redo stay cut and the field re-masks on focus loss, disable, hide and unload. |
+| `AllowAutomationReveal` | `bool` | `False` | UIA Toggle cannot reveal without this opt-in; re-masking is always allowed (v0.2.11). |
+| `AllowAutomationSetValue` | `bool` | `True` | UIA SetValue may set the password (native parity); `False` = opt-out (v0.2.11). |
+| `ClearOnUnload` | `bool` | `False` | `True` also empties the password on unload (re-masking always happens) (v0.2.11). |
 | `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` | `string` / `BadgePosition` / `Brush` / `Brush` / `Brush` / `Thickness` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) / `null` (= white) / `2` | The badge (see [The Badge](../concepts.md#the-badge)). |
 
 ```xml
@@ -41,8 +45,7 @@ bool visible = pwd.IsPasswordRevealed;
 pwd.IsPasswordRevealed = true;
 ```
 
-**Revealed mode and the clipboard (read this)**: while the password is revealed, the field behaves like a plain text box — Copy, Cut and drag-and-drop put the **plain text** on the clipboard, where the Windows clipboard history (Win+V) and cloud clipboard sync can keep it. The native masked `PasswordBox` blocks Copy/Cut; `PasswordRevealCustom` deliberately does **not** block them in revealed mode, because revealing the password to copy it is a legitimate use. Masking wipes the inner field's text and undo history, but it cannot wipe a copy the user already made. If your app handles high-value secrets, treat revealed mode as plain text exposure and prefer `PasswordBoxCustom` (always masked, native clipboard behavior).
-
+**Revealed mode and the clipboard (v0.2.11, hard by default)**: while revealed, Copy/Cut/drag-and-drop and the context menu are **blocked** unless you set `AllowCopyWhenRevealed="True"` — revealing to copy is then an explicit opt-in, and the copied clear text can live on in clipboard history (Win+V) and cloud sync. Undo/redo are cut, the inner peer never exposes clear text to UIA, and the field re-masks itself on focus loss, disable, hide and unload.
 ---
 
 [PasswordBoxCustom](PasswordBoxCustom.md) · [All controls](README.md) · [SearchBoxCustom](SearchBoxCustom.md) · [Documentation](../README.md) · [Project README](../../README.md)

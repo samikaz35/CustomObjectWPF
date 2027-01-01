@@ -2783,6 +2783,21 @@ internal sealed class CachePeersParReference : System.Collections.ICollection,
     private void SurChangementCollection(object? sender,
         System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
     {
+        // SEC lot C+D (THR-06) : mutation du HashSet et des
+        // drapeaux sur le seul thread UI. Livré hors thread
+        // (collection synchronisée), le handler courait
+        // contre Purger() sur _retraitsEnAttente non
+        // synchronisé (corruption/boucle possibles).
+        if (!_controle.Dispatcher.CheckAccess())
+        {
+            try
+            {
+                _controle.Dispatcher.BeginInvoke(
+                    new Action(() => SurChangementCollection(sender, e)));
+            }
+            catch { /* Dispatcher en arrêt : purge au Unloaded */ }
+            return;
+        }
         try
         {
             switch (e.Action)
@@ -5974,9 +5989,12 @@ internal static class UiaHelper
         string? format = null;
         try { format = controle.ItemStringFormat; }
         catch { /* Format illisible : texte brut ci-dessous. */ }
-        if (!string.IsNullOrEmpty(format))
+        // F01 : format amplificateur refusé avant application
+        // (repli texte brut ci-dessous), sortie tronquée.
+        if (!string.IsNullOrEmpty(format)
+            && BornesSecurite.FormatCompositeSur(format))
         {
-            try { return RetirerMarqueursAcces(string.Format(CultureInfo.CurrentCulture, format, valeur) ?? string.Empty); }
+            try { return RetirerMarqueursAcces(BornesSecurite.TronquerSortieFormat(string.Format(CultureInfo.CurrentCulture, format, valeur) ?? string.Empty)); }
             catch { /* Format invalide/hostile : texte brut ci-dessous. */ }
         }
         try { return RetirerMarqueursAcces(valeur.ToString() ?? string.Empty); }
@@ -6299,14 +6317,20 @@ internal static class UiaHelper
 /// selon le point d'entrée) et un TraceWarning nomme la
 /// méthode : un appel d'arrière-plan pendant la fermeture
 /// de l'application ne plante pas le thread appelant.
-/// Limite assumée (contrat) : Invoke bloque l'appelant
-/// jusqu'à ce que le thread d'interface traite l'appel. Si
-/// le thread d'interface attend synchroniquement ce même
-/// travail d'arrière-plan (Wait/Result sur la tâche qui
-/// appelle), les deux se bloquent — même contrat que tout
-/// Dispatcher.Invoke du code hôte : attendre en await (le
-/// Dispatcher continue de pomper), jamais en blocage
-/// synchrone. Toast.Show fait exception (BeginInvoke,
+/// SEC lot C+D (THR-01) : l'attente de DÉMARRAGE est bornée
+/// à 5 s. Si le travail n'a pas commencé sur le thread
+/// d'interface dans ce délai (thread UI bloqué en Wait/Result
+/// sur ce même travail, file saturée), l'opération est
+/// avortée avant exécution, le repli est rendu et un
+/// TraceWarning nomme la méthode — plus de gel définitif du
+/// processus. Une fois le travail COMMENCÉ, l'appelant
+/// attend sa fin sans plafond : une modale MessageBox
+/// légitime (minutes) n'est jamais coupée ni abandonnée en
+/// arrière-plan. CASSE nommée : un appel d'arrière-plan dont
+/// le démarrage dépasse 5 s rend maintenant le repli (faux /
+/// null / aucun effet) au lieu d'attendre indéfiniment, et
+/// son effet n'a pas lieu. Attendre en await reste le
+/// contrat recommandé. Toast.Show fait exception (BeginInvoke,
 /// décision T9 : un toast n'a pas de valeur de retour à
 /// préserver). Les setters des propriétés de dépendance
 /// (wrappers CLR) et Password/SecurePassword gardent
@@ -6315,6 +6339,9 @@ internal static class UiaHelper
 /// </summary>
 internal static class RenvoiUI
 {
+    // Plafond d'attente de démarrage du renvoi (THR-01).
+    internal const int DelaiDemarrageMs = 5000;
+
     /// <summary>Exécute l'action sur le thread du Dispatcher de la cible (directe si déjà dessus).</summary>
     internal static void Executer(DispatcherObject cible, Action action, string nomMethode)
         => Executer(cible.Dispatcher, action, nomMethode);
@@ -6346,6 +6373,9 @@ internal static class RenvoiUI
         // Dispose sur le thread UI qui l'a ouvert).
         bool silencieuxAppelant = SilentUpdate.IsSilent;
         T resultat = repli;
+        // THR-01 : démarrage borné (voir doc de classe).
+        using var demarre = new ManualResetEventSlim(false);
+        using var termine = new ManualResetEventSlim(false);
         // Exception du travail capturée DANS le délégué : sans cette
         // capture, un InvalidOperationException levé par le travail
         // lui-même (handler consommateur, pose refusée...) pendant
@@ -6359,12 +6389,33 @@ internal static class RenvoiUI
         System.Runtime.ExceptionServices.ExceptionDispatchInfo? erreurTravail = null;
         try
         {
-            dispatcher.Invoke(new Action(() =>
+            DispatcherOperation operation = dispatcher.BeginInvoke(new Action(() =>
             {
-                using IDisposable? porteeSilence = silencieuxAppelant ? SilentUpdate.Begin() : null;
-                try { resultat = fonction(); }
-                catch (Exception ex) { erreurTravail = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex); }
+                demarre.Set();
+                try
+                {
+                    using IDisposable? porteeSilence = silencieuxAppelant ? SilentUpdate.Begin() : null;
+                    try { resultat = fonction(); }
+                    catch (Exception ex) { erreurTravail = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex); }
+                }
+                finally { termine.Set(); }
             }));
+            if (!demarre.Wait(DelaiDemarrageMs))
+            {
+                // Pas commencé en 5 s : avorter AVANT exécution.
+                // Abort faux = vient de démarrer : on attend
+                // alors la fin (travail commencé, jamais coupé).
+                bool avorte = false;
+                try { avorte = operation.Abort(); } catch { /* déjà parti */ }
+                if (avorte)
+                {
+                    Trace.TraceWarning(
+                        "RenvoiUI : {0} — travail non démarré sur le thread d'interface en {1} ms, appel avorté, repli rendu.",
+                        nomMethode, DelaiDemarrageMs);
+                    return repli;
+                }
+            }
+            termine.Wait();
         }
         catch (InvalidOperationException) when (dispatcher.HasShutdownStarted)
         {

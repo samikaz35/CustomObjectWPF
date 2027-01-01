@@ -701,8 +701,8 @@ public sealed class Sec20RegexPlafonds : ScenarioBase
             $"PasswordReveal force sur 200000 'a' : {reveal.Strength}, attendu Weak (balayage borné, 1 type)");
         reveal.Password = "aA1!aaaaaaaa";
         await ctx.PomperAsync();
-        Exiger(reveal.Strength == PasswordStrength.Strong,
-            $"PasswordReveal force normale : {reveal.Strength}, attendu Strong");
+        Exiger(reveal.Strength == PasswordStrength.Good,
+            $"PasswordReveal force normale : {reveal.Strength}, attendu Good (a dominant pénalisé, lot A SEC-49)");
         });
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));

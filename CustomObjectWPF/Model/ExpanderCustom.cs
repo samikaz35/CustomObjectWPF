@@ -162,14 +162,19 @@ public class ExpanderCustom : ContentControl
     /// Format d'affichage du Header quand c'est une valeur
     /// formatable (comme
     /// HeaderedContentControl.HeaderStringFormat). null
-    /// (défaut) = pas de format.
+    /// (défaut) = pas de format. Plafond de sécurité : un
+    /// format qui amplifierait la sortie (alignement ou
+    /// précision géants, ex. « {0,-100000000} ») devient null
+    /// en valeur effective (texte brut affiché, la source d'un
+    /// Binding garde sa valeur) — voir
+    /// BornesSecurite.FormatCompositeSur.
     /// </summary>
     public static readonly DependencyProperty HeaderStringFormatProperty =
         DependencyProperty.Register(
             nameof(HeaderStringFormat),
             typeof(string),
             typeof(ExpanderCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, BornesSecurite.CoercerFormatComposite));
 
     /// <summary>
     /// Couleur du bandeau derrière l'en-tête. null par défaut (pas de

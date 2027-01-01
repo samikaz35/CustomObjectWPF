@@ -1,41 +1,51 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de Langues.cs:162 le 2026-12-08 — adaptations : verbatim sauf visibilité (table FR fusionnée v59).
-// Extrait de Langues.cs:238 le 2026-12-08 — adaptations : verbatim sauf visibilité (table EN fusionnée v59).
-// Extrait de Langues.cs:314 le 2026-12-08 — adaptations : verbatim sauf visibilité (table DE fusionnée v59).
-// Extrait de Langues.cs:390 le 2026-12-08 — adaptations : verbatim sauf visibilité (table ES fusionnée v59).
-// Extrait de Langues.cs:471 le 2026-12-08 — adaptations : verbatim sauf visibilité.
-// Extrait de Langues.cs:489 le 2026-12-08 — adaptations : verbatim sauf visibilité (clé absente -> repli du site d'appel).
-// Extrait de Langues.cs:499 le 2026-12-08 — adaptations : verbatim sauf visibilité ; LanguageResolver -> LangueExtrait (même extraction, Langue.g.cs).
-// Extrait de Securite.cs:48 le 2026-12-08 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:51 le 2026-12-08 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:54 le 2026-12-08 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:57 le 2026-12-08 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:60 le 2026-12-08 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:63 le 2026-12-08 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:71 le 2026-12-08 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:80 le 2026-12-08 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:93 le 2026-12-08 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:180 le 2026-12-08 — adaptations : verbatim sauf visibilité (chiffres natifs équipe 3, 2026-12-06).
-// Extrait de Securite.cs:112 le 2026-12-08 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:126 le 2026-12-08 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:364 le 2026-12-08 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:380 le 2026-12-08 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:397 le 2026-12-08 — adaptations : verbatim sauf visibilité (plafond des tailles de layout, re-vérification 2026-12-06).
-// Extrait de Securite.cs:405 le 2026-12-08 — adaptations : verbatim sauf visibilité (re-vérification 2026-12-06).
-// Extrait de Securite.cs:417 le 2026-12-08 — adaptations : verbatim sauf visibilité (plafond de collage plain, re-vérification 2026-12-06).
-// Extrait de Securite.cs:461 le 2026-12-08 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:480 le 2026-12-08 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:249 le 2026-12-08 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
-// Extrait de Securite.cs:261 le 2026-12-08 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
-// Extrait de Securite.cs:272 le 2026-12-08 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
-// Extrait de Securite.cs:291 le 2026-12-08 — adaptations : verbatim sauf visibilité (sonde DIB sans OverflowException, équipe 3).
-// Extrait de Securite.cs:326 le 2026-12-08 — adaptations : verbatim sauf visibilité (écart popup DIP, équipe 3).
-// Extrait de Securite.cs:335 le 2026-12-08 — adaptations : verbatim sauf visibilité (attendu popup DPI, équipe 3).
-// Extrait de Securite.cs:344 le 2026-12-08 — adaptations : verbatim sauf visibilité (convergence popup DPI-01).
-// Extrait de Securite.cs:355 le 2026-12-08 — adaptations : verbatim sauf visibilité (correction popup bornée DPI-01).
-// Extrait de HelpersInternes.cs:4823 le 2026-12-08 — adaptations : verbatim sauf visibilité (marqueur d'accès canonique, AK-01).
-// Extrait de HelpersInternes.cs:4855 le 2026-12-08 — adaptations : verbatim sauf visibilité (retrait canonique premier marqueur, AK-01).
-// Extrait de HelpersInternes.cs:4842 le 2026-12-08 — adaptations : verbatim sauf visibilité (touche mnemonique canonique, AK-01).
+// Extrait de Langues.cs:162 le 2027-01-01 — adaptations : verbatim sauf visibilité (table FR fusionnée v59).
+// Extrait de Langues.cs:248 le 2027-01-01 — adaptations : verbatim sauf visibilité (table EN fusionnée v59).
+// Extrait de Langues.cs:334 le 2027-01-01 — adaptations : verbatim sauf visibilité (table DE fusionnée v59).
+// Extrait de Langues.cs:420 le 2027-01-01 — adaptations : verbatim sauf visibilité (table ES fusionnée v59).
+// Extrait de Langues.cs:511 le 2027-01-01 — adaptations : verbatim sauf visibilité.
+// Extrait de Langues.cs:529 le 2027-01-01 — adaptations : verbatim sauf visibilité (clé absente -> repli du site d'appel).
+// Extrait de Langues.cs:539 le 2027-01-01 — adaptations : verbatim sauf visibilité ; LanguageResolver -> LangueExtrait (même extraction, Langue.Extrait.cs).
+// Extrait de Securite.cs:48 le 2027-01-01 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:51 le 2027-01-01 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:54 le 2027-01-01 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:57 le 2027-01-01 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:60 le 2027-01-01 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:63 le 2027-01-01 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:91 le 2027-01-01 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:100 le 2027-01-01 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:113 le 2027-01-01 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:436 le 2027-01-01 — adaptations : verbatim sauf visibilité (chiffres natifs équipe 3, 2026-12-06).
+// Extrait de Securite.cs:132 le 2027-01-01 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:147 le 2027-01-01 — adaptations : verbatim sauf visibilité (plafond précision format, audit 2027-01-01 F01).
+// Extrait de Securite.cs:154 le 2027-01-01 — adaptations : verbatim sauf visibilité (plafond alignement format, F01).
+// Extrait de Securite.cs:162 le 2027-01-01 — adaptations : verbatim sauf visibilité (longueur format composite, F01).
+// Extrait de Securite.cs:169 le 2027-01-01 — adaptations : verbatim sauf visibilité (plafond sortie formatée, F01).
+// Extrait de Securite.cs:182 le 2027-01-01 — adaptations : verbatim sauf visibilité (format numérique amplificateur refusé, F01).
+// Extrait de Securite.cs:194 le 2027-01-01 — adaptations : verbatim (précision d'un format standard, F01).
+// Extrait de Securite.cs:224 le 2027-01-01 — adaptations : verbatim sauf visibilité (format composite amplificateur refusé, F01).
+// Extrait de Securite.cs:336 le 2027-01-01 — adaptations : verbatim sauf visibilité (sortie formatée tronquée, F01).
+// Extrait de Securite.cs:382 le 2027-01-01 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:620 le 2027-01-01 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:636 le 2027-01-01 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:653 le 2027-01-01 — adaptations : verbatim sauf visibilité (plafond des tailles de layout, re-vérification 2026-12-06).
+// Extrait de Securite.cs:661 le 2027-01-01 — adaptations : verbatim sauf visibilité (re-vérification 2026-12-06).
+// Extrait de Securite.cs:696 le 2027-01-01 — adaptations : verbatim sauf visibilité (largeur fixe factorisée plafonnée, audit 2027-01-01 F07).
+// Extrait de Securite.cs:712 le 2027-01-01 — adaptations : verbatim sauf visibilité (plafond de collage plain, re-vérification 2026-12-06).
+// Extrait de Securite.cs:764 le 2027-01-01 — adaptations : verbatim sauf visibilité (égalité gardée détectée, UIA-11).
+// Extrait de Securite.cs:793 le 2027-01-01 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:803 le 2027-01-01 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:505 le 2027-01-01 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
+// Extrait de Securite.cs:517 le 2027-01-01 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
+// Extrait de Securite.cs:528 le 2027-01-01 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
+// Extrait de Securite.cs:547 le 2027-01-01 — adaptations : verbatim sauf visibilité (sonde DIB sans OverflowException, équipe 3).
+// Extrait de Securite.cs:582 le 2027-01-01 — adaptations : verbatim sauf visibilité (écart popup DIP, équipe 3).
+// Extrait de Securite.cs:591 le 2027-01-01 — adaptations : verbatim sauf visibilité (attendu popup DPI, équipe 3).
+// Extrait de Securite.cs:600 le 2027-01-01 — adaptations : verbatim sauf visibilité (convergence popup DPI-01).
+// Extrait de Securite.cs:611 le 2027-01-01 — adaptations : verbatim sauf visibilité (correction popup bornée DPI-01).
+// Extrait de HelpersInternes.cs:6071 le 2027-01-01 — adaptations : verbatim sauf visibilité (marqueur d'accès canonique, AK-01).
+// Extrait de HelpersInternes.cs:6103 le 2027-01-01 — adaptations : verbatim sauf visibilité (retrait canonique premier marqueur, AK-01).
+// Extrait de HelpersInternes.cs:6090 le 2027-01-01 — adaptations : verbatim sauf visibilité (touche mnemonique canonique, AK-01).
 
 using System;
 using System.Collections.Concurrent;
@@ -120,6 +130,16 @@ public static class StringTableExtrait
         { "RangeSlider_LowerThumb", "Borne basse" },
         { "RangeSlider_UpperThumb", "Borne haute" },
         { "Badge_Dot", "notification" },
+        { "MessageBox_OK", "OK" },
+        { "MessageBox_Cancel", "Annuler" },
+        { "MessageBox_Yes", "Oui" },
+        { "MessageBox_No", "Non" },
+        { "MessageBox_Retry", "Réessayer" },
+        { "MessageBox_Abort", "Abandonner" },
+        { "MessageBox_Ignore", "Ignorer" },
+        { "MessageBox_TryAgain", "Réessayer" },
+        { "MessageBox_Continue", "Continuer" },
+        { "MessageBox_Truncated", "[texte tronqué à l'affichage]" },
     };
     public static readonly Dictionary<string, string> En = new()
     {
@@ -195,6 +215,16 @@ public static class StringTableExtrait
         { "RangeSlider_LowerThumb", "Lower bound" },
         { "RangeSlider_UpperThumb", "Upper bound" },
         { "Badge_Dot", "notification" },
+        { "MessageBox_OK", "OK" },
+        { "MessageBox_Cancel", "Cancel" },
+        { "MessageBox_Yes", "Yes" },
+        { "MessageBox_No", "No" },
+        { "MessageBox_Retry", "Retry" },
+        { "MessageBox_Abort", "Abort" },
+        { "MessageBox_Ignore", "Ignore" },
+        { "MessageBox_TryAgain", "Try Again" },
+        { "MessageBox_Continue", "Continue" },
+        { "MessageBox_Truncated", "[text truncated for display]" },
     };
     public static readonly Dictionary<string, string> De = new()
     {
@@ -270,6 +300,16 @@ public static class StringTableExtrait
         { "RangeSlider_LowerThumb", "Untere Grenze" },
         { "RangeSlider_UpperThumb", "Obere Grenze" },
         { "Badge_Dot", "Benachrichtigung" },
+        { "MessageBox_OK", "OK" },
+        { "MessageBox_Cancel", "Abbrechen" },
+        { "MessageBox_Yes", "Ja" },
+        { "MessageBox_No", "Nein" },
+        { "MessageBox_Retry", "Wiederholen" },
+        { "MessageBox_Abort", "Abbrechen" },
+        { "MessageBox_Ignore", "Ignorieren" },
+        { "MessageBox_TryAgain", "Erneut versuchen" },
+        { "MessageBox_Continue", "Weiter" },
+        { "MessageBox_Truncated", "[Text zur Anzeige gekürzt]" },
     };
     public static readonly Dictionary<string, string> Es = new()
     {
@@ -345,6 +385,16 @@ public static class StringTableExtrait
         { "RangeSlider_LowerThumb", "Límite inferior" },
         { "RangeSlider_UpperThumb", "Límite superior" },
         { "Badge_Dot", "notificación" },
+        { "MessageBox_OK", "Aceptar" },
+        { "MessageBox_Cancel", "Cancelar" },
+        { "MessageBox_Yes", "Sí" },
+        { "MessageBox_No", "No" },
+        { "MessageBox_Retry", "Reintentar" },
+        { "MessageBox_Abort", "Anular" },
+        { "MessageBox_Ignore", "Omitir" },
+        { "MessageBox_TryAgain", "Volver a intentar" },
+        { "MessageBox_Continue", "Continuar" },
+        { "MessageBox_Truncated", "[texto truncado para mostrar]" },
     };
     public static IReadOnlyDictionary<string, string> Table(string tableKey)
     {
@@ -456,6 +506,140 @@ public static class BornesExtrait
     {
         return format != null && format.Length > MaxLongueurFormat ? defaut : format;
     }
+    public const int MaxPrecisionFormat = 1000;
+    public const int MaxAlignementFormat = 1000;
+    public const int MaxLongueurFormatComposite = 4096;
+    public const int MaxLongueurSortieFormat = 4096;
+    public static bool FormatNumeriqueSur(string? format)
+    {
+        if (string.IsNullOrEmpty(format)) return true;
+        if (format!.Length > MaxLongueurFormat) return false;
+        return PrecisionFormatStandard(format) <= MaxPrecisionFormat;
+    }
+    private static int PrecisionFormatStandard(string format)
+    {
+        if (format.Length < 2) return -1;
+        char lettre = format[0];
+        if (!((lettre >= 'a' && lettre <= 'z') || (lettre >= 'A' && lettre <= 'Z')))
+            return -1;
+        int precision = 0;
+        for (int i = 1; i < format.Length; i++)
+        {
+            char c = format[i];
+            if (c < '0' || c > '9') return -1;
+            precision = precision * 10 + (c - '0');
+            if (precision > MaxPrecisionFormat) return precision;
+        }
+        return precision;
+    }
+    public static bool FormatCompositeSur(string? format)
+    {
+        if (string.IsNullOrEmpty(format)) return true;
+        if (format!.Length > MaxLongueurFormatComposite) return false;
+        int amplification = 0;
+        int i = 0;
+        while (i < format.Length)
+        {
+            char c = format[i];
+            if (c == '{')
+            {
+                if (i + 1 < format.Length && format[i + 1] == '{')
+                {
+                    i += 2;
+                    continue;
+                }
+                i++;
+                // Index (chiffres, espaces tolérés après).
+                int index = 0;
+                bool aIndex = false;
+                while (i < format.Length && format[i] >= '0' && format[i] <= '9')
+                {
+                    index = index * 10 + (format[i] - '0');
+                    if (index > 1000) return false;
+                    aIndex = true;
+                    i++;
+                }
+                if (!aIndex) return false;
+                while (i < format.Length && format[i] == ' ') i++;
+                // Alignement optionnel « ,-10 ».
+                if (i < format.Length && format[i] == ',')
+                {
+                    i++;
+                    while (i < format.Length && format[i] == ' ') i++;
+                    if (i < format.Length && format[i] == '-') i++;
+                    int alignement = 0;
+                    bool aAlignement = false;
+                    while (i < format.Length && format[i] >= '0' && format[i] <= '9')
+                    {
+                        alignement = alignement * 10 + (format[i] - '0');
+                        if (alignement > MaxAlignementFormat) return false;
+                        aAlignement = true;
+                        i++;
+                    }
+                    if (!aAlignement) return false;
+                    amplification += alignement;
+                    while (i < format.Length && format[i] == ' ') i++;
+                }
+                // Composante de format optionnelle « :F2 »,
+                // jusqu'au '}' fermant ('}}' = littéral).
+                if (i < format.Length && format[i] == ':')
+                {
+                    i++;
+                    int debut = i;
+                    while (i < format.Length)
+                    {
+                        if (format[i] == '}')
+                        {
+                            if (i + 1 < format.Length && format[i + 1] == '}')
+                            {
+                                i += 2;
+                                continue;
+                            }
+                            break;
+                        }
+                        if (format[i] == '{')
+                        {
+                            if (i + 1 < format.Length && format[i + 1] == '{')
+                            {
+                                i += 2;
+                                continue;
+                            }
+                            return false;
+                        }
+                        i++;
+                    }
+                    if (i >= format.Length) return false;
+                    string composante = format.Substring(debut, i - debut);
+                    int precision = PrecisionFormatStandard(composante.Trim());
+                    if (precision > MaxPrecisionFormat) return false;
+                    if (precision > 0) amplification += precision;
+                    // Une composante personnalisée longue produit
+                    // une sortie de sa longueur : comptée aussi,
+                    // pour borner les répétitions « {0:000…} ».
+                    amplification += composante.Length;
+                }
+                if (amplification > MaxLongueurSortieFormat) return false;
+                if (i >= format.Length || format[i] != '}') return false;
+                i++;
+                continue;
+            }
+            if (c == '}')
+            {
+                if (i + 1 < format.Length && format[i + 1] == '}')
+                {
+                    i += 2;
+                    continue;
+                }
+                return false;
+            }
+            i++;
+        }
+        return true;
+    }
+    public static string TronquerSortieFormat(string texte)
+        => texte.Length <= MaxLongueurSortieFormat
+            ? texte
+            : texte.Substring(0, MaxLongueurSortieFormat);
     public static bool EstCheminReseau(string? chemin)
     {
         if (string.IsNullOrWhiteSpace(chemin)) return false;
@@ -483,18 +667,35 @@ public static class BornesExtrait
     {
         return Compat.EstFini(valeur) ? Compat.Borner(valeur, 0.0, TailleLayoutMax) : defaut;
     }
-    public const int MaxCaracteresCollage = 10_000_000;
-    public static bool EgalSur(object? a, object? b)
+    public static double LargeurDesireeFixe(
+        double width, double minWidth, double largeurBase)
     {
+        if (!double.IsNaN(width)) return largeurBase;
+        if (double.IsNaN(minWidth) || double.IsInfinity(minWidth) || minWidth <= 0)
+            return 200.0;
+        return Math.Min(minWidth, TailleLayoutMax);
+    }
+    public const int MaxCaracteresCollage = 10_000_000;
+    public static bool EgalSurDetecte(object? a, object? b, out bool leve)
+    {
+        leve = false;
+        DiagEgalSurAppels++;
+        if (ReferenceEquals(a, b)) return true;
         try
         {
             return Equals(a, b);
         }
         catch
         {
+            leve = true;
+            DiagEgalSurLeves++;
             return false;
         }
     }
+    public static long DiagEgalSurAppels;
+    public static long DiagEgalSurLeves;
+    public static bool EgalSur(object? a, object? b)
+        => EgalSurDetecte(a, b, out _);
     public static void PurgerSiPlein<TKey, TValue>(
         ConcurrentDictionary<TKey, TValue> cache, int seuil)
         where TKey : notnull
@@ -570,6 +771,12 @@ public static class BornesExtrait
     }
     public static string RetirerMarqueursAcces(string texte)
     {
+        // Sans souligné, aucun marqueur ni « __ » à
+        // traiter (optimisation SEC-39, 2026-12-14) : le
+        // nom UIA de chaque item passe ici pendant une
+        // marche client, un seul balayage au lieu de
+        // deux (recherche de marqueur + Replace).
+        if (texte.IndexOf('_') < 0) return texte;
         int index = TrouverMarqueurAcces(texte);
         if (index >= 0 && index < texte.Length - 1)
             texte = texte.Remove(index, 1);

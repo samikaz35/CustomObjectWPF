@@ -32,15 +32,37 @@
     <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
     <Deterministic>true</Deterministic>
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    <!-- Chemins déterministes même en pack local (audit 2027-01-01,
+         PKG-05) : sans ça, un pack manuel inscrit les chemins absolus
+         du poste (C:\Users\...) dans les PDB/DLL livrés. -->
+    <DeterministicSourcePaths>true</DeterministicSourcePaths>
+    <!-- PathMap explicite racine du repo -> /_/ (même convention que
+         ContinuousIntegrationBuild/SourceLink) : prouvé au pack local
+         du 2027-01-01 que DeterministicSourcePaths seul ne remappe
+         rien hors checkout Git ; sans ce PathMap, le chemin du poste
+         restait dans la DLL (en-tête debug) et le PDB. -->
+    <PathMap>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))=/_/</PathMap>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
-    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <!-- false (audit PKG-05) : true embarquait dans le PDB le contenu
+         des sources NON suivies par Git au moment du pack (fichier
+         modifié/non commité livré dans le .snupkg). Les sources
+         commitées restent débogables via SourceLink. -->
+    <EmbedUntrackedSources>false</EmbedUntrackedSources>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <EnablePackageValidation>true</EnablePackageValidation>
     <!-- Paquet NuGet (préparation, publication après validation) -->
+    <!-- Signature (audit 2027-01-01, PKG-04) : AUCUNE pour l'instant,
+         décision Samuel avant 1.0.0 — strong name (SignAssembly,
+         changer après casse les consommateurs net472 strong-named),
+         signature auteur NuGet (certificat) ou trusted publishing.
+         En attendant : ne jamais republier/repacker une version déjà
+         publiée à contenu différent ; le repack à version égale est
+         réservé au test local nuget-local/. -->
     <PackageId>CustomObjectWPF</PackageId>
     <Version>1.0.0-beta.1</Version>
     <Authors>samikaz35</Authors>
+    <Copyright>samikaz35</Copyright>
     <Description>Bibliothèque de 31 contrôles WPF personnalisés (boutons, champs, listes, RichTextBox Markdown, sélecteurs de couleur/date/heure, thèmes) en C# / XAML, multi-cible .NET Framework 4.7.2, .NET Core 3.1 et .NET 6/8/10 Windows.</Description>
     <PackageLicenseExpression>Unlicense</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/samikaz35/CustomObjectWPF</PackageProjectUrl>
@@ -63,7 +85,11 @@
          (Microsoft.Build.Tasks.Git via SourceLink, PrivateAssets,
          jamais livrée dans le package) ; le build roule sur notre
          propre repo. Suppression documentée, à retirer quand une
-         version corrigée de SourceLink sortira. -->
+         version corrigée de SourceLink sortira. REVUE : à chaque
+         montée de version de SourceLink et avant la publication
+         1.0.0, revérifier si la suppression est encore nécessaire
+         (audit 2027-01-01, PKG-06) ; ne pas la laisser permanente
+         sans ce contrôle. -->
     <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-23fw-v26w-5fgq" />
   </ItemGroup>
 
@@ -83,6 +109,12 @@
     <None Include="../CustomObjectWPF.Design/VisualStudioToolsManifest.xml" Pack="true" PackagePath="tools" />
     <None Include="../README.md" Pack="true" PackagePath="\" />
     <None Include="../icon.png" Pack="true" PackagePath="\" />
+    <!-- Texte de licence dans le package (audit PKG-08) : l'expression
+         PackageLicenseExpression=Unlicense reste la déclaration
+         NuGet ; ce fichier livre le texte complet. Pas de
+         PackageLicenseFile en plus : NuGet veut expression OU
+         fichier de licence déclaré, pas les deux. -->
+    <None Include="../LICENSE" Pack="true" PackagePath="\" />
     <!-- Assembly design-time : le designer XAML moderne
          (VS 2022+) la découvre sous le nom
          CustomObjectWPF.DesignTools.dll dans le sous-dossier

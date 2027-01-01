@@ -31,7 +31,11 @@ internal static class ZonesTouchees
     internal const int PushVise = 282;
 
     /// <summary>
-    /// Zones du 2026-12-30 (v0.2.10 rapport v0.2.9 Samuel : SearchBox scroll mort page ouverte, suppression ouverture auto apres masquage + filet molette hors Popup, VIE-19 + VIE-20 nouveaux, denominateur 524) sur la base du 2026-12-29 (v0.2.9 rapport v0.2.8 Samuel : Pagination largeur naturelle/curseur, dropdown page cachee, DSG-02 + VIE-18 nouveaux, denominateur 522) sur la base du 2026-12-23 (v0.2.8 equipe A, rapport v0.2.7
+    /// Zones du 2027-01-01 (v0.2.11 méga audit sécurité, lots A+B+CD+E :
+    /// SEC-41..65 nouveaux — A mot de passe révélé 41..50,
+    /// B DoS formats/RTF/DragOver/Markdown/StyledText/MinWidth/police 51..57,
+    /// CD thèmes/threading/fuites/UIA 58..65, dénominateur 549) sur la base des zones
+    /// du 2026-12-30 (v0.2.10 rapport v0.2.9 Samuel : SearchBox scroll mort page ouverte, suppression ouverture auto apres masquage + filet molette hors Popup, VIE-19 + VIE-20 nouveaux, denominateur 524) sur la base du 2026-12-29 (v0.2.9 rapport v0.2.8 Samuel : Pagination largeur naturelle/curseur, dropdown page cachee, DSG-02 + VIE-18 nouveaux, denominateur 522) sur la base du 2026-12-23 (v0.2.8 equipe A, rapport v0.2.7
     /// Samuel : Ring suit le bouton survol/clic, AnimatedText
     /// X reel du champ, CursorSpotlight bordure reduite au
     /// clic, RippleOut centre en pleine action, TiltShine
@@ -95,6 +99,31 @@ internal static class ZonesTouchees
     /// </summary>
     internal static readonly IReadOnlyList<string> Declarations = new[]
     {
+        "id:SEC-41",
+        "id:SEC-42",
+        "id:SEC-43",
+        "id:SEC-44",
+        "id:SEC-45",
+        "id:SEC-46",
+        "id:SEC-47",
+        "id:SEC-48",
+        "id:SEC-49",
+        "id:SEC-50",
+        "id:SEC-51",
+        "id:SEC-52",
+        "id:SEC-53",
+        "id:SEC-54",
+        "id:SEC-55",
+        "id:SEC-56",
+        "id:SEC-57",
+        "id:SEC-58",
+        "id:SEC-59",
+        "id:SEC-60",
+        "id:SEC-61",
+        "id:SEC-62",
+        "id:SEC-63",
+        "id:SEC-64",
+        "id:SEC-65",
         "famille:ANIM",
         "id:ANIM-55",
         "id:ANIM-56",

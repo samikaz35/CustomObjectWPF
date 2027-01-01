@@ -1,9 +1,9 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de Securite.cs:4342 le 2026-12-08 — adaptations : verbatim (raison publique du refus, événement PasteRefused v59).
-// Extrait de RichTextBoxCustom.cs:6558 le 2026-12-08 — adaptations : verbatim sauf visibilité (actions de collage, v59 Lot 2E).
-// Extrait de RichTextBoxCustom.cs:6575 le 2026-12-08 — adaptations : verbatim sauf visibilité (entrée pure : formats présents + tailles estimées).
-// Extrait de RichTextBoxCustom.cs:6619 le 2026-12-08 — adaptations : verbatim sauf visibilité (décision pure : formats retenus + raisons de refus).
-// Extrait de RichTextBoxCustom.cs:6671 le 2026-12-08 — adaptations : verbatim sauf visibilité (XAML refusé par défaut, plafonds texte/RTF/image/XAML, repli RTF géant -> texte brut).
+// Extrait de Securite.cs:4761 le 2027-01-01 — adaptations : verbatim (raison publique du refus, événement PasteRefused v59).
+// Extrait de RichTextBoxCustom.cs:10209 le 2027-01-01 — adaptations : verbatim sauf visibilité (actions de collage, v59 Lot 2E).
+// Extrait de RichTextBoxCustom.cs:10226 le 2027-01-01 — adaptations : verbatim sauf visibilité (entrée pure : formats présents + tailles estimées).
+// Extrait de RichTextBoxCustom.cs:10270 le 2027-01-01 — adaptations : verbatim sauf visibilité (décision pure : formats retenus + raisons de refus).
+// Extrait de RichTextBoxCustom.cs:10322 le 2027-01-01 — adaptations : verbatim sauf visibilité (XAML refusé par défaut, plafonds texte/RTF/image/XAML, repli RTF géant -> texte brut).
 
 using System;
 using System.Collections.Generic;
@@ -133,6 +133,16 @@ public static class PastePolicy
     {
         public const int MaxTextChars = 10_000_000;
         public const int MaxRtfChars = 20_000_000;
+
+        // Profondeur maximale de groupes RTF « {…{…}…} »
+        // (audit entrées hostiles 2027-01-01, F02) : sans
+        // borne, un RTF de 20 M d'accolades ouvrantes empilait
+        // 20 M d'objets groupe (plus d'1 Go d'allocations) au
+        // collage par défaut, avant le parseur WPF. Au-delà de
+        // 512 — très au-delà du RTF réel de Word — le RTF est
+        // refusé (repli texte, échec fermé comme les autres
+        // gardes). Même borne dans l'estimateur de texte.
+        public const int MaxProfondeurGroupesRtf = 512;
 
         /// <summary>
         /// Plafond de texte d'instance borné (MaxPasteTextChars,
@@ -452,7 +462,13 @@ public static class PastePolicy
         {
             long totalPixels = 0;
             // Pile de groupes : [0] = groupe racine implicite.
+            // F02 : profondeur bornée (MaxProfondeurGroupesRtf,
+            // dépassement = RTF refusé) et groupes recyclés —
+            // des millions de groupes peu profonds en séquence
+            // réutilisent les mêmes objets au lieu d'allouer un
+            // groupe (et sa liste d'octets) par accolade.
             var pile = new System.Collections.Generic.List<GroupeRtf> { new GroupeRtf() };
+            var libres = new System.Collections.Generic.List<GroupeRtf>();
             int i = 0;
             while (i < rtf.Length)
             {
@@ -460,7 +476,15 @@ public static class PastePolicy
                 GroupeRtf courant = pile[pile.Count - 1];
                 if (c == '{')
                 {
-                    pile.Add(new GroupeRtf());
+                    if (pile.Count > MaxProfondeurGroupesRtf) return false;
+                    GroupeRtf groupe;
+                    if (libres.Count > 0)
+                    {
+                        groupe = libres[libres.Count - 1];
+                        libres.RemoveAt(libres.Count - 1);
+                    }
+                    else groupe = new GroupeRtf();
+                    pile.Add(groupe);
                     i++;
                     continue;
                 }
@@ -470,6 +494,9 @@ public static class PastePolicy
                     {
                         if (!EvaluerPict(courant, ref totalPixels)) return false;
                         pile.RemoveAt(pile.Count - 1);
+                        courant.Reinitialiser();
+                        if (libres.Count < MaxProfondeurGroupesRtf)
+                            libres.Add(courant);
                     }
                     i++;
                     continue;
@@ -536,7 +563,29 @@ public static class PastePolicy
             public int Format; // 0 inconnu, 1 PNG, 2 JPEG, 3 WMF
             public int Nibble = -1;
             public bool Tronque;
-            public readonly System.Collections.Generic.List<byte> Octets = new();
+            // F02 : allocation paresseuse — la liste d'octets ne
+            // naît qu'au premier octet d'image ; un groupe sans
+            // \pict (l'immense majorité, et l'attaque par
+            // accolades) n'alloue aucune liste.
+            public System.Collections.Generic.List<byte>? Octets;
+
+            public void Reinitialiser()
+            {
+                ShpPict = false;
+                ShpInst = false;
+                Pict = false;
+                PictFiltre = false;
+                Format = 0;
+                Nibble = -1;
+                Tronque = false;
+                if (Octets != null)
+                {
+                    // Une grosse capacité d'image ne reste pas
+                    // retenue dans le groupe recyclé.
+                    if (Octets.Capacity > 65_536) Octets = null;
+                    else Octets.Clear();
+                }
+            }
         }
 
         private static void AjouterOctetImage(GroupeRtf groupe, byte octet)
@@ -544,9 +593,12 @@ public static class PastePolicy
             // Les en-têtes PNG/JPEG/WMF vivent au début ; 4 Mo
             // suffisent largement (un SOF JPEG après segments
             // APP géants reste borné par la taille des segments).
+            groupe.Octets ??= new System.Collections.Generic.List<byte>();
             if (groupe.Octets.Count < 4_000_000) groupe.Octets.Add(octet);
             else groupe.Tronque = true;
         }
+
+        private static readonly System.Collections.Generic.List<byte> OctetsVides = new();
 
         private static bool EvaluerPict(GroupeRtf groupe, ref long totalPixels)
         {
@@ -556,11 +608,12 @@ public static class PastePolicy
             // RTF et passe par l'en-tête placeable ; aucun
             // format ne contourne le plafond pixels.
             long pixels;
-            if (groupe.Format == 1) pixels = PixelsPng(groupe.Octets);
-            else if (groupe.Format == 2) pixels = PixelsJpeg(groupe.Octets);
-            else if (groupe.Format == 4) pixels = PixelsDib(groupe.Octets);
-            else if (groupe.Format == 5) pixels = PixelsEmf(groupe.Octets);
-            else pixels = PixelsWmf(groupe.Octets);
+            var octets = groupe.Octets ?? OctetsVides;
+            if (groupe.Format == 1) pixels = PixelsPng(octets);
+            else if (groupe.Format == 2) pixels = PixelsJpeg(octets);
+            else if (groupe.Format == 4) pixels = PixelsDib(octets);
+            else if (groupe.Format == 5) pixels = PixelsEmf(octets);
+            else pixels = PixelsWmf(octets);
             if (pixels < 0) return false;
             totalPixels += pixels;
             return totalPixels <= MaxImagePixels;
@@ -1021,6 +1074,18 @@ public static class PastePolicy
                 GroupeEstimation courant = pile[pile.Count - 1];
                 if (c == '{')
                 {
+                    // F02 : même borne de profondeur que
+                    // RtfImagesDansPlafond — au-delà, estimation
+                    // « au-delà du plafond » (l'appelant refuse
+                    // ou arbitre, jamais une pile géante). Le
+                    // chemin de collage a déjà refusé ce RTF
+                    // en amont ; défense en profondeur.
+                    if (pile.Count > MaxProfondeurGroupesRtf)
+                    {
+                        reel = plafond + 1;
+                        texteExtrait = null;
+                        return (plafond + 1, plafond + 1);
+                    }
                     pile.Add(new GroupeEstimation
                     {
                         Ignore = courant.Ignore,
@@ -1409,6 +1474,11 @@ public static class PastePolicy
                 using var lecteur = System.Xml.XmlReader.Create(
                     new System.IO.StringReader(xaml), reglages);
                 var pile = new System.Collections.Generic.List<string>();
+                // Compteur d'imbrication Inline/BlockUIContainer
+                // (audit 2027-01-01, F08) : pile.Contains par
+                // élément rendait l'estimation quadratique en
+                // profondeur sur un XAML profondément imbriqué.
+                int embarques = 0;
                 while (lecteur.Read())
                 {
                     switch (lecteur.NodeType)
@@ -1422,8 +1492,7 @@ public static class PastePolicy
                             // et Paragraph qu'ils contiennent
                             // (texte d'un Button...) ne font
                             // pas partie du texte du document.
-                            bool embarque = pile.Contains("InlineUIContainer")
-                                || pile.Contains("BlockUIContainer");
+                            bool embarque = embarques > 0;
                             if (nom == "Run")
                             {
                                 string? texte = lecteur.GetAttribute("Text");
@@ -1461,17 +1530,34 @@ public static class PastePolicy
                             else if (nom == "InlineUIContainer"
                                 || nom == "AccessText")
                                 residus += 1;
-                            if (!lecteur.IsEmptyElement) pile.Add(nom);
+                            if (!lecteur.IsEmptyElement)
+                            {
+                                // Profondeur bornée (F08) : au-delà,
+                                // XAML traité illisible (borne 0,
+                                // plafond infini, mesure détachée)
+                                // plutôt qu'une pile géante.
+                                if (pile.Count >= 1024)
+                                    return (0, long.MaxValue);
+                                pile.Add(nom);
+                                if (nom == "InlineUIContainer"
+                                    || nom == "BlockUIContainer")
+                                    embarques++;
+                            }
                             break;
                         case System.Xml.XmlNodeType.EndElement:
                             if (pile.Count > 0)
+                            {
+                                string ferme = pile[pile.Count - 1];
+                                if (ferme == "InlineUIContainer"
+                                    || ferme == "BlockUIContainer")
+                                    embarques--;
                                 pile.RemoveAt(pile.Count - 1);
+                            }
                             break;
                         case System.Xml.XmlNodeType.Text:
                         case System.Xml.XmlNodeType.CDATA:
                             if (pile.Count > 0 && pile[pile.Count - 1] == "Run"
-                                && !pile.Contains("InlineUIContainer")
-                                && !pile.Contains("BlockUIContainer"))
+                                && embarques == 0)
                             {
                                 compte += lecteur.Value.Length;
                                 long b = BorneCourante();

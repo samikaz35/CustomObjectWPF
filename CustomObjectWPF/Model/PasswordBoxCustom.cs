@@ -41,6 +41,14 @@ namespace CustomObjectWPF.Model;
 /// En interne, le mot de passe vit dans un SecureString ; les
 /// chaînes transitoires inévitables sont documentées sur Password.
 /// PasswordChar et MaxLength sont relayés au champ interne.
+/// Défauts durs (audit sécurité 2027-01-01, lot A) : copie/
+/// coupe/glisser refusés sur le champ interne, collage
+/// plafonné en code à 65 536, bindings de template qui
+/// exfiltreraient le clair (miroir ElementName, Path=
+/// Password/SecurePassword) neutralisés à l'application du
+/// template, PasswordChar nul/blanc coercé. SetValue UIA
+/// reste permis par défaut (parité native,
+/// AllowAutomationSetValue pour l'opt-out).
 /// Template en XAML (Model/PasswordBoxCustom.xaml, fusionné par
 /// Themes/Generic.xaml, v59) : les parties nommées PART_... sont
 /// le contrat du template (voir [TemplatePart] ci-dessous).
@@ -158,7 +166,8 @@ public class PasswordBoxCustom : Control
             nameof(PasswordChar),
             typeof(char),
             typeof(PasswordBoxCustom),
-            new PropertyMetadata('●'));
+            new PropertyMetadata('●', null,
+                (d, v) => PasswordRevealCustom.CoercePasswordCharValue((char)v)));
 
     /// <summary>
     /// Longueur max du mot de passe (0 = illimitée, négatif ramené
@@ -196,8 +205,19 @@ public class PasswordBoxCustom : Control
         // Password — sinon, baisser MaxLength sous la longueur
         // actuelle laissait propriété et champ interne
         // désynchronisés jusqu'à la prochaine frappe.
-        if (d is PasswordBoxCustom c) c.SyncPasswordToInner();
+        if (d is PasswordBoxCustom c)
+        {
+            c.AppliquerPlafondInterne();
+            c.SyncPasswordToInner();
+        }
     }
+
+    // Plafond du champ interne posé en code (audit
+    // 2027-01-01, F14) : le Binding Cap du template livré
+    // n'est pas la seule garde contre un collage géant.
+    private void AppliquerPlafondInterne()
+        => _innerPwd?.SetCurrentValue(Controls.PasswordBox.MaxLengthProperty,
+            MaxLengthCapConverter.Cap(MaxLength));
 
     // Vrai si le mot de passe dépasse la limite (0 = illimitée).
     // Logique pure, extraite en test console.
@@ -210,6 +230,52 @@ public class PasswordBoxCustom : Control
     // extraite en test console.
     internal static bool DepasseMaxLengthLongueur(int longueur, int maxLength) =>
         maxLength > 0 && longueur > maxLength;
+
+    /// <summary>
+    /// Autorise un client d'automatisation (UIA) à poser le
+    /// mot de passe par ValuePattern.SetValue. VRAI par
+    /// défaut : parité du PasswordBox natif et contrat
+    /// d'accessibilité/automatisation existant. Faux =
+    /// opt-out (SetValue lève ElementNotEnabledException,
+    /// IsReadOnly UIA vrai).
+    /// </summary>
+    public static readonly DependencyProperty AllowAutomationSetValueProperty =
+        DependencyProperty.Register(
+            nameof(AllowAutomationSetValue),
+            typeof(bool),
+            typeof(PasswordBoxCustom),
+            new PropertyMetadata(true));
+
+    /// <summary>Autorise SetValue UIA (vrai par défaut, parité native ; faux = opt-out).</summary>
+    [Category("Comportement")]
+    [Description("Autorise un client UIA à poser le mot de passe par SetValue. Vrai par défaut (parité PasswordBox natif) ; faux refuse l'écriture UIA.")]
+    public bool AllowAutomationSetValue
+    {
+        get => (bool)GetValue(AllowAutomationSetValueProperty);
+        set => SetValue(AllowAutomationSetValueProperty, value);
+    }
+
+    /// <summary>
+    /// Vide le mot de passe au déchargement du contrôle.
+    /// FAUX par défaut (la valeur survit à un changement
+    /// d'onglet) ; vrai = le secret ne survit pas au
+    /// déchargement, PasswordChanged part si non vide.
+    /// </summary>
+    public static readonly DependencyProperty ClearOnUnloadProperty =
+        DependencyProperty.Register(
+            nameof(ClearOnUnload),
+            typeof(bool),
+            typeof(PasswordBoxCustom),
+            new PropertyMetadata(false));
+
+    /// <summary>Vide le mot de passe au déchargement (faux par défaut).</summary>
+    [Category("Comportement")]
+    [Description("Vide le mot de passe quand le contrôle est déchargé. Faux par défaut.")]
+    public bool ClearOnUnload
+    {
+        get => (bool)GetValue(ClearOnUnloadProperty);
+        set => SetValue(ClearOnUnloadProperty, value);
+    }
 
     /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
@@ -493,12 +559,15 @@ public class PasswordBoxCustom : Control
     /// le match CustomRegex (Regex exige une string ; plafond
     /// texte 1 000 000, pose au-delà de 65 536 tronquée au
     /// stockage et invalide — voir CustomRegex). Aucune n'est
-    /// journalisée.
+    /// journalisée. Ne jamais poser un vrai secret en XAML
+    /// littéral : il vivrait en source et en BAML.
     /// Patron MVVM : un attached behavior côté app qui écoute
     /// PasswordChanged et pousse SecurePassword (ou Password)
     /// dans le ViewModel — la librairie n'impose aucun helper
     /// qui retiendrait le clair par défaut (exemple au README).
     /// </summary>
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public string Password
     {
         get
@@ -534,6 +603,8 @@ public class PasswordBoxCustom : Control
     /// renvoyé (TPL-10), car il ne transporte aucune valeur
     /// sensible vers l'appelant.
     /// </summary>
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public SecureString SecurePassword
     {
         get
@@ -838,6 +909,11 @@ public class PasswordBoxCustom : Control
     // en boucle (voir PasswordRevealCustom).
     private bool _isSyncing;
 
+    // Réentrance de synchronisation (audit 2027-01-01, F10) :
+    // Clear() appelé par un handler pendant une pose est
+    // rejoué après la passe, pas avalé par la garde.
+    private bool _syncEnAttente;
+
     #endregion
 
     #region Constructeur
@@ -884,6 +960,14 @@ public class PasswordBoxCustom : Control
         SetValue(ForegroundProperty, Media.Brushes.Black);
 
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
+        Unloaded += OnUnloaded;
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (!ClearOnUnload) return;
+        _longueurPoseeBrute = 0;
+        PoserMotDePasse(new SecureString(), synchroniserInterne: true);
     }
     /// <summary>Transfert inter-thread des DP héritées (FUZZ-01 itération 7b).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
@@ -1365,38 +1449,61 @@ public class PasswordBoxCustom : Control
     /// </summary>
     private void SyncPasswordToInner()
     {
-        if (_isSyncing || _innerPwd == null) return;
-        using SecureString copieInterne = _innerPwd.SecurePassword;
-        if (SecurePasswordHelper.SecureStringsEgaux(copieInterne, _motDePasseSecurise)) return;
+        if (_innerPwd == null) return;
+        if (_isSyncing)
+        {
+            _syncEnAttente = true;
+            return;
+        }
         _isSyncing = true;
         try
         {
-            string pwd = ExtraireMotDePasseTransitoire();
-            if (DepasseMaxLengthLongueur(LongueurMotDePasse, MaxLength))
+            do
             {
-                _innerPwd.SetCurrentValue(Controls.PasswordBox.MaxLengthProperty, 0);
-                try
-                {
-                    _innerPwd.Password = pwd;
-                }
-                finally
-                {
-                    // Repose plafonnée : le Binding du template plafonne à 65
-                    // 536 (MaxLengthCapConverter) ; reposer la valeur brute (0 =
-                    // illimité) perdrait le plafond jusqu'au prochain changement
-                    // de MaxLength. Le finally garantit la repose même si la
-                    // pose lève (handler consommateur).
-                    _innerPwd.SetCurrentValue(Controls.PasswordBox.MaxLengthProperty, MaxLengthCapConverter.Cap(MaxLength));
-                }
+                _syncEnAttente = false;
+                SyncPasswordToInnerUneFois();
             }
-            else
-            {
-                _innerPwd.Password = pwd;
-            }
+            while (_syncEnAttente);
         }
         finally
         {
             _isSyncing = false;
+            _syncEnAttente = false;
+            // Exception de handler pendant une pose vide : le
+            // champ interne ne retient pas l'ancien secret.
+            try
+            {
+                if (LongueurMotDePasse == 0 && _innerPwd != null)
+                {
+                    using SecureString copie = _innerPwd.SecurePassword;
+                    if (copie.Length > 0) _innerPwd.Password = string.Empty;
+                }
+            }
+            catch { /* nettoyage best-effort */ }
+        }
+    }
+
+    private void SyncPasswordToInnerUneFois()
+    {
+        if (_innerPwd == null) return;
+        using SecureString copieInterne = _innerPwd.SecurePassword;
+        if (SecurePasswordHelper.SecureStringsEgaux(copieInterne, _motDePasseSecurise)) return;
+        string pwd = ExtraireMotDePasseTransitoire();
+        if (DepasseMaxLengthLongueur(LongueurMotDePasse, MaxLength))
+        {
+            _innerPwd.SetCurrentValue(Controls.PasswordBox.MaxLengthProperty, 0);
+            try
+            {
+                _innerPwd.Password = pwd;
+            }
+            finally
+            {
+                _innerPwd.SetCurrentValue(Controls.PasswordBox.MaxLengthProperty, MaxLengthCapConverter.Cap(MaxLength));
+            }
+        }
+        else
+        {
+            _innerPwd.Password = pwd;
         }
     }
 
@@ -1575,6 +1682,128 @@ public class PasswordBoxCustom : Control
         }
     }
 
+    // Durcissement du champ interne (audit 2027-01-01,
+    // F07/F14) : plafond en code, dépôt refusé, copie/coupe
+    // refusées, collage plafonné, miroirs d'exfiltration du
+    // template neutralisés avant la première pose.
+    private void DurcirChampInterne()
+    {
+        if (_innerPwd == null) return;
+        BindingOperations.ClearBinding(_innerPwd, Controls.PasswordBox.MaxLengthProperty);
+        _innerPwd.AllowDrop = false;
+        AppliquerPlafondInterne();
+        DataObject.RemoveCopyingHandler(_innerPwd, ChampInterne_Copying);
+        DataObject.AddCopyingHandler(_innerPwd, ChampInterne_Copying);
+        DataObject.RemovePastingHandler(_innerPwd, ChampInterne_Pasting);
+        DataObject.AddPastingHandler(_innerPwd, ChampInterne_Pasting);
+    }
+
+    private void RetirerDurcissementChampInterne(Controls.PasswordBox champ)
+    {
+        DataObject.RemoveCopyingHandler(champ, ChampInterne_Copying);
+        DataObject.RemovePastingHandler(champ, ChampInterne_Pasting);
+    }
+
+    private void ChampInterne_Copying(object sender, DataObjectCopyingEventArgs e)
+        => e.CancelCommand();
+
+    private void ChampInterne_Pasting(object sender, DataObjectPastingEventArgs e)
+    {
+        if (e.CommandCancelled) return;
+        string? texte = null;
+        try
+        {
+            if (e.DataObject.GetDataPresent(DataFormats.UnicodeText))
+                texte = e.DataObject.GetData(DataFormats.UnicodeText) as string;
+            else if (e.DataObject.GetDataPresent(DataFormats.Text))
+                texte = e.DataObject.GetData(DataFormats.Text) as string;
+        }
+        catch { texte = null; }
+        if (texte == null || texte.Length > SecurePasswordHelper.LongueurMaxSecureString)
+            e.CancelCommand();
+    }
+
+    // Même balayage que PasswordRevealCustom : élément lié
+    // par ElementName=PART_InnerPwd ou Path=Password/
+    // SecurePassword = exfiltration sans code, neutralisée.
+    private void NeutraliserBindingsTemplate()
+    {
+        DependencyProperty[] proprietes =
+        {
+            Controls.TextBlock.TextProperty,
+            Controls.TextBox.TextProperty,
+            ContentControl.ContentProperty,
+            HeaderedContentControl.HeaderProperty,
+            FrameworkElement.TagProperty,
+            FrameworkElement.DataContextProperty,
+            AutomationProperties.NameProperty,
+            AutomationProperties.HelpTextProperty,
+            AutomationProperties.ItemStatusProperty,
+            ToolTipService.ToolTipProperty,
+        };
+        var pile = new Stack<(DependencyObject Element, int Profondeur)>();
+        pile.Push((this, 0));
+        int visites = 0;
+        while (pile.Count > 0 && visites < 10000)
+        {
+            (DependencyObject element, int profondeur) = pile.Pop();
+            visites++;
+            if (!ReferenceEquals(element, this))
+            {
+                foreach (DependencyProperty propriete in proprietes)
+                {
+                    BindingExpressionBase? expression;
+                    try { expression = BindingOperations.GetBindingExpressionBase(element, propriete); }
+                    catch { continue; }
+                    if (expression != null && BindingExfiltrant(expression.ParentBindingBase))
+                    {
+                        BindingOperations.ClearBinding(element, propriete);
+                        try { element.ClearValue(propriete); } catch { /* déjà sûr */ }
+                    }
+                }
+            }
+            if (profondeur >= 64) continue;
+            if (element is Visual || element is System.Windows.Media.Media3D.Visual3D)
+            {
+                int enfants = VisualTreeHelper.GetChildrenCount(element);
+                for (int i = enfants - 1; i >= 0; i--)
+                    pile.Push((VisualTreeHelper.GetChild(element, i), profondeur + 1));
+            }
+            else if (element is FrameworkContentElement || element is FrameworkElement)
+            {
+                foreach (object enfant in LogicalTreeHelper.GetChildren(element))
+                    if (enfant is DependencyObject d) pile.Push((d, profondeur + 1));
+            }
+        }
+    }
+
+    private bool BindingExfiltrant(BindingBase? liaison)
+    {
+        switch (liaison)
+        {
+            case Binding binding:
+                if (binding.ElementName == "PART_InnerPwd") return true;
+                string? chemin = binding.Path?.Path;
+                if (chemin == "Password" || chemin == "SecurePassword"
+                    || chemin != null && (chemin.StartsWith("Password.", StringComparison.Ordinal)
+                        || chemin.StartsWith("SecurePassword.", StringComparison.Ordinal)))
+                    return true;
+                return binding.Source != null
+                    && (ReferenceEquals(binding.Source, _innerPwd)
+                        || ReferenceEquals(binding.Source, this));
+            case MultiBinding multi:
+                foreach (BindingBase enfant in multi.Bindings)
+                    if (BindingExfiltrant(enfant)) return true;
+                return false;
+            case PriorityBinding priorite:
+                foreach (BindingBase enfant in priorite.Bindings)
+                    if (BindingExfiltrant(enfant)) return true;
+                return false;
+            default:
+                return false;
+        }
+    }
+
     /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
@@ -1584,6 +1813,7 @@ public class PasswordBoxCustom : Control
         if (_innerPwd != null)
         {
             _innerPwd.PasswordChanged -= InnerPwd_PasswordChanged;
+            RetirerDurcissementChampInterne(_innerPwd);
             // L'ancien champ part avec l'ancien arbre : son contenu est
             // vidé avant détachement.
             _innerPwd.Password = string.Empty;
@@ -1595,6 +1825,8 @@ public class PasswordBoxCustom : Control
         RefreshValidation();
         _watermark = GetTemplateChild("PART_Watermark") as Controls.TextBlock;
 
+        DurcirChampInterne();
+        NeutraliserBindingsTemplate();
         if (_innerPwd != null)
         {
             _innerPwd.PasswordChanged += InnerPwd_PasswordChanged;
@@ -1674,12 +1906,11 @@ public class PasswordBoxCustom : Control
     // sinon la taille de base 200 (RA5.7). Width explicite :
     // largeur de base inchangée (le layout applique Width).
     // Même mécanisme que PasswordRevealCustom (RA5.8).
+    // Factorisé dans BornesSecurite (F07) : MinWidth plafonné
+    // à TailleLayoutMax, une seule implémentation pour les
+    // 7 champs.
     internal static double LargeurDesireeFixe(double width, double minWidth, double largeurBase)
-    {
-        if (!double.IsNaN(width)) return largeurBase;
-        if (double.IsNaN(minWidth) || double.IsInfinity(minWidth) || minWidth <= 0) return 200.0;
-        return minWidth;
-    }
+        => BornesSecurite.LargeurDesireeFixe(width, minWidth, largeurBase);
 
     #endregion
 }
@@ -1877,7 +2108,7 @@ public class PasswordBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
     protected override List<AutomationPeer> GetChildrenCore() => new List<AutomationPeer>();
 
     /// <inheritdoc/>
-    public bool IsReadOnly => !Controle.IsEnabled;
+    public bool IsReadOnly => !Controle.IsEnabled || !Controle.AllowAutomationSetValue;
 
     /// <inheritdoc/>
     public string Value => string.Empty;
@@ -1885,7 +2116,8 @@ public class PasswordBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
     /// <inheritdoc/>
     public void SetValue(string value)
     {
-        if (!Controle.IsEnabled) throw new ElementNotEnabledException();
+        if (!Controle.IsEnabled || !Controle.AllowAutomationSetValue)
+            throw new ElementNotEnabledException();
         // Parité PasswordBox natif : null lève ArgumentNullException
         // au lieu de vider le mot de passe en silence.
         Compat.ThrowIfNull(value);

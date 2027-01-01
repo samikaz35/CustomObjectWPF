@@ -1059,39 +1059,78 @@ internal static class FreezableHelper
         return false;
     }
 
+
+    // SEC lot C+D (THR-05) : cache d'échec de marshal par
+    // Dispatcher propriétaire. Un thread qui ne pompe pas
+    // coûtait le plein timeout (250 ms / 1 000 ms) à CHAQUE
+    // valeur distincte posée (100 pinceaux étrangers = 25 s
+    // de gel UI cumulé en coercitions). Après un timeout,
+    // les marshals vers ce Dispatcher sont sautés pendant
+    // 30 s (instantané/refus direct) ; un succès efface
+    // l'échec. Clé faible : aucun Dispatcher retenu.
+    private sealed class BoiteEchecMarshal { internal long JusquaTick; }
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<
+        System.Windows.Threading.Dispatcher, BoiteEchecMarshal> EchecsMarshal = new();
+
+    internal static bool MarshalBorne<T>(
+        System.Windows.Threading.Dispatcher proprietaire,
+        Func<T?> travail, int timeoutMs, out T? resultat) where T : class
+    {
+        resultat = null;
+        if (proprietaire.HasShutdownStarted
+            || proprietaire.Thread is not { IsAlive: true })
+            return false;
+        if (EchecsMarshal.TryGetValue(proprietaire, out BoiteEchecMarshal? echec)
+            && Compat.TickCount64 < echec.JusquaTick)
+            return false;
+        try
+        {
+            var operation = proprietaire.BeginInvoke(travail);
+            if (operation.Wait(TimeSpan.FromMilliseconds(timeoutMs))
+                    == System.Windows.Threading.DispatcherOperationStatus.Completed
+                && operation.Result is T valeur)
+            {
+                resultat = valeur;
+                try { EchecsMarshal.Remove(proprietaire); } catch { /* au mieux */ }
+                return true;
+            }
+            try { operation.Abort(); } catch { /* déjà terminée */ }
+            // Timeout (pas un refus du travail : un résultat
+            // null complété ne met pas le Dispatcher en
+            // quarantaine, seul le non-démarrage/pendage).
+            if (operation.Status != System.Windows.Threading.DispatcherOperationStatus.Completed)
+            {
+                EchecsMarshal.AddOrUpdate(proprietaire, new BoiteEchecMarshal
+                {
+                    JusquaTick = Compat.TickCount64 + 30_000,
+                });
+                System.Diagnostics.Trace.TraceWarning(
+                    "FreezableHelper : marshal inter-thread en timeout ({0} ms), Dispatcher propriétaire en quarantaine 30 s (poses suivantes sans attente).",
+                    timeoutMs);
+            }
+        }
+        catch { /* refus propre chez l'appelant */ }
+        return false;
+    }
+
     private static Freezable? TransfererSurProprietaire(Freezable valeur)
     {
         System.Windows.Threading.Dispatcher? proprietaire = valeur.Dispatcher;
-        if (proprietaire == null
-            || proprietaire.HasShutdownStarted
-            || proprietaire.Thread is not { IsAlive: true })
-            return null;
-        try
+        if (proprietaire == null) return null;
+        // THR-05 : marshal borné + quarantaine du Dispatcher
+        // qui ne pompe pas (MarshalBorne).
+        return MarshalBorne(proprietaire, new Func<Freezable?>(() =>
         {
-            var operation = proprietaire.BeginInvoke(new Func<Freezable?>(() =>
+            try
             {
-                try
-                {
-                    if (valeur.IsFrozen) return valeur;
-                    if (valeur.CanFreeze) return valeur.GetAsFrozen();
-                    Freezable copie = valeur.Clone();
-                    if (copie.CanFreeze) copie.Freeze();
-                    return copie.IsFrozen ? copie : null;
-                }
-                catch { return null; }
-            }));
-            if (operation.Wait(TimeSpan.FromMilliseconds(250))
-                    == System.Windows.Threading.DispatcherOperationStatus.Completed
-                && operation.Result is Freezable transfere)
-                return transfere;
-            // Timeout : avorter pour que l'opération ne
-            // s'exécute pas plus tard sur un Dispatcher
-            // revenu à la vie et ne retienne pas le
-            // Freezable ; l'instantané prend le relais.
-            try { operation.Abort(); } catch { /* déjà terminée */ }
-        }
-        catch { /* instantané ci-dessous */ }
-        return null;
+                if (valeur.IsFrozen) return valeur;
+                if (valeur.CanFreeze) return valeur.GetAsFrozen();
+                Freezable copie = valeur.Clone();
+                if (copie.CanFreeze) copie.Freeze();
+                return copie.IsFrozen ? copie : null;
+            }
+            catch { return null; }
+        }), 250, out Freezable? transfere) ? transfere : null;
     }
 
     // Reconstruction d'un Freezable du cadre à partir de
@@ -1317,24 +1356,12 @@ internal static class FreezableHelper
             try { return XamlWriter.Save(valeur); }
             catch { return null; }
         }
-        try
+        // THR-05 : même marshal borné + quarantaine.
+        return MarshalBorne(proprietaire, new Func<string?>(() =>
         {
-            if (!proprietaire.HasShutdownStarted && proprietaire.Thread is { IsAlive: true })
-            {
-                var operation = proprietaire.BeginInvoke(new Func<string?>(() =>
-                {
-                    try { return XamlWriter.Save(valeur); }
-                    catch { return null; }
-                }));
-                if (operation.Wait(TimeSpan.FromMilliseconds(250))
-                        == System.Windows.Threading.DispatcherOperationStatus.Completed
-                    && operation.Result is string xaml)
-                    return xaml;
-                try { operation.Abort(); } catch { /* déjà terminée */ }
-            }
-        }
-        catch { /* refus propre */ }
-        return null;
+            try { return XamlWriter.Save(valeur); }
+            catch { return null; }
+        }), 250, out string? xaml) ? xaml : null;
     }
 
     private static object? TransfererParXaml(System.Windows.Threading.DispatcherObject valeur, Type typeAttendu)
@@ -2089,6 +2116,23 @@ internal static class FreezableHelper
         CoercerHeriteeAvec(FrameworkElement.BindingGroupProperty, type, CoercerContenu);
         CoercerHeriteeAvec(Controls.ItemsControl.ItemBindingGroupProperty, type, CoercerContenu);
         CoercerHeriteeAvec(Controls.ItemsControl.ItemsSourceProperty, type, CoercerContenu);
+        // Formats composites hérités (audit entrées hostiles
+        // 2027-01-01, F01) : « {0,-100000000} » ou
+        // « {0:F100000000} » en ItemStringFormat/
+        // ContentStringFormat/HeaderStringFormat produisait
+        // 100 M de caractères par item, appliqués par le
+        // présentateur natif sans passer par nos gardes. Un
+        // format amplificateur devient null en valeur
+        // effective (texte brut), la source garde sa valeur.
+        CoercerHeriteeAvec(Controls.ContentControl.ContentStringFormatProperty, type, BornesSecurite.CoercerFormatComposite);
+        CoercerHeriteeAvec(Controls.HeaderedContentControl.HeaderStringFormatProperty, type, BornesSecurite.CoercerFormatComposite);
+        CoercerHeriteeAvec(Controls.ItemsControl.ItemStringFormatProperty, type, BornesSecurite.CoercerFormatComposite);
+        // Tailles minimales héritées (F07) : MinWidth=1e308
+        // donnait un DesiredSize que le parent additionnait
+        // jusqu'à +Infini (crash de Measure). Valeur effective
+        // plafonnée à TailleLayoutMax, NaN gardé (natif).
+        CoercerHeriteeAvec(FrameworkElement.MinWidthProperty, type, BornesSecurite.CoercerTailleMinimale);
+        CoercerHeriteeAvec(FrameworkElement.MinHeightProperty, type, BornesSecurite.CoercerTailleMinimale);
         CoercerHeriteeAvec(Controls.ItemsControl.GroupStyleSelectorProperty, type, CoercerGroupeSelecteur);
         CoercerHeritee(Controls.Primitives.TextBoxBase.SelectionBrushProperty, type);
 #if !NETFRAMEWORK
@@ -2356,6 +2400,22 @@ internal static class FreezableHelper
                 SanitisierStyleGroupe(styleGroupe);
             controle.GroupStyle.CollectionChanged += (_, e) =>
             {
+                // THR-06 : assainissement sur le thread UI
+                // seulement (mutation de templates/DP).
+                if (!controle.Dispatcher.CheckAccess())
+                {
+                    try
+                    {
+                        controle.Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            if (e.NewItems == null) return;
+                            foreach (object? item in e.NewItems)
+                                if (item is GroupStyle ajoute) SanitisierStyleGroupe(ajoute);
+                        }));
+                    }
+                    catch { /* Dispatcher en arrêt */ }
+                    return;
+                }
                 if (e.NewItems == null) return;
                 foreach (object? item in e.NewItems)
                     if (item is GroupStyle ajoute) SanitisierStyleGroupe(ajoute);

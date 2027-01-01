@@ -1224,8 +1224,16 @@ public class NumericUpDownCustom : Control
         string texte;
         try
         {
+            // F01 : la longueur du format (256) ne borne pas
+            // la sortie (« F100000000 » = 100 M de caractères) :
+            // précision bornée par FormatNumeriqueSur, sortie
+            // tronquée au plafond d'affichage en défense en
+            // profondeur. Format refusé = nombre brut, comme un
+            // format invalide.
             texte = Format != null && FormatValide(Format)
-                ? Value.ToString(Format, CultureInfo.CurrentCulture)
+                && BornesSecurite.FormatNumeriqueSur(Format)
+                ? BornesSecurite.TronquerSortieFormat(
+                    Value.ToString(Format, CultureInfo.CurrentCulture))
                 : Value.ToString(CultureInfo.CurrentCulture);
         }
         catch (FormatException)
@@ -1837,12 +1845,11 @@ public class NumericUpDownCustom : Control
     // sinon la taille de base 200 (RA5.7). Width explicite :
     // largeur de base inchangée (le layout applique Width).
     // Même mécanisme que PasswordRevealCustom (RA5.8).
+    // Factorisé dans BornesSecurite (F07) : MinWidth plafonné
+    // à TailleLayoutMax, une seule implémentation pour les
+    // 7 champs.
     internal static double LargeurDesireeFixe(double width, double minWidth, double largeurBase)
-    {
-        if (!double.IsNaN(width)) return largeurBase;
-        if (double.IsNaN(minWidth) || double.IsInfinity(minWidth) || minWidth <= 0) return 200.0;
-        return minWidth;
-    }
+        => BornesSecurite.LargeurDesireeFixe(width, minWidth, largeurBase);
 
     #endregion
 }

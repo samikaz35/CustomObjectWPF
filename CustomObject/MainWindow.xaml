@@ -1727,6 +1727,20 @@
                             <TextBlock x:Name="txtSecureDemo" Text="Tape un mot de passe, puis clique Lire." FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap" Margin="0,10,0,0" />
                         </StackPanel>
                     </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="AllowAutomationSetValue" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Nouveau v0.2.11 : un client UIA (lecteur d'écran, automatisation) peut poser le mot de passe par SetValue, comme le PasswordBox natif (vrai par défaut). Ici, faux : l'écriture UIA est refusée, la frappe au clavier marche toujours." Style="{StaticResource Description}" />
+                            <PasswordBoxCustom AllowAutomationSetValue="False" Watermark="SetValue UIA refusé" Width="320" Height="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ClearOnUnload" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Nouveau v0.2.11 : vrai = le mot de passe est vidé quand le contrôle est déchargé (changement de page, fermeture). Faux par défaut : la valeur survit. Ici, vrai." Style="{StaticResource Description}" />
+                            <PasswordBoxCustom ClearOnUnload="True" Watermark="Vidé au déchargement" Width="320" Height="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Code à copier-coller" Style="{StaticResource TitreSectionAccueil}" />
@@ -1911,6 +1925,34 @@
                             <TextBlock Text="La force calculée, lisible en code à tout moment : Weak, Medium, Good ou Strong (longueur + types de caractères). Ici, MinimumStrength = Good et la barre est affichée, mais Strength se lit même barre cachée. Tape : Strength et IsStrongEnough suivent chaque frappe." Style="{StaticResource Description}" />
                             <PasswordRevealCustom x:Name="pwdStrengthDemo" MinimumStrength="Good" ShowPasswordStrength="True" Watermark="Mot de passe..." Width="320" Height="42" FontSize="16" PasswordChanged="PwdStrengthDemo_PasswordChanged" />
                             <TextBlock x:Name="txtStrengthDemo" Text="Tape un mot de passe : Strength suit." FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap" Margin="0,10,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="AllowCopyWhenRevealed" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Nouveau v0.2.11 : révélé, copie/coupe/glisser/menu sont bloqués par défaut (le clair ne part pas dans le presse-papiers). Ici, vrai : copie autorisée en mode révélé — révèle avec l'œil puis Ctrl+C pour comparer." Style="{StaticResource Description}" />
+                            <PasswordRevealCustom AllowCopyWhenRevealed="True" Watermark="Copie révélée autorisée" Width="320" Height="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="AllowAutomationReveal" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Nouveau v0.2.11 : un client UIA ne peut pas révéler le mot de passe par Toggle sans cet opt-in (faux par défaut ; remasquer reste toujours permis). Ici, vrai." Style="{StaticResource Description}" />
+                            <PasswordRevealCustom AllowAutomationReveal="True" Watermark="Révélation UIA autorisée" Width="320" Height="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="AllowAutomationSetValue" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Nouveau v0.2.11 : SetValue UIA peut poser le mot de passe (parité native, vrai par défaut). Ici, faux : écriture UIA refusée." Style="{StaticResource Description}" />
+                            <PasswordRevealCustom AllowAutomationSetValue="False" Watermark="SetValue UIA refusé" Width="320" Height="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ClearOnUnload" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Nouveau v0.2.11 : vrai = vidé au déchargement (le remasquage automatique a toujours lieu). Faux par défaut. Ici, vrai." Style="{StaticResource Description}" />
+                            <PasswordRevealCustom ClearOnUnload="True" Watermark="Vidé au déchargement" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
 <Border Style="{StaticResource CarteExemple}">

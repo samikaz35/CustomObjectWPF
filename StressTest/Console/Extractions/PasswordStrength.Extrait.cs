@@ -1,13 +1,15 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de PasswordRevealCustom.cs:39 le 2026-12-08 — adaptations : verbatim.
-// Extrait de PasswordRevealCustom.cs:1503 le 2026-12-08 — adaptations : les 4 regex Unicode de types de caractères (v57, C21 : \p{Ll} \p{Lu} \p{Nd}), verbatim.
-// Extrait de PasswordRevealCustom.cs:1797 le 2026-12-08 — adaptations : plafond du balayage de force (v59, lot 2C : 100000 caractères), verbatim.
-// Extrait de PasswordRevealCustom.cs:1803 le 2026-12-08 — adaptations : verbatim sauf visibilité (plafond du balayage de force, découplé SEC-15).
-// Extrait de PasswordRevealCustom.cs:1521 le 2026-12-08 — adaptations : verbatim sauf visibilité (longueur en scalaires Unicode par EnumerateRunes, v57 C22 — d'où le using System.Text ; balayage borné v59 lot 2C : types cherchés dans les 100000 premiers caractères, longueur comptée jusqu'à 12).
+// Extrait de PasswordRevealCustom.cs:49 le 2027-01-01 — adaptations : verbatim.
+// Extrait de PasswordRevealCustom.cs:2053 le 2027-01-01 — adaptations : mots courants pénalisés (audit 2027-01-01 F09), verbatim.
+// Extrait de PasswordRevealCustom.cs:2449 le 2027-01-01 — adaptations : verbatim sauf visibilité (plafond du balayage de force).
+// Extrait de PasswordRevealCustom.cs:2076 le 2027-01-01 — adaptations : verbatim sauf visibilité (audit 2027-01-01 F08/F09 : balayage SecureString sans clair matérialisé, classes Unicode, pénalité patron évident).
+// Extrait de PasswordRevealCustom.cs:2129 le 2027-01-01 — adaptations : verbatim (normalisation leetspeak/minuscules).
+// Extrait de PasswordRevealCustom.cs:2146 le 2027-01-01 — adaptations : verbatim (mot courant/dominant/séquence).
 
 using System;
-using System.Text;
-using System.Text.RegularExpressions;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Security;
 
 namespace StressConsole.Extractions;
 public enum PasswordStrength
@@ -24,40 +26,121 @@ public enum PasswordStrength
 
 public static class ForceMotDePasseExtrait
 {
-    private static readonly Regex LowerRegex = new(@"\p{Ll}", RegexOptions.Compiled);
-    private static readonly Regex UpperRegex = new(@"\p{Lu}", RegexOptions.Compiled);
-    private static readonly Regex DigitRegex = new(@"\p{Nd}", RegexOptions.Compiled);
-    private static readonly Regex SpecialRegex = new(@"[^\p{Ll}\p{Lu}\p{Nd}]", RegexOptions.Compiled);
-    internal const int LongueurMaxTexteRegex = 1000000;
-    public const int LongueurMaxBalayageForce = 100000;
-    public static PasswordStrength ComputeStrength(string password)
+    private static readonly string[] MotsCourantsForce =
     {
-        if (string.IsNullOrEmpty(password)) return PasswordStrength.Weak;
-        // Balayage borné (v59, lot 2C) : les 4 regex de types sont
-        // linéaires et sortent au premier match, mais sur un mot de
-        // passe géant collé (MaxLength 0 par défaut) chaque frappe
-        // coûtait 4 scans complets plus un comptage complet des
-        // scalaires. Les types sont cherchés dans les
-        // LongueurMaxBalayageForce premiers caractères (plafond
-        // documenté : un type présent seulement au-delà ne compte
-        // pas) et la longueur n'est comptée que jusqu'à 12, le plus
-        // haut seuil (au-delà, le verdict ne change plus : les
-        // comparaisons >= 8 / >= 10 / >= 12 sont inchangées).
-        string balaye = password.Length > LongueurMaxBalayageForce
-            ? password.Substring(0, LongueurMaxBalayageForce)
-            : password;
-        int types = 0;
-        if (LowerRegex.IsMatch(balaye)) types++;
-        if (UpperRegex.IsMatch(balaye)) types++;
-        if (DigitRegex.IsMatch(balaye)) types++;
-        if (SpecialRegex.IsMatch(balaye)) types++;
-        // Longueur en scalaires Unicode (v57, C22) : un emoji compte
-        // pour 1 caractère, pas 2 (password.Length compte les unités
-        // UTF-16, un emoji hors BMP en vaut 2).
-        int longueur = Compat.CompterScalaires(password, 12);
-        if (longueur >= 12 && types == 4) return PasswordStrength.Strong;
-        if ((longueur >= 10 && types >= 3) || (longueur >= 12 && types >= 2)) return PasswordStrength.Good;
-        if (longueur >= 8 && types >= 2) return PasswordStrength.Fair;
-        return PasswordStrength.Weak;
+        "password", "motdepasse", "qwerty", "azerty", "letmein",
+        "welcome", "admin", "bonjour", "soleil", "123456", "654321",
+    };
+    public const int LongueurMaxBalayageForce = 100000;
+    public static PasswordStrength ComputeStrength(SecureString motDePasse)
+    {
+        int total = motDePasse.Length;
+        if (total == 0) return PasswordStrength.Weak;
+        int balaye = Math.Min(total, LongueurMaxBalayageForce);
+        IntPtr tampon = Marshal.SecureStringToBSTR(motDePasse);
+        try
+        {
+            bool minuscule = false, majuscule = false, chiffre = false, special = false;
+            int longueur = 0;
+            // Fenêtre de pénalité : caractères normalisés,
+            // tableau effacé après usage (jamais une string).
+            int fenetre = Math.Min(total, 256);
+            char[] normalise = new char[fenetre];
+            try
+            {
+                for (int i = 0; i < balaye; i++)
+                {
+                    char c = (char)Marshal.ReadInt16(tampon, i * 2);
+                    if (i < fenetre) normalise[i] = NormaliserForce(c);
+                    if (char.IsLowSurrogate(c)) continue;
+                    if (longueur < 12) longueur++;
+                    if (char.IsHighSurrogate(c)) { special = true; continue; }
+                    switch (CharUnicodeInfo.GetUnicodeCategory(c))
+                    {
+                        case UnicodeCategory.LowercaseLetter: minuscule = true; break;
+                        case UnicodeCategory.UppercaseLetter: majuscule = true; break;
+                        case UnicodeCategory.DecimalDigitNumber: chiffre = true; break;
+                        default: special = true; break;
+                    }
+                }
+                int types = (minuscule ? 1 : 0) + (majuscule ? 1 : 0)
+                    + (chiffre ? 1 : 0) + (special ? 1 : 0);
+                PasswordStrength niveau =
+                    longueur >= 12 && types == 4 ? PasswordStrength.Strong
+                    : (longueur >= 10 && types >= 3) || (longueur >= 12 && types >= 2) ? PasswordStrength.Good
+                    : longueur >= 8 && types >= 2 ? PasswordStrength.Fair
+                    : PasswordStrength.Weak;
+                if (niveau > PasswordStrength.Weak && PatronEvidentForce(normalise, total))
+                    niveau--;
+                return niveau;
+            }
+            finally
+            {
+                Array.Clear(normalise, 0, normalise.Length);
+            }
+        }
+        finally
+        {
+            Marshal.ZeroFreeBSTR(tampon);
+        }
+    }
+    private static char NormaliserForce(char c) => c switch
+    {
+        '@' => 'a',
+        '0' => 'o',
+        '1' => 'l',
+        '3' => 'e',
+        '$' => 's',
+        '!' => 'i',
+        _ => char.ToLowerInvariant(c),
+    };
+    private static bool PatronEvidentForce(char[] normalise, int total)
+    {
+        int n = normalise.Length;
+        foreach (string mot in MotsCourantsForce)
+        {
+            if (mot.Length > n) continue;
+            for (int i = 0; i + mot.Length <= n; i++)
+            {
+                bool egal = true;
+                for (int j = 0; j < mot.Length; j++)
+                    if (normalise[i + j] != mot[j]) { egal = false; break; }
+                if (egal) return true;
+            }
+        }
+        if (total >= 8)
+        {
+            // Dominant : comptage borné à la fenêtre, seuil
+            // moitié de la fenêtre (pas du total géant).
+            for (int i = 0; i < n; i++)
+            {
+                bool dejaVu = false;
+                for (int j = 0; j < i; j++)
+                    if (normalise[j] == normalise[i]) { dejaVu = true; break; }
+                if (dejaVu) continue;
+                int compte = 0;
+                for (int j = i; j < n; j++)
+                    if (normalise[j] == normalise[i]) compte++;
+                if (compte * 2 >= n) return true;
+            }
+            int montee = 1, descente = 1;
+            for (int i = 1; i < n; i++)
+            {
+                int ecart = normalise[i] - normalise[i - 1];
+                montee = ecart == 1 ? montee + 1 : 1;
+                descente = ecart == -1 ? descente + 1 : 1;
+                if (montee >= 8 || descente >= 8) return true;
+            }
+        }
+        return false;
+    }
+    // Wrapper de test seulement : les tests console passent une
+    // chaîne littérale ; la librairie ne matérialise jamais le clair.
+    public static PasswordStrength ComputeStrength(string? password)
+    {
+        if (password == null) return PasswordStrength.Weak;
+        using var securise = new SecureString();
+        foreach (char c in password) securise.AppendChar(c);
+        return ComputeStrength(securise);
     }
 }

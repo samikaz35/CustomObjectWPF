@@ -1,22 +1,22 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de TextBoxCustom.cs:1561 le 2026-12-17 — adaptations : plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.
-// Extrait de TextBoxCustom.cs:1611 le 2026-12-17 — adaptations : garde anti-StackOverflow de compilation regex (audit équipe 1), verbatim.
-// Extrait de TextBoxCustom.cs:1583 le 2026-12-17 — adaptations : moteur NonBacktracking résolu par Enum.TryParse (décision D15, audit 2e ronde : net6 -> None + timeout), verbatim.
-// Extrait de TextBoxCustom.cs:1635 le 2026-12-17 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> null sans compilation, purge totale à 32 entrées.
-// Extrait de TextBoxCustom.cs:1693 le 2026-12-17 — adaptations : verbatim sauf visibilité. Le Regex v57 est construit ancré strict (\A(?:...)\z) avec timeout de 100 ms (dans ObtenirRegexMasque, v59 lot 2C) ; le catch RegexMatchTimeoutException de ValidateText est dans le corps verbatim.
-// Extrait de TextBoxCustom.cs:1752 le 2026-12-17 — adaptations : SetValue(IsValidPropertyKey, valid) -> affectation IsValid ; RefreshValidation (v61, rendu + UIA) -> MessageErreur. Logique de décision inchangée (timeout v57 -> invalide, dans le corps verbatim).
-// Extrait de PasswordBoxCustom.cs:1002 le 2026-12-17 — adaptations : plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.
-// Extrait de PasswordBoxCustom.cs:1054 le 2026-12-17 — adaptations : garde anti-StackOverflow de compilation regex (audit équipe 1), verbatim.
-// Extrait de PasswordBoxCustom.cs:1024 le 2026-12-17 — adaptations : moteur NonBacktracking résolu par Enum.TryParse (décision D15, audit 2e ronde : net6 -> None + timeout), verbatim.
-// Extrait de PasswordBoxCustom.cs:1078 le 2026-12-17 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> erreur explicite sans compilation, purge totale à 32 entrées.
-// Extrait de PasswordBoxCustom.cs:1142 le 2026-12-17 — adaptations : verbatim sauf visibilité (Regex v57 ancré strict \A...\z, timeout 100 ms, dans ObtenirRegexCustom v59 lot 2C).
-// Extrait de PasswordBoxCustom.cs:1157 le 2026-12-17 — adaptations : verbatim sauf visibilité : l'original pose IsValid/IsRegexValid/RegexError par leurs wrappers CLR, repris ici comme propriétés ; le rendu v61 (RefreshValidation) devient MessageValidationInterne.
-// Extrait de PasswordRevealCustom.cs:2010 le 2026-12-17 — adaptations : plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.
-// Extrait de PasswordRevealCustom.cs:2068 le 2026-12-17 — adaptations : garde anti-StackOverflow de compilation regex (audit équipe 1), verbatim.
-// Extrait de PasswordRevealCustom.cs:2038 le 2026-12-17 — adaptations : moteur NonBacktracking résolu par Enum.TryParse (décision D15, audit 2e ronde : net6 -> None + timeout), verbatim.
-// Extrait de PasswordRevealCustom.cs:2092 le 2026-12-17 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> erreur explicite sans compilation, purge totale à 32 entrées.
-// Extrait de PasswordRevealCustom.cs:2156 le 2026-12-17 — adaptations : verbatim sauf visibilité (Regex v57 ancré strict \A...\z, timeout 100 ms, dans ObtenirRegexCustom v59 lot 2C).
-// Extrait de PasswordRevealCustom.cs:2171 le 2026-12-17 — adaptations : verbatim sauf visibilité : l'original décide sur LongueurMotDePasse et matérialise par ExtraireMotDePasseTransitoire (v59, lot 3), repris ici comme membres du simulateur ; le rendu v61 (RefreshValidation) devient MessageValidationInterne.
+// Extrait de TextBoxCustom.cs:1600 le 2027-01-01 — adaptations : plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.
+// Extrait de TextBoxCustom.cs:1650 le 2027-01-01 — adaptations : garde anti-StackOverflow de compilation regex (audit équipe 1), verbatim.
+// Extrait de TextBoxCustom.cs:1622 le 2027-01-01 — adaptations : moteur NonBacktracking résolu par Enum.TryParse (décision D15, audit 2e ronde : net6 -> None + timeout), verbatim.
+// Extrait de TextBoxCustom.cs:1674 le 2027-01-01 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> null sans compilation, purge totale à 32 entrées.
+// Extrait de TextBoxCustom.cs:1732 le 2027-01-01 — adaptations : verbatim sauf visibilité. Le Regex v57 est construit ancré strict (\A(?:...)\z) avec timeout de 100 ms (dans ObtenirRegexMasque, v59 lot 2C) ; le catch RegexMatchTimeoutException de ValidateText est dans le corps verbatim.
+// Extrait de TextBoxCustom.cs:1791 le 2027-01-01 — adaptations : SetValue(IsValidPropertyKey, valid) -> affectation IsValid ; RefreshValidation (v61, rendu + UIA) -> MessageErreur. Logique de décision inchangée (timeout v57 -> invalide, dans le corps verbatim).
+// Extrait de PasswordBoxCustom.cs:1120 le 2027-01-01 — adaptations : plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.
+// Extrait de PasswordBoxCustom.cs:1172 le 2027-01-01 — adaptations : garde anti-StackOverflow de compilation regex (audit équipe 1), verbatim.
+// Extrait de PasswordBoxCustom.cs:1142 le 2027-01-01 — adaptations : moteur NonBacktracking résolu par Enum.TryParse (décision D15, audit 2e ronde : net6 -> None + timeout), verbatim.
+// Extrait de PasswordBoxCustom.cs:1196 le 2027-01-01 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> erreur explicite sans compilation, purge totale à 32 entrées.
+// Extrait de PasswordBoxCustom.cs:1260 le 2027-01-01 — adaptations : verbatim sauf visibilité (Regex v57 ancré strict \A...\z, timeout 100 ms, dans ObtenirRegexCustom v59 lot 2C).
+// Extrait de PasswordBoxCustom.cs:1275 le 2027-01-01 — adaptations : verbatim sauf visibilité : l'original pose IsValid/IsRegexValid/RegexError par leurs wrappers CLR, repris ici comme propriétés ; IsValid découplé du rendu (rapport Samuel v0.1.87) : aucun message interne posé.
+// Extrait de PasswordRevealCustom.cs:2442 le 2027-01-01 — adaptations : plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.
+// Extrait de PasswordRevealCustom.cs:2500 le 2027-01-01 — adaptations : garde anti-StackOverflow de compilation regex (audit équipe 1), verbatim.
+// Extrait de PasswordRevealCustom.cs:2470 le 2027-01-01 — adaptations : moteur NonBacktracking résolu par Enum.TryParse (décision D15, audit 2e ronde : net6 -> None + timeout), verbatim.
+// Extrait de PasswordRevealCustom.cs:2524 le 2027-01-01 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> erreur explicite sans compilation, purge totale à 32 entrées.
+// Extrait de PasswordRevealCustom.cs:2588 le 2027-01-01 — adaptations : verbatim sauf visibilité (Regex v57 ancré strict \A...\z, timeout 100 ms, dans ObtenirRegexCustom v59 lot 2C).
+// Extrait de PasswordRevealCustom.cs:2603 le 2027-01-01 — adaptations : verbatim sauf visibilité : l'original décide sur LongueurMotDePasse et matérialise par ExtraireMotDePasseTransitoire (v59, lot 3), repris ici comme membres du simulateur ; IsValid découplé du rendu (rapport Samuel v0.1.87), aucun message interne posé.
 
 using System;
 using System.Collections.Generic;
@@ -385,8 +385,11 @@ public sealed class RegexMotDePasseSim
             }
         }
     
-        MessageValidationInterne = IsValid ? string.Empty
-            : _customRegexInvalid ? (RegexError ?? "Masque invalide") : "Format invalide";
+        // IsValid est le verdict seul (rapport Samuel
+        // v0.1.87) : il ne pilote ni ValidationState, ni
+        // message, ni espace réservé, ni bordure. L'app lit
+        // IsValid et pose elle-même ValidationState /
+        // ValidationMessage si elle veut un affichage.
 }
 }
 
@@ -581,7 +584,10 @@ public sealed class RegexMotDePasseRevealSim
             }
         }
     
-        MessageValidationInterne = IsValid ? string.Empty
-            : _customRegexInvalid ? (RegexError ?? "Masque invalide") : "Format invalide";
+        // IsValid est le verdict seul (rapport Samuel
+        // v0.1.87) : il ne pilote ni ValidationState, ni
+        // message, ni espace réservé, ni bordure. L'app lit
+        // IsValid et pose elle-même ValidationState /
+        // ValidationMessage si elle veut un affichage.
 }
 }

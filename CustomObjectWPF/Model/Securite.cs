@@ -135,6 +135,242 @@ internal static class BornesSecurite
     }
 
     /// <summary>
+    /// Précision maximale d'un format numérique standard
+    /// (« F1000 », « {0:F1000} ») : au-delà, le format est
+    /// refusé et l'appelant retombe sur le nombre/texte brut.
+    /// Borner la seule longueur du format ne suffisait pas :
+    /// « F100000000 » (10 caractères) produisait une chaîne de
+    /// 100 M de caractères à chaque synchronisation (audit
+    /// entrées hostiles 2027-01-01, F01). 1000 décimales est
+    /// très au-delà de tout affichage légitime.
+    /// </summary>
+    internal const int MaxPrecisionFormat = 1000;
+
+    /// <summary>
+    /// Alignement maximal d'un format composite
+    /// (« {0,-1000} ») : même amplification que la précision,
+    /// même borne (F01).
+    /// </summary>
+    internal const int MaxAlignementFormat = 1000;
+
+    /// <summary>
+    /// Longueur maximale d'un format composite examiné
+    /// (ItemStringFormat, ContentStringFormat,
+    /// HeaderStringFormat) : au-delà, refusé (repli texte
+    /// brut) plutôt que scanné et appliqué par item.
+    /// </summary>
+    internal const int MaxLongueurFormatComposite = 4096;
+
+    /// <summary>
+    /// Plafond de la sortie formatée affichée (défense en
+    /// profondeur F01) : le texte rendu est tronqué à 4096
+    /// caractères, la propriété de l'hôte garde sa valeur.
+    /// </summary>
+    internal const int MaxLongueurSortieFormat = 4096;
+
+    /// <summary>
+    /// Vrai si un format numérique (double.ToString(format))
+    /// ne peut pas amplifier la sortie au-delà des bornes :
+    /// longueur ≤ 256 et, pour un format standard (une lettre
+    /// suivie de chiffres : F, C, P, E, G, N, D, X…), précision
+    /// ≤ MaxPrecisionFormat. Un format personnalisé (« 0.00 »,
+    /// « #,##0 € ») produit une sortie bornée par sa longueur
+    /// plus les chiffres du nombre : la borne de longueur
+    /// suffit. Null/vide = sûr (l'appelant décide du repli).
+    /// Fonction pure.
+    /// </summary>
+    internal static bool FormatNumeriqueSur(string? format)
+    {
+        if (string.IsNullOrEmpty(format)) return true;
+        if (format!.Length > MaxLongueurFormat) return false;
+        return PrecisionFormatStandard(format) <= MaxPrecisionFormat;
+    }
+
+    // Précision d'un format standard (lettre + chiffres, rien
+    // d'autre), -1 si le format n'est pas standard (personnalisé
+    // ou littéral : pas d'amplification par précision). Le
+    // comptage sature au-delà de MaxPrecisionFormat : un
+    // « F999999999999999999 » ne déborde pas.
+    private static int PrecisionFormatStandard(string format)
+    {
+        if (format.Length < 2) return -1;
+        char lettre = format[0];
+        if (!((lettre >= 'a' && lettre <= 'z') || (lettre >= 'A' && lettre <= 'Z')))
+            return -1;
+        int precision = 0;
+        for (int i = 1; i < format.Length; i++)
+        {
+            char c = format[i];
+            if (c < '0' || c > '9') return -1;
+            precision = precision * 10 + (c - '0');
+            if (precision > MaxPrecisionFormat) return precision;
+        }
+        return precision;
+    }
+
+    /// <summary>
+    /// Vrai si un format composite (string.Format : « {0} »,
+    /// « {0,-10} », « {0:F2} ») ne peut pas amplifier la sortie
+    /// au-delà des bornes : longueur ≤
+    /// MaxLongueurFormatComposite, chaque alignement ≤
+    /// MaxAlignementFormat, chaque précision standard ≤
+    /// MaxPrecisionFormat, et somme des amplifications (un
+    /// format peut répéter « {0:F1000} ») ≤
+    /// MaxLongueurSortieFormat. Un format mal formé rend faux :
+    /// l'appelant retombe sur le texte brut, comme il le
+    /// faisait sur la FormatException de string.Format.
+    /// Null/vide = sûr. Fonction pure.
+    /// </summary>
+    internal static bool FormatCompositeSur(string? format)
+    {
+        if (string.IsNullOrEmpty(format)) return true;
+        if (format!.Length > MaxLongueurFormatComposite) return false;
+        int amplification = 0;
+        int i = 0;
+        while (i < format.Length)
+        {
+            char c = format[i];
+            if (c == '{')
+            {
+                if (i + 1 < format.Length && format[i + 1] == '{')
+                {
+                    i += 2;
+                    continue;
+                }
+                i++;
+                // Index (chiffres, espaces tolérés après).
+                int index = 0;
+                bool aIndex = false;
+                while (i < format.Length && format[i] >= '0' && format[i] <= '9')
+                {
+                    index = index * 10 + (format[i] - '0');
+                    if (index > 1000) return false;
+                    aIndex = true;
+                    i++;
+                }
+                if (!aIndex) return false;
+                while (i < format.Length && format[i] == ' ') i++;
+                // Alignement optionnel « ,-10 ».
+                if (i < format.Length && format[i] == ',')
+                {
+                    i++;
+                    while (i < format.Length && format[i] == ' ') i++;
+                    if (i < format.Length && format[i] == '-') i++;
+                    int alignement = 0;
+                    bool aAlignement = false;
+                    while (i < format.Length && format[i] >= '0' && format[i] <= '9')
+                    {
+                        alignement = alignement * 10 + (format[i] - '0');
+                        if (alignement > MaxAlignementFormat) return false;
+                        aAlignement = true;
+                        i++;
+                    }
+                    if (!aAlignement) return false;
+                    amplification += alignement;
+                    while (i < format.Length && format[i] == ' ') i++;
+                }
+                // Composante de format optionnelle « :F2 »,
+                // jusqu'au '}' fermant ('}}' = littéral).
+                if (i < format.Length && format[i] == ':')
+                {
+                    i++;
+                    int debut = i;
+                    while (i < format.Length)
+                    {
+                        if (format[i] == '}')
+                        {
+                            if (i + 1 < format.Length && format[i + 1] == '}')
+                            {
+                                i += 2;
+                                continue;
+                            }
+                            break;
+                        }
+                        if (format[i] == '{')
+                        {
+                            if (i + 1 < format.Length && format[i + 1] == '{')
+                            {
+                                i += 2;
+                                continue;
+                            }
+                            return false;
+                        }
+                        i++;
+                    }
+                    if (i >= format.Length) return false;
+                    string composante = format.Substring(debut, i - debut);
+                    int precision = PrecisionFormatStandard(composante.Trim());
+                    if (precision > MaxPrecisionFormat) return false;
+                    if (precision > 0) amplification += precision;
+                    // Une composante personnalisée longue produit
+                    // une sortie de sa longueur : comptée aussi,
+                    // pour borner les répétitions « {0:000…} ».
+                    amplification += composante.Length;
+                }
+                if (amplification > MaxLongueurSortieFormat) return false;
+                if (i >= format.Length || format[i] != '}') return false;
+                i++;
+                continue;
+            }
+            if (c == '}')
+            {
+                if (i + 1 < format.Length && format[i + 1] == '}')
+                {
+                    i += 2;
+                    continue;
+                }
+                return false;
+            }
+            i++;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Sortie formatée tronquée au plafond d'affichage
+    /// (MaxLongueurSortieFormat) : défense en profondeur
+    /// derrière FormatNumeriqueSur/FormatCompositeSur, pour
+    /// les valeurs dont le texte propre est géant. Fonction
+    /// pure.
+    /// </summary>
+    internal static string TronquerSortieFormat(string texte)
+        => texte.Length <= MaxLongueurSortieFormat
+            ? texte
+            : texte.Substring(0, MaxLongueurSortieFormat);
+
+    /// <summary>
+    /// Coercition des formats composites hérités
+    /// (ItemStringFormat, ContentStringFormat,
+    /// HeaderStringFormat) : un format qui amplifierait la
+    /// sortie (F01) devient null en valeur effective — le
+    /// présentateur natif, qui applique le format sans passer
+    /// par nos gardes, affiche alors le texte brut ; la source
+    /// d'un Binding garde sa valeur. Un format légitime passe
+    /// inchangé.
+    /// </summary>
+    internal static object? CoercerFormatComposite(
+        DependencyObject d, object? baseValue)
+        => baseValue is string format && !FormatCompositeSur(format)
+            ? null
+            : baseValue;
+
+    /// <summary>
+    /// Longueur maximale d'un nom de police accepté depuis du
+    /// contenu (StyledText [font=…], ApplyFontFamily).
+    /// </summary>
+    internal const int MaxLongueurNomPolice = 256;
+
+    /// <summary>
+    /// Vrai si un nom de police venu de contenu est un nom de
+    /// famille, pas une URI (F06, voir
+    /// StyledTextParser.NomPoliceSur pour le mécanisme —
+    /// implémentation pure là-bas, déléguée ici pour les sites
+    /// WPF : construction du document, ApplyFontFamily).
+    /// </summary>
+    internal static bool NomPoliceSur(string? nom)
+        => StyledTextParser.NomPoliceSur(nom);
+
+    /// <summary>
     /// Chemin réseau (UNC \\serveur\partage ou //serveur) ?
     /// Un Directory.Exists synchrone sur un tel chemin déclenche
     /// une connexion SMB sur le thread d'interface (gel, fuite
@@ -425,6 +661,45 @@ internal static class BornesSecurite
     internal static double TailleLayout(double valeur, double defaut)
     {
         return Compat.EstFini(valeur) ? Compat.Borner(valeur, 0.0, TailleLayoutMax) : defaut;
+    }
+
+    /// <summary>
+    /// Coercition MinWidth/MinHeight hérités : une taille
+    /// minimale finie énorme (1e308, Binding hostile) donnait
+    /// un DesiredSize qui, additionné aux marges/frères par le
+    /// parent, devenait +Infini et levait dans Measure (audit
+    /// entrées hostiles 2027-01-01, F07). Valeur effective
+    /// bornée à [0, TailleLayoutMax] ; NaN gardé tel quel
+    /// (sémantique native, les MeasureOverride le traitent) ;
+    /// +Infini ramené au plafond. La source d'un Binding garde
+    /// sa valeur.
+    /// </summary>
+    internal static object? CoercerTailleMinimale(
+        DependencyObject d, object? baseValue)
+    {
+        if (baseValue is not double valeur) return baseValue;
+        if (double.IsNaN(valeur)) return baseValue;
+        if (double.IsPositiveInfinity(valeur)) return TailleLayoutMax;
+        return Compat.Borner(valeur, 0.0, TailleLayoutMax);
+    }
+
+    /// <summary>
+    /// Largeur désirée fixe des champs (mécanisme RA5.8,
+    /// factorisé F07 — les 7 copies locales délèguent ici) :
+    /// Width posé = largeur de base (le layout applique Width) ;
+    /// Width Auto et MinWidth sain = MinWidth plafonné à
+    /// TailleLayoutMax ; MinWidth NaN/infini/≤ 0 = 200. Sans le
+    /// plafond, MinWidth=1e308 rendait un DesiredSize énorme
+    /// que le parent additionnait jusqu'à +Infini. Fonction
+    /// pure.
+    /// </summary>
+    internal static double LargeurDesireeFixe(
+        double width, double minWidth, double largeurBase)
+    {
+        if (!double.IsNaN(width)) return largeurBase;
+        if (double.IsNaN(minWidth) || double.IsInfinity(minWidth) || minWidth <= 0)
+            return 200.0;
+        return Math.Min(minWidth, TailleLayoutMax);
     }
 
     /// <summary>
@@ -1020,9 +1295,38 @@ internal static class SelectionSelectorGarde
         public override ObservableCollection<GroupDescription> GroupDescriptions
             => _descriptionsGroupe;
 
+        // THR-06 : Refresh coalescé renvoyé sur le Dispatcher
+        // de l'application quand la mutation vient d'un
+        // thread d'arrière-plan (RefreshOrDefer hors thread
+        // touchait la vue et ses auditeurs UI).
+        private int _refreshGroupeEnAttente;
+
         private void SurDescriptionsGroupeChangees(object? sender,
             System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
         {
+            System.Windows.Threading.Dispatcher? dispatcher =
+                Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.CheckAccess())
+            {
+                if (System.Threading.Interlocked.Exchange(
+                        ref _refreshGroupeEnAttente, 1) != 0) return;
+                try
+                {
+                    dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        System.Threading.Interlocked.Exchange(
+                            ref _refreshGroupeEnAttente, 0);
+                        try { RefreshOrDefer(); }
+                        catch { /* Refresh au mieux */ }
+                    }));
+                }
+                catch
+                {
+                    System.Threading.Interlocked.Exchange(
+                        ref _refreshGroupeEnAttente, 0);
+                }
+                return;
+            }
             try { RefreshOrDefer(); }
             catch { /* Refresh au mieux : la prochaine passe reconstruira. */ }
         }
@@ -4240,6 +4544,20 @@ internal static class SelectionSelectorGarde
     private static void SurSelectedItemsUtilisateur(
         ListBox liste, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
     {
+        // THR-06 : réconciliation de sélection (DP, stockage
+        // natif) sur le thread UI seulement ; SelectedItems
+        // muté en arrière-plan (collection synchronisée)
+        // livrait ce handler hors thread.
+        if (!liste.Dispatcher.CheckAccess())
+        {
+            try
+            {
+                liste.Dispatcher.BeginInvoke(
+                    new Action(() => SurSelectedItemsUtilisateur(liste, e)));
+            }
+            catch { /* Dispatcher en arrêt */ }
+            return;
+        }
         try
         {
             if (EtatPour(liste).PoseEnCours) return;

@@ -337,9 +337,12 @@ internal static class StyledTextFlowDocument
         }
         else
         {
-            if (s.Police != null)
+            // F06 : même validation qu'au parseur — un modèle
+            // construit autrement ne doit pas non plus faire
+            // charger une police par URI au rendu.
+            if (s.Police != null && BornesSecurite.NomPoliceSur(s.Police))
             {
-                try { wpf.FontFamily = new FontFamily(s.Police); }
+                try { wpf.FontFamily = new FontFamily(s.Police.Trim()); }
                 catch (Exception) { /* nom invalide : police par défaut */ }
             }
             if (s.Surlignage != null && EssayerPinceau(s.Surlignage, out Brush? fond))
