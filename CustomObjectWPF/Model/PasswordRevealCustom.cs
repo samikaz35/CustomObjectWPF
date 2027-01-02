@@ -2908,6 +2908,12 @@ public class PasswordRevealCustom : Control
                     if (_txtBox.Text != transitoire) PoserTexteInterne(transitoire);
                 }
             }
+            // Re-balayage après pose (CI 448 SEC-47) : un
+            // miroir dont le binding a été ré-attaché par le
+            // template entre le balayage et la pose reçoit
+            // le clair puis est coupé et vidé ici, avant
+            // tout rendu.
+            NeutraliserBindingsTemplate();
         }
         else
         {
@@ -3206,8 +3212,14 @@ public class PasswordRevealCustom : Control
         _txtBox.PreviewMouseMove += ChampClair_PreviewMouseMove;
         _txtBox.PreviewMouseLeftButtonUp -= ChampClair_PreviewMouseLeftButtonUp;
         _txtBox.PreviewMouseLeftButtonUp += ChampClair_PreviewMouseLeftButtonUp;
-        _txtBox.QueryContinueDrag -= ChampClair_QueryContinueDrag;
-        _txtBox.QueryContinueDrag += ChampClair_QueryContinueDrag;
+        _txtBox.RemoveHandler(DragDrop.QueryContinueDragEvent,
+            (QueryContinueDragEventHandler)ChampClair_QueryContinueDrag);
+        // handledEventsToo : le handler de classe TextBox
+        // marque l'événement Handled avant les handlers
+        // d'instance ordinaires (CI 448 SEC-41 : Action
+        // restait Continue).
+        _txtBox.AddHandler(DragDrop.QueryContinueDragEvent,
+            (QueryContinueDragEventHandler)ChampClair_QueryContinueDrag, true);
     }
 
     private void RetirerDurcissementChampClair(Controls.TextBox champ)
@@ -3219,7 +3231,8 @@ public class PasswordRevealCustom : Control
         champ.PreviewMouseLeftButtonDown -= ChampClair_PreviewMouseLeftButtonDown;
         champ.PreviewMouseMove -= ChampClair_PreviewMouseMove;
         champ.PreviewMouseLeftButtonUp -= ChampClair_PreviewMouseLeftButtonUp;
-        champ.QueryContinueDrag -= ChampClair_QueryContinueDrag;
+        champ.RemoveHandler(DragDrop.QueryContinueDragEvent,
+            (QueryContinueDragEventHandler)ChampClair_QueryContinueDrag);
         _pressionDansSelection = false;
     }
 
@@ -3376,19 +3389,11 @@ public class PasswordRevealCustom : Control
             pile.Push((racineClair, 0));
         if ((_pwdBox as FrameworkElement)?.Parent is DependencyObject racineMasque)
             pile.Push((racineMasque, 0));
-        // Ancêtres visuels des parties (racine template
-        // incluse) : amorces supplémentaires si le parent
-        // logique n'est pas encore posé.
-        foreach (DependencyObject? partie in new DependencyObject?[] { _txtBox, _pwdBox })
-        {
-            DependencyObject? courant = partie;
-            for (int i = 0; i < 64 && courant != null; i++)
-            {
-                pile.Push((courant, 0));
-                courant = courant is Visual visuel
-                    ? VisualTreeHelper.GetParent(visuel) : null;
-            }
-        }
+        // Pas de montée aux ancêtres : balayer toute la
+        // fenêtre à chaque sync coûtait 20 s sur VAL-22
+        // (CI 449) et pouvait couper des bindings hors
+        // template. Le sous-arbre template suffit, avec
+        // re-balayage post-pose.
         var dejaVus = new HashSet<object?>(Compat.ComparateurReference);
         int visites = 0;
         while (pile.Count > 0 && visites < 10000)
@@ -3405,11 +3410,26 @@ public class PasswordRevealCustom : Control
                     catch { continue; }
                     if (expression != null && BindingExfiltrant(expression.ParentBindingBase))
                     {
-                        BindingOperations.ClearBinding(element, propriete);
+                        // ClearBinding seul ne retire pas un
+                        // binding de template (CI 449 SEC-47 :
+                        // retraits comptés, expression toujours
+                        // présente, clair reçu). Poser la valeur
+                        // par défaut en local remplace
+                        // l'expression de binding.
+                        try
+                        {
+                            element.SetValue(propriete,
+                                propriete.DefaultMetadata.DefaultValue);
+                        }
+                        catch
+                        {
+                            BindingOperations.ClearBinding(element, propriete);
+                            try { element.ClearValue(propriete); }
+                            catch { /* valeur déjà sûre */ }
+                        }
                         DiagnosticNeutralisationRetraits++;
                         DiagnosticNeutralisationDetail +=
                             element.GetType().Name + "/" + propriete.Name + ";";
-                        try { element.ClearValue(propriete); } catch { /* valeur déjà sûre */ }
                     }
                 }
             }
