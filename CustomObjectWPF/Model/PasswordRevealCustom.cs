@@ -3265,9 +3265,18 @@ public class PasswordRevealCustom : Control
     {
         // CanExecute faux bloque déjà la commande ; ceinture
         // si elle est exécutée par un chemin qui ne le
-        // consulte pas. Opt-in vrai : laisser le natif faire
-        // (ne pas marquer Handled, le TextEditor copie).
-        if (!AllowCopyWhenRevealed) e.Handled = true;
+        // consulte pas. Opt-in vrai : copie explicite en
+        // code (CI 451 SEC-41 : laisser Handled faux ne
+        // relançait pas le TextEditor, notre CommandBinding
+        // d'instance absorbe la route).
+        e.Handled = true;
+        if (!AllowCopyWhenRevealed) return;
+        if (sender is not Controls.TextBox champ
+            || champ.SelectionLength == 0) return;
+        try { Clipboard.SetText(champ.SelectedText); }
+        catch { return; /* presse-papiers occupé */ }
+        if (e.Command == ApplicationCommands.Cut)
+            champ.SelectedText = string.Empty;
     }
 
     // Choke point DataObject : copie, coupe et glisser du
