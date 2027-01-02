@@ -153,7 +153,11 @@ public sealed class Sec41CopieBloqueeRevele : ScenarioBase
 
             // Opt-in explicite : la copie repart, en connaissance de cause.
             reveal.AllowCopyWhenRevealed = true;
+            clair.Focus();
             clair.SelectAll();
+            await ctx.PomperAsync();
+            clair.SelectAll();
+            ctx.Journal($"SEC-41 diag copie opt-in : selection={clair.SelectionLength} focus={clair.IsKeyboardFocused}");
             ctx.Verifier(ApplicationCommands.Copy.CanExecute(null, clair),
                 "SEC-41 : Copy.CanExecute faux malgré AllowCopyWhenRevealed=true.");
             ApplicationCommands.Copy.Execute(null, clair);
